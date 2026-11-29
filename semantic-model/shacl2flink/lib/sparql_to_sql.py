@@ -128,6 +128,16 @@ def read_attributes(graph):
     read_from = (graph, len(graph))
 
 
+def target_types(target_class):
+    """The target class and its subclasses in the knowledge, sorted: the types of the entities a shape validates."""
+    if target_class is None:
+        return []
+    found = {target_class}
+    if g is not None:
+        found.update(cls for cls in g.transitive_subjects(RDFS['subClassOf'], target_class) if isinstance(cls, URIRef))
+    return sorted(found, key=str)
+
+
 def translate_query(query, target_class, orig_query):
     """
     Decomposes parsed SparQL object
@@ -152,10 +162,11 @@ def translate_query(query, target_class, orig_query):
         'target_sql': '',
         'target_where': '',
         'target_modifiers': [],
-        'add_triples': [(Variable('this'), RDF['type'], Variable(randomstr)),
-                        (Variable(randomstr),
-                         RDFS['subClassOf'],
-                         target_class)],
+        # $this is of the target class or one of its subclasses: a list of types known when the SHACL is compiled,
+        # the target class among them whether or not the knowledge declares it, as property shapes resolve their
+        # targets. Not a join with the knowledge, which holds no row for a class it does not declare (#1144).
+        'add_triples': [(Variable('this'), RDF['type'], Variable(randomstr))],
+        'target_types': (Variable(randomstr), target_types(target_class)),
         'query': orig_query,
         'ttl_aware_tables': []  # Tables which need special handling for TTL (e.g. RDF which is relatatively static)
     }
@@ -894,6 +905,10 @@ def translate_notexists(ctx, notexists, kind='NOT EXISTS'):
     # outer row instead of looking for another one.
     ctx_copy['subquery'] = bgp_translation_utils.get_unique_suffix(6)
     translate(ctx_copy, notexists.graph)
+    if not notexists.graph['target_sql'] and notexists.graph['where']:
+        # nothing of its own left to read (a rdfs:subClassOf* tested by its known classes, #1144): a test of the
+        # enclosing row
+        return f'{"NOT " if kind == "NOT EXISTS" else ""}({notexists.graph["where"]})'
     notexists['target_sql'] = notexists.graph['target_sql']
     notexists['where'] = notexists.graph['where']
     # _vars is a set, and wrap_sql_projection emits the projection in
@@ -916,12 +931,18 @@ def remap_join_constraint_to_where(node):
     """
     pattern1 = r'(\S*.subject = \S*) and'
     pattern2 = r'and (\S*.object = \S*)'
-    toreplace = node['target_sql']
-    match1 = re.findall(pattern1, toreplace)
-    match2 = re.findall(pattern2, toreplace)
-    toreplace = re.sub(pattern1, '', toreplace)
-    toreplace = re.sub(pattern2, '', toreplace)
-    node['target_sql'] = toreplace
+    # Only an inner join's conditions move: in the WHERE, an outer join's would drop its rows without a match
+    # and make it an inner join (an OPTIONAL, or rdfs:subClassOf*'s zero-length step, #1144). Each part starts
+    # with its JOIN; a LEFT JOIN's part is kept as it is.
+    parts = re.split(r'(?=\bLEFT JOIN\b|(?<!LEFT )\bJOIN\b|\bWHERE\b)', node['target_sql'])
+    match1, match2 = [], []
+    for i, part in enumerate(parts):
+        if part.startswith('LEFT JOIN'):
+            continue
+        match1 += re.findall(pattern1, part)
+        match2 += re.findall(pattern2, part)
+        parts[i] = re.sub(pattern2, '', re.sub(pattern1, '', part))
+    node['target_sql'] = ''.join(parts)
     first = False
     if node['where'] == '':
         first = True
@@ -1073,7 +1094,17 @@ def merge_bgp_context(bgp_context, select=False, subquery=False):
     expression = ''
     where = ''
     first = True
+    # an outer join needs something to the left of it: the first inner join goes before it (#1144)
+    inner = next((expr for expr in bgp_context if not expr.get('left')), None)
+    if bgp_context and bgp_context[0].get('left') and inner is not None:
+        bgp_context = [inner] + [expr for expr in bgp_context if expr is not inner]
     for expr in bgp_context:
+        if first and expr.get('left'):
+            # an outer join needs something to the left of it (#1144)
+            raise utils.SparqlValidationFailed('rdfs:subClassOf* is read before anything it could be joined to. \
+Read the attribute or the entity it starts from before the path.')
+        if expr.get('where'):
+            where = f'{where} and {expr["where"]}' if where else expr['where']
         if first:
             first = False
             if not select:
@@ -1081,6 +1112,9 @@ def merge_bgp_context(bgp_context, select=False, subquery=False):
             else:
                 where = expr["join_condition"]
                 expression = f'{expr["statement"]}'
+        elif expr.get('left'):
+            # its condition in the ON, also in a subquery: in the WHERE it would join as an inner join
+            expression += f' LEFT JOIN {expr["statement"]} ON {expr["join_condition"]}'
         elif subquery:
             expression += f' JOIN {expr["statement"]} ON 1 = 1'
             where += f' and {expr["join_condition"]}'
@@ -1274,6 +1308,10 @@ IFNULL({table}.`deleted`, FALSE) IS FALSE"})
 
     # before translating, sort the bgp order to allow easier binds
     bgp.triples = bgp_translation_utils.sort_triples(ctx, ctx['bounds'], filtered_triples, h)
+    # The type of $this first: the entities it starts from are what every other pattern joins (#1144)
+    if ctx.get('target_types'):
+        first = [t for t in bgp.triples if t[1] == RDF['type'] and t[2] == ctx['target_types'][0]]
+        bgp.triples = first + [t for t in bgp.triples if t not in first]
 
     bgp_translation_utils.merge_vartypes(ctx, property_variables, entity_variables, time_variables)
     local_ctx = {}
@@ -1306,6 +1344,14 @@ IFNULL({table}.`deleted`, FALSE) IS FALSE"})
     for variable, constant in constants.items():
         local_ctx['where'] = bgp_translation_utils.merge_where_expression(
             local_ctx['where'], equals(ctx, variable, constant))
+    # the type of $this, once bound, is one of the target's types (#1144)
+    if ctx.get('target_types') and local_ctx['bounds'].get(utils.create_varname(ctx['target_types'][0])):
+        variable, types = ctx.pop('target_types')
+        column = local_ctx['bounds'][utils.create_varname(variable)]
+        if types:
+            # the entities hold their type without brackets, as `$this a <IRI>` compares it
+            local_ctx['where'] = bgp_translation_utils.merge_where_expression(
+                local_ctx['where'], '(' + ' or '.join(f"'<'||{column}||'>' = '<{cls}>'" for cls in types) + ')')
 
     bgp_join_conditions = []
     if len(local_ctx['bgp_sql_expression']) != 0:

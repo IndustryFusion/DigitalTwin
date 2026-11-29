@@ -176,7 +176,7 @@ BARE_CASES=(
 # Forms of SPARQL constraints (#1107): name|shapes that alert|attributes. Every
 # other query shape stays silent on the entity.
 QUERY_TYPE=${E2E}/E2EQueryMachine
-QUERY_SHAPES="Declared AnyAttribute Numbers OptionalFirst SameAttribute Message"
+QUERY_SHAPES="Declared AnyAttribute Numbers OptionalFirst SameAttribute Message SubclassStar SubclassStarNot SubclassStarConst"
 QUERY_CASES=(
     "declared|Declared|\"${E2E}/hasE2ESpare\":{\"type\":\"Relationship\",\"object\":\"urn:e2e-query-nine:${RUN_ID}\"}"
     "note|AnyAttribute|\"${E2E}/hasE2ENote\":{\"type\":\"Property\",\"value\":\"forbidden\"}"
@@ -185,12 +185,19 @@ QUERY_CASES=(
     "hundred|Numbers OptionalFirst|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":20},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":100}"
     "upper|SameAttribute Message|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":60}"
     "message|SameAttribute Message|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":70},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":9}"
+    # rdfs:subClassOf* to an IRI the knowledge does not name as a class: its zero-length step (#1144)
+    "notaclass|SubclassStar SubclassStarConst|\"${E2E}/hasE2EOpen\":{\"type\":\"Property\",\"value\":{\"@id\":\"${E2E}/E2ENotAClass\"}}"
+    "anotheriri|SubclassStarNot|\"${E2E}/hasE2EOpen\":{\"type\":\"Property\",\"value\":{\"@id\":\"${E2E}/E2EAnotherIri\"}}"
 )
+# A target class the knowledge does not declare (#1144)
+UNDECLARED_TYPE=${E2E}/E2EUndeclaredMachine
 # SPARQL_ENGINE=ladder (alpha) deploys the KMS without the shapes it refuses
 # (LADDER_REFUSED_E2E in the Makefile): nothing of them is expected.
 if [ "${SPARQL_ENGINE:-classic}" = ladder ]; then
     QUERY_SHAPES=${QUERY_SHAPES/AnyAttribute /}
     QUERY_CASES=("${QUERY_CASES[@]/note|AnyAttribute|/note||}")
+    QUERY_SHAPES=${QUERY_SHAPES/SubclassStar /}
+    QUERY_CASES=("${QUERY_CASES[@]/notaclass|SubclassStar SubclassStarConst|/notaclass|SubclassStarConst|}")
 fi
 # The text E2EQueryMessageShape builds with CONCAT and STR (#1111): name|text.
 QUERY_MESSAGES=(
@@ -297,6 +304,9 @@ teardown() {
     done
     for spec in "${HASVALUE_CASES[@]}"; do
         delete_entity "urn:e2e-hasvalue-${spec%%|*}:${RUN_ID}" >/dev/null 2>&1 || true
+    done
+    for spec in high low; do
+        delete_entity "urn:e2e-undeclared-${spec}:${RUN_ID}" >/dev/null 2>&1 || true
     done
 }
 
@@ -742,6 +752,20 @@ bare_event() {
             return 1
         }
     done
+}
+
+@test "a sparql constraint on a target class the knowledge does not declare raises its alert, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions (#1144): before, such entities stayed ok
+    # forever, as the constraint found none of them.
+    local code
+    code=$(create_entity "urn:e2e-undeclared-high:${RUN_ID}" "${UNDECLARED_TYPE}" \
+        "\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":20}")
+    [ "${code}" = "201" ] || { echo "# create high -> HTTP ${code}" >&3; return 1; }
+    code=$(create_entity "urn:e2e-undeclared-low:${RUN_ID}" "${UNDECLARED_TYPE}" \
+        "\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":5}")
+    [ "${code}" = "201" ] || { echo "# create low -> HTTP ${code}" >&3; return 1; }
+    assert_alert "urn:e2e-undeclared-high:${RUN_ID}" "${SPARQL_CONSTRAINT}(E2EUndeclaredShape)"
+    assert_no_alert "urn:e2e-undeclared-low:${RUN_ID}" "${SPARQL_CONSTRAINT}(E2EUndeclaredShape)"
 }
 
 @test "sh:hasValue compares numbers, strings and booleans as specified, through scorpio and the bridge" {

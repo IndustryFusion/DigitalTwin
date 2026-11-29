@@ -55,6 +55,9 @@ E2E=https://industryfusion.github.io/contexts/example/v0/base_entities
 MACHINE_TYPE=${E2E}/E2EMachine
 RANGE_TYPE=${E2E}/E2ERangeMachine
 FREE_TYPE=${E2E}/E2EFreeMachine
+# #1144: a class the knowledge does not declare, and rdfs:subClassOf* to an IRI it does not name as a class
+UNDECLARED_TYPE=${E2E}/E2EUndeclaredMachine
+QUERY_TYPE=${E2E}/E2EQueryMachine
 STATE_PROP=${E2E}/hasE2EState
 RANGE_PROP=${E2E}/hasE2ERange
 COUNT_CONSTRAINT=CountConstraintComponent
@@ -212,7 +215,7 @@ teardown_file() {
         jq 'del(.metadata.annotations["shacl-resync/stopped-job"])' "${saved}" | k create -f - >/dev/null 2>&1 || true
     fi
     for round in 1 2; do
-        for id in sat-count sat-range still gone; do
+        for id in sat-count sat-range still gone undeclared notaclass; do
             delete_entity "urn:e2e-resync-${id}:${round}-${RUN_ID}" >/dev/null 2>&1 || true
         done
     done
@@ -689,6 +692,19 @@ degraded_throughout() {
     stale_alerts 1 no
 }
 
+@test "round 1, before the resync: the verdicts of an undeclared target class and of rdfs:subClassOf* are open" {
+    # #1144: both come from the knowledge as it is re-snapshotted, so the resync must bring them back
+    local code
+    code=$(create_entity "urn:e2e-resync-undeclared:1-${RUN_ID}" "${UNDECLARED_TYPE}" \
+        "\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":20}")
+    [ "${code}" = "201" ] || { echo "# create the undeclared one -> HTTP ${code}" >&3; return 1; }
+    code=$(create_entity "urn:e2e-resync-notaclass:1-${RUN_ID}" "${QUERY_TYPE}" \
+        "\"${E2E}/hasE2EOpen\":{\"type\":\"Property\",\"value\":{\"@id\":\"${E2E}/E2ENotAClass\"}}")
+    [ "${code}" = "201" ] || { echo "# create the subClassOf* one -> HTTP ${code}" >&3; return 1; }
+    assert_open "urn:e2e-resync-undeclared:1-${RUN_ID}" "SPARQLConstraintComponent(E2EUndeclaredShape)"
+    assert_open "urn:e2e-resync-notaclass:1-${RUN_ID}" "SPARQLConstraintComponent(E2EQuerySubclassStarConstShape)"
+}
+
 @test "round 1: make shacl-resync reports its steps in order and exits 0, warning meanwhile" {
     poll_consistency 1
     rc=0
@@ -713,6 +729,12 @@ step 6/6 end the degraded state: done" ]
 
 @test "round 1: the alerts after the resync are those of the constraints violated now" {
     after_resync 1
+}
+
+@test "round 1: the verdicts of an undeclared target class and of rdfs:subClassOf* are open again after the resync" {
+    # the resync closed every SHACL alert (step 2) and the re-snapshot raised them again (#1144)
+    assert_open "urn:e2e-resync-undeclared:1-${RUN_ID}" "SPARQLConstraintComponent(E2EUndeclaredShape)"
+    assert_open "urn:e2e-resync-notaclass:1-${RUN_ID}" "SPARQLConstraintComponent(E2EQuerySubclassStarConstShape)"
 }
 
 @test "round 1: ValidationConsistency warned throughout the resync and is normal after it" {

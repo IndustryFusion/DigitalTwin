@@ -115,7 +115,10 @@ MODEL = [
             undeclared=prop('yes'), kind='ex:Press'),
     machine(7),
     {'id': 'urn:p:1', 'type': 'ex:Part', 'ex:weight': prop(12), 'ex:name': prop('wheel')},
-    {'id': 'urn:p:2', 'type': 'ex:Part', 'ex:weight': prop(3), 'ex:name': prop('axle')}]
+    {'id': 'urn:p:2', 'type': 'ex:Part', 'ex:weight': prop(3), 'ex:name': prop('axle')},
+    # of a class the knowledge does not declare (#1144)
+    {'id': 'urn:r:1', 'type': 'ex:Robot', 'ex:speed': prop(4), 'ex:state': prop({'@id': 'ex:on'})},
+    {'id': 'urn:r:2', 'type': 'ex:Robot', 'ex:speed': prop(12)}]
 
 SAME = {
     # an attribute, in every way it can be written
@@ -248,6 +251,28 @@ SAME = {
     'one time in two attributes': '$this ex:speed [ ngsild:hasValue ?v ; ngsild:observedAt ?t ] . '
         '$this ?r [ ngsild:hasObject ?p ; ngsild:observedAt ?t ]',
     'a superclass nothing declares': '$this a ?c . ?c rdfs:subClassOf* ex:Base',
+    # the zero-length step to or from what the knowledge names, but not as a class (#1144)
+    'to a value the knowledge names only as an instance':
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ex:on',
+    'from a value the knowledge names only as an instance':
+        '$this ex:state [ ngsild:hasValue ?s ] . ex:on rdfs:subClassOf* ?s',
+    'the path first, its end bound later':
+        '?s rdfs:subClassOf* ex:on . $this ex:state [ ngsild:hasValue ?s ]',
+    # the path alone in its pattern, both ends bound by the enclosing pattern and a constant
+    'not reaching a value the knowledge names only as an instance':
+        '$this ex:state [ ngsild:hasValue ?s ] . FILTER NOT EXISTS { ?s rdfs:subClassOf* ex:on }',
+    'not reaching what nothing names':
+        '$this ex:state [ ngsild:hasValue ?s ] . FILTER NOT EXISTS { ?s rdfs:subClassOf* ex:nowhere }',
+    # an OPTIONAL with the knowledge inside a NOT EXISTS: its outer join stays one (main made it an inner join)
+    'an optional with the knowledge, inside not exists':
+        '$this ex:speed [ ngsild:hasValue ?v ] . FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] . '
+        'OPTIONAL { ?s ex:maximum ?m } }',
+    # the outer join inside a NOT EXISTS, after a pattern of its own
+    'not reaching by a variable, inside not exists':
+        '$this ex:speed [ ngsild:hasValue ?v ] . FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] . '
+        '?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) }',
+    'not reached from a value the knowledge names only as an instance':
+        '$this ex:state [ ngsild:hasValue ?s ] . FILTER NOT EXISTS { ex:on rdfs:subClassOf* ?s }',
     'one value, with the knowledge': '$this ex:state [ ngsild:hasValue ?s ] . ex:on ex:follows ?s',
     'with the knowledge': '$this ex:limit [ ngsild:hasValue ?v ] ; ex:state [ ngsild:hasValue ?s ] . '
         '?s ex:maximum ?max . FILTER(?v < ?max)',
@@ -276,6 +301,9 @@ SAME = {
 }
 
 REFUSED = {
+    # SPARQL matches every node of the graph (#1144)
+    'a path with both ends unknown': ('$this ex:speed [ ngsild:hasValue ?v ] . ?a rdfs:subClassOf* ?b',
+                                      'anything read before them: ?a rdfs:subClassOf* ?b'),
     'plain triple': ('$this ex:speed ?v', 'ngsild:hasValue'),
     'any plain triple': ('$this ?p ?o', 'variable as predicate'),
     'sub-attribute': ('$this ex:speed [ ngsild:hasValue ?v ; ex:trust [ ngsild:hasValue ?t ] ]', 'sub-attribute'),
@@ -428,6 +456,7 @@ def platform(tmp_path_factory):
 
 MACHINES = [f'urn:m:{n}' for n in range(1, 8)]
 PARTS = ['urn:p:1', 'urn:p:2']
+ROBOTS = ['urn:r:1', 'urn:r:2']
 
 
 def in_sparql(graph, where, entities=MACHINES):
@@ -464,6 +493,71 @@ def test_a_query_from_the_other_end(platform, where):
     expected = in_sparql(platform[0], where, PARTS)
     assert len(expected) == 1
     assert in_sql(platform, where, 'Part') == expected
+
+
+@pytest.mark.parametrize('where', [
+    '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 10)',
+    '$this ex:state [ ngsild:hasValue ex:on ]',
+    '$this ex:speed [ ngsild:hasValue ?v ] . FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] }'])
+def test_a_target_class_the_knowledge_does_not_declare(platform, where):
+    """The entities of a target class the knowledge does not declare are found as SPARQL finds them (#1144)."""
+    expected = in_sparql(platform[0], where, ROBOTS)
+    assert expected and expected != ROBOTS
+    assert in_sql(platform, where, 'Robot') == expected
+
+
+def test_a_rule_on_a_target_class_the_knowledge_does_not_declare(platform):
+    """A rule writes its attributes for the entities of a target class the knowledge does not declare (#1144)."""
+    where = '$this ex:speed [ ngsild:hasValue ?v ] . BIND(STR(?v) AS ?text)'
+    query = f'{PREFIXES}CONSTRUCT {{ $this ex:summary [ ngsild:hasValue ?text ] }} WHERE {{ {where} }}'
+    expected = sorted((entity, str(row[1])) for entity in ROBOTS
+                      for row in platform[0].query(f'{PREFIXES}SELECT $this ?text WHERE {{ {where} }}',
+                                                   initBindings={'this': rdflib.URIRef(entity)}))
+    assert len(expected) == len(ROBOTS)
+    sql, _ = translate_sparql(None, None, query, rdflib.URIRef(EX + 'Robot'), platform[1])
+    database = platform[2]
+    database.execute('DELETE FROM attributes_insert_filter')
+    database.execute(utils.process_sql_dialect(sql, True))
+    assert sorted(database.execute("SELECT entityId, attributeValue FROM attributes_insert_filter "
+                                   f"WHERE name = '{EX}summary'").fetchall()) == expected
+
+
+@pytest.mark.parametrize('form, where, knowledge', [
+    ('SELECT $this WHERE', '$this ex:speed [ ngsild:hasValue ?v ]', 0),
+    ('CONSTRUCT { $this ex:summary [ ngsild:hasValue ?v ] } WHERE', '$this ex:speed [ ngsild:hasValue ?v ]', 0),
+    ('SELECT $this WHERE', '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:label ?l', 1)])
+def test_the_target_is_no_join_with_the_knowledge(platform, form, where, knowledge):
+    """The target class of a constraint or rule is a list of types known when the SHACL is compiled: it adds no
+    join with the knowledge, which before #1144 it did to every SPARQL shape. Only the knowledge a query reads
+    is joined."""
+    sql, _ = translate_sparql(None, None, f'{PREFIXES}{form} {{ {where} }}', rdflib.URIRef(EX + 'Machine'),
+                              platform[1])
+    assert len(re.findall(r'\brdf AS ', utils.process_sql_dialect(sql, False))) == knowledge
+
+
+# The joins with the rdf table of every SPARQL shape of the e2e KMS (tests/e2e-kms), as main compiled them before
+# #1144 and as they are now: one fewer each, the target's. A rdfs:subClassOf* from a bound end to a constant is
+# a test of the classes the constant reaches, no join: one more fewer. On Flink, the e2e suites show the behaviour.
+E2E_JOINS = {  # shape: (main before #1144, now)
+    'E2EQueryAnyAttributeShape': (1, 0), 'E2EQueryDeclaredShape': (1, 0), 'E2EQueryMessageShape': (2, 1),
+    'E2EQueryNumbersShape': (1, 0), 'E2EQueryOptionalFirstShape': (1, 0), 'E2EQuerySameAttributeShape': (1, 0),
+    'E2EQuerySubclassStarShape': (2, 1), 'E2EQuerySubclassStarNotShape': (2, 0),
+    'E2EQuerySubclassStarConstShape': (2, 0), 'E2EStateValueShape': (3, 2), 'E2EUndeclaredShape': (1, 0),
+}
+KNOWN_CLASSES = {'E2EQuerySubclassStarNotShape', 'E2EQuerySubclassStarConstShape'}
+
+
+def test_the_e2e_kms_joins_the_knowledge_once_less_per_sparql_shape():
+    kms = os.path.join(os.path.dirname(__file__), 'e2e-kms')
+    g = utils.transitive_closure(utils.load_graph(os.path.join(kms, 'shacl.ttl'), os.path.join(kms, 'knowledge.ttl')))
+    found = {}
+    for shape, target, query in g.query('''PREFIX sh: <http://www.w3.org/ns/shacl#>
+            SELECT ?shape ?target ?query WHERE { ?shape sh:targetClass ?target .
+            { ?shape sh:sparql [ sh:select ?query ] } UNION { ?shape sh:rule [ sh:construct ?query ] } }'''):
+        sql, _ = translate_sparql(None, None, str(query), target, g)
+        found[str(shape).rsplit('/', 1)[-1]] = len(re.findall(r'\brdf AS ', utils.process_sql_dialect(sql, False)))
+    assert found == {shape: now for shape, (_, now) in E2E_JOINS.items()}
+    assert all(before - now == (2 if shape in KNOWN_CLASSES else 1) for shape, (before, now) in E2E_JOINS.items())
 
 
 @pytest.mark.parametrize('name', sorted(REFUSED))

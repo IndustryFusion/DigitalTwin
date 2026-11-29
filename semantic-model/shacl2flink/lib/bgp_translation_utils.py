@@ -59,12 +59,15 @@ AS {attribute_tablename}'
 
 
 PAYLOADS = (ngsild['hasValue'], ngsild['hasObject'], ngsild['observedAt'])
+# rdfs:subClassOf*, which the knowledge holds as its closure except for the zero-length step of a class that is in
+# no rdfs:subClassOf triple: compiled as an outer join with that step as its fallback (#1144)
+SUBCLASS_OF_STAR = URIRef('https://industryfusion.github.io/shacl2flink/subClassOfZeroOrMore')
 
 
 def steps(s, p, o):
     """A pattern with a property path as patterns without one: `<a>/<b>` and
     `^<a>`, in any combination, and rdfs:subClassOf*, which the knowledge
-    holds as its closure."""
+    holds as its closure but for the zero-length step of a class it does not name in rdfs:subClassOf."""
     if isinstance(p, SequencePath):
         found = []
         for number, step in enumerate(p.args):
@@ -77,7 +80,7 @@ def steps(s, p, o):
     if isinstance(p, InvPath):
         return steps(o, p.arg, s)
     if isinstance(p, MulPath) and p.path == RDFS.subClassOf and p.zero and p.more:
-        return [(s, p.path, o)]
+        return [(s, SUBCLASS_OF_STAR, o)]
     if isinstance(p, Path):
         raise utils.SparqlValidationFailed(f'The property path {p.n3()} is not supported. Only <a>/<b>, ^<a> and \
 rdfs:subClassOf* are.')
@@ -187,6 +190,8 @@ def describe_triple(ctx, graph, triple):
         if isinstance(term, BNode):
             inner = [f'{said(p)} {said(o)}' for _, p, o in graph.triples((term, None, None))]
             return f'[ {" ; ".join(inner)} ]' if inner else '[ ]'
+        if term == SUBCLASS_OF_STAR:
+            return 'rdfs:subClassOf*'
         try:
             return term.n3(manager)
         except Exception:
@@ -370,10 +375,14 @@ to Variable and use FILTER.')
                 # definition means s is variable and p is <a>
                 # when ?o is IRI then add ?s
                 # when ?o is varible and ?s is bound, then define ?o
-                if isinstance(o, URIRef):
+                # the type of $this, which the target's list of types restricts (#1144), is known as an IRI is
+                target_type = ctx.get('target_types') and o == ctx['target_types'][0]
+                if isinstance(o, URIRef) or target_type:
                     count += 1
                     if utils.create_varname(s) not in bounds:
                         bounds[utils.create_varname(s)] = ''
+                    if target_type:
+                        bounds[utils.create_varname(o)] = ''
                 elif isinstance(o, Variable) and utils.create_varname(s) in bounds:
                     count += 1
                     bounds[utils.create_varname(o)] = ''
@@ -765,6 +774,56 @@ E.g. ?entity <p> [ngsild:hasValue ?var] . ?entity <p> [ngsild:observedAt ?varTs]
                                                     f'`{attribute_tablename}`.`observedAt` IS NOT NULL')
 
 
+def zero_or_more_subclass(ctx, local_ctx, s, o):
+    """`s rdfs:subClassOf* o` with at least one end bound (#1144).
+
+    The knowledge holds the closure of rdfs:subClassOf, the reflexive row of every class in an rdfs:subClassOf
+    triple among it. A class in none of them reaches only itself: an outer join with the knowledge on the bound
+    end, and that end as the fallback where the knowledge has no row. With both ends unbound, SPARQL matches every
+    node of the graph; that is refused."""
+    table = create_tablename(s, RDFS.subClassOf, ctx['namespace_manager']) + get_unique_suffix(10)
+    predicate = f"{table}.predicate = {utils.format_node_type(RDFS.subClassOf)}"
+    for end in (s, o):
+        if isinstance(end, Variable) and end in ctx['entity_variables']:
+            raise utils.SparqlValidationFailed(f'?{end} is an entity, and the knowledge holds no entities. Its type \
+is read as ?{end} a ?type.')
+    subject = get_rdf_join_condition(s, ctx['property_variables'], ctx['entity_variables'], ctx['time_variables'],
+                                     local_ctx['bounds'])
+    obj = get_rdf_join_condition(o, ctx['property_variables'], ctx['entity_variables'], ctx['time_variables'],
+                                 local_ctx['bounds'])
+    if subject is None and obj is None:
+        raise utils.SparqlValidationFailed('rdfs:subClassOf* with both ends unknown matches every node of the \
+graph. Bind one end before the path, by an attribute or a constant.')
+    # A constant end and a bound one: the classes the path reaches from the constant are known when the SHACL is
+    # compiled, as D1's target types. A test of the bound end, no join: Flink plans it also in a NOT EXISTS, where
+    # an outer join with the knowledge on a value of the enclosing query does not plan (correlated).
+    if subject is not None and obj is not None and (isinstance(s, URIRef) or isinstance(o, URIRef)):
+        graph = ctx.get('g')
+        if isinstance(o, URIRef):
+            bound, reached = subject, {o} | set(graph.transitive_subjects(RDFS.subClassOf, o) if graph else [])
+        else:
+            bound, reached = obj, {s} | set(graph.transitive_objects(RDFS.subClassOf, s) if graph else [])
+        if isinstance(s, URIRef) and isinstance(o, URIRef):
+            bound = subject
+        values = ', '.join(utils.format_node_type(cls) for cls in sorted(reached, key=str) if isinstance(cls, URIRef))
+        local_ctx['where'] = merge_where_expression(local_ctx['where'], f'{bound} IN ({values})')
+        return
+    where = None
+    if subject is not None:
+        condition = f'{table}.subject = {subject} and {predicate}'
+        if obj is not None:
+            condition += f' and {table}.object = {obj}'
+            where = f'COALESCE({table}.object, {subject}) = {obj}'
+        else:
+            local_ctx['bounds'][utils.create_varname(o)] = f'COALESCE({table}.object, {subject})'
+    else:
+        condition = f'{table}.object = {obj} and {predicate}'
+        local_ctx['bounds'][utils.create_varname(s)] = f'COALESCE({table}.subject, {obj})'
+    local_ctx['bgp_tables'][table] = []
+    local_ctx['bgp_sql_expression'].append({'statement': f'{configs.rdf_table_name} AS {table}',
+                                            'join_condition': condition, 'left': True, 'where': where})
+
+
 def process_rdf_spo(ctx, local_ctx, s, p, o):
     """Processes a subject, predicate, object triple and create sql term for it
     
@@ -786,6 +845,8 @@ def process_rdf_spo(ctx, local_ctx, s, p, o):
     Raises:
         utils.SparqlValidationFailed: Reports implementation limitations
     """ # noqa E501
+    if p == SUBCLASS_OF_STAR:
+        return zero_or_more_subclass(ctx, local_ctx, s, o)
     # must be  RDF query
     if not isinstance(p, URIRef):
         raise utils.SparqlValidationFailed('A variable as predicate is only supported for an attribute: \
@@ -818,8 +879,15 @@ nothing pointing at it, is not supported. Use a variable.')
                 subject_sqltable = f'{configs.kafka_topic_ngsi_prefix_name}'
 
                 join_condition = ''
+                first = False
                 if isinstance(o, URIRef):
                     join_condition = f"'<'||{subject_tablename}.`type`||'>' = '<{o.toPython()}>'"
+                elif ctx.get('target_types') and o == ctx['target_types'][0]:
+                    # the type of $this: the target's list of types restricts it once the pattern is read (#1144).
+                    # Its entities are what the other patterns join, so they come first, before an entity named
+                    # by its IRI.
+                    local_ctx['bounds'][utils.create_varname(o)] = f'{subject_tablename}.`type`'
+                    first = True
                 else:
                     object_join_bound = get_rdf_join_condition(o,
                                                                ctx['property_variables'],
@@ -827,7 +895,8 @@ nothing pointing at it, is not supported. Use a variable.')
                                                                ctx['time_variables'],
                                                                local_ctx['bounds'])
                     join_condition = f"'<'||{subject_tablename}.`type`||'>' = {object_join_bound}"
-                local_ctx['bgp_sql_expression'].append({'statement': f'{subject_sqltable}_view AS {subject_tablename}',
+                local_ctx['bgp_sql_expression'].insert(0 if first else len(local_ctx['bgp_sql_expression']),
+                                                       {'statement': f'{subject_sqltable}_view AS {subject_tablename}',
                                                         'join_condition': join_condition})
                 ctx['sql_tables'].append(subject_sqltable)
                 local_ctx['bounds'][subject_varname] = f'{subject_tablename}.`id`'

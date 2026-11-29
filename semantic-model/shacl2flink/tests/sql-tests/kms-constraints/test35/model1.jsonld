@@ -1,0 +1,62 @@
+[
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:robot:1",
+    "type": "https://industry-fusion.com/types/v0.9/robot",
+    "https://industry-fusion.com/types/v0.9/speed": {
+      "type": "Property",
+      "value": 4
+    },
+    "https://industry-fusion.com/types/v0.9/kind": {
+      "type": "Property",
+      "value": {
+        "@id": "https://industry-fusion.com/types/v0.9/Kind"
+      }
+    }
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:robot:2",
+    "type": "https://industry-fusion.com/types/v0.9/robot",
+    "https://industry-fusion.com/types/v0.9/speed": {
+      "type": "Property",
+      "value": 12
+    },
+    "https://industry-fusion.com/types/v0.9/kind": {
+      "type": "Property",
+      "value": {
+        "@id": "https://industry-fusion.com/types/v0.9/SubKind"
+      }
+    }
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:robot:3",
+    "type": "https://industry-fusion.com/types/v0.9/robot",
+    "https://industry-fusion.com/types/v0.9/speed": {
+      "type": "Property",
+      "value": 5
+    },
+    "https://industry-fusion.com/types/v0.9/kind": {
+      "type": "Property",
+      "value": {
+        "@id": "https://industry-fusion.com/types/v0.9/Other"
+      }
+    }
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:robot:4",
+    "type": "https://industry-fusion.com/types/v0.9/robot",
+    "https://industry-fusion.com/types/v0.9/speed": {
+      "type": "Property",
+      "value": 1
+    },
+    "https://industry-fusion.com/types/v0.9/kind": {
+      "type": "Property",
+      "value": {
+        "@id": "https://industry-fusion.com/types/v0.9/Lonely"
+      }
+    }
+  }
+]

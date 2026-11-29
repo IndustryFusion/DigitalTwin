@@ -56,6 +56,19 @@ This is exact. The closure gives every class that appears in an `rdfs:subClassOf
 
 A LEFT JOIN cannot come first in the FROM list, so the pattern is placed after the table that binds its bound end. Both ends unbound is refused by name, as now: in SPARQL it would match every node of the graph.
 
+**A constant end and a bound end need no join.** For `?s rdfs:subClassOf* <C>` with `?s` bound, the classes the path reaches are known when the SHACL is compiled, as D1's target types: `<C>` and its subclasses in the knowledge. The path compiles to the test `?s IN (<C>, …)`; the mirror form `<C> rdfs:subClassOf* ?o` tests `?o` against `<C>` and its superclasses. A `NOT EXISTS` whose pattern is then left with nothing to read becomes `NOT (test)` on the enclosing row.
+
+This also covers the path alone in a `NOT EXISTS`, such as `FILTER NOT EXISTS { ?k rdfs:subClassOf* ex:Kind }` with `?k` bound by the enclosing pattern. Main compiled that as an inner join, so refusing it would be a regression. An outer join with the knowledge on the enclosing query's value does not plan on Flink: correlated (`unexpected correlate variable`), seen on the first CI run of this change.
+
+**The outer join stays for a path between variables**, e.g. `?k rdfs:subClassOf* ?super`. Inside a `NOT EXISTS`, `remap_join_constraint_to_where`, a Flink workaround on main, moved every `….subject = …` and `….object = …` from the join conditions to the WHERE, those of a LEFT JOIN too. That made an outer join an inner one, which was already wrong on main for an `OPTIONAL` over the knowledge (#1235). It now moves only an inner join's conditions.
+
+Found while writing the parity model (task 1.4) and on the first CI run. Covered by:
+- `kms-constraints/test35`, including a constant the knowledge never mentions;
+- the rdflib cases;
+- the e2e KMS's `E2EQuerySubclassStarShape`, the outer join, and `E2EQuerySubclassStarNotShape`, the test.
+
+Every statement of the e2e KMS, classic and ladder, is checked with Flink 1.20.4's `EXPLAIN` before the push.
+
 Alternatives:
 - **Reflexive rows in `rdf` for every constant at an end of a `subClassOf*` pattern in the shapes.** Like (a1), it needs the shapes in the knowledge table. It also misses a class that only data delivers (an attribute's value).
 - **A UNION of the step and the path.** It doubles the statement, and the union's two branches would retract and insert against each other on Flink.

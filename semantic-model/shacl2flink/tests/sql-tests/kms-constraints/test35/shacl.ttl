@@ -1,0 +1,58 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix ngsild: <https://uri.etsi.org/ngsi-ld/> .
+@prefix iff: <https://industry-fusion.com/types/v0.9/> .
+
+# #1144: iff:robot is a target class the knowledge does not declare, and
+# iff:kind holds an IRI that rdfs:subClassOf* reaches by its zero-length step,
+# by one step, or not at all.
+
+iff:RobotShape a sh:NodeShape ;
+    sh:targetClass iff:robot ;
+    sh:property [ sh:path iff:speed ;
+            sh:property [ sh:path ngsild:hasValue ; sh:datatype xsd:integer ] ] ,
+        [ sh:path iff:kind ;
+            sh:property [ sh:path ngsild:hasValue ; sh:nodeKind sh:IRI ] ] .
+
+iff:RobotSpeedShape a sh:NodeShape ;
+    sh:targetClass iff:robot ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "too fast" ;
+            sh:select """
+PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this iff:speed [ ngsild:hasValue ?s ] .
+    FILTER(?s > 10)
+}
+""" ] .
+
+iff:RobotKindShape a sh:NodeShape ;
+    sh:targetClass iff:robot ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "not a kind" ;
+            sh:select """
+PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT $this WHERE {
+    $this iff:kind [ ngsild:hasValue ?k ] .
+    FILTER NOT EXISTS { ?k rdfs:subClassOf* iff:Kind }
+}
+""" ] .
+
+# A constant the knowledge does not mention at all: only the zero-length step reaches it.
+iff:RobotLonelyShape a sh:NodeShape ;
+    sh:targetClass iff:robot ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "not lonely" ;
+            sh:select """
+PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT $this WHERE {
+    $this iff:kind [ ngsild:hasValue ?k ] .
+    FILTER NOT EXISTS { ?k rdfs:subClassOf* iff:Lonely }
+}
+""" ] .

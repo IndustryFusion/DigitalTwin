@@ -1021,11 +1021,17 @@ is shown as `NULL`.
 
 ### The knowledge
 
-`ex:a/ex:b`, `^ex:a` and `rdfs:subClassOf*` are the supported paths;
-`rdfs:subClassOf*` knows the classes that the knowledge names. `[ ]` as the
+`ex:a/ex:b`, `^ex:a` and `rdfs:subClassOf*` are the supported paths.
+`rdfs:subClassOf*` holds for a class itself, its zero-length step, whether or
+not the knowledge names it as a class, also for an IRI an attribute holds; one
+of its ends must be bound by another pattern or be a constant. `[ ]` as the
 object of a pattern of the knowledge is any node. An entity is
 never part of the knowledge; only its type, its attributes' names and IRI values
 connect the two.
+
+The target class of a SPARQL constraint or rule is the class and its subclasses
+in the knowledge, as for a property shape: a target class the knowledge does not
+declare is validated all the same, and a rule on it writes its attributes.
 
 ### Not supported
 

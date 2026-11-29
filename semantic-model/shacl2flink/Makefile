@@ -35,7 +35,7 @@ CHECKPOINT ?= false
 SPARQL_ENGINE ?= classic
 # The shapes of tests/e2e-kms that SPARQL_ENGINE=ladder refuses: its end-to-end
 # run deploys the KMS without them (tests/e2e-kms/without_shapes.py).
-LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape
+LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape E2EQuerySubclassStarShape
 COMMON_CONFIG_FILE = ../../helm/common.yaml
 ENVIRONMENT_CONFIG_FILE = ../../helm/environment/default.yaml
 FUSEKI_HOSTNAME = $$(cat $(ENVIRONMENT_CONFIG_FILE) | yq '.fuseki.externalHostname')

@@ -26,6 +26,7 @@ A binding row is a string of slots joined with SEP: three per pattern (subject,
 object, observedAt), the right slots appended to the left ones, an empty slot is
 unbound. Terms are written as <iri>, "literal" or _:blank.
 """
+import copy
 import decimal
 import json
 import math
@@ -234,6 +235,7 @@ class Query:
         self.entities = outer.entities if outer else {'this'}
         self.aggregated = outer.aggregated if outer else set()
         self.group = None
+        self.outer_tree = None
 
     def expression(self, e, env=None):
         env = self.env if env is None else env
@@ -319,20 +321,57 @@ class Query:
                 leaves.append(Leaf(RDF_TYPE, 'E', target, None))
                 self.entities.add(str(target))
 
+        stars = []
         for s, p, o in triples:
             if o in payload or s in payload:
                 continue
             if isinstance(p, MulPath):
-                p = p.path          # the knowledge holds the closure
+                # rdfs:subClassOf*: the knowledge holds the closure but for the zero-length step of a class in no
+                # rdfs:subClassOf triple, which an outer join on the bound ends gives (#1144)
+                stars.append((s, o))
+                continue
             if not isinstance(p, URIRef):
                 raise UnsupportedQuery(f'the predicate {p}')
             leaves.append(Leaf(str(p), None, s, o))
         tree = plan(leaves)
+        for s, o in stars:
+            tree = self.zero_or_more(tree, s, o)
         # bound by BIND before the pattern: the pattern holds that value
         for var in sorted({var for leaf in leaves for var in leaf.vars[:2] if var in self.env}):
             if not variables(self.env[var]):
                 self.add_condition(tree, ['=', ['v', var], self.env[var]])
         return tree
+
+    def zero_or_more(self, tree, s, o):
+        """`s rdfs:subClassOf* o` as the classic method compiles it (#1144): the knowledge's rdfs:subClassOf
+        joined outer on the ends the rest of the pattern binds, and kept where it has a row or where the two
+        ends are one node, the zero-length step. An end nothing before it binds is refused."""
+        # An end the enclosing pattern binds (inside NOT EXISTS): the leaf that binds it there joins this pattern
+        # too. The anti join keys on the shared variables, so it restricts nothing the outer row does not hold.
+        for node in (s, o):
+            if isinstance(node, (Variable, BNode)) and (tree is None or str(node) not in tree.layout()) and \
+                    self.outer_tree is not None:
+                binding = next((leaf for leaf in self.outer_tree.leaves() if str(node) in leaf.vars), None)
+                if binding is not None:
+                    binding = copy.deepcopy(binding)
+                    tree = binding if tree is None else Join(tree, binding, 'inner', self.env)
+        if tree is None:
+            raise UnsupportedQuery('rdfs:subClassOf* without a pattern that binds one of its ends')
+        layout = tree.layout()
+        ends = []
+        for node in (s, o):
+            if isinstance(node, (Variable, BNode)):
+                if str(node) not in layout:
+                    raise UnsupportedQuery('rdfs:subClassOf* with an end that no other pattern binds')
+                ends.append(['v', str(node)])
+            else:
+                ends.append(self.expression(node))
+        join = Join(tree, Leaf(str(RDFS.subClassOf), 'K', s, o), 'left', self.env)
+        if not join.on:
+            raise UnsupportedQuery('rdfs:subClassOf* between two constants')
+        matched = ['bound', ['s', tree.slots]]      # the knowledge's subject, where it has a row
+        join.conditions.append(['or', matched, resolve(['='] + ends, join.layout())])
+        return join
 
     def add_condition(self, tree, cond):
         """Put a FILTER as deep as its variables allow: the less a join has to keep, the better."""
@@ -393,7 +432,9 @@ class Query:
             else:
                 self.add_condition(tree, self.expression(cond))
         for graph in absent:
-            inner = Query(self.relationships, self).tree(graph)
+            nested = Query(self.relationships, self)
+            nested.outer_tree = tree        # what binds the variables it shares with this pattern
+            inner = nested.tree(graph)
             if inner is None:
                 raise UnsupportedQuery('NOT EXISTS without a triple')
             tree = Join(tree, inner, 'anti', self.env)
@@ -536,9 +577,14 @@ def construct_rules(g, relationships):
             tree = query.tree(algebra)
             if tree is None:
                 raise UnsupportedQuery('no triple in the WHERE clause')
-            # the rule applies to the instances of its target class only
-            tree = Join(tree, Leaf(RDF_TYPE, 'E', Variable('this'), Variable('this type')))
-            tree = Join(tree, Leaf(str(RDFS.subClassOf), 'K', Variable('this type'), row.targetclass))
+            # the rule applies to the instances of its target class only: the class and its subclasses in the
+            # knowledge, known when the SHACL is compiled, as the constraints' rows hold them; the target class
+            # whether or not the knowledge declares it (#1144)
+            types = {str(row.targetclass)} | {str(sub.subclass) for sub in g.query(
+                sparql_get_all_subclasses, initNs={'rdfs': RDFS}, initBindings={'targetclass': row.targetclass})}
+            typed = Leaf(RDF_TYPE, 'E', Variable('this'), Variable('this type'))
+            typed.filters.append(['or'] + [['=', ['s', 1], ['c', term(URIRef(cls))]] for cls in sorted(types)])
+            tree = Join(tree, typed)
             rule = Rule(name, query, query.finish(tree))
             rule.rows = [construct_row(rule, *output)
                          for output in output_attributes(algebra.template, relationships)]

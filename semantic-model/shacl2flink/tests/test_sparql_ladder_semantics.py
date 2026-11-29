@@ -71,6 +71,7 @@ LADDER_REFUSED = {
     'not exists any': 'a FILTER without a triple',
     'not exists, any of the same': 'the predicate',
     'not exists, with an outer value': 'the variable ?v where nothing binds it',
+    'not reaching by a variable, inside not exists': 'rdfs:subClassOf* with an end that no other pattern binds',
     'one time in two attributes': 'the predicate',
     'optional in optional': 'a FILTER inside OPTIONAL',
     'optional three': 'a FILTER inside OPTIONAL',
@@ -106,14 +107,14 @@ def platform(tmp_path_factory):
     return root, written, database
 
 
-def shape_file(platform, name, kind, query):
+def shape_file(platform, name, kind, query, target='Machine'):
     message = '{?text}' if '?text' in query.split('WHERE')[0] else 'found'
     body = f'sh:message "{message}" ; sh:select' if kind == 'sparql' else 'a sh:SPARQLRule ; sh:construct'
-    folder = platform[0] / re.sub(r'\W+', '-', f'{kind}-{name}')
+    folder = platform[0] / re.sub(r'\W+', '-', f'{kind}-{target}-{name}')
     folder.mkdir(exist_ok=True)
     escaped = query.replace('\\', '\\\\').replace('"""', '\\"\\"\\"')
     (folder / 'shacl.ttl').write_text(
-        semantics.SHAPES + f'ex:Checked a sh:NodeShape ; sh:targetClass ex:Machine ; '
+        semantics.SHAPES + f'ex:Checked a sh:NodeShape ; sh:targetClass ex:{target} ; '
         f'sh:{"sparql" if kind == "sparql" else "rule"} [ {body} """{escaped}""" ] .\n')
     return str(folder / 'shacl.ttl'), str(platform[0] / 'knowledge.ttl')
 
@@ -133,9 +134,9 @@ def run(platform, sql, ladder):
     return sorted(alerts), sorted(set(written))
 
 
-def both(platform, name, kind, query):
+def both(platform, name, kind, query, target='Machine'):
     """(classic, ladder) results, or (classic, the refusal) when the ladder refuses."""
-    shacl, knowledgefile = shape_file(platform, name, kind, query)
+    shacl, knowledgefile = shape_file(platform, name, kind, query, target)
     knowledge = rdflib.Graph().parse(knowledgefile)
     classic = importlib.reload(shacl_sparql_to_sql).translate(shacl, knowledgefile, SH_PREFIXES)[0] + \
         importlib.reload(shacl_construct_to_sql).translate(shacl, knowledge)[0]
@@ -146,8 +147,8 @@ def both(platform, name, kind, query):
     return run(platform, classic, False), run(platform, ladder, True)
 
 
-def check(platform, name, kind, query):
-    classic, ladder = both(platform, name, kind, query)
+def check(platform, name, kind, query, target='Machine'):
+    classic, ladder = both(platform, name, kind, query, target)
     if isinstance(ladder, Exception):
         assert name in LADDER_REFUSED, f'refused unexpectedly: {ladder}'
         assert LADDER_REFUSED[name] in str(ladder) and 'SPARQL_ENGINE=classic' in str(ladder)
@@ -211,3 +212,26 @@ def test_a_text_and_a_number_are_never_equal_and_not_ordered(platform, op, holds
     violating = sorted({resource for resource, severity, _ in alerts if severity != 'ok'})
     assert with_limit
     assert violating == (with_limit if holds else [])
+
+
+@pytest.mark.parametrize('where', [
+    '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 10)',
+    '$this ex:state [ ngsild:hasValue ex:on ]'])
+def test_a_target_class_the_knowledge_does_not_declare(platform, where):
+    """A constraint on a target class the knowledge does not declare reports as SPARQL does, with both
+    methods (#1144)."""
+    (alerts, _), ladder = check(platform, f'robot {where}', 'sparql', select(where, text=False), 'Robot')
+    assert ladder is not None
+    assert sorted({resource for resource, _, _ in alerts}) == semantics.ROBOTS
+    violating = sorted({resource for resource, severity, _ in alerts if severity != 'ok'})
+    assert violating == semantics.in_sparql(platform[1], where, semantics.ROBOTS)
+    assert violating and violating != semantics.ROBOTS
+
+
+def test_a_rule_on_a_target_class_the_knowledge_does_not_declare(platform):
+    """A rule on a target class the knowledge does not declare writes for its entities, with both methods (#1144)."""
+    query = f'{semantics.PREFIXES}CONSTRUCT {{ $this ex:summary [ ngsild:hasValue ?text ] }} ' \
+            'WHERE { $this ex:speed [ ngsild:hasValue ?v ] . BIND(STR(?v) AS ?text) }'
+    (_, written), ladder = check(platform, 'robot rule', 'construct', query, 'Robot')
+    assert ladder is not None
+    assert sorted(entity for entity, _ in written) == semantics.ROBOTS

@@ -1,0 +1,6 @@
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix iff: <https://industry-fusion.com/types/v0.9/> .
+
+# Names neither iff:robot nor iff:Kind as a class: iff:Kind is only the
+# object of one subClassOf step (#1144).
+iff:SubKind rdfs:subClassOf iff:Kind .

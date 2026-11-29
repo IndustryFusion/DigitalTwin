@@ -31,6 +31,11 @@ spec.loader.exec_module(without_shapes)
 DROPPED = 'E2EQueryAnyAttributeShape'
 
 
+def ladder_refused():
+    """LADDER_REFUSED_E2E of the Makefile: the shapes the ladder's e2e run deploys the KMS without."""
+    return re.search(r'^LADDER_REFUSED_E2E := (.*)$', (HERE.parent / 'Makefile').read_text(), re.M)[1].split()
+
+
 def shapes(graph):
     return {str(s).rsplit('/', 1)[-1] for s in graph.subjects(rdflib.RDF.type, SH.NodeShape)}
 

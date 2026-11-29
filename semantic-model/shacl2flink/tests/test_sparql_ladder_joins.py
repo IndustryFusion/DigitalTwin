@@ -59,10 +59,11 @@ def test_main_prints_the_number(tmp_path, capsys):
 
 
 def test_the_build_counts_the_joins_of_the_e2e_kms(tmp_path):
-    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), [e2e.DROPPED])
+    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
     shacl, knowledgefile = str(tmp_path / 'kms' / 'shacl.ttl'), str(tmp_path / 'kms' / 'knowledge.ttl')
     sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile), unit.PREFIXES)
-    assert sparql_ladder_sql.joins == 5
+    # 6 since #1144: the outer join that gives rdfs:subClassOf* its zero-length step is a level of its own
+    assert sparql_ladder_sql.joins == 6
 
 
 def test_statements_on_one_ladder_count_its_levels_once(tmp_path):
@@ -80,7 +81,7 @@ def test_statements_on_one_ladder_count_its_levels_once(tmp_path):
 def test_the_same_package_builds_the_same_in_every_process(tmp_path):
     """A deploy of an unchanged package keeps the job only if its build is the same (#1165's
     fingerprint): the ladder's rows may not follow the order of a process's hash seed."""
-    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), [e2e.DROPPED])
+    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
     root = HERE.parent
     outputs = []
     for seed in ('1', '2', '3', '4'):

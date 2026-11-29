@@ -397,3 +397,71 @@ SELECT $this ?text WHERE {
                     sh:maxCount 1 ;
                     sh:nodeKind sh:IRI ;
                     sh:class iffBaseEntities:E2ENode ] ] .
+
+# --------------------------------------------------------------- #1144
+# A target class the knowledge does not declare: knowledge.ttl names no
+# E2EUndeclaredMachine. Its entities are validated as SPARQL finds them, as the
+# entities of a declared class are (shacl2flink/sparql-expressions).
+:E2EUndeclaredShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EUndeclaredMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "Undeclared" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this e:hasE2ELower [ ngsild:hasValue ?l ] .
+    FILTER(?l > 10)
+}
+""" ] .
+
+# rdfs:subClassOf* to an IRI the knowledge does not name as a class: the
+# path holds for it itself, its zero-length step. Its other end is a
+# variable, so that it is compiled as the outer join with the knowledge.
+:E2EQuerySubclassStarShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EQueryMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "SubclassStar" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT $this WHERE {
+    $this e:hasE2EOpen [ ngsild:hasValue ?kind ] .
+    ?kind rdfs:subClassOf* ?super .
+    FILTER(?super = e:E2ENotAClass)
+}
+""" ] .
+
+# The same path alone in a NOT EXISTS: its ends are the enclosing pattern's
+# value and a constant, compiled as a test of the classes the constant
+# reaches in the knowledge.
+:E2EQuerySubclassStarNotShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EQueryMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "SubclassStarNot" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT $this WHERE {
+    $this e:hasE2EOpen [ ngsild:hasValue ?kind ] .
+    FILTER NOT EXISTS { ?kind rdfs:subClassOf* e:E2ENotAClass }
+}
+""" ] .
+
+# The same with the constant as the path's end: classic tests the classes the
+# constant reaches, ladder joins the knowledge.
+:E2EQuerySubclassStarConstShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EQueryMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "SubclassStarConst" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT $this WHERE {
+    $this e:hasE2EOpen [ ngsild:hasValue ?kind ] .
+    ?kind rdfs:subClassOf* e:E2ENotAClass .
+}
+""" ] .

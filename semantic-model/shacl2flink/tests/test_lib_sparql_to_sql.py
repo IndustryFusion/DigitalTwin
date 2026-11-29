@@ -122,6 +122,7 @@ def test_translate_BGP(mock_create_ngsild_mappings, mock_sort_triples, mock_proc
     }
     bgp.triples = []
     ctx.__getitem__.side_effect = hash.__getitem__
+    ctx.get.side_effect = hash.get
 
     lib.sparql_to_sql.translate_BGP(ctx, bgp)
     assert not mock_create_ngsild_mappings.called
