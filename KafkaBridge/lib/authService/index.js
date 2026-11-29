@@ -22,6 +22,61 @@ const Acl = require('./acl');
 const app = express();
 const Logger = require('../logger.js');
 
+// The limiter is against guessing: it counts the REFUSED logins of one MQTT username (#1232). Keyed by the client
+// IP, as before, it was one budget for every MQTT login of the platform, since all requests come from the MQTT
+// broker: a client logging in again and again (Scorpio, once per notification while refused) used it up for all
+// devices, and refused logins kept it used up under load. A login that is allowed never counts, so valid clients
+// are never throttled; guessing on one username still is, and other usernames are not affected. A request without
+// a username counts per IP. `max` is the refused logins of one username per window. Config:
+// mqtt.authRateLimit.{windowMs,max}; the environment variables MQTT_AUTH_RATE_LIMIT_WINDOW_MS and
+// MQTT_AUTH_RATE_LIMIT_MAX override it.
+const DEFAULT_AUTH_RATE_LIMIT = { windowMs: 15 * 60 * 1000, max: 100 };
+
+const positiveInteger = function (value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : undefined;
+};
+
+const authRateLimitOptions = function (config, env) {
+  const configured = (config && config.mqtt && config.mqtt.authRateLimit) || {};
+  const environment = env || {};
+  return {
+    windowMs: positiveInteger(environment.MQTT_AUTH_RATE_LIMIT_WINDOW_MS) ||
+      positiveInteger(configured.windowMs) || DEFAULT_AUTH_RATE_LIMIT.windowMs,
+    max: positiveInteger(environment.MQTT_AUTH_RATE_LIMIT_MAX) ||
+      positiveInteger(configured.max) || DEFAULT_AUTH_RATE_LIMIT.max
+  };
+};
+
+const authRateLimitKey = function (req) {
+  const username = req.body && req.body.username;
+  return typeof username === 'string' && username !== '' ? `user:${username}` : `ip:${req.ip}`;
+};
+
+// The /auth limiter: needs the parsed body (express.json/urlencoded) before it, and a handler wrapped by
+// authHandler, which records the answer. A refused login is HTTP 200 with result 'deny', so the status alone
+// cannot tell it from an allowed one.
+const createAuthLimiter = function (config, env) {
+  return rateLimit({
+    ...authRateLimitOptions(config, env),
+    keyGenerator: authRateLimitKey,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.locals.authResult === 'allow'
+  });
+};
+
+// authenticate(req, res) with its answer's result in res.locals.authResult
+const authHandler = function (authenticate) {
+  return (req, res) => {
+    const json = res.json.bind(res);
+    res.json = (body) => {
+      res.locals.authResult = body && body.result;
+      return json(body);
+    };
+    return authenticate(req, res);
+  };
+};
+
 const init = async function (conf) {
   const log = Logger(conf);
   const auth = new Authenticate(conf, log);
@@ -32,14 +87,11 @@ const init = async function (conf) {
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
 
-  const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100 // limit each IP to 100 requests per windowMs
-  });
+  const limit = authRateLimitOptions(config, process.env);
+  log.info(`Auth rate limit: ${limit.max} refused logins per ${limit.windowMs} ms and MQTT username`);
+  const authLimiter = createAuthLimiter(config, process.env);
 
-  app.post('/auth', authLimiter, (req, res) => {
-    auth.authenticate(req, res);
-  });
+  app.post('/auth', authLimiter, authHandler((req, res) => auth.authenticate(req, res)));
 
   app.get('/acl', (req, res) => {
     acl.acl(req, res);
@@ -61,3 +113,6 @@ const init = async function (conf) {
   });
 };
 module.exports.init = init;
+module.exports.authRateLimitOptions = authRateLimitOptions;
+module.exports.createAuthLimiter = createAuthLimiter;
+module.exports.authHandler = authHandler;
