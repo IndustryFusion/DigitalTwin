@@ -26,7 +26,7 @@ echo Build Scorpio containers
 
 # Scorpio is built from one pinned commit of the IndustryFusion fork (branch scorpio-v6.0.2): the fork's patches
 # on upstream 6.0.2.
-SCORPIO_COMMIT=505690906dfc080cee831c3819ad44f82b4d5f33
+SCORPIO_COMMIT=8f5fa5b173286a8b9b8ff3f107a5e8b478aeff3c
 ( cd ../.. && git clone https://github.com/IndustryFusion/ScorpioBroker.git )
 ( cd ../../ScorpioBroker && git checkout -q "$SCORPIO_COMMIT" ) || exit 1
 # 6.0.2 needs JDK 21 and Maven 3.9: they come from a container, so the build needs Docker only.
