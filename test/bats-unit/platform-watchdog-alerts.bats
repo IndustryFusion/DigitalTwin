@@ -68,6 +68,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get('Content-Length', 0))
         body = self.rfile.read(n).decode()
+        # an Alerta without its application (#1233): nginx answers, the app does not
+        if os.path.exists(os.path.join(os.path.dirname(sys.argv[1]), 'alerta-down')):
+            self.send_response(500)
+            self.send_header('Content-Length', '27')
+            self.end_headers()
+            self.wfile.write(b'no python application found')
+            return
         with open(sys.argv[1], 'a') as f:
             f.write(body + '\n')
         self.send_response(201)
@@ -272,6 +279,41 @@ teardown() {
     run ! grep -qE '"severity":"(critical|warning)"' "${SINK_LOG}"
     grep -qF '"service":["System"]' "${SINK_LOG}"
     jq -e '."rdf-table-connector.done" == "1795100105"' "${WORK}/state.json"
+}
+
+@test "an Alerta that does not accept alerts is reported outside it: CRITICAL and a failed run (#1233)" {
+    touch "${WORK}/alerta-down"
+    run bash "${WORK}/watchdog.sh"
+    [ "${status}" -ne 0 ]
+    [[ "${output}" == *"WARN: alerta returned HTTP 500"* ]]
+    [[ "${output}" == *"CRITICAL: alerta did not accept"*"the platform's alerts are not delivered"* ]]
+    # every check still ran: the run is complete, only its delivery failed
+    [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
+    [ ! -s "${SINK_LOG}" ]
+}
+
+@test "the run succeeds again once Alerta accepts alerts" {
+    touch "${WORK}/alerta-down"
+    run bash "${WORK}/watchdog.sh"
+    [ "${status}" -ne 0 ]
+    rm "${WORK}/alerta-down"
+    run bash "${WORK}/watchdog.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" != *"CRITICAL: alerta"* ]]
+}
+
+@test "the watchdog's failed run is a failed Job, not retried into the next schedule (#1233)" {
+    job=$(awk '/^kind: CronJob/{grab=1} grab' "${TEMPLATE}")
+    grep -qE '^      backoffLimit: 0$' <<<"${job}"
+    grep -qE '^          restartPolicy: Never$' <<<"${job}"
+}
+
+@test "Alerta's probes ask the application, not nginx (#1233)" {
+    deployment="${BATS_TEST_DIRNAME}/../../helm/charts/alerta/templates/deployment.yaml"
+    for probe in livenessProbe readinessProbe; do
+        awk -v p="${probe}:" '$1 == p {grab=1; next} grab && /^          [a-zA-Z]/ {exit} grab' "${deployment}" \
+            | grep -qE '^ +path: /api/config$'
+    done
 }
 
 @test "a refresh that dies halfway does not count: the refresh is late" {
@@ -749,12 +791,15 @@ teardown() {
     [[ "${output}" == *"[warning] mqtt-bridge/BridgeHealth: scaled to zero"* ]]
 }
 
-@test "an unreachable alerta is logged but never fails the job" {
+@test "an unreachable alerta is logged, every check still runs, and the run fails (#1233)" {
+    # Alerta is the watchdog's only channel: before #1233 an unreachable one only made a log line, and an Alerta
+    # down for hours went unreported. Now the run fails, so the outage shows as a failed Job outside Alerta.
     kill "${SINK_PID}" 2>/dev/null || true
     wait "${SINK_PID}" 2>/dev/null || true
-    run -0 --separate-stderr bash "${WORK}/watchdog.sh"
+    run -1 --separate-stderr bash "${WORK}/watchdog.sh"
     # shellcheck disable=SC2154  # stderr is assigned by run --separate-stderr
     [[ "${stderr}" == *"alerta unreachable"* ]]
+    [[ "${stderr}" == *"CRITICAL: alerta did not accept"* ]]
     [[ "${output}" == *"[normal] mqtt-bridge/BridgeHealth"* ]]
 }
 

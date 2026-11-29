@@ -165,8 +165,11 @@ data:
       payload=$(printf '{"resource":"%s","event":"%s","environment":"%s","severity":"%s","service":["System"],"origin":"platform-watchdog","value":"%s","text":"%s"%s}' \
         "$res" "$event" "$ENVIRONMENT" "$sev" "$value" "$text" "$extra")
       echo "[$sev] $res/$event: $value"
-      alerta_send "$payload" || true
+      alerta_send "$payload" || ALERTA_FAILURES=$(( ALERTA_FAILURES + 1 ))
     }
+    # Alerta is the watchdog's only channel: an alert it does not accept reaches no one, also the one that
+    # would say so. The run reports it outside Alerta instead: CRITICAL in its log and a failed Job (#1233).
+    ALERTA_FAILURES=0
 
     # --- check 1: the validation state must be consistent (see the top).
     SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
@@ -639,6 +642,11 @@ data:
     # ConnectPods; an alert of it left open from before the upgrade is closed.
     post_alert normal kafka-connect ResyncRecency "replaced" \
       "Replaced by ValidationConsistency and ConnectPods."
+
+    if [ "$ALERTA_FAILURES" -gt 0 ]; then
+      echo "CRITICAL: alerta did not accept ${ALERTA_FAILURES} alert(s) of this run: the platform's alerts are not delivered. Check the alerta pod; GET /api/config must answer 200." >&2
+      exit 1
+    fi
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -653,6 +661,9 @@ spec:
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
+      # A failed run (Alerta not accepting alerts, #1233) is a failed Job, kept by failedJobsHistoryLimit. It is not
+      # retried: the next run comes in 2 minutes anyway, and retries under concurrencyPolicy Forbid would hold it back.
+      backoffLimit: 0
       template:
         spec:
           volumes:
@@ -660,7 +671,7 @@ spec:
             configMap:
               name: platform-watchdog-script
           serviceAccountName: platform-watchdog
-          restartPolicy: OnFailure
+          restartPolicy: Never
           containers:
             - name: watchdog
               image: {{ .Values.externalRegistry }}/bitnamilegacy/kubectl:1.28-debian-11

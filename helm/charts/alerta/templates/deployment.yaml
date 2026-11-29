@@ -69,16 +69,23 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+          # Both probes ask the application, not nginx (#1233): `/` is served by nginx even when uWSGI could not
+          # load the app (OIDC discovery failed at start, Postgres or Keycloak not reachable yet), and that pod
+          # stayed Ready while every POST /api/alert answered 500. /api/config needs the loaded app and no
+          # database or login, so a pod without its app is not Ready and is restarted until the app loads.
           livenessProbe:
             httpGet:
-              path: /
+              path: /api/config
               port: http
             initialDelaySeconds: 300
+            timeoutSeconds: 5
+            failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /
+              path: /api/config
               port: http
             initialDelaySeconds: 5
+            timeoutSeconds: 5
           volumeMounts:
           {{- range .Values.extraSecretMounts }}
             - name: {{ .name }}
