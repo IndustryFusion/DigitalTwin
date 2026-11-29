@@ -118,7 +118,7 @@ A variable for the target of a relationship SHALL stand for an entity that exist
 - **THEN** it finds the entities that another entity refers to by any relationship
 
 ### Requirement: A compiled expression answers what SPARQL answers
-A constraint SHALL report an entity exactly when the query, with `$this` bound to it, has a solution, for every supported form and whatever the first pattern of the query is. The offline checks and Flink SHALL agree.
+A constraint SHALL report an entity exactly when the query, with `$this` bound to it, has a solution, for every supported form and whatever the first pattern of the query is, also for a class that the knowledge does not declare. The offline checks and Flink SHALL agree.
 
 #### Scenario: OPTIONAL first
 - **WHEN** a query starts with an `OPTIONAL` and compares what it reads with what a later pattern reads
@@ -146,7 +146,19 @@ A constraint SHALL report an entity exactly when the query, with `$this` bound t
 
 #### Scenario: The knowledge
 - **WHEN** a query reads the knowledge with `<a>/<b>`, `^<a>` or `rdfs:subClassOf*`
-- **THEN** it answers what these paths say, for every class that the knowledge names
+- **THEN** it answers what these paths say
+
+#### Scenario: A class the knowledge does not name
+- **WHEN** a query walks `rdfs:subClassOf*` to or from a class that the knowledge does not name as a class, such as a value an attribute holds
+- **THEN** the path holds for that class itself, its zero-length step, as for a class the knowledge names
+
+#### Scenario: A target class the knowledge does not declare
+- **WHEN** the target class of a constraint is not declared by the knowledge
+- **THEN** the entities of that class are validated, and an entity for which the query has a solution is reported
+
+#### Scenario: A rule on a target class the knowledge does not declare
+- **WHEN** the target class of a rule is not declared by the knowledge
+- **THEN** the rule writes its attributes for the entities of that class for which the query has a solution
 
 #### Scenario: A variable without a value
 - **WHEN** a condition compares a variable that an `OPTIONAL` gave no value, also negated
@@ -178,7 +190,7 @@ A constraint SHALL report an entity exactly when the query, with `$this` bound t
 
 #### Scenario: On Flink
 - **WHEN** queries of these forms run as constraints on Flink, on entities written through the context broker
-- **THEN** the alerts are those of the entities SPARQL finds
+- **THEN** the alerts are those of the entities SPARQL finds, also for a target class that the knowledge does not declare
 
 ### Requirement: Numbers are compared as numbers
 In `<`, `<=`, `>` and `>=`, and in `=`, `!=`, `IN` and `NOT IN` with a numeric constant or a cast to a number, a value SHALL be compared as the number its text is: an optional sign, digits with an optional decimal point, and an optional exponent. A string whose text is a number SHALL be compared as that number, since the platform sends both alike.
