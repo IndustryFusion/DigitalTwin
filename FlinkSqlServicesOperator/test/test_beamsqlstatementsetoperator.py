@@ -522,6 +522,12 @@ class TestUpdate(TestCase):
 
     @staticmethod
     # pylint: disable=unused-argument
+    def get_job_status_unknown_job(logger, job_id):
+        """mock get_job_status: the cluster doesn't know the job (#1206)"""
+        return None
+
+    @staticmethod
+    # pylint: disable=unused-argument
     def cancel_job_and_get_state(logger, body, patchx):
         """mock cancel_job_and_get state successful"""
 
@@ -605,6 +611,43 @@ class TestUpdate(TestCase):
         job_state = target.cancel_job_and_get_state(Logger(), body, None)
         self.assertEqual("UNKNOWN", job_state)
         self.assertEqual(False, JOB_CANCELED)
+
+    @patch('kopf.info', kopf_info)
+    @patch('flink_util.cancel_job', cancel_job)
+    @patch('flink_util.get_job_status', get_job_status_unknown_job)
+    # pylint: disable=global-statement
+    def test_cancel_job_and_get_state_unknown_job(self):
+        """a job the cluster doesn't know counts as cancelled, and nothing is cancelled (#1206)"""
+        global JOB_CANCELED
+        body = {
+            "status": {
+                "job_id": "a-job-of-a-wiped-cluster"
+            }
+        }
+        JOB_CANCELED = False
+        job_state = target.cancel_job_and_get_state(Logger(), body, None)
+        self.assertEqual("UNKNOWN", job_state)
+        self.assertEqual(False, JOB_CANCELED)
+
+    @patch('kopf.info', kopf_info)
+    @patch('flink_util.cancel_job', cancel_job)
+    @patch('flink_util.get_job_status', get_job_status_unknown_job)
+    def test_update_of_an_unknown_job_moves_to_updating(self):
+        """the update handler doesn't fail on a job the cluster doesn't know, and moves to UPDATING (#1206)"""
+        body = {
+            "metadata": {
+                "name": "name",
+                "namespace": "namespace"
+            },
+            "status": {
+                "state": "RUNNING",
+                "job_id": "a-job-of-a-wiped-cluster"
+            }
+        }
+        patchx = Bunch()
+        patchx.status = {}
+        target.update(body, {}, patchx, Logger())
+        self.assertEqual("UPDATING", patchx.status["state"])
 
 
     @patch('kopf.info', kopf_info)

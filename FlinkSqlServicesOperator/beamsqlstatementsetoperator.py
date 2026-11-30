@@ -580,6 +580,13 @@ def cancel_job_and_get_state(logger, body, patch):
     """
     job_id = body['status'].get(JOB_ID)
     job_info = flink_util.get_job_status(logger, job_id)
+    if job_info is None:
+        # The cluster doesn't know the recorded job (a fresh cluster after an
+        # upgrade, wiped HA state): there is nothing to cancel, it counts as
+        # cancelled, and UPDATING submits the statementset anew (#1206).
+        logger.info(f"Job {job_id} is unknown to the Flink cluster; "
+                    "nothing to cancel, the update deploys it anew")
+        return States.UNKNOWN.name
     job_state = job_info.get("state")
     if job_state == States.RUNNING.name:
         flink_util.cancel_job(logger, job_id)
