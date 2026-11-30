@@ -217,6 +217,8 @@ jobs:
       run: |
         cd vscode && npm ci --no-audit --no-fund
         sudo apt-get update -q && sudo apt-get install -y -q xvfb
+    - name: The extension's unit tests
+      run: cd vscode && npm run test:unit
     - name: The pinned VS Code version
       id: vscode
       run: echo "version=$(grep -oP "VSCODE_VERSION = '\K[^']+" vscode/test/e2e/run.js)" >> "$GITHUB_OUTPUT"

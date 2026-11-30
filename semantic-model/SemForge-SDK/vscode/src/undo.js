@@ -64,8 +64,19 @@ function register(context, clientHolder, session) {
   context.subscriptions.push(item);
   let state = { mode: 'none' };
   let asking = 0;
+  let newest;
 
-  async function refresh() {
+  // The newest refresh is the one whose answer counts. A refresh it overtook
+  // waits for it and returns its state (#1221): Undo, Redo and History… await
+  // a refresh after their step, and a save or a burst of verdicts may start
+  // another meanwhile -- returning the state from before let them resolve
+  // without their step in it.
+  function refresh() {
+    newest = ask();
+    return newest;
+  }
+
+  async function ask() {
     const client = clientHolder.client;
     const uri = session.uri;
     if (!client || !uri) {
@@ -80,7 +91,7 @@ function register(context, clientHolder, session) {
       answer = { ok: false };
     }
     if (mine !== asking) {
-      return state;                     // a newer answer is on its way
+      return newest;                    // a newer answer is on its way: wait for it
     }
     state = answer && answer.ok ? answer : { mode: 'none' };
     await vscode.commands.executeCommand('setContext', 'semforge.canUndo', !!state.undo);
