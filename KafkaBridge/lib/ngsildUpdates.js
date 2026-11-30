@@ -121,6 +121,29 @@ const batchErrors = function (body) {
 };
 
 /**
+ * The attributes an attrs update refused, from the body of its answer, as
+ * [{ attributeName, reason }], or null when the body holds no such list.
+ * NGSI-LD reports them in an UpdateResult (CIM 009 clause 5.2.18) as
+ * {"updated": [...], "notUpdated": [{"attributeName": name, "reason": text}]}.
+ * An entry without these members is kept as it is, so that its log names what
+ * the broker said.
+ */
+const notUpdated = function (body) {
+  if (body === null || typeof body !== 'object' || !Array.isArray(body.notUpdated)) {
+    return null;
+  }
+  return body.notUpdated.map(function (entry) {
+    if (entry === null || typeof entry !== 'object') {
+      return { attributeName: undefined, reason: entry };
+    }
+    if (entry.attributeName === undefined || entry.reason === undefined) {
+      return entry;
+    }
+    return { attributeName: entry.attributeName, reason: entry.reason };
+  });
+};
+
+/**
  * The ids of the entities sent in a batch operation that its answer names
  * neither under success nor under errors (CIM 009 clause 5.2.16), or none
  * when the answer has no list of successes.
@@ -310,7 +333,21 @@ module.exports = function NgsildUpdates (conf) {
             });
             result = await ngsild.updateProperties(
               { id: entity.id, body: attrs, isOverwrite: true }, { headers });
-            if (result.statusCode !== 204 && result.statusCode !== 207) {
+            if (result.statusCode === 207) {
+              // A 207 is a partial success (#1211): the UpdateResult lists the
+              // refused attributes under notUpdated, each with the broker's
+              // reason (CIM 009 5.2.18), as the batch path reads its errors. A
+              // 207 means something was refused, so one without the list is
+              // logged as a refusal too.
+              const refusedAttrs = notUpdated(result.body);
+              if (refusedAttrs === null || refusedAttrs.length === 0) {
+                logger.error('Entity cannot update properties: ' + entity.id + ' answered a 207 without a list of refused attributes:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode);
+              } else {
+                refusedAttrs.forEach(function (refused) {
+                  logger.error('Entity cannot update properties: ' + entity.id + ' refused ' + JSON.stringify(refused) + ' and status code ' + result.statusCode);
+                });
+              }
+            } else if (result.statusCode !== 204) {
               logger.error('Entity cannot update properties:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode);
             }
           }

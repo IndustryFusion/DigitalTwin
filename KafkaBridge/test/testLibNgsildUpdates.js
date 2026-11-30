@@ -953,6 +953,77 @@ describe('Test libNgsildUpdates refusals inside a 207 of a batch merge', functio
     (await run({ statusCode: 204, body: null })).length.should.equal(0);
   });
 });
+describe('Test libNgsildUpdates refusals inside a 207 of the attrs route', function () {
+  // An entity with an IRI or declared value goes through POST /entities/{id}/attrs.
+  // Its 207 is an UpdateResult that lists the refused attributes under
+  // notUpdated, each with a reason (CIM 009 5.2.18); each must be logged as
+  // refused, as the batch path logs its errors, so the OPC UA chain test sees
+  // it (#1211).
+  const IRI_ATTR = 'https://example.com/hasWasteclass';
+  const run = async function (answer) {
+    const errors = [];
+    const ToTest = rewire('../lib/ngsildUpdates.js');
+    ToTest.__set__('Logger', function () {
+      return { debug: function () {}, error: function (message) { errors.push(message); } };
+    });
+    ToTest.__set__('process', { env: { CLIENT_SECRET: 'client_secret' } });
+    ToTest.__set__('setInterval', function () {});
+    ToTest.__set__('addSyncOnAttribute', addSyncOnAttribute);
+    ToTest.__set__('Keycloak', function () {
+      return { grantManager: { obtainFromClientCredentials: async () => ({ access_token: { token: 'token' } }) } };
+    });
+    ToTest.__set__('NgsiLd', function () {
+      return {
+        batchMerge: async () => ({ statusCode: 204 }),
+        updateProperties: async () => answer
+      };
+    });
+    const config = {
+      ngsildUpdates: { clientSecretVariable: 'CLIENT_SECRET', refreshIntervalInSeconds: 200 },
+      keycloak: { ngsildUpdatesAuthService: {} },
+      bridgeCommon: { kafkaSyncOnAttribute: 'kafkaSyncOn' }
+    };
+    const ngsildUpdates = new ToTest(config);
+    await ngsildUpdates.ngsildUpdates({
+      op: 'update',
+      overwriteOrReplace: true,
+      entities: [{ id: 'urn:cartridge', [IRI_ATTR]: { type: 'Property', value: { '@id': 'https://example.com/WC1' } } }]
+    });
+    return errors;
+  };
+
+  it('Should log an attribute refused in a 207 with its name and the broker\'s reason', async function () {
+    const errors = await run({ statusCode: 207, body: { updated: [], notUpdated: [{ attributeName: IRI_ATTR, reason: 'value not accepted' }] } });
+    errors.length.should.equal(1);
+    errors[0].should.include('urn:cartridge');
+    errors[0].should.include(IRI_ATTR);
+    errors[0].should.include('value not accepted');
+    errors[0].should.include('status code 207');
+  });
+
+  it('Should log every refused attribute of a 207, and one not in the standard form as it is', async function () {
+    const entry = { name: 'https://example.com/other', why: 'unknown' };
+    const errors = await run({ statusCode: 207, body: { notUpdated: [{ attributeName: IRI_ATTR, reason: 'r1' }, entry] } });
+    errors.length.should.equal(2);
+    errors[1].should.include(JSON.stringify(entry));
+  });
+
+  it('Should log a 207 with an empty or missing list of refused attributes as a refusal', async function () {
+    for (const body of [{ updated: [IRI_ATTR], notUpdated: [] }, { updated: [IRI_ATTR] }, null]) {
+      const errors = await run({ statusCode: 207, body });
+      errors.length.should.equal(1);
+      errors[0].should.include('a 207 without a list of refused attributes');
+    }
+  });
+
+  it('Should log nothing for a 204, and a 400 as before', async function () {
+    (await run({ statusCode: 204, body: null })).length.should.equal(0);
+    const body = { type: 'https://uri.etsi.org/ngsi-ld/errors/BadRequestData', title: 'Bad request.' };
+    const errors = await run({ statusCode: 400, body });
+    errors.length.should.equal(1);
+    errors[0].should.equal('Entity cannot update properties:' + JSON.stringify(body) + ' and status code 400');
+  });
+});
 describe('Test libNgsildUpdates upsert without overwrite', function () {
   // NGSI-LD's upsert with options=update overwrites (CIM 009 5.6.8, 5.6.2), so
   // an upsert without overwrite is a batch create (5.6.7) of the new entities
