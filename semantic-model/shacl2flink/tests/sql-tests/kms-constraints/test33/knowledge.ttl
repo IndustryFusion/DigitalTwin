@@ -6,6 +6,7 @@ PREFIX iff:   <https://industry-fusion.com/types/v0.9/>
 iff:orTest a iff:class ; a rdfs:Class .
 iff:andTest a iff:class ; a rdfs:Class .
 iff:notTest a iff:class ; a rdfs:Class .
+iff:xoneTest a iff:class ; a rdfs:Class .
 iff:siblingTest a iff:class ; a rdfs:Class .
 iff:listTest a iff:class ; a rdfs:Class .
 iff:langTest a iff:class ; a rdfs:Class .
