@@ -1,0 +1,12 @@
+# GitHub Pages (Jekyll) build of the repository (#1219).
+# Notice.md is the generated list of third-party licences; some of its author
+# entries are links like `~@user`, which jekyll-relative-links passes to
+# File.expand_path as a home directory ("user @... doesn't exist"), failing the
+# whole build on every push to main. It is excluded here, not edited by hand,
+# so that a regenerated Notice.md can't break the build again.
+exclude:
+  - Notice.md
+  - node_modules
+  - vendor
+  - Gemfile
+  - Gemfile.lock

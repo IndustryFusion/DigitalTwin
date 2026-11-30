@@ -180,10 +180,9 @@ if [ -z "$BUILDONLY" ];then
     cd -
 fi
 
-echo Install Java 17
-echo ---------------
-sudo apt update
-sudo apt install openjdk-17-jdk openjdk-17-jre
+# No Java on the host (#1219): since #1055 the Java components build in
+# containers (maven:3.9-eclipse-temurin-21 in build-local-platform.sh and
+# opcua-chain/scorpio-image.sh), and nothing runs java or mvn here.
 
 
 echo Install rdflib
