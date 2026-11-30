@@ -219,8 +219,12 @@ EOF
 
 # The ids of the entities notified with the state $2, one per line; the number of messages doesn't matter
 # $1: file of the MQTT messages
+# A message without body.data is skipped, and state matches as one instance or as an array of instances: jq stopped
+# at the first of either before, and every message after it was ignored (#1222).
 notified_ids() {
-    jq -r --arg state "$2" '.body.data[] | select(."https://industry-fusion.com/types/v0.9/state".value == $state) | .id' "$1" | sort -u
+    jq -r --arg state "$2" '.body.data[]?
+        | select(([."https://industry-fusion.com/types/v0.9/state"] | flatten | map(.value?) | index($state)) != null)
+        | .id' "$1" | sort -u
 }
 
 # Waits up to $3 seconds until both cutters are notified with the state $2
