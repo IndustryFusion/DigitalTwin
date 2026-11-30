@@ -33,8 +33,10 @@ This service listen to the topic defined in the values file of `helmfile` in `ka
 * op - can be "update" or "upsert"
   * update is using the `entitiyOperations/update` NGSI-LD endpoint. With this endpoint existing entities can be updated.
   * upsert is using the `entitiyOperations/upsert` NGSI-LD endpoint. With this endpoint new entities can be created or an existing one can be updated.
-* overwriteOrReplace - "true" or true, "false" or fals
-  * This flag influences the behavior of the update or upsert operation. If `op=update` then it sets the `options=overwrite` parameter if it is `true`. If `op=upsert` then it sets the `options=replace` parameter if `false` and the `options=update` parameter if `true`.
+* overwriteOrReplace - "true" or true, "false" or false
+  * This flag influences the behavior of the update or upsert operation. If `op=update` then it sets the `options=overwrite` parameter if it is `true`. If `op=upsert` and it is `true`, the entities are upserted with `options=replace`. If `op=upsert` and it is `false`, the new entities are created with a batch create and the existing ones are appended to with a batch update with `options=noOverwrite`, so that no existing attribute is overwritten.
+* noForward - optional, "true" or true: the change is not forwarded back to Kafka by the debezium bridge. The bridge sets a fresh `kafkaSyncOn` attribute on every entity, by which the debezium bridge recognises the change.
+  * **Not supported:** `op=upsert` with `overwriteOrReplace=false` and `noForward=true`. Appending with `noOverwrite` keeps an existing entity's `kafkaSyncOn`, so the debezium bridge would forward the appended attributes. The bridge refuses such a message with a logged error and sends nothing (#1217).
 * entities: Array of valid [NGSI-LD](https://www.etsi.org/deliver/etsi_gs/CIM/001_099/009/01.05.01_60/gs_CIM009v010501p.pdf) entities
 
 Example request

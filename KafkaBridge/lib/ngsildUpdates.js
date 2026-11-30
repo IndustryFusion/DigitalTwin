@@ -282,6 +282,18 @@ module.exports = function NgsildUpdates (conf) {
     const overwriteOrReplace = getFlag(body.overwriteOrReplace);
     const noForward = getFlag(body.noForward);
     let result;
+    if (op === 'upsert' && !overwriteOrReplace && noForward) {
+      // Refused (#1217): noForward needs the write that changes an entity to
+      // change kafkaSyncOn too, as the debezium bridge judges every write by
+      // itself. An upsert without overwrite appends to an existing entity
+      // with noOverwrite, which keeps its kafkaSyncOn, so the appended
+      // attributes would be forwarded. Nothing sends this combination; it is
+      // refused instead of being forwarded silently.
+      logger.error('Cannot upsert entity: an upsert with overwriteOrReplace=false and noForward=true is not supported, ' +
+        'because the appended attributes would be forwarded; nothing was sent for ' +
+        JSON.stringify(entities.map(entity => entity.id)));
+      return;
+    }
     if (noForward) {
       addSyncOnAttribute(entities, syncOnAttribute, timestamp);
     }

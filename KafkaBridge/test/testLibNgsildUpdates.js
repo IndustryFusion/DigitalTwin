@@ -1037,7 +1037,7 @@ describe('Test libNgsildUpdates upsert without overwrite', function () {
     statusCode: 207,
     body: { success: entities.map(e => e.id).filter(i => !ids.includes(i)), errors: ids.map(entityId => ({ entityId, error: ALREADY })) }
   });
-  const run = async function (createAnswer, updateAnswer, overwriteOrReplace = false) {
+  const run = async function (createAnswer, updateAnswer, overwriteOrReplace = false, noForward = undefined) {
     const calls = { create: [], update: [], replace: [], errors: [] };
     const ToTest = rewire('../lib/ngsildUpdates.js');
     ToTest.__set__('Logger', function () {
@@ -1071,9 +1071,42 @@ describe('Test libNgsildUpdates upsert without overwrite', function () {
       bridgeCommon: { kafkaSyncOnAttribute: 'kafkaSyncOn' }
     };
     const ngsildUpdates = new ToTest(config);
-    await ngsildUpdates.ngsildUpdates({ op: 'upsert', entities: JSON.stringify(entities), overwriteOrReplace });
+    const message = { op: 'upsert', entities: JSON.stringify(entities), overwriteOrReplace };
+    if (noForward !== undefined) {
+      message.noForward = noForward;
+    }
+    await ngsildUpdates.ngsildUpdates(message);
     return calls;
   };
+
+  // #1217: noForward needs the write that changes an entity to change kafkaSyncOn too; an append with
+  // noOverwrite keeps the old kafkaSyncOn, so the debezium bridge would forward the appended attributes.
+  it('Should refuse an upsert without overwrite and with noForward, sending nothing', async function () {
+    for (const noForward of [true, 'true']) {
+      const calls = await run(existing(['urn:b']), { statusCode: 204 }, false, noForward);
+      calls.create.length.should.equal(0);
+      calls.update.length.should.equal(0);
+      calls.replace.length.should.equal(0);
+      calls.errors.length.should.equal(1);
+      calls.errors[0].should.include('overwriteOrReplace=false and noForward=true is not supported');
+      calls.errors[0].should.include('urn:a');
+    }
+  });
+
+  it('Should keep an upsert without overwrite and without noForward working', async function () {
+    for (const noForward of [undefined, false, 'false']) {
+      const calls = await run(existing(['urn:b']), { statusCode: 204 }, false, noForward);
+      calls.create.length.should.equal(1);
+      calls.update.length.should.equal(1);
+      calls.errors.length.should.equal(0);
+    }
+  });
+
+  it('Should keep an upsert with overwrite and noForward working', async function () {
+    const calls = await run(undefined, undefined, true, true);
+    calls.replace.length.should.equal(1);
+    calls.errors.length.should.equal(0);
+  });
 
   it('Should only create when every entity is new', async function () {
     const calls = await run({ statusCode: 201, body: ['urn:a', 'urn:b', 'urn:c'] });
