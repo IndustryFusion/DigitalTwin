@@ -111,6 +111,15 @@ FROM (
       AND (nodeType IS DISTINCT FROM '@value'
            OR attributeValue IS DISTINCT FROM 'null')
   ) AS filtered_data
+  /* A fragment that is NULL cannot be delivered either (#1214): a JSON null a
+     rule writes arrives as a SQL NULL attributeValue, which the filter above
+     does not see, and `||` with a NULL operand is NULL. LISTAGG skips NULLs,
+     so an entity with nothing else left produced a record with entities:
+     null, which the updates bridge cannot process. Filtering on the fragment
+     drops exactly what cannot be written: an entity with nothing left forms
+     no group and produces no record. A deleted ListProperty keeps its
+     fragment ("valueList":[]), so deletes are unchanged. */
+  WHERE indexagg IS NOT NULL
   GROUP BY window_start, window_end, entityId, name
 ) AS aggregated
 GROUP BY window_start, window_end, id;
