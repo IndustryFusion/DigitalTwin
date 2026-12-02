@@ -32,7 +32,7 @@ The watchdog SHALL determine when the state of the validation job was last empti
 - **THEN** the time of the restart is when the state was last emptied
 
 ### Requirement: Flink not readable
-When the watchdog can't read the validation job, because Flink doesn't answer or the statementset reports no job, it SHALL NOT judge the consistency: it SHALL neither raise nor end an inconsistency, SHALL keep posting an inconsistency it kept, and otherwise SHALL warn that the consistency can't be assessed, naming the cause, unless it reports a resync. After a long span without the job it SHALL observe anew.
+When the watchdog can't read the validation job, because Flink doesn't answer or the statementset reports no job, it SHALL NOT judge the consistency: it SHALL neither raise nor end an inconsistency, SHALL keep posting an inconsistency it kept, and otherwise SHALL warn that the consistency can't be assessed, naming the cause, unless it reports a resync.
 
 #### Scenario: Flink down with a kept inconsistency
 - **WHEN** the watchdog can't read the job while it keeps an inconsistency
@@ -46,16 +46,23 @@ When the watchdog can't read the validation job, because Flink doesn't answer or
 - **WHEN** the statementset reports no job because a resync stopped it, and the watchdog keeps no inconsistency
 - **THEN** `ValidationConsistency` reports the resync, and no inconsistency is raised
 
+### Requirement: Observing anew after Flink was not readable
+After a span without the job longer than a quarter of the deployed state TTL the watchdog SHALL observe anew; a validation without a state TTL has no such span.
+
 #### Scenario: Flink answers again
 - **WHEN** the watchdog can read the job again after it could not for more than a quarter of the TTL
 - **THEN** it observes anew from that run, and takes no gap from the time it could not read the job
+
+#### Scenario: Flink answers again without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and the watchdog can read the job again after a long span
+- **THEN** it does not observe anew, and judges on as after a skipped run
 
 #### Scenario: One unreadable run
 - **WHEN** the watchdog could not read the job or a Connect log for a shorter span
 - **THEN** it judges on as after a skipped run, so a window missed across that span is still found
 
 ### Requirement: Inconsistent validation state
-When a key can have gone longer than the deployed state TTL without a complete refresh while the job had state, the watchdog SHALL raise a critical alert `ValidationConsistency` on the statementset that does not time out, measured from the start of the previous complete refresh, or from when the state was emptied if no refresh followed it. The alert SHALL stay until the state has been emptied, also when closed by hand.
+When the deployed statementset sets a state TTL and a key can have gone longer than that TTL without a complete refresh while the job had state, the watchdog SHALL raise a critical alert `ValidationConsistency` on the statementset that does not time out, measured from the start of the previous complete refresh, or from when the state was emptied if no refresh followed it. When the statementset can't be read, the TTL SHALL be the helm value `flink.ttl`, as before.
 
 #### Scenario: A missed window
 - **WHEN** a complete refresh ends more than the TTL after the start of the previous complete refresh
@@ -64,6 +71,9 @@ When a key can have gone longer than the deployed state TTL without a complete r
 #### Scenario: No refresh within the TTL
 - **WHEN** more than the TTL has passed since the start of the last complete refresh, and none followed
 - **THEN** the alert is critical already, before any refresh comes
+
+### Requirement: An inconsistency stays until the state is emptied
+The alert of an inconsistent validation state SHALL stay until the state has been emptied, also when closed by hand.
 
 #### Scenario: The next refresh
 - **WHEN** a complete refresh follows after the window was missed
@@ -76,6 +86,13 @@ When a key can have gone longer than the deployed state TTL without a complete r
 #### Scenario: Emptied after it
 - **WHEN** the state is emptied after the window was missed, by a redeployment, a failover or a JobManager restart
 - **THEN** the inconsistency ends, and the watchdog reports the state as rebuilding
+
+### Requirement: No inconsistency without a state TTL
+When the statementset is readable and sets no state TTL, nothing expires, and the watchdog SHALL raise no new inconsistency however long ago the last complete refresh was; it SHALL say in its output that the statementset has no state ttl.
+
+#### Scenario: No state TTL
+- **WHEN** the deployed statementset sets no state TTL and the last complete refresh of every connector started far longer ago than any TTL
+- **THEN** `ValidationConsistency` is normal and reports the state as consistent, no critical `ValidationConsistency` is posted, and the output says that the statementset has no state ttl
 
 ### Requirement: Repair of an inconsistent state
 The alert of an inconsistent state SHALL name the repair: the resync of the SHACL alerts with a fresh validation job, by its command, which stops the job, empties its topics, closes the open SHACL alerts, restarts Core Services without state, starts the job and waits until a complete refresh has been processed. It SHALL say whether a checkpoint taken before the state went stale could restore a consistent state instead.
@@ -93,11 +110,25 @@ The alert of an inconsistent state SHALL name the repair: the resync of the SHAC
 - **THEN** the alert names the latest such checkpoint as a way to restore a consistent state
 
 ### Requirement: Rebuilding validation state
-When the state was emptied after the watchdog began observing and no complete refresh of every connector started after it, the watchdog SHALL report `ValidationConsistency` as a warning that names when and why the state was emptied, that no checkpoint restored it, and by when the next refresh is due. Once every connector completed a refresh that started after it, the watchdog SHALL report the state as consistent. While a resync is marked, it SHALL report the resync instead.
+When the state was emptied after the watchdog began observing and no complete refresh of every connector started after it, the watchdog SHALL report `ValidationConsistency` as a warning that names when and why the state was emptied, that no checkpoint restored it, and by when the next refresh is due.
 
 #### Scenario: After a failover
 - **WHEN** the job failed over without a checkpoint and no complete refresh followed yet
 - **THEN** the alert is a warning that says the validation is rebuilding and when the refresh is due
+
+#### Scenario: The refresh does not come
+- **WHEN** no complete refresh followed within the TTL after the state was emptied, and the deployed statementset sets a state TTL
+- **THEN** the state is inconsistent
+
+### Requirement: Rebuilding when no state TTL is set
+When the deployed statementset sets no state TTL, the warning of a rebuilding validation state SHALL instead say that no periodic refresh comes, that the Kafka Connect restarter restarts Kafka Connect when the job's state was emptied after the newest Connect pod was created, and that restarting Kafka Connect does it now, and the state SHALL NOT become inconsistent however long no refresh comes.
+
+#### Scenario: Rebuilding without a state TTL
+- **WHEN** the deployed statementset sets no state TTL, the job failed over without a checkpoint, and no complete refresh followed, long after the failover
+- **THEN** the alert is a warning that the validation is rebuilding since the failover, that no periodic refresh comes, that the Kafka Connect restarter restarts Kafka Connect when the job's state was emptied after the newest Connect pod was created, and that restarting Kafka Connect does it now, and no inconsistency is raised
+
+### Requirement: End of rebuilding
+Once every connector completed a refresh that started after the state was emptied, the watchdog SHALL report the state as consistent. While a resync is marked, it SHALL report the resync instead.
 
 #### Scenario: The refresh comes
 - **WHEN** every connector completed a refresh that started after the state was emptied, and no resync is marked
@@ -107,23 +138,27 @@ When the state was emptied after the watchdog began observing and no complete re
 - **WHEN** every connector completed a refresh that started after the state was emptied, while a resync is marked as running
 - **THEN** the alert stays a warning that reports the resync
 
-#### Scenario: The refresh does not come
-- **WHEN** no complete refresh followed within the TTL after the state was emptied
-- **THEN** the state is inconsistent
+#### Scenario: The refresh comes without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and every connector completed a refresh that started after the state was emptied
+- **THEN** the alert is normal and reports the state as consistent
 
 ### Requirement: Late refresh
-When the last complete refresh of a connector started more than half the TTL plus 240 s ago (two runs of the restarter's two-minute schedule), and less than the TTL, the watchdog SHALL report `ValidationConsistency` as a warning that names the connector and when its window closes, unless it reports a resync.
+When the deployed statementset sets a state TTL, or can't be read, and the last complete refresh of a connector started more than half the TTL plus 240 s ago (two runs of the restarter's two-minute schedule), and less than the TTL, the watchdog SHALL report `ValidationConsistency` as a warning that names the connector and when its window closes, unless it reports a resync.
 
 #### Scenario: Overdue
 - **WHEN** a connector's last complete refresh started more than half the TTL plus 240 s ago, and less than the TTL, and no resync is marked
 - **THEN** the alert is a warning naming the connector and when the window closes
+
+#### Scenario: No late refresh without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and a connector's last complete refresh started long ago
+- **THEN** no refresh is reported as late
 
 #### Scenario: Overdue during a resync
 - **WHEN** a connector's refresh is overdue while a resync is marked as running
 - **THEN** the alert reports the resync
 
 ### Requirement: Findings across runs
-The watchdog SHALL keep the refreshes it saw, when the state was last emptied and an inconsistency it raised in a ConfigMap of its own, so that a gap is judged also when the Connect pods holding the log were replaced in between. It SHALL judge only what it can know: a refresh before the first run that observed the platform SHALL NOT be taken as a gap.
+The watchdog SHALL keep the refreshes it saw, when the state was last emptied and an inconsistency it raised in a ConfigMap of its own, so that a gap is judged also when the Connect pods holding the log were replaced in between. It SHALL judge only what it can know: a refresh before the first run that observed the platform SHALL NOT be taken as a gap. Without a state TTL in the deployed statementset, no span between runs SHALL make it observe anew.
 
 #### Scenario: Installed on a running platform
 - **WHEN** the watchdog runs for the first time long after the job started
@@ -131,10 +166,10 @@ The watchdog SHALL keep the refreshes it saw, when the state was last emptied an
 
 #### Scenario: No refresh seen yet
 - **WHEN** the state was emptied before the watchdog began observing and no complete refresh is in the log
-- **THEN** `ValidationConsistency` is a warning that no complete refresh was seen yet, and the state is inconsistent once more than the TTL passed since the watchdog began observing without one
+- **THEN** `ValidationConsistency` is a warning that no complete refresh was seen yet, and, when the deployed statementset sets a state TTL, the state is inconsistent once more than the TTL passed since the watchdog began observing without one
 
 #### Scenario: A gap in the watchdog's runs
-- **WHEN** the watchdog did not run for more than a quarter of the TTL
+- **WHEN** the watchdog did not run for more than a quarter of the TTL of a deployed statementset that sets one
 - **THEN** it observes anew from that run, as on a first run, and takes no gap from the time it did not run
 
 #### Scenario: ConfigMap not readable
@@ -160,6 +195,20 @@ The watchdog SHALL report each Debezium connector feeding the validation as `Con
 - **WHEN** the connector and its tasks are `RUNNING`
 - **THEN** `ConnectorState` is normal and closes
 
+### Requirement: Connector alert with a state TTL
+When the deployed statementset sets a state TTL, or can't be read, the critical `ConnectorState` alert SHALL say that the Kafka Connect restarter restarts it and that the validation system must be restarted if it stays down longer than the state TTL, naming the TTL.
+
+#### Scenario: A failed task with a state TTL
+- **WHEN** the deployed statementset sets a state TTL and a connector reports `RUNNING` and its task `FAILED`
+- **THEN** `ConnectorState` of that connector is critical, says that the Kafka Connect restarter restarts it and that the validation system must be restarted if it stays down longer than the state TTL, and names the TTL
+
+### Requirement: Connector alert without a state TTL
+When the deployed statementset sets no state TTL, the critical `ConnectorState` alert SHALL name no TTL and SHALL say that the restarter restarts Kafka Connect while a connector or a task is `FAILED` or `UNASSIGNED`, once the pod is older than five minutes, and that the restart re-snapshots.
+
+#### Scenario: A failed task without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and a connector reports `RUNNING` and its task `FAILED`
+- **THEN** `ConnectorState` of that connector is critical, names no TTL, and says that the restarter restarts Kafka Connect while a connector or a task is `FAILED` or `UNASSIGNED`
+
 ### Requirement: Kafka Connect pods
 The watchdog SHALL report `ConnectPods` on `kafka-connect`: critical at the next run when kafka-connect has no running pod, normal while one runs or is starting. A pod created less than five minutes ago SHALL count as starting, and a run that sees no running or starting pod SHALL look once more after a short wait before it judges. When the pods can't be listed, it SHALL post nothing.
 
@@ -178,6 +227,13 @@ The watchdog SHALL report `ConnectPods` on `kafka-connect`: critical at the next
 #### Scenario: Running again
 - **WHEN** a Connect pod runs again after the alert
 - **THEN** `ConnectPods` is normal and closes
+
+### Requirement: What a critical Connect pods alert says
+When the deployed statementset sets a state TTL, or can't be read, the critical `ConnectPods` alert SHALL say that the validation system must be restarted if this lasts longer than the state TTL, naming the TTL; when it sets none, the alert SHALL name no TTL and SHALL say that nothing expires meanwhile and that a pod re-snapshots when it starts.
+
+#### Scenario: No running pod without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and kafka-connect has no running pod
+- **THEN** `ConnectPods` is critical, names no TTL, and says that a pod re-snapshots when it starts
 
 ### Requirement: The replaced pod-age check
 The watchdog SHALL post `ResyncRecency` on `kafka-connect` as normal on every run, so that an alert of the replaced pod-age check left open from before is closed.

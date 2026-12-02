@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Changed paths select the shards
-The paths a pull request changes SHALL select the shards it runs. A path that a shard's components, charts or suites are built from SHALL select that shard, a path every install depends on SHALL select every shard except those that run for their own files only (`flink-ladder` and `flink-throughput`; the helmfile and the shared helm values also select `flink-throughput`, since they render its profile), and a path the cluster never runs SHALL select none. The label `e2e-all` SHALL select every shard.
+The paths a pull request changes SHALL select the shards it runs. A path that a shard's components, charts or suites are built from SHALL select that shard, a path every install depends on SHALL select every shard except those that run for their own files only (`flink-ladder` and `flink-throughput`; the helmfile and the shared helm values also select `flink-throughput`, since they render its profile), and a path the cluster never runs SHALL select none.
 
 #### Scenario: Agent change
 - **WHEN** a pull request changes only files of the NGSI-LD agent
@@ -20,10 +20,6 @@ The paths a pull request changes SHALL select the shards it runs. A path that a 
 #### Scenario: Change the cluster never runs
 - **WHEN** a pull request changes only the SemForge SDK, the OPC UA tools or documentation
 - **THEN** no shard runs and no platform is installed
-
-#### Scenario: Every shard on request
-- **WHEN** a pull request that selects no shard carries the label `e2e-all`
-- **THEN** every shard runs, `flink-ladder` and `flink-throughput` included
 
 ## ADDED Requirements
 
@@ -67,3 +63,10 @@ The `flink-throughput` shard SHALL run for changes to the profile's environment 
 #### Scenario: The profile rendered in Build
 - **WHEN** a pull request breaks the render of the Flink cluster for `default`, `highthroughput` or `highthroughput-ci`, or adds a throughput suite that fails the shell check
 - **THEN** `Build` fails, and no platform was installed to find it
+
+### Requirement: The label `e2e-all` selects every shard
+The label `e2e-all` SHALL select every shard.
+
+#### Scenario: Every shard on request
+- **WHEN** a pull request that selects no shard carries the label `e2e-all`
+- **THEN** every shard runs, `flink-ladder` and `flink-throughput` included
