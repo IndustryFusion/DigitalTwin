@@ -82,10 +82,32 @@ flink:
   bucket: {{ .StateValues.flink.bucket }}
   haDir: recovery
   checkpointDir: checkpoints
-  # used when the validation is built with CHECKPOINT=true (incremental)
-  checkpointInterval: 30 s
+  # The checkpoint interval of the validation job: with rocksdb only when it
+  # is built with CHECKPOINT=true (incremental), with hashmap always (full
+  # checkpoints, so the highthroughput profile sets 60 s).
+  checkpointInterval: {{ .StateValues | get "flink.checkpointInterval" "30 s" }}
   savepointDir: savepoints
   defaultParalellism: {{ .StateValues.flink.defaultParalellism }}
+  # The state backend of the validation job, picked when the shacl chart is
+  # rendered: rocksdb (the default; stable with little memory) or hashmap (the
+  # opt-in highthroughput profile, environment/highthroughput.yaml; state on
+  # the TaskManager heap). See README.md, "High-throughput profile".
+  stateBackend: {{ .StateValues | get "flink.stateBackend" "rocksdb" }}
+  # The parallelism of the validation job; the other jobs keep
+  # defaultParalellism.
+  validationParallelism: {{ .StateValues | get "flink.validationParallelism" .StateValues.flink.defaultParalellism }}
+  # The TaskManagers. Flink starts one per slots-many slots the jobs need
+  # (native Kubernetes), so with one slot each it starts one per parallel
+  # instance of every job: the core services (1) plus validationParallelism.
+  # memory is the TaskManager's process size, cpu its request; the limit is
+  # cpu x cpuLimitFactor. managedMemory empty keeps Flink's share (0.4 of the
+  # Flink memory), which RocksDB needs; HashMap uses next to none of it.
+  taskmanager:
+    slots: {{ .StateValues | get "flink.taskmanager.slots" 3 }}
+    memory: {{ .StateValues | get "flink.taskmanager.memory" "2500m" | quote }}
+    cpu: {{ .StateValues | get "flink.taskmanager.cpu" 1 }}
+    cpuLimitFactor: {{ .StateValues | get "flink.taskmanager.cpuLimitFactor" "1.0" | quote }}
+    managedMemory: {{ .StateValues | get "flink.taskmanager.managedMemory" "" | quote }}
   alertWindow: '0.5'
   alertDelay: '0.001'
   ngsildUpdateWindow: '0.001'

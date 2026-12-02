@@ -14,10 +14,12 @@
 # limitations under the License.
 #
 
+import io
 import os.path
 from unittest.mock import patch
 import lib.utils as utils
 import rdflib
+import ruamel.yaml
 from rdflib import Graph, Namespace, RDF, RDFS, OWL, Literal, XSD, BNode
 
 
@@ -254,6 +256,103 @@ def test_create_yaml_view_materializes_rowtime(mock_check, mock_class):
     table = [{'id': 'STRING'}, {'ts': 'TIMESTAMP(3)'}]
     sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
     assert 'CAST(' not in sql and ' `ts` FROM' in sql
+
+
+def _render_backend(text, backend):
+    """The statementset as helm renders it for flink.stateBackend=backend,
+    emulating the one if/else block dump_statementmap writes."""
+    lines, branch = [], None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith('{{- if eq (toString .Values.flink.stateBackend) "hashmap" }}'):
+            branch = 'hashmap'
+        elif stripped == '{{- else }}':
+            branch = 'rocksdb'
+        elif stripped == '{{- end }}':
+            branch = None
+        elif branch is None or branch == backend:
+            lines.append(line)
+    return ruamel.yaml.YAML(typ='safe').load('\n'.join(lines))
+
+
+def _dump(statementset):
+    stream = io.StringIO()
+    utils.dump_statementmap(statementset, stream)
+    return stream.getvalue()
+
+
+ROCKSDB = [
+    {"state.backend": "rocksdb"},
+    {"state.backend.rocksdb.writebuffer.size": "4 mb"},
+    {"state.backend.rocksdb.use-bloom-filter": "true"},
+    {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"},
+    {"state.backend.incremental": "true"},
+    {"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"}
+]
+CHECKPOINT = {"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"}
+
+
+def test_backend_from_values_renders_rocksdb_as_before():
+    """The default (rocksdb) render is exactly the statementset use_rocksdb
+    writes, so a running validation's fingerprint does not change."""
+    for checkpointing in (False, True):
+        before = utils.create_statementmap('shacl-validation', ['t'], ['v'], ['ns/cm'], checkpointing)
+        text = _dump(utils.create_statementmap('shacl-validation', ['t'], ['v'], ['ns/cm'], checkpointing,
+                                               backend_from_values=True))
+        assert utils.STATE_BACKEND_MARKER not in text
+        assert _render_backend(text, 'rocksdb') == before
+
+
+def test_backend_from_values_renders_hashmap_without_rocksdb_options():
+    """hashmap: no RocksDB option, no incremental checkpoints, always the
+    checkpoint interval (HashMap takes full checkpoints only)."""
+    for checkpointing in (False, True):
+        text = _dump(utils.create_statementmap('shacl-validation', ['t'], ['v'], ['ns/cm'], checkpointing,
+                                               backend_from_values=True))
+        settings = _render_backend(text, 'hashmap')['spec']['sqlsettings']
+        keys = [k for setting in settings for k in setting]
+        assert {"state.backend": "hashmap"} in settings
+        assert keys.count('execution.checkpointing.interval') == 1
+        assert CHECKPOINT in settings
+        assert not any('rocksdb' in k or k == 'state.backend.incremental' for k in keys)
+        rocksdb = _render_backend(text, 'rocksdb')['spec']['sqlsettings']
+        assert rocksdb[-len(ROCKSDB) - checkpointing:] == ROCKSDB + ([CHECKPOINT] if checkpointing else [])
+        assert [k for s in rocksdb for k in s].count('execution.checkpointing.interval') == int(checkpointing)
+
+
+def test_backend_from_values_block_is_a_helm_if_else():
+    text = _dump(utils.create_statementmap('shacl-validation', [], [], ['ns/cm'], backend_from_values=True))
+    tail = text.split('table.exec.source.idle-timeout')[1].split('sqlstatementmaps')[0]
+    block = [line for line in tail.splitlines()[1:] if line.strip()]
+    assert block[0] == '  {{- if eq (toString .Values.flink.stateBackend) "hashmap" }}'
+    assert block[1] == '  - state.backend: hashmap'
+    assert '  {{- else }}' in block
+    assert block[-1] == '  {{- end }}'
+
+
+def test_no_rocksdb_has_no_backend_block():
+    """NOROCKSDB=true: no backend settings at all, as before."""
+    for checkpointing in (False, True):
+        statementset = utils.create_statementmap('shacl-validation', [], [], ['ns/cm'], checkpointing,
+                                                 use_rocksdb=False, backend_from_values=True)
+        text = _dump(statementset)
+        assert '{{- if' not in text
+        settings = statementset['spec']['sqlsettings']
+        assert not any('state.backend' in s for s in settings)
+        assert (CHECKPOINT in settings) == checkpointing
+
+
+def test_statementset_parallelism_is_a_parameter():
+    statementset = utils.create_statementmap('shacl-validation', [], [], ['ns/cm'],
+                                             parallelism='{{ .Values.flink.validationParallelism }}')
+    assert {"parallelism.default": "{{ .Values.flink.validationParallelism }}"} in statementset['spec']['sqlsettings']
+    statementset = utils.create_statementmap('shacl-validation', [], [], ['ns/cm'])
+    assert {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"} in statementset['spec']['sqlsettings']
+
+
+def test_dump_statementmap_without_marker_is_plain_yaml():
+    statementset = utils.create_statementmap('rdf-statements', [], [], ['ns/cm'], use_rocksdb=False)
+    assert ruamel.yaml.YAML(typ='safe').load(_dump(statementset)) == statementset
 
 
 def test_create_configmap():

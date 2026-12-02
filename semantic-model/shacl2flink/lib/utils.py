@@ -14,6 +14,7 @@
 # limitations under the License.
 #
 
+import io
 import os
 import hashlib
 import re
@@ -631,9 +632,89 @@ def create_configmap_generic(object_name, data, labels=None):
     return yaml_cm
 
 
+# The ROCKSDB state backend settings of the validation job.
+def rocksdb_settings():
+    return [
+        {"state.backend": "rocksdb"},
+        # 4 mb, not 64 kb: with 64 kb every few hundred records filled a
+        # memtable, and the flushes ran into write stalls (RocksDB.put blocked
+        # on fsync). Measured locally on the same job: about 41 msg/s with the
+        # old settings, 550-600 msg/s with 4 mb on one slot. The buffer is
+        # taken from the slot's managed memory, so a TaskManager with many
+        # slots and little managed memory can still stall.
+        {"state.backend.rocksdb.writebuffer.size": "4 mb"},
+        {"state.backend.rocksdb.use-bloom-filter": "true"},
+        {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"},
+        # Incremental checkpoints upload only the new SST files instead of
+        # the whole state each time.
+        {"state.backend.incremental": "true"},
+        # One transfer thread per RocksDB instance: the default pools of every
+        # stateful operator added up to about 2400 threads and kept the
+        # TaskManager's resident memory growing.
+        {"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"}
+    ]
+
+
+CHECKPOINT_INTERVAL_SETTING = {"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"}
+
+
+# The HASHMAP state backend settings (the highthroughput profile, see
+# helm/README.md): the state lives on the TaskManager's JVM heap. HashMap
+# takes only full checkpoints, so it always checkpoints, at the interval the
+# profile sets (60 s), and takes no RocksDB option.
+def hashmap_settings():
+    return [
+        {"state.backend": "hashmap"},
+        dict(CHECKPOINT_INTERVAL_SETTING)
+    ]
+
+
+# Stands in the sqlsettings of a statementset whose state backend the chart
+# picks at deploy time (backend_from_values); dump_statementmap replaces it.
+STATE_BACKEND_MARKER = '__state_backend_from_helm_values__'
+_MARKER_LINE = re.compile(r'^(?P<indent>\s*)- ' + STATE_BACKEND_MARKER + r': (?P<checkpointing>\w+)$', re.MULTILINE)
+
+
+def _helm_state_backend_block(indent, enable_checkpointing):
+    """The sqlsettings items of the state backend, chosen by the helm value
+    flink.stateBackend when the chart is rendered: hashmap or, by default,
+    rocksdb. The rocksdb branch is exactly what use_rocksdb emits; it sets
+    the checkpoint interval only when the build enables checkpointing."""
+    yaml = ruamel.yaml.YAML()
+
+    def items(settings):
+        stream = io.StringIO()
+        yaml.dump(settings, stream)
+        return [f'{indent}{line}' for line in stream.getvalue().splitlines()]
+
+    rocksdb = rocksdb_settings() + ([dict(CHECKPOINT_INTERVAL_SETTING)] if enable_checkpointing else [])
+    block = [f'{indent}{{{{- if eq (toString .Values.flink.stateBackend) "hashmap" }}}}']
+    block += items(hashmap_settings())
+    block += [f'{indent}{{{{- else }}}}']
+    block += items(rocksdb)
+    block += [f'{indent}{{{{- end }}}}']
+    return '\n'.join(block)
+
+
+def dump_statementmap(statementmap, stream):
+    """Dump a statementset as a helm template: a backend chosen at deploy
+    time (STATE_BACKEND_MARKER) becomes a block on flink.stateBackend."""
+    yaml = ruamel.yaml.YAML()
+    text = io.StringIO()
+    yaml.dump(statementmap, text)
+    stream.write(_MARKER_LINE.sub(
+        lambda m: _helm_state_backend_block(m.group('indent'), m.group('checkpointing') == 'checkpointing'),
+        text.getvalue()))
+
+
 def create_statementmap(object_name, table_object_names,
                         view_object_names, statementmaps, enable_checkpointing=False, refresh_interval=None,
-                        use_rocksdb=True):
+                        use_rocksdb=True, backend_from_values=False,
+                        parallelism="{{ .Values.flink.defaultParalellism }}"):
+    """A BeamSqlStatementSet. use_rocksdb puts the RocksDB settings in;
+    with backend_from_values as well, the chart picks the backend when it is
+    rendered (flink.stateBackend), and the statementset must be written with
+    dump_statementmap."""
     yaml_bsqls = {}
     yaml_bsqls['apiVersion'] = 'industry-fusion.com/v1alpha4'
     yaml_bsqls['kind'] = 'BeamSqlStatementSet'
@@ -685,35 +766,21 @@ def create_statementmap(object_name, table_object_names,
         {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
         {"execution.savepoint.ignore-unclaimed-state": "true"},
         {"pipeline.object-reuse": "true"},
-        {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
+        {"parallelism.default": parallelism},
         {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"}
     ]
-    if use_rocksdb:
-        spec['sqlsettings'].append({"state.backend": "rocksdb"})
-        # 4 mb, not 64 kb: with 64 kb every few hundred records filled a
-        # memtable, and the flushes ran into write stalls (RocksDB.put blocked
-        # on fsync). Measured locally on the same job: about 41 msg/s with the
-        # old settings, 550-600 msg/s with 4 mb on one slot. The buffer is
-        # taken from the slot's managed memory, so a TaskManager with many
-        # slots and little managed memory can still stall.
-        spec['sqlsettings'].append({"state.backend.rocksdb.writebuffer.size": "4 mb"})
-        spec['sqlsettings'].append({"state.backend.rocksdb.use-bloom-filter": "true"})
-        spec['sqlsettings'].append({"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"})
-        # Incremental checkpoints upload only the new SST files instead of
-        # the whole state each time.
-        spec['sqlsettings'].append({"state.backend.incremental": "true"})
-        # One transfer thread per RocksDB instance: the default pools of every
-        # stateful operator added up to about 2400 threads and kept the
-        # TaskManager's resident memory growing.
-        spec['sqlsettings'].append({"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"})
+    if use_rocksdb and backend_from_values:
+        spec['sqlsettings'].append({STATE_BACKEND_MARKER: 'checkpointing' if enable_checkpointing else 'none'})
+    elif use_rocksdb:
+        spec['sqlsettings'] += rocksdb_settings()
     # No table.exec.state.ttl: the job's state never expires. The views carry
     # live rows only, so a delete is a retraction and frees the state it held;
     # what remains is bounded by the live model plus one dedup row per key
     # ever seen. An expiring state needed a periodic Debezium re-snapshot to
     # re-feed it, and every input that must not expire needed a STATE_TTL
     # pin; both are gone.
-    if enable_checkpointing:
-        spec['sqlsettings'].append({"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"})
+    if enable_checkpointing and not (use_rocksdb and backend_from_values):
+        spec['sqlsettings'].append(dict(CHECKPOINT_INTERVAL_SETTING))
     spec['sqlstatementmaps'] = statementmaps
     spec['updateStrategy'] = "none"
     return yaml_bsqls

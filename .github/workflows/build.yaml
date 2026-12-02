@@ -338,6 +338,16 @@ jobs:
         sudo "$RUNNER_TEMP/bats-core/install.sh" /usr/local
         bats --version
         shellcheck --version
+    # The chart render tests (test/bats-unit/highthroughput-profile.bats) need
+    # the helmfile the platform installs with; helm is on the runner image.
+    - name: Install helmfile
+      run: |
+        wget -q -P "$RUNNER_TEMP" https://github.com/helmfile/helmfile/releases/download/v0.149.0/helmfile_0.149.0_linux_amd64.tar.gz
+        tar xzf "$RUNNER_TEMP/helmfile_0.149.0_linux_amd64.tar.gz" -C "$RUNNER_TEMP" helmfile
+        # not HELMFILE: deploy_validation.sh, under test here too, reads that
+        echo "RENDER_HELMFILE=$RUNNER_TEMP/helmfile" >> "$GITHUB_ENV"
+        "$RUNNER_TEMP/helmfile" --version
+        helm version
     - name: Lint the bats suites
       run: |
         cd test/bats
@@ -353,7 +363,8 @@ jobs:
           ../../semantic-model/shacl2flink/restart_connect.sh \
           ../../semantic-model/shacl2flink/validation_job.sh \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-resync/*.bats \
-          ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-deploy/*.bats
+          ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-deploy/*.bats \
+          ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/*.bats
     - name: Run the bats suites without a cluster
       run: bats test/bats-unit
 

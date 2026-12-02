@@ -241,6 +241,82 @@ helm uninstall reads the resource policy from the release's stored manifest, not
 
 Rolling `sql-core` or `shacl` back (`helm rollback`) to a revision from before this ownership is not supported: helm fails with `no KafkaTopic with the name … found`. To go back to older charts, run `helmfile apply` from the older checkout instead. That is an upgrade, and the `keep` on the live KafkaTopics stops it from deleting the topics the older charts leave out. A validation from an older checkout declares `iff.ngsild.entities` again: its `make flink-deploy` deletes the platform's entity topic and recreates it under the `shacl` release, as it did before this ownership.
 
+# High-throughput profile
+
+The SHACL validation job keeps its state in **RocksDB by default**. RocksDB runs stable with little memory, which matters on test systems, but it is disk-bound: about 70-120 attribute records/s on k3d.
+
+The high-throughput profile is **opt-in**. It runs the validation job on the **HashMap** state backend, which keeps the state on the TaskManager's JVM heap, with one slot per TaskManager. It is the helmfile environment `highthroughput`, an overlay on `environment/default.yaml` (`environment/highthroughput.yaml`):
+
+| Value | Default | `highthroughput` |
+| --- | --- | --- |
+| `flink.stateBackend` | `rocksdb` | `hashmap`: no RocksDB option, no incremental checkpoints |
+| `flink.checkpointInterval` | `30 s` (only with `CHECKPOINT=true`) | `60 s`, always: HashMap takes full checkpoints only |
+| `flink.validationParallelism` | `flink.defaultParalellism` (1) | `2` |
+| `flink.taskmanager.slots` | `3` | `1` |
+| `flink.taskmanager.memory` (process size) | `2500m` | `4000m` |
+| `flink.taskmanager.cpu` | `1` | `2` |
+| `flink.taskmanager.managedMemory` | Flink's share (RocksDB needs it) | `280m` |
+| `flink.taskmanager.cpuLimitFactor` | `1.0` | `1.0` |
+
+The validation statementset picks its backend when the shacl chart is rendered (`flink.stateBackend` in `values.yaml.gotmpl`), so the same `make helm` build serves both profiles; no separate generator build is needed. Flink starts the TaskManagers on demand, one per slot that a job needs: with the profile that is one for the core services plus `validationParallelism` for the validation.
+
+Measured on k3d with step-1 settings and one model:
+
+| Setup | Throughput |
+| --- | --- |
+| RocksDB (default) | ~70-120 records/s, disk-bound |
+| HashMap, one TaskManager with 3 slots, 2 CPU | ~830 records/s |
+| HashMap, 1 slot per TaskManager (2 CPU / 4000m, 280m managed), parallelism 2 | keeps up with ≥1600 records/s |
+| HashMap, the same, parallelism 4 | keeps up with ≥4000 records/s |
+
+With RocksDB, 2 slots on one TaskManager stalled, because the 4 mb write-buffer budget comes from each slot's managed memory.
+
+## Deploying the profile
+
+Deploy the platform **and** the validation with the same environment. `HELMFILE_ENVIRONMENT` is read by every helmfile call, including the ones that `install-platform.sh` and `make flink-deploy` run:
+
+```
+export HELMFILE_ENVIRONMENT=highthroughput
+(cd ../test && bash ./install-platform.sh -c all)
+(cd ../semantic-model/shacl2flink && make flink-deploy)
+```
+
+To switch an installed platform, undeploy the validation, apply the Flink cluster, and deploy the validation again, all with the variable set:
+
+```
+export HELMFILE_ENVIRONMENT=highthroughput
+(cd ../semantic-model/shacl2flink && make flink-undeploy)
+./helmfile -l app=flink apply
+bash ../test/wait-for-flink-jobs.sh 600
+(cd ../semantic-model/shacl2flink && make flink-deploy)
+```
+
+The validation's fingerprint includes the rendered backend, so `make flink-deploy` replaces a validation that was deployed with the other profile. A validation rendered without the variable on a profile cluster would run RocksDB with only 280m managed memory per TaskManager, too little for its write buffers.
+
+For a site other than `default`, add an environment to both `helmfile.yaml` and `helmfile-shacl.yaml` that lists the site's file and then `environment/highthroughput.yaml`, as `highthroughput` does. Raise `flink.validationParallelism` for more throughput, for example 4 (≥4000 records/s measured). Each parallel instance gets a TaskManager of its own, so plan for `validationParallelism + 1` TaskManagers. Above 4, `pipeline.max-parallelism` rises with it, which changes the key groups of the job's state.
+
+## Sizing the TaskManager heap
+
+The HashMap state lives on the task heap. **Rule: task heap ≈ 6-7 × the size of a HashMap checkpoint, plus a GC reserve.** For example, the heap after GC was about 0.9 GB for a 122 MB checkpoint. The checkpoint size is shown in the Flink UI, or by `/jobs/<job id>/checkpoints` (`latest.completed.state_size`).
+
+The task heap is roughly the process size minus 256m metaspace, 10 % JVM overhead (at least 192m), 10 % network memory (at least 64m), 256m framework heap and off-heap, and the managed memory. With 4000m and 280m managed, that is about 2.4 GB, which is enough for checkpoints up to about 300 MB. If the checkpoints grow beyond that, raise `flink.taskmanager.memory` or the parallelism: the state is spread over the parallel instances by key.
+
+## When not to use it
+
+- **Rules that aggregate over the attribute history** (SUM, MIN, COUNT and so on over all values an attribute ever had, rather than over its live value) grow the state without bound. On the heap that ends in an OutOfMemoryError, not in slower disk I/O. Keep RocksDB for them.
+- **Heavy entity-id churn.** The state keeps one deduplication row per key ever seen, and there is no state TTL, so every entity id that comes and goes adds about 2 KB of heap for good. Many short-lived ids (generated per batch, per run, and so on) add up.
+- **Memory-tight systems**, such as small test clusters. This is why RocksDB stays the default.
+
+## The K8s e2e shard
+
+The `flink-throughput` shard of K8s e2e (`.github/workflows/k8s-e2e.yaml`) installs the platform with `HELMFILE_ENVIRONMENT=highthroughput-ci`. That environment is the profile sized for a GitHub-hosted runner (4 vCPU, 16 GB): `environment/highthroughput-ci.yaml` sets 3 TaskManagers × 1792m, 128m managed memory, and a 0.5 CPU request with a limit of 2 CPU. The shard then runs `make test-flink-throughput-e2e` in `semantic-model/shacl2flink`, which:
+
+1. checks that the job runs as the profile says;
+2. runs `test-shacl-flink-scorpio-e2e`, whose results must be those of the default profile;
+3. injects 400 attribute records/s for 2 minutes into `iff.ngsild.attributes` and requires the job to catch up within 3 minutes.
+
+The shard runs for changes to the profile, to the Flink chart and to its own test, and with the label `e2e-all`.
+
 # Troubleshooting
 
 1. Keycloak instance not ready or there is no 'iff' realm. Check the keycloak realm import job, it can timeout if the postgres database does not come up on time. You can delete the job and the keycloak operator will automatically create a new one. Afterwards keycloak should come up.

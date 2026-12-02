@@ -154,8 +154,13 @@ accessible: {e}")
             configmapname = 'shacl-validation-configmap' + str(num)
             yaml.dump(utils.create_configmap(configmapname, statementset_map), fm)
             statementmap.append(f'{maps_namespace}/{configmapname}')
-        yaml.dump(utils.create_statementmap('shacl-validation', tables, views,
-                                            statementmap, enable_checkpointing, use_rocksdb=(not disable_rocksdb)), f)
+        # The chart picks the state backend at deploy time: rocksdb by
+        # default, hashmap with the highthroughput profile (helm/README.md).
+        # The validation's parallelism is a value of its own for that profile.
+        utils.dump_statementmap(utils.create_statementmap(
+            'shacl-validation', tables, views, statementmap, enable_checkpointing,
+            use_rocksdb=(not disable_rocksdb), backend_from_values=True,
+            parallelism="{{ .Values.flink.validationParallelism }}"), f)
 
     with open(os.path.join(output_folder, "shacl-validation.sqlite"), "w") as sqlitef, \
             open(os.path.join(output_folder, "shacl-constraints.postgres"), "w") as postgresf:

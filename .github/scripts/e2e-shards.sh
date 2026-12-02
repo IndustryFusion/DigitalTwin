@@ -34,7 +34,13 @@ set -euo pipefail
 # flink-ladder: shacl2flink's test-flink-e2e with SPARQL_ENGINE=ladder (alpha),
 # for changes to the ladder's own files; it has no suites of its own. The
 # nightly (k8s-tests.yaml) runs it on every change.
-SHARDS=(device broker flink flink-deploy flink-ladder)
+#
+# flink-throughput: the high-throughput deployment profile (helm/README.md,
+# HELMFILE_ENVIRONMENT=highthroughput-ci) with shacl2flink's
+# test-flink-throughput-e2e; no suites of its own. Like flink-ladder, it runs
+# for its own files only (and with e2e-all): the profile, the Flink chart that
+# renders it, and its test.
+SHARDS=(device broker flink flink-deploy flink-ladder flink-throughput)
 
 suites() {
     case "$1" in
@@ -44,6 +50,7 @@ suites() {
         flink)  echo test-core-sql-services ;;  # plus shacl2flink's test-flink-e2e
         flink-deploy) ;;                         # shacl2flink's test-flink-deploy-e2e only
         flink-ladder) ;;                          # shacl2flink's test-flink-e2e only
+        flink-throughput) ;;                      # shacl2flink's test-flink-throughput-e2e only
         *) echo "unknown shard: $1" >&2; return 1 ;;
     esac
 }
@@ -57,6 +64,8 @@ shards_for() {
         return
     fi
     case "$1" in
+        # the high-throughput profile: before the rule for every environment
+        helm/environment/highthroughput*) echo flink-throughput ;;
         # what every install and every test depends on
         .env|docker-compose.yml|Keycloak/*|\
         helm/helmfile.yaml|helm/values.yaml.gotmpl|helm/common.*|helm/env.sh|\
@@ -95,8 +104,14 @@ shards_for() {
         semantic-model/shacl2flink/tests/e2e-kms/without_shapes.py|semantic-model/shacl2flink/tests/bats/test-shacl-flink-ladder/*|\
         semantic-model/shacl2flink/tests/test_e2e_without_shapes.py|FlinkSqlGateway/sparql-udf/*)
             echo flink flink-ladder ;;
+        # the throughput test and its record source, before the rule of shacl2flink
+        semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/*|\
+        semantic-model/shacl2flink/tools/inject_attributes.py)
+            echo flink-throughput ;;
+        # the Flink chart renders the profile
+        helm/charts/flink/*) echo flink flink-deploy flink-throughput ;;
         FlinkSqlGateway/*|FlinkOperatorWithCoreServices/*|FlinkSqlServicesOperator/*|\
-        semantic-model/shacl2flink/*|helm/charts/flink/*|helm/charts/sql-core/*|\
+        semantic-model/shacl2flink/*|helm/charts/sql-core/*|\
         helm/helmfile-shacl.yaml)
             echo flink flink-deploy ;;
         *) ;;
@@ -113,8 +128,11 @@ select_shards() {
             [ -n "$path" ] || continue
             for shard in $(shards_for "$path"); do
                 if [ "$shard" = all ]; then
-                    # every shard but the ladder's: that one runs for its own files
-                    for s in "${SHARDS[@]}"; do [ "$s" = flink-ladder ] || picked[$s]=1; done
+                    # every shard but the ladder's and the throughput one's: they
+                    # run for their own files
+                    for s in "${SHARDS[@]}"; do
+                        [ "$s" = flink-ladder ] || [ "$s" = flink-throughput ] || picked[$s]=1
+                    done
                 else
                     picked[$shard]=1
                 fi

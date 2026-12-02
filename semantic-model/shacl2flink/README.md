@@ -245,6 +245,14 @@ A deploy therefore needs what the resync needs: Alerta, Core Services and the
 platform watchdog (its ConfigMap `platform-watchdog-state`), also for the
 first deployment. Without them it fails before it stops anything.
 
+The validation's state backend is picked when the shacl chart is rendered:
+RocksDB by default, HashMap with the opt-in high-throughput profile
+(`HELMFILE_ENVIRONMENT=highthroughput`, for the platform and for
+`make flink-deploy` alike). See "High-throughput profile" in
+[helm/README.md](../../helm/README.md), with the heap sizing rule and when not
+to use it. `make test-flink-throughput-e2e` tests it on a platform installed
+with that profile.
+
 Kafka Connect is restarted only once the deployed job reads entities and
 attributes, which the job reads from the latest offset: after the operator has
 taken over the statementset, its job runs with all its tasks and its readers of

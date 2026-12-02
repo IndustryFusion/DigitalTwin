@@ -85,7 +85,7 @@ select_for() {
     nightly="${BATS_TEST_DIRNAME}/../../.github/workflows/k8s-tests.yaml"
     makefile="${BATS_TEST_DIRNAME}/../../semantic-model/shacl2flink/Makefile"
     grep -q "if: matrix.shard != 'flink-deploy'" "${e2e}"
-    grep -q "matrix.shard == 'flink-deploy' && 'test-flink-deploy-e2e' || 'test-flink-e2e'" "${e2e}"
+    grep -q "matrix.shard == 'flink-deploy' && 'test-flink-deploy-e2e' || matrix.shard == 'flink-throughput' && 'test-flink-throughput-e2e' || 'test-flink-e2e'" "${e2e}"
     grep -q "make test-flink-deploy-e2e" "${nightly}"
     grep -q "make test-flink-e2e" "${nightly}"
     # the deploy suite runs in test-flink-deploy-e2e only
@@ -118,6 +118,42 @@ select_for() {
     done
     run bash "${SCRIPT}" suites flink-ladder
     [ "${status}" -eq 0 ] && [ -z "${output}" ]
+}
+
+@test "the profile's own files run the throughput shard, and only it" {
+    local path
+    for path in helm/environment/highthroughput.yaml helm/environment/highthroughput-ci.yaml \
+                semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/load.bats \
+                semantic-model/shacl2flink/tools/inject_attributes.py; do
+        run select_for "${path}"
+        [ "${output}" = '["flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
+    done
+    run bash "${SCRIPT}" suites flink-throughput
+    [ "${status}" -eq 0 ] && [ -z "${output}" ]
+}
+
+@test "a Flink chart change runs the throughput shard too, a shared file does not" {
+    run select_for helm/charts/flink/templates/flink-deployment.yaml
+    [ "${output}" = '["flink","flink-deploy","flink-throughput"]' ]
+    run select_for helm/values.yaml.gotmpl
+    [ "${output}" = '["device","broker","flink","flink-deploy"]' ]
+    run select_for semantic-model/shacl2flink/lib/utils.py
+    [ "${output}" = '["flink","flink-deploy"]' ]
+}
+
+@test "the throughput shard installs and deploys with the CI-sized profile and runs its target" {
+    e2e="${BATS_TEST_DIRNAME}/../../.github/workflows/k8s-e2e.yaml"
+    makefile="${BATS_TEST_DIRNAME}/../../semantic-model/shacl2flink/Makefile"
+    grep -q "HELMFILE_ENVIRONMENT: \${{ matrix.shard == 'flink-throughput' && 'highthroughput-ci' || 'default' }}" "${e2e}"
+    grep -q "matrix.shard != 'flink-throughput'" "${e2e}"
+    grep -q "matrix.shard == 'flink-throughput'$" "${e2e}"
+    for env in highthroughput highthroughput-ci; do
+        for helmfile in helmfile.yaml helmfile-shacl.yaml; do
+            grep -q "^  ${env}:$" "${BATS_TEST_DIRNAME}/../../helm/${helmfile}" || { echo "${env} missing in ${helmfile}"; false; }
+        done
+    done
+    run awk '/^test-flink-throughput-e2e:/{t=1; next} /^[a-z0-9-]+:/{t=0} t && /test-shacl-flink-scorpio-e2e|throughput\/(profile|load)\.bats/' "${makefile}"
+    [ "$(wc -l <<<"${output}")" -eq 3 ]
 }
 
 @test "a bridge change runs every shard the bridges are part of" {
@@ -222,7 +258,7 @@ select_for() {
 
 @test "--all selects every shard regardless of the paths" {
     run bash -c "printf 'README.md\n' | bash '${SCRIPT}' select --all"
-    [ "${output}" = '["device","broker","flink","flink-deploy","flink-ladder"]' ]
+    [ "${output}" = '["device","broker","flink","flink-deploy","flink-ladder","flink-throughput"]' ]
 }
 
 @test "no changed paths select nothing" {

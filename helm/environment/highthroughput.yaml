@@ -1,0 +1,40 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The high-throughput profile (opt-in): the validation job on the HashMap state
+# backend, one slot per TaskManager. An overlay on environment/default.yaml;
+# for another site put this file after the site's own one in an environment of
+# helmfile.yaml and helmfile-shacl.yaml. Deploy with
+# HELMFILE_ENVIRONMENT=highthroughput (README.md, "High-throughput profile").
+#
+# The state lives on the TaskManager heap. Size the heap from the HashMap
+# checkpoint: task heap ~ 6-7 x the checkpoint size, plus a GC reserve
+# (measured: ~0.9 GB heap after GC for a 122 MB checkpoint). With 4000m and
+# 280m managed memory the task heap is ~2.4 GB.
+flink:
+  stateBackend: hashmap
+  # HashMap takes only full checkpoints: a longer interval than RocksDB's.
+  checkpointInterval: 60 s
+  # Measured on k3d with 2 CPU / 4000m per TaskManager: parallelism 2 kept up
+  # with >= 1600 msg/s, 4 with >= 4000 msg/s.
+  validationParallelism: 2
+  taskmanager:
+    # One slot per TaskManager: each parallel instance gets a TaskManager,
+    # its CPU and its heap of its own.
+    slots: 1
+    memory: 4000m
+    cpu: 2
+    # HashMap uses next to no managed memory; the rest goes to the task heap.
+    managedMemory: 280m

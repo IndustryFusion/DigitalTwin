@@ -323,6 +323,28 @@ test-flink-deploy-e2e:
 		$(MAKE) flink-undeploy $(E2E_KMS_VARS); \
 		exit $$rc
 
+# test-flink-throughput-e2e: the high-throughput profile (helm/README.md) on a
+# platform installed with HELMFILE_ENVIRONMENT=highthroughput or
+# highthroughput-ci, which the deploy of the validation takes from the
+# environment as well. It deploys tests/e2e-kms, checks that the job runs as
+# the profile says (test-shacl-flink-throughput/profile.bats), runs
+# test-shacl-flink-scorpio-e2e, whose results must be those of the default
+# profile, and then a short throughput smoke test (load.bats: RATE records/s
+# into iff.ngsild.attributes for DURATION s, read within DRAIN_TIMEOUT s).
+# The flink-throughput shard of K8s e2e runs it.
+test-flink-throughput-e2e:
+	@echo deploy throwaway e2e KMS with HELMFILE_ENVIRONMENT=$${HELMFILE_ENVIRONMENT:-default}
+	$(MAKE) flink-deploy $(E2E_KMS_VARS); rc=$$?; \
+		if [ $$rc -eq 0 ]; then \
+			ln -fs ../../../../test/bats/lib tests/bats/lib || echo 'Bats framework not installed'; \
+			( cd tests/bats && bats test-shacl-flink-throughput/profile.bats ) || rc=1; \
+			( cd tests/bats && bats test-shacl-flink-scorpio-e2e ) || rc=1; \
+			( cd tests/bats && bats test-shacl-flink-throughput/load.bats ) || rc=1; \
+			rm -f tests/bats/lib; \
+		fi; \
+		$(MAKE) flink-undeploy $(E2E_KMS_VARS); \
+		exit $$rc
+
 
 test-flink-is-undeployed:
 	@echo test undeployment of helm package
@@ -391,4 +413,4 @@ fuseki-undeploy-kms:
 clean:
 	@rm -rf $(OUTPUTDIR) merged-kms
 
-.PHONY: clean restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-opcua-shapes test-pyshacl-compare
+.PHONY: clean restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare

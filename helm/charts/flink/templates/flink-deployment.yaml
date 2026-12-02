@@ -14,16 +14,27 @@ spec:
     env.java.opts.taskmanager: "-DKAFKA_BOOTSTRAP={{.Values.kafka.bootstrapServer}}"
     web.submit.enable:  "true"
     web.cancel.enable:  "true"
-    taskmanager.numberOfTaskSlots: "3"
+    taskmanager.numberOfTaskSlots: "{{ .Values.flink.taskmanager.slots }}"
     #jobmanager.rpc.address: flink-jobmanager
-    pipeline.max-parallelism: 4
+    {{- /* At least 4. It sets the key groups of the keyed state, so a running
+    validation keeps its value; only a validationParallelism above 4 raises it. */}}
+    pipeline.max-parallelism: {{ max 4 (int .Values.flink.validationParallelism) }}
     blob.server.port: 6124
     jobmanager.rpc.port: 6123
     taskmanager.rpc.port: 6122
 
     queryable-state.proxy.ports: 6125
     jobmanager.memory.process.size: 1000m
-    taskmanager.memory.process.size: 2500m
+    taskmanager.memory.process.size: {{ .Values.flink.taskmanager.memory }}
+    {{- with .Values.flink.taskmanager.managedMemory }}
+    # Managed memory is RocksDB's; the HashMap backend keeps its state on the
+    # task heap instead, which is what this takes back (README.md,
+    # "High-throughput profile").
+    taskmanager.memory.managed.size: {{ . }}
+    {{- end }}
+    {{- if ne (toString .Values.flink.taskmanager.cpuLimitFactor) "1.0" }}
+    kubernetes.taskmanager.cpu.limit-factor: {{ .Values.flink.taskmanager.cpuLimitFactor | quote }}
+    {{- end }}
     # Deploying the validation job (some 250 tasks on one TaskManager) takes
     # longer than the default RPC timeout of 10 s: the job failed over with
     # "TaskManager ... not responding after a rpcTimeout of 10000 ms" and, on
@@ -42,12 +53,14 @@ spec:
     {{ else }}
     s3.secret-key: {{ .Values.s3.userSecretKey }}
     {{ end }}
+    {{- if ne (toString .Values.flink.stateBackend) "hashmap" }}
     state.backend.rocksdb.localdir: /tmp/rocksdb
     state.backend.rocksdb.log.level: INFO_LEVEL
     state.backend.rocksdb.log.max-file-size: 10MB
     state.backend.rocksdb.log.file-num: 10
     state.backend.rocksdb.log.dir: /tmp/rocksdb/logs
     state.backend.incremental: false
+    {{- end }}
     # glibc malloc with two arenas for the TaskManager. RocksDB allocates
     # outside the JVM heap; under jemalloc with checkpoints the TaskManager's
     # resident memory kept growing in the local measurements, with glibc and
@@ -172,5 +185,5 @@ spec:
           - name: {{ .Values.pullSecretCredentials }}
   taskManager:
     resource:
-      memory: "2500m"
-      cpu: 1
+      memory: {{ .Values.flink.taskmanager.memory | quote }}
+      cpu: {{ .Values.flink.taskmanager.cpu }}

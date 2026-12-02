@@ -9,6 +9,23 @@ environments:
     - environment/production.yaml
     - common.gotmpl
     - common.yaml
+  # The opt-in high-throughput profile (README.md): HashMap state backend,
+  # one slot per TaskManager. Deploy the platform AND the validation with it
+  # (HELMFILE_ENVIRONMENT=highthroughput for both).
+  highthroughput:
+    values:
+    - environment/default.yaml
+    - environment/highthroughput.yaml
+    - common.gotmpl
+    - common.yaml
+  # The same, sized for a GitHub-hosted runner (the flink-throughput shard).
+  highthroughput-ci:
+    values:
+    - environment/default.yaml
+    - environment/highthroughput.yaml
+    - environment/highthroughput-ci.yaml
+    - common.gotmpl
+    - common.yaml
 
 releases:
 - name: postgres
