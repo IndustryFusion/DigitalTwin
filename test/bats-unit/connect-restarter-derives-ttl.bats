@@ -2,10 +2,16 @@
 # The kafka-connect restart cron re-feeds Flink state before it expires, so
 # its threshold MUST follow the deployed table.exec.state.ttl -- a hardcoded
 # copy is exactly how the two drifted apart and validations went silent
-# between resyncs. These tests run the script from the helm template against
-# a mocked kubectl, so pod ages are fabricated and nothing waits ttl/2.
+# between resyncs. Without a state TTL it restarts kafka-connect only when the
+# validation job emptied its state after the newest Connect pod was created,
+# or a connector of the validation does not run. These tests run the script
+# from the helm template against a mocked kubectl and a local HTTP server
+# standing in for the Flink REST API (so the /dev/tcp transport is exercised),
+# so pod ages and job starts are fabricated and nothing waits ttl/2.
 # (To trigger the real cron on a cluster without waiting for its schedule:
 #  kubectl create job --from=cronjob/kafka-connect-restart <name> -n iff)
+
+# shellcheck disable=SC2030,SC2031  # per-test env is intentionally test-local
 
 bats_require_minimum_version 1.5.0
 
@@ -43,8 +49,21 @@ case "$*" in
         fi
         exit 1
         ;;
+    *"get pods"*"component=jobmanager"*)
+        [ -n "${MOCK_JM_STARTED_AGO}" ] && date -u -d "-${MOCK_JM_STARTED_AGO} seconds" +%Y-%m-%dT%H:%M:%SZ
+        ;;
+    *"get pods"*"creationTimestamp"*)
+        [ "${MOCK_CONNECT_CREATED_AGO}" = "ERROR" ] && exit 1
+        [ -n "${MOCK_CONNECT_CREATED_AGO}" ] && date -u -d "-${MOCK_CONNECT_CREATED_AGO} seconds" +%Y-%m-%dT%H:%M:%SZ
+        ;;
     *"get pods"*)
         printf '%s' "${MOCK_PODS}"
+        ;;
+    *"get kafkaconnectors"*)
+        [[ "$*" =~ get\ kafkaconnectors\ ([a-z-]+) ]] || exit 1
+        var="MOCK_CONNECTOR_${BASH_REMATCH[1]//-/_}"
+        read -r connector task <<<"${!var:-RUNNING RUNNING}"
+        printf '{"status":{"connectorStatus":{"connector":{"state":"%s"},"tasks":[{"id":0,"state":"%s"}]}}}' "${connector}" "${task}"
         ;;
     *"get pod "*)
         date -u -d "-${MOCK_POD_AGE_S} seconds" +%Y-%m-%dT%H:%M:%SZ
@@ -59,10 +78,77 @@ EOF
     export PATH="${WORK}/bin:${PATH}"
     export MOCK_PODS="kafka-connect-connect-0"
     export MOCK_POD_AGE_S=100000
+    # without a state ttl: the newest Connect pod is 3000 s old
+    export MOCK_CONNECT_CREATED_AGO=3000
+    # Flink REST: answers a GET of /jobs/overview and /jobs/<id>/{checkpoints,
+    # exceptions} from ${WORK}/flink/*.json; started by start_flink only.
+    mkdir -p "${WORK}/flink"
+    cat > "${WORK}/flink.py" <<'EOF'
+import http.server
+import os
+import sys
+
+FLINK = sys.argv[1]
+DEFAULTS = {'exceptions': b'{"exceptionHistory":{"entries":[]}}',
+            'checkpoints': b'{"counts":{"completed":0,"restored":0},"latest":{}}'}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        kind = path.rstrip('/').rsplit('/', 1)[-1]
+        name = os.path.join(FLINK, kind + '.json')
+        if os.path.exists(name):
+            body = open(name, 'rb').read()
+        elif kind in DEFAULTS:
+            body = DEFAULTS[kind]
+        else:
+            self.send_response(404)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+with open(sys.argv[2], 'w') as f:
+    f.write(str(server.server_address[1]))
+server.serve_forever()
+EOF
+    export FLINK_HOST=127.0.0.1
+    # nothing listens there until start_flink
+    export FLINK_PORT=1
 }
 
 teardown() {
+    if [ -n "${FLINK_PID:-}" ]; then kill "${FLINK_PID}" 2>/dev/null || true; fi
     rm -rf "${WORK}"
+}
+
+# start_flink: the Flink REST stand-in, answering at FLINK_HOST:FLINK_PORT
+start_flink() {
+    python3 "${WORK}/flink.py" "${WORK}/flink" "${WORK}/flink.port" &
+    FLINK_PID=$!
+    for _ in $(seq 1 50); do
+        [ -s "${WORK}/flink.port" ] && break
+        sleep 0.1
+    done
+    FLINK_PORT="$(cat "${WORK}/flink.port")"
+    export FLINK_PORT
+}
+
+# job <started s ago> [<state> [<tasks running> <tasks total>]]: the
+# validation job in /jobs/overview, beside another job
+job() {
+    local start=$(( ($(date +%s) - $1) * 1000 ))
+    printf '{"jobs":[{"jid":"0123abcd","name":"iff/core-services","state":"RUNNING","start-time":%d,"tasks":{"running":1,"total":1}},{"jid":"5ca51a5f","name":"iff/shacl-validation","state":"%s","start-time":%d,"tasks":{"running":%d,"total":%d}}]}' \
+        $(( ($(date +%s) - 1) * 1000 )) "${2:-RUNNING}" "${start}" "${3:-4}" "${4:-4}" > "${WORK}/flink/overview.json"
 }
 
 @test "threshold is ttl/2 minus the safety net (ttl 600 -> 240s)" {
@@ -97,7 +183,6 @@ teardown() {
 }
 
 @test "a pod younger than the threshold is left alone" {
-    # shellcheck disable=SC2030  # per-test env is intentionally test-local
     export MOCK_POD_AGE_S=100
     MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
     [ "${status}" -eq 0 ]
@@ -106,7 +191,6 @@ teardown() {
 }
 
 @test "a pod older than the threshold is restarted via the label selector" {
-    # shellcheck disable=SC2030,SC2031  # per-test env is intentionally test-local
     export MOCK_POD_AGE_S=1000
     MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
     [ "${status}" -eq 0 ]
@@ -114,11 +198,133 @@ teardown() {
     grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
 }
 
-@test "a deployed statementset without a state ttl restarts nothing" {
-    # shellcheck disable=SC2031  # per-test env is intentionally test-local
+@test "without a state ttl and without Flink nothing is restarted" {
     export MOCK_POD_AGE_S=100000
     MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"has no state ttl"* ]]
+    [[ "${output}" == *"Flink does not answer at 127.0.0.1:1, the job is not judged, nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a job started after the newest Connect pod restarts kafka-connect" {
+    start_flink
+    job 600
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f started 2400s after the newest kafka-connect pod was created"* ]]
+    grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a job older than the newest Connect pod restarts nothing" {
+    start_flink
+    job 5000
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"kept its state since the newest kafka-connect pod was created, nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a job started within the grace after the Connect pod restarts nothing" {
+    start_flink
+    job 2950
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a job just started or not running all its tasks is waited for" {
+    start_flink
+    job 20
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"waiting until it runs with all its tasks for 60s"* ]]
+    job 600 RUNNING 3 4
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"waiting until it runs with all its tasks"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a job that is not RUNNING is not judged" {
+    start_flink
+    job 600 RESTARTING
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"no RUNNING job iff/shacl-validation, nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a failover without a checkpoint restarts kafka-connect" {
+    start_flink
+    job 5000
+    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( $(date +%s) - 300 )) > "${WORK}/flink/exceptions.json"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f failed over without a checkpoint"* ]]
+    grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a failover restored from a checkpoint restarts nothing" {
+    start_flink
+    job 5000
+    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( $(date +%s) - 300 )) > "${WORK}/flink/exceptions.json"
+    printf '{"counts":{"completed":3,"restored":1},"latest":{"restored":{"restore_timestamp":%d000}}}' $(( $(date +%s) - 290 )) > "${WORK}/flink/checkpoints.json"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a JobManager restart without a checkpoint restarts kafka-connect" {
+    start_flink
+    job 5000
+    MOCK_JM_STARTED_AGO=400 MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"restarting kafka-connect: the JobManager restarted and relaunched the job 5ca51a5f without a checkpoint"* ]]
+    grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a FAILED connector restarts kafka-connect, also without Flink" {
+    export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"restarting kafka-connect: KafkaConnector rdf-table-connector is not running (connector and tasks: RUNNING FAILED)"* ]]
+    grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
+}
+
+@test "without a state ttl an UNASSIGNED connector restarts kafka-connect" {
+    start_flink
+    job 5000
+    export MOCK_CONNECTOR_entity_table_connector="UNASSIGNED UNASSIGNED"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"KafkaConnector entity-table-connector is not running"* ]]
+    grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl a failed connector of a young Connect pod is left to start" {
+    start_flink
+    job 5000
+    export MOCK_CONNECT_CREATED_AGO=100
+    export MOCK_CONNECTOR_rdf_table_connector="FAILED FAILED"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "without a state ttl unreadable or missing Connect pods restart nothing" {
+    start_flink
+    job 600
+    MOCK_CONNECT_CREATED_AGO=ERROR MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"kafka-connect pods not readable, nothing to do"* ]]
+    MOCK_CONNECT_CREATED_AGO="" MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"no kafka-connect pod, nothing to restart"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+}
+
+@test "with a state ttl neither a new job nor a failed connector restarts a young pod" {
+    start_flink
+    job 10
+    export MOCK_POD_AGE_S=100
+    export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
+    MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"Nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+    run ! grep -q "kafkaconnectors" "${MOCK_LOG}"
 }

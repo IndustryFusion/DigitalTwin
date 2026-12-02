@@ -501,10 +501,10 @@ data:
         :
       elif [ -n "$REBUILDING" ] && [ -n "$NO_TTL" ]; then
         post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
-          "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. The state has no TTL, so no cron refreshes it: restarting kafka-connect (make restart-connect in shacl2flink) does it now."
+          "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect within minutes when the job's state was emptied after the newest Connect pod was created, and restarting kafka-connect (make restart-connect in shacl2flink) does it now."
       elif [ -n "$UNSEEN" ] && [ -n "$NO_TTL" ]; then
         post_alert warning "$STATEMENTSET" ValidationConsistency "no refresh seen yet" \
-          "NOT ASSESSED YET: no complete refresh of ${UNSEEN} seen since the watchdog began observing at $(fmt "$OBSERVING_SINCE"), and the state was emptied before that. The state has no TTL, so no cron refreshes it: restarting kafka-connect refreshes now."
+          "NOT ASSESSED YET: no complete refresh of ${UNSEEN} seen since the watchdog began observing at $(fmt "$OBSERVING_SINCE"), and the state was emptied before that. The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect when the job's state was emptied after the newest Connect pod was created, and restarting kafka-connect refreshes now."
       elif [ -n "$REBUILDING" ]; then
         post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
           "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. It is consistent again after the first complete Debezium refresh; the kafka-connect-restart cron triggers one by $(fmt $(( RESET + TTL_SECONDS / 2 ))), restarting kafka-connect does it now. Without one by $(fmt $(( RESET + TTL_SECONDS ))) the state becomes inconsistent and needs a resync with a fresh job."
@@ -583,8 +583,13 @@ data:
         # any other failure to read it says nothing about the connector
         echo "KafkaConnector ${c} not readable, ConnectorState not posted"
       elif tr ' ' '\n' <<<"$STATES" | grep -q -v '^RUNNING$' || [ "$(wc -w <<<"$STATES")" -lt 2 ]; then
+        if [ -n "$NO_TTL" ]; then
+          CONNECTOR_ADVICE="The kafka-connect-restart cronjob restarts kafka-connect while a connector or task is FAILED or UNASSIGNED, once its pod is older than 5 minutes; the restart re-snapshots, so the validation catches up. If it stays down, check the kafka-connect pods and the connector's configuration."
+        else
+          CONNECTOR_ADVICE="The kafka-connect-restart cronjob restarts it; if it stays down longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted."
+        fi
         post_alert critical "$c" ConnectorState "$STATES" \
-          "Debezium connector ${c} is not running (connector and tasks: ${STATES}): changes in the platform no longer reach the validation. The kafka-connect-restart cronjob restarts it; if it stays down longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted."
+          "Debezium connector ${c} is not running (connector and tasks: ${STATES}): changes in the platform no longer reach the validation. ${CONNECTOR_ADVICE}"
       else
         post_alert normal "$c" ConnectorState "$STATES" \
           "Debezium connector ${c} is running."
@@ -619,8 +624,13 @@ data:
         post_alert normal kafka-connect ConnectPods "$CONNECT" \
           "Kafka Connect has a ${CONNECT} pod." ;;
       none)
+        if [ -n "$NO_TTL" ]; then
+          CONNECT_ADVICE="Check the kafka-connect pods. The state has no TTL, so nothing expires meanwhile: a running pod re-snapshots when it starts, and the validation catches up."
+        else
+          CONNECT_ADVICE="Check the kafka-connect pods; if this lasts longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted."
+        fi
         post_alert critical kafka-connect ConnectPods "no running pod" \
-          "Kafka Connect has no running pod: the Debezium connectors capture no changes and no refresh can come. Check the kafka-connect pods; if this lasts longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted." ;;
+          "Kafka Connect has no running pod: the Debezium connectors capture no changes and no refresh can come. ${CONNECT_ADVICE}" ;;
       *)
         echo "kafka-connect pods not readable, ConnectPods not posted" ;;
     esac

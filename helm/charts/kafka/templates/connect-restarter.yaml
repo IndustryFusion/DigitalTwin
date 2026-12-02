@@ -17,6 +17,11 @@ rules:
 - apiGroups: ["industry-fusion.com"]
   resources: ["beamsqlstatementsets"]
   verbs: ["get", "list"]
+# without a state TTL the script restarts kafka-connect when a connector of
+# the validation does not run, read from the KafkaConnector status
+- apiGroups: ["kafka.strimzi.io"]
+  resources: ["kafkaconnectors"]
+  verbs: ["get"]
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -26,17 +31,35 @@ data:
   my-script.sh: |
     #!/bin/bash
     #
-    # Restart kafka-connect periodically so the Debezium re-snapshot re-feeds
-    # every Flink join before its state TTL expires. The refresh period is
+    # With a state TTL, restart kafka-connect periodically so the Debezium
+    # re-snapshot re-feeds every Flink join before its state TTL expires. The refresh period is
     # derived from the TTL that is ACTUALLY DEPLOYED on the shacl-validation
     # statementset -- a hardcoded copy of the TTL is exactly how the two
     # drifted apart and validations went silent between resyncs.
     #
     # A statementset WITHOUT table.exec.state.ttl keeps its state until the
     # job is replaced: the views carry only live rows, so deletes free their
-    # state and nothing has to be swept. Then there is nothing to re-feed and
-    # the script does nothing. A re-snapshot is still needed after the job's
-    # state was emptied without a checkpoint (make restart-connect).
+    # state and nothing has to be swept or re-fed periodically. Recovery is
+    # then event-driven. Postgres is the truth and Kafka only transport;
+    # checkpointing is off by default and the sources read from the latest
+    # offset, so a job whose state was emptied (a start, a failover or a
+    # relaunch by a JobManager restart, each without restoring a checkpoint)
+    # validates nothing that exists until the next Debezium re-snapshot.
+    # Without a TTL the script restarts the Connect pods, which re-snapshots,
+    # only when
+    #   (a) the RUNNING validation job (Flink job name JOB_NAME) emptied its
+    #       state later than the newest Connect pod was created plus
+    #       JOB_AFTER_CONNECT_GRACE, runs with all its tasks, and was
+    #       emptied at least JOB_SETTLE ago (so that its readers hold their
+    #       partitions), or
+    #   (b) a KafkaConnector of the validation (CONNECTORS), or one of its
+    #       tasks, is FAILED or UNASSIGNED while the newest Connect pod is
+    #       older than CONNECT_SETTLE.
+    # Otherwise it does nothing. Flink is read over HTTP with bash's /dev/tcp
+    # as the platform watchdog does (the image has jq, no curl); when Flink
+    # does not answer, (a) is not judged and nothing is restarted for it.
+    # After a restart the Connect pods are newer than the job, so (a) does
+    # not fire again for the same start.
 
     # usage: parse_duration "10d" -> 864000 ; parse_duration "5m" -> 300 ; parse_duration "3600 s" -> 3600
     parse_duration() {
@@ -59,13 +82,125 @@ data:
     }
     LABEL_SELECTOR="app.kubernetes.io/instance=kafka-connect"
     NAMESPACE="{{.Release.Namespace}}"
+    FLINK_HOST="${FLINK_HOST:-flink-jobmanager-rest}"
+    FLINK_PORT="${FLINK_PORT:-8081}"
+    JOB_NAME="${JOB_NAME:-iff/shacl-validation}"
+    CONNECTORS="${CONNECTORS:-entity-table-connector rdf-table-connector}"
+    # A job whose state was emptied at most this long after the newest Connect
+    # pod was created still reads that pod's snapshot: Connect needs longer
+    # to start its connectors and snapshot.
+    JOB_AFTER_CONNECT_GRACE=60
+    # A job emptied more recently may not hold its partitions yet, and a
+    # re-snapshot now could pass it by; the next run restarts instead.
+    JOB_SETTLE=60
+    # Connectors of a younger Connect pod may still be starting, and Strimzi
+    # may still report the state of the replaced pod.
+    CONNECT_SETTLE=300
+    NOW="${RESTARTER_NOW:-$(date +%s)}"
+
+    # http_get <path>: the body of Flink's answer, empty when unreachable.
+    http_get() {
+      timeout 10 bash -c \
+        'exec 3<>"/dev/tcp/$1/$2" || exit 1; printf "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" "$3" "$1" >&3; sed "1,/^\r$/d" <&3' \
+        _ "$FLINK_HOST" "$FLINK_PORT" "$1" 2>/dev/null
+    }
+
+    restart_connect() {  # restart_connect <reason>
+      echo "restarting kafka-connect: $1"
+      kubectl delete pod -n "$NAMESPACE" -l "$LABEL_SELECTOR" --wait=false || true
+    }
+
+    # Without a state TTL: restart kafka-connect only on (a) or (b), see the top.
+    restart_on_event() {
+      local created newest=0 t c json states overview job start_ms emptied cause
+      local checkpoints restored_ms failover_ms jm_pods jm_started jm jid all_running
+      if ! created=$(kubectl get pods -n "$NAMESPACE" -l "$LABEL_SELECTOR" \
+          -o jsonpath='{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}' 2>/dev/null); then
+        echo "kafka-connect pods not readable, nothing to do"
+        return 0
+      fi
+      for t in $created; do
+        t=$(date -u -d "$t" +%s) || continue
+        [ "$t" -gt "$newest" ] && newest=$t
+      done
+      if [ "$newest" -eq 0 ]; then
+        echo "no kafka-connect pod, nothing to restart"
+        return 0
+      fi
+      echo "newest kafka-connect pod created $(( NOW - newest ))s ago"
+
+      # (b) a connector of the validation, or a task of it, FAILED or UNASSIGNED
+      if [ $(( NOW - newest )) -ge "$CONNECT_SETTLE" ]; then
+        for c in $CONNECTORS; do
+          json=$(kubectl -n "$NAMESPACE" get kafkaconnectors "$c" -o json 2>/dev/null)
+          states=$(jq -r '[.status.connectorStatus.connector.state // empty] + [.status.connectorStatus.tasks[]?.state] | join(" ")' <<<"$json" 2>/dev/null)
+          if [ -z "$states" ]; then
+            echo "KafkaConnector ${c}: no state readable"
+          elif tr ' ' '\n' <<<"$states" | grep -q -E '^(FAILED|UNASSIGNED)$'; then
+            restart_connect "KafkaConnector ${c} is not running (connector and tasks: ${states})"
+            return 0
+          fi
+        done
+      fi
+
+      # (a) the validation job emptied its state after the newest pod was created
+      overview=$(http_get /jobs/overview)
+      if ! jq -e '.jobs' <<<"$overview" >/dev/null 2>&1; then
+        echo "Flink does not answer at ${FLINK_HOST}:${FLINK_PORT}, the job is not judged, nothing to do"
+        return 0
+      fi
+      job=$(jq -r --arg n "$JOB_NAME" '[.jobs[] | select(.name == $n and .state == "RUNNING")] | sort_by(."start-time") | last
+          | select(. != null) | "\(.jid) \(."start-time") \(.tasks.running == .tasks.total)"' <<<"$overview" 2>/dev/null)
+      if [ -z "$job" ]; then
+        echo "no RUNNING job ${JOB_NAME}, nothing to do"
+        return 0
+      fi
+      read -r jid start_ms all_running <<<"$job"
+      checkpoints=$(http_get "/jobs/${jid}/checkpoints")
+      restored_ms=$(jq -e 'select(.counts) | .latest.restored.restore_timestamp // 0' <<<"$checkpoints" 2>/dev/null)
+      failover_ms=$(http_get "/jobs/${jid}/exceptions?maxExceptions=1000" \
+        | jq -e 'select(.exceptionHistory) | [.exceptionHistory.entries[]?.timestamp] | max // 0' 2>/dev/null)
+      if ! [[ "$start_ms" =~ ^[0-9]+$ && "$restored_ms" =~ ^[0-9]+$ && "$failover_ms" =~ ^[0-9]+$ ]]; then
+        echo "Flink does not answer fully for the job ${jid}, the job is not judged, nothing to do"
+        return 0
+      fi
+      # when the state was last emptied: a start, a failover or a JobManager
+      # restart, each unless a checkpoint was restored after it
+      emptied=0
+      cause=""
+      if [ "$restored_ms" -lt "$start_ms" ]; then
+        emptied=$(( start_ms / 1000 )); cause="the job ${jid} started"
+      fi
+      if [ "$failover_ms" -gt "$start_ms" ] && [ "$restored_ms" -lt "$failover_ms" ]; then
+        emptied=$(( failover_ms / 1000 )); cause="the job ${jid} failed over without a checkpoint"
+      fi
+      if jm_pods=$(kubectl -n "$NAMESPACE" get pods -l app=flink-deployment,component=jobmanager \
+          -o jsonpath='{range .items[*]}{.status.containerStatuses[?(@.name=="flink-main-container")].state.running.startedAt}{"\n"}{end}' 2>/dev/null) \
+          && jm_started=$(sort <<<"$jm_pods" | tail -1) && [ -n "$jm_started" ]; then
+        jm=$(date -u -d "$jm_started" +%s)
+        if [ "$jm" -gt "$emptied" ] && [ "$jm" -gt $(( start_ms / 1000 )) ] && [ $(( restored_ms / 1000 )) -lt "$jm" ]; then
+          emptied=$jm; cause="the JobManager restarted and relaunched the job ${jid} without a checkpoint"
+        fi
+      else
+        echo "the JobManager's start is not readable, judging the job without it"
+      fi
+      if [ "$emptied" -le $(( newest + JOB_AFTER_CONNECT_GRACE )) ]; then
+        echo "the job ${jid} kept its state since the newest kafka-connect pod was created, nothing to do"
+      elif [ "$all_running" != "true" ] || [ $(( NOW - emptied )) -lt "$JOB_SETTLE" ]; then
+        echo "${cause} after the newest kafka-connect pod was created, waiting until it runs with all its tasks for ${JOB_SETTLE}s"
+      else
+        restart_connect "${cause} $(( emptied - newest ))s after the newest kafka-connect pod was created: its state needs a re-snapshot"
+      fi
+    }
+
 
     # 1. the deployed TTL wins; the helm value is only the fallback
     SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets shacl-validation \
         -o jsonpath='{.spec.sqlsettings}' 2>/dev/null)
     TTL_RAW=$(grep -o '"table.exec.state.ttl":"[^"]*"' <<<"$SQLSETTINGS" | head -1 | cut -d'"' -f4)
     if [ -n "$SQLSETTINGS" ] && [ -z "$TTL_RAW" ]; then
-      echo "deployed statementset has no state ttl: its state does not expire, nothing to do"
+      echo "deployed statementset has no state ttl: its state does not expire, no periodic restart"
+      restart_on_event
       exit 0
     fi
     if [ -z "$TTL_RAW" ]; then

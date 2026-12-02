@@ -38,8 +38,9 @@ set -euo pipefail
 # flink-throughput: the high-throughput deployment profile (helm/README.md,
 # install-platform.sh -e highthroughput-ci) with shacl2flink's
 # test-flink-throughput-e2e; no suites of its own. Like flink-ladder, it runs
-# for its own files only (and with e2e-all): the profile, the Flink chart that
-# renders it, and its test.
+# for its own files only (and with e2e-all): the profile, the Flink chart, the
+# helmfiles and the shared helm values that render it, the shacl2flink Makefile
+# with its target, and its test.
 SHARDS=(device broker flink flink-deploy flink-ladder flink-throughput)
 
 suites() {
@@ -66,9 +67,14 @@ shards_for() {
     case "$1" in
         # the high-throughput profile: before the rule for every environment
         helm/environment/highthroughput*) echo flink-throughput ;;
+        # the helmfile and the shared values render the profile as well
+        helm/helmfile.yaml|helm/values.yaml.gotmpl) echo all flink-throughput ;;
+        # the validation's helmfile and test-flink-throughput-e2e
+        helm/helmfile-shacl.yaml|semantic-model/shacl2flink/Makefile)
+            echo flink flink-deploy flink-throughput ;;
         # what every install and every test depends on
         .env|docker-compose.yml|Keycloak/*|\
-        helm/helmfile.yaml|helm/values.yaml.gotmpl|helm/common.*|helm/env.sh|\
+        helm/common.*|helm/env.sh|\
         helm/install_operators.sh|helm/flink-operator-values.yaml|helm/environment/*|\
         helm/charts/postgres/*|helm/charts/kafka/*|helm/charts/keycloak/*|\
         helm/charts/seaweedfs/*|helm/charts/cert-manager/*|\
@@ -111,8 +117,7 @@ shards_for() {
         # the Flink chart renders the profile
         helm/charts/flink/*) echo flink flink-deploy flink-throughput ;;
         FlinkSqlGateway/*|FlinkOperatorWithCoreServices/*|FlinkSqlServicesOperator/*|\
-        semantic-model/shacl2flink/*|helm/charts/sql-core/*|\
-        helm/helmfile-shacl.yaml)
+        semantic-model/shacl2flink/*|helm/charts/sql-core/*)
             echo flink flink-deploy ;;
         *) ;;
     esac

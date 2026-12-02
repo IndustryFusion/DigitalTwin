@@ -111,7 +111,7 @@ select_for() {
 
 @test "other shacl2flink and gateway changes do not run the ladder shard" {
     local path
-    for path in semantic-model/shacl2flink/lib/sparql_to_sql.py semantic-model/shacl2flink/Makefile \
+    for path in semantic-model/shacl2flink/lib/sparql_to_sql.py semantic-model/shacl2flink/create_rdf_table.py \
                 FlinkSqlGateway/submitjob/job.py; do
         run select_for "${path}"
         [ "${output}" = '["flink","flink-deploy"]' ] || { echo "${path}: ${output}"; false; }
@@ -135,10 +135,22 @@ select_for() {
 @test "a Flink chart change runs the throughput shard too, a shared file does not" {
     run select_for helm/charts/flink/templates/flink-deployment.yaml
     [ "${output}" = '["flink","flink-deploy","flink-throughput"]' ]
-    run select_for helm/values.yaml.gotmpl
+    run select_for helm/charts/kafka/values.yaml
     [ "${output}" = '["device","broker","flink","flink-deploy"]' ]
     run select_for semantic-model/shacl2flink/lib/utils.py
     [ "${output}" = '["flink","flink-deploy"]' ]
+}
+
+@test "the helmfiles, the shared values and the shacl2flink Makefile run the throughput shard too" {
+    local path
+    for path in helm/helmfile.yaml helm/values.yaml.gotmpl; do
+        run select_for "${path}"
+        [ "${output}" = '["device","broker","flink","flink-deploy","flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
+    done
+    for path in helm/helmfile-shacl.yaml semantic-model/shacl2flink/Makefile; do
+        run select_for "${path}"
+        [ "${output}" = '["flink","flink-deploy","flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
+    done
 }
 
 @test "the throughput shard installs and deploys with the CI-sized profile and runs its target" {
@@ -185,8 +197,7 @@ select_for() {
 
 @test "a Flink component or chart change runs only the flink and flink-deploy shards" {
     for path in FlinkSqlGateway/Dockerfile FlinkOperatorWithCoreServices/pom.xml \
-                FlinkSqlServicesOperator/beamsqlstatementsetoperator.py helm/charts/sql-core/values.yaml \
-                helm/helmfile-shacl.yaml; do
+                FlinkSqlServicesOperator/beamsqlstatementsetoperator.py helm/charts/sql-core/values.yaml; do
         run select_for "${path}"
         [ "${output}" = '["flink","flink-deploy"]' ] || { echo "${path}: ${output}"; false; }
     done
@@ -237,7 +248,7 @@ select_for() {
 }
 
 @test "shared platform files run every shard" {
-    for path in .env docker-compose.yml helm/helmfile.yaml helm/values.yaml.gotmpl .github/workflows/e2e-labels.yaml \
+    for path in .env docker-compose.yml helm/common.yaml .github/workflows/e2e-labels.yaml \
                 helm/install_operators.sh helm/flink-operator-values.yaml helm/charts/keycloak/values.yaml \
                 test/install-platform.sh test/bats/lib/utils.bash Keycloak/Dockerfile; do
         run select_for "${path}"
@@ -257,7 +268,7 @@ select_for() {
 }
 
 @test "shards are merged across paths and listed once, in a fixed order" {
-    run select_for semantic-model/shacl2flink/Makefile NgsildAgent/x.js FlinkSqlGateway/y NgsildAgent/z.js
+    run select_for semantic-model/shacl2flink/create_rdf_table.py NgsildAgent/x.js FlinkSqlGateway/y NgsildAgent/z.js
     [ "${output}" = '["device","flink","flink-deploy"]' ]
 }
 

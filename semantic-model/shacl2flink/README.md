@@ -253,6 +253,12 @@ RocksDB by default, HashMap with the opt-in high-throughput profile
 to use it. `make test-flink-throughput-e2e` tests it on a platform installed
 with that profile.
 
+Without a state TTL, rules that aggregate over the attribute history (all values
+an attribute ever had, rather than its live value) and, with
+`SPARQL_ENGINE=ladder`, the ladder over the history that runs every SPARQL query
+with an aggregate grow their state without bound on both backends, RocksDB and
+HashMap, until a later change adds a time horizon to them.
+
 Kafka Connect is restarted only once the deployed job reads entities and
 attributes, which the job reads from the latest offset: after the operator has
 taken over the statementset, its job runs with all its tasks and its readers of
@@ -260,8 +266,13 @@ the entities and attributes hold their partitions (`make restart-connect`,
 `restart_connect.sh`; in a replacement, the resync's re-snapshot). If that is
 not reached within `VALIDATION_START_TIMEOUT` seconds (1800), the restart fails,
 says what is missing and leaves Kafka Connect alone: the existing entities are
-then not validated until `make restart-connect` succeeds or the next regular
-re-snapshot.
+then not validated until `make restart-connect` succeeds or the next
+re-snapshot. With a state TTL, the `kafka-connect-restart` CronJob re-snapshots
+every half TTL. Without one it restarts Kafka Connect only when the validation
+job emptied its state (its start, a failover or a JobManager restart, each
+without a checkpoint) more than 60 s after the newest Connect pod was created
+and runs with all its tasks, or when a connector of the validation is FAILED or
+UNASSIGNED.
 
 ## Resync the SHACL alerts
 

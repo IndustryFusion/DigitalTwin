@@ -307,7 +307,7 @@ The task heap is roughly the process size minus 256m metaspace, 10 % JVM overhea
 
 ## When not to use it
 
-- **Rules that aggregate over the attribute history** (SUM, MIN, COUNT and so on over all values an attribute ever had, rather than over its live value) grow the state without bound. On the heap that ends in an OutOfMemoryError, not in slower disk I/O. Keep RocksDB for them.
+- **Rules that aggregate over the attribute history** (SUM, MIN, COUNT and so on over all values an attribute ever had, rather than over its live value, and with `SPARQL_ENGINE=ladder` every SPARQL query with an aggregate, which runs on the ladder over the history) grow the state without bound, on **both** backends, until a later change adds a time horizon to them. RocksDB only turns the failure into growing disk use and slower I/O; on the heap it ends in an OutOfMemoryError, sooner. Watch the checkpoint size, or avoid such rules on a long-running system.
 - **Heavy entity-id churn.** The state keeps one deduplication row per key ever seen, and there is no state TTL, so every entity id that comes and goes adds about 2 KB of heap for good. Many short-lived ids (generated per batch, per run, and so on) add up.
 - **Memory-tight systems**, such as small test clusters. This is why RocksDB stays the default.
 

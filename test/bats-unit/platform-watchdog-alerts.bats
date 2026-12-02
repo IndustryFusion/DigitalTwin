@@ -694,11 +694,34 @@ teardown() {
     export WATCHDOG_NOW=$(( B + 50000 ))
     run bash "${WORK}/watchdog.sh"
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
-    consistency | grep -q 'The state has no TTL, so no cron refreshes it: restarting kafka-connect'
+    consistency | grep -q 'The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect within minutes when the job.s state was emptied after the newest Connect pod was created'
     refresh $(( B + 50100 )) $(( B + 50105 ))
     export WATCHDOG_NOW=$(( B + 50200 ))
     run bash "${WORK}/watchdog.sh"
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
+}
+
+@test "without a state ttl the connector and Connect pod alerts quote no ttl and name the restarter's trigger" {
+    export MOCK_NO_TTL=1
+    export CONNECT_RECHECK_S=0
+    export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
+    export MOCK_CONNECT_POD=crashing
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[critical] rdf-table-connector/ConnectorState: RUNNING FAILED"* ]]
+    [[ "${output}" == *"[critical] kafka-connect/ConnectPods: no running pod"* ]]
+    grep '"event":"ConnectorState"' "${SINK_LOG}" | grep '"severity":"critical"' \
+        | grep -q 'restarts kafka-connect while a connector or task is FAILED or UNASSIGNED'
+    grep '"event":"ConnectPods"' "${SINK_LOG}" | grep -q 'The state has no TTL, so nothing expires meanwhile'
+    run ! grep -E '"event":"(ConnectorState|ConnectPods)".*(state TTL|3153600000)' "${SINK_LOG}"
+}
+
+@test "with a state ttl the connector and Connect pod alerts keep the ttl" {
+    export CONNECT_RECHECK_S=0
+    export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
+    export MOCK_CONNECT_POD=crashing
+    run bash "${WORK}/watchdog.sh"
+    grep '"event":"ConnectorState".*"severity":"critical"' "${SINK_LOG}" | grep -q 'longer than the state TTL (600s)'
+    grep '"event":"ConnectPods"' "${SINK_LOG}" | grep -q 'longer than the state TTL (600s)'
 }
 
 @test "a non-RUNNING statementset is critical with the state in the value" {
