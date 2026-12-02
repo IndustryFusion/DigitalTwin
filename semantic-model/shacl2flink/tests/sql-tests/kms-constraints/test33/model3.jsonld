@@ -1,0 +1,45 @@
+[
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:notTest:3",
+    "type": "https://industry-fusion.com/types/v0.9/notTest",
+    "https://industry-fusion.com/types/v0.9/level": [
+      {"type": "Property", "value": 5, "datasetId": "urn:ds:0"},
+      {"type": "Property", "value": 20, "datasetId": "urn:ds:1"}
+    ]
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:notTest:4",
+    "type": "https://industry-fusion.com/types/v0.9/notTest"
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:xoneTest:1",
+    "type": "https://industry-fusion.com/types/v0.9/xoneTest",
+    "https://industry-fusion.com/types/v0.9/level": [
+      {"type": "Property", "value": 1, "datasetId": "urn:ds:0"},
+      {"type": "Property", "value": 20, "datasetId": "urn:ds:1"}
+    ]
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:xoneTest:2",
+    "type": "https://industry-fusion.com/types/v0.9/xoneTest",
+    "https://industry-fusion.com/types/v0.9/level": [
+      {"type": "Property", "value": 7, "datasetId": "urn:ds:0"},
+      {"type": "Property", "value": 20, "datasetId": "urn:ds:1"}
+    ]
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:xoneTest:3",
+    "type": "https://industry-fusion.com/types/v0.9/xoneTest"
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:xoneTest:4",
+    "type": "https://industry-fusion.com/types/v0.9/xoneTest",
+    "https://industry-fusion.com/types/v0.9/level": {"type": "Property", "value": 3}
+  }
+]

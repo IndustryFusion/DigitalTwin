@@ -154,6 +154,9 @@ def attribute_level_context(filter_deleted=False):
         # rejected by Flink, so each base gets exactly its own list.
         'relationship_ttl_hint': ttl_pin(['A', 'D', 'C', 'G'] + list(aliases)),
         'property_ttl_hint': ttl_pin(['A', 'D', 'C'] + list(aliases)),
+        # The per-instance universe of NOT and XONE (#1176): the entities, the
+        # circuit node, the leaf naming its attribute, and the attribute joins.
+        'universe_ttl_hint': ttl_pin(['A', 'ct', 'D'] + list(aliases)),
         'deepest': deepest,
         'effective_path': effective_path,
         'parent_path': parent_path,
@@ -1489,7 +1492,8 @@ triggers, which is what lets leaves stay sparse and emit only violations.
 Connectives that fire on the ABSENCE of a violation (NOT, XONE) additionally
 need the set of focus nodes they range over, because "no member fired" is not
 observable from the trigger rows alone. Those levels are rendered with
-`needs_universe`, which re-joins the entity view. OR and AND are monotone --
+`needs_universe`, which re-joins the entity view -- and, for a node over the
+values of an attribute, that attribute's live instances (#1176). OR and AND are monotone --
 they can only fire when at least one member fired, so the resource is always
 present in the trigger table -- and are rendered without it.
 """
@@ -1558,6 +1562,46 @@ WITH
       CASE WHEN m.instanceScoped = 1 THEN m.instance ELSE '' END AS instance
     FROM member_rows AS m
   ),
+{%- else %}
+  -- 2c) What NOT and XONE are judged for: they fire when no member did, so
+  --     the trigger rows alone cannot say what they range over. A node over
+  --     the entity ranges over the live entities of its class. A node over
+  --     the values of an attribute ranges over that attribute's live
+  --     instances (#1176), read with the attribute path of a leaf below it
+  --     (scopeConstraintId). An entity without the attribute has no value to
+  --     judge and gets no verdict, as in SHACL.
+  universe AS (
+    SELECT /*+ STATE_TTL('A' = '0d', 'ct' = '0d') */
+      A.id AS resource,
+      ct.id AS target_constraint_id,
+      '' AS instance
+    FROM {{target_class}}_view AS A
+    JOIN
+      constraint_table AS ct
+      ON A.`type` = ct.targetClass
+     AND ct.circuit_level = {{ level }}
+     AND ct.operation IN ('NOT', 'XONE')
+     AND ct.instanceScoped = 0
+    WHERE IFNULL(A.`deleted`, false) IS FALSE
+    UNION ALL
+    SELECT {{ universe_ttl_hint }} DISTINCT
+      A.id AS resource,
+      ct.id AS target_constraint_id,
+      {{ instance_chain }} AS instance
+    FROM {{target_class}}_view AS A
+    JOIN
+      constraint_table AS ct
+      ON A.`type` = ct.targetClass
+     AND ct.circuit_level = {{ level }}
+     AND ct.operation IN ('NOT', 'XONE')
+     AND ct.instanceScoped = 1
+    JOIN
+      constraint_table AS D
+      ON D.id = ct.scopeConstraintId
+    {{ attribute_joins }}
+    WHERE IFNULL(A.`deleted`, false) IS FALSE
+      AND {{ deepest('id') }} IS NOT NULL
+  ),
 {%- endif %}
 
   -- 2) For each focus node and each circuit node on this level, how many
@@ -1571,13 +1615,11 @@ WITH
     -- pin constraint_table as 'D', carried on. Connectives are exactly the
     -- constraints that cannot be expressed any other way, so losing them is
     -- invisible in the alert stream: fewer alerts looks like a healthier model.
-    {%- set pins = "'comb' = '0d', 'ct' = '0d'" if needs_universe else "'g' = '0d', 'm' = '0d'" %}
+    {%- set pins = "'u' = '0d', 'comb' = '0d', 'ct' = '0d'" if needs_universe else "'g' = '0d', 'm' = '0d'" %}
     SELECT /*+ STATE_TTL({{ pins }}, 'nm' = '0d') */
 {%- if needs_universe %}
-      A.id AS resource,
-      -- NOT and XONE are judged for the entity as a whole: their universe is
-      -- the entities, not the attribute instances (a limit, see #1106).
-      '' AS instance,
+      u.resource AS resource,
+      u.instance AS instance,
       ct.id AS target_constraint_id,
       ct.operation AS operation,
       ct.severity AS severity,
@@ -1592,12 +1634,10 @@ WITH
       ct.`eventName` AS events,
       LISTAGG(DISTINCT CASE WHEN t.triggered THEN t.text ELSE NULL END, ' AND ') AS texts
       {% endif %}
-    FROM {{target_class}}_view AS A
+    FROM universe AS u
     JOIN
       constraint_table AS ct
-      ON A.`type` = ct.targetClass
-     AND ct.circuit_level = {{ level }}
-     AND ct.operation IN ('NOT', 'XONE')
+      ON ct.id = u.target_constraint_id
     JOIN
       needed AS nm
       ON nm.target_constraint_id = ct.id
@@ -1605,6 +1645,8 @@ WITH
       constraint_combination_table AS comb
       ON comb.target_constraint_id = ct.id
      AND comb.operation <> 'PUBLISH'
+    -- A member row counts for every instance its chain is a prefix of, as
+    -- for OR and AND below; a node over the entity takes them all.
     LEFT JOIN (
       -- Pre-sort the data for Calcite
       SELECT *
@@ -1612,10 +1654,12 @@ WITH
       ORDER BY event, text
     ) AS t
       ON t.constraint_id = comb.member_constraint_id
-     AND t.resource = A.id
-    WHERE IFNULL(A.`deleted`, false) IS FALSE
+     AND t.resource = u.resource
+     AND (ct.instanceScoped = 0
+          OR SUBSTR(u.instance, 1, {% if sqlite %}LENGTH{% else %}CHAR_LENGTH{% endif %}(t.instance)) = t.instance)
     GROUP BY
-      A.id,
+      u.resource,
+      u.instance,
       ct.id,
       ct.operation,
       ct.`eventName`,
@@ -3269,6 +3313,12 @@ def translate(shaclefile, knowledgefile, prefixes):
         # A node of this pass is over the values of one attribute, so it is
         # judged per instance of it (#1106); node-level ones are not.
         check['instanceScoped'] = 1
+        # A leaf below the node, whose attribute path names the instances a
+        # NOT or XONE is judged for (#1176): its own member if that is a leaf,
+        # else the leaf its member node names.
+        check['scopeConstraintId'] = (severity_object.get('scopeConstraintId')
+                                      if severity_object and severity_object.get('operation')
+                                      else severity_id)
         check['targetClass'] = target_class
         check['eventName'] = circuit_event_name(operation, focus)
         check['message'] = agreed_message(constraint_checks, members)
@@ -3472,6 +3522,9 @@ def translate(shaclefile, knowledgefile, prefixes):
     # levels are known at build time, so no recursion is needed at runtime.
     levels = sorted({check['circuit_level'] for check in constraint_checks
                      if check['circuit_level'] > 0})
+    # The attribute walk of the leaves, for the universe of NOT and XONE judged
+    # per instance (#1176); only live attributes count as instances.
+    universe_levels = attribute_level_context(filter_deleted=True)
     for level in levels:
         needs_universe = any(check['circuit_level'] == level and
                              check['operation'] in ABSENCE_FIRING_OPERATIONS
@@ -3493,7 +3546,7 @@ def translate(shaclefile, knowledgefile, prefixes):
                     level=level,
                     needs_universe=universe,
                     split_by_operation=split_by_operation,
-                    sqlite=dialect)
+                    sqlite=dialect, **universe_levels)
                 if dialect:
                     sqlite += sql_command
                 else:

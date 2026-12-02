@@ -580,10 +580,10 @@ else:
     fi
     [ "$status" -eq 0 ]
 
-    # Merely SEEING an alert proves nothing here: XONE fires on absence, so the
-    # entity alerts before its attribute even arrives. The alert must still be
-    # live after the value has landed and the pipeline settled -- that is what
-    # distinguishes "50 fails the ranges" from "the attribute was missing".
+    # The alert must still be live after the value has landed and the pipeline
+    # settled. XONE fires on the absence of a violation, and it used to alert
+    # for an entity without the attribute too (#1176); judged per instance, it
+    # alerts for the instance 50 alone.
     sleep 30
     stop_alert_capture
     result=$(final_alert_state "${TEST_XONE_BAD}")
@@ -599,12 +599,10 @@ else:
     # E2ERangeMachineShape carries sh:minCount 1 NEXT TO its sh:xone. Those
     # parameters used to be lost before extraction -- dropped outright, or
     # folded in as a third xone member -- so this asserts the count alert
-    # specifically, not merely that something alerted. The xone alerts here too
-    # (it fires on absence), which is exactly why matching on the count
-    # component rather than on "any alert" is what makes this test meaningful.
+    # specifically, not merely that something alerted.
     run wait_for_alert "${TEST_XONE_COUNT}" "CountConstraintComponent" 90
-    stop_alert_capture
     if [ "$status" -ne 0 ]; then
+        stop_alert_capture
         echo "# no count alert for the xone path; captured:" >&3
         grep "${TEST_XONE_COUNT}" ${ALERTS_OUT} >&3 || echo "# (none)" >&3
     fi
@@ -612,16 +610,29 @@ else:
 
     run grep "${TEST_XONE_COUNT}" ${ALERTS_OUT}
     [[ "${output}" == *"hasE2ERange"* ]]
+
+    # Without the attribute there is no value to judge, so the xone raises
+    # nothing (#1176): it is judged for each instance of hasE2ERange, and this
+    # entity has none. The count alert shows the entity has been validated;
+    # the xone verdict is computed in the same pass, so a settle suffices.
+    sleep 30
+    stop_alert_capture
+    if grep "${TEST_XONE_COUNT}" ${ALERTS_OUT} | grep -q "XoneConstraintComponent"; then
+        echo "# an xone alert for an entity without the attribute:" >&3
+        grep "${TEST_XONE_COUNT}" ${ALERTS_OUT} >&3
+        return 1
+    fi
 }
 
 @test "a value satisfying exactly one xone branch converges to cleared" {
     start_alert_capture
-    # Publish the entity ALONE first and wait for the alert. Publishing the
-    # attribute in the same breath let the entity be validated only once both
-    # had landed, so no alert was ever raised and "converged to clear" was
-    # trivially true against an empty stream -- green for the wrong reason.
-    # XONE fires on absence, so an entity with no hasE2ERange must alert.
+    # First a value in neither range, and wait for its alert: a satisfied xone
+    # that never alerted would converge to clear trivially, against an empty
+    # stream -- green for the wrong reason. An entity without hasE2ERange no
+    # longer serves as the transient: the xone is judged per instance of it,
+    # and has none to judge (#1176).
     publish_entity "${TEST_XONE_OK}" "${RANGE_TYPE}"
+    publish_property "${TEST_XONE_OK}" "${RANGE_PROP}" 50
     run wait_for_alert "${TEST_XONE_OK}" "XoneConstraintComponent" 90
     if [ "$status" -ne 0 ]; then
         echo "# no transient alert to converge from; captured:" >&3

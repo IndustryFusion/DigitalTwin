@@ -133,6 +133,10 @@ constraint_table = [
     # 1 for a circuit node over the values of one attribute: it is judged per
     # attribute instance (#1106). 0 for leaves and for nodes over the entity.
     {"instanceScoped": "INTEGER"},
+    # For such a node, a leaf below it: its attribute path gives the
+    # instances the node is judged for when it fires on the ABSENCE of a
+    # violation (NOT, XONE; #1176). NULL for every other row.
+    {"scopeConstraintId": "INTEGER"},
     {"targetClass": "STRING"},
 ] + [
     {column: "STRING"} for column in path_columns()
@@ -1148,6 +1152,7 @@ def init_constraint_check():
     check["operation"] = None
     check["circuit_level"] = 0
     check["instanceScoped"] = 0
+    check["scopeConstraintId"] = None
     check["targetClass"] = None
     for column in path_columns():
         check[column] = None
