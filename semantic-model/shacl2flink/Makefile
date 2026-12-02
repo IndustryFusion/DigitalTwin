@@ -223,7 +223,8 @@ restart-connect:
 # reset Core Services, start the job again, re-snapshot, wait until that is
 # processed and end the degraded state. REPLACE=checkpoint RESTORE_FROM=<path>
 # is refused until the statementset can start from a checkpoint (#1042). Needs
-# no KMS: it works on the deployed statementset. REPLACE=package, the
+# no KMS: it works on the deployed statementset; on a statementset without a
+# state TTL, REPLACE=none runs as REPLACE=fresh. REPLACE=package, the
 # replacement by a new package, is run by `make flink-deploy`, which passes
 # the install of the package (#1165).
 REPLACE ?= none

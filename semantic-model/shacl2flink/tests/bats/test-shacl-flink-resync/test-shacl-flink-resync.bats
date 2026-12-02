@@ -31,7 +31,9 @@
 #
 # Round 1 runs `make shacl-resync`, round 2 `make shacl-resync REPLACE=fresh`
 # with the alerta-bridge held back while the resync waits, so the resync
-# must wait for its marker in Alerta.
+# must wait for its marker in Alerta. The deployed statementset sets no state
+# TTL, so round 1 replaces the job with a fresh one as well, by itself: a job
+# without a state TTL passes no unchanged verdict on again.
 #
 # Driven by `make test-flink-e2e` after test-shacl-flink-e2e and
 # test-shacl-flink-scorpio-e2e, against the deployment of tests/e2e-kms. The
@@ -705,26 +707,32 @@ degraded_throughout() {
     assert_open "urn:e2e-resync-notaclass:1-${RUN_ID}" "SPARQLConstraintComponent(E2EQuerySubclassStarConstShape)"
 }
 
-@test "round 1: make shacl-resync reports its steps in order and exits 0, warning meanwhile" {
+@test "round 1: make shacl-resync on a statementset without a state ttl replaces the job, reports its steps in order and exits 0, warning meanwhile" {
     poll_consistency 1
     rc=0
     resync 1 || rc=$?
     stop_poller "${STATE}/consistency.1.pid"
     [ "${rc}" -eq 0 ] || { tail -40 "${STATE}/resync.1" | sed 's/^/#   /' >&3; false; }
-    [ "$(steps_of 1)" = "step 1/6 mark the validation degraded: started
-step 1/6 mark the validation degraded: done
-step 2/6 close the SHACL alerts: started
-step 2/6 close the SHACL alerts: done
-step 3/6 reset Core Services: started
-step 3/6 reset Core Services: done
-step 4/6 trigger a complete re-snapshot: started
-step 4/6 trigger a complete re-snapshot: done
-step 5/6 wait until the re-snapshot is processed: started
-step 5/6 wait until the re-snapshot is processed: done
-step 6/6 end the degraded state: started
-step 6/6 end the degraded state: done" ]
-    # without a replacement the validation job stays
-    [ "$(cat "${STATE}/job.after.1")" = "$(cat "${STATE}/job.before.1")" ]
+    grep -q 'sets no state ttl: its job passes no unchanged result on again, so the resync replaces it with a fresh job' "${STATE}/resync.1"
+    [ "$(steps_of 1)" = "step 1/8 mark the validation degraded: started
+step 1/8 mark the validation degraded: done
+step 2/8 stop the validation job and empty its topics: started
+step 2/8 stop the validation job and empty its topics: done
+step 3/8 close the SHACL alerts: started
+step 3/8 close the SHACL alerts: done
+step 4/8 reset Core Services: started
+step 4/8 reset Core Services: done
+step 5/8 start the validation job: started
+step 5/8 start the validation job: done
+step 6/8 trigger a complete re-snapshot: started
+step 6/8 trigger a complete re-snapshot: done
+step 7/8 wait until the re-snapshot is processed: started
+step 7/8 wait until the re-snapshot is processed: done
+step 8/8 end the degraded state: started
+step 8/8 end the degraded state: done" ]
+    # a fresh job: another job ID
+    [ -n "$(cat "${STATE}/job.after.1")" ]
+    [ "$(cat "${STATE}/job.after.1")" != "$(cat "${STATE}/job.before.1")" ]
 }
 
 @test "round 1: the alerts after the resync are those of the constraints violated now" {

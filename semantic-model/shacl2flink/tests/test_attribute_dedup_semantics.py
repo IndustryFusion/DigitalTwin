@@ -15,7 +15,8 @@
 #
 
 """
-The views are a top-1 Rank on the event time, with the write time as tie-break.
+The views are a top-1 Rank on the event time, with the write time and the
+Kafka offset as tie-breaks.
 
 `attributes_view` is what turns a stream of attribute rows into a changelog:
 one row per live attribute, ordered by event time; `entities_view` does the
@@ -36,7 +37,11 @@ only on a strictly greater key. Measured on urn:filter:1 hasStrength when the
 view had no tie-break: it latched a deleted=true row, four later re-emissions
 of the live value tied and lost, and the count constraint reported "Found 0
 properties instead of [1, 1]". So the write time `ts` is the second sort
-column: a later write wins, as it did in the Deduplicate.
+column and the Kafka offset the last: a later write wins, as it did in the
+Deduplicate. The write time alone is not enough: the records of one producer
+batch share it, and a delete and a re-creation stamped with the same
+timestamp tie on both times; only the offset, which grows with every write to
+the partition of the key, puts the later one first.
 
 Soundness. From Flink 2.1, a top-1 ROW_NUMBER whose ORDER BY is not a single
 time attribute is wrongly declared INSERT_ONLY and its retractions are
@@ -127,9 +132,22 @@ def test_both_timestamp_columns_are_still_there():
     assert 'ts' in names
 
 
-def test_the_kafka_offset_tie_break_is_gone():
-    """The write time breaks ties; no Kafka offset column is needed."""
-    assert 'offset' not in _field_names(_core_tables()['attributes'])
+def test_the_attributes_table_reads_the_kafka_offset():
+    """The offset breaks a tie of both times; it is a read-only metadata
+    column, and the SQLite table has none (its rowid takes its place)."""
+    fields = _core_tables()['attributes']
+    assert _field_value(fields, 'offset') == 'BIGINT METADATA VIRTUAL'
+    sqlite = pathlib.Path('output/core.sqlite').read_text()
+    table = sqlite.split('CREATE TABLE `attributes` (')[1].split(';')[0]
+    assert '`offset`' not in table
+
+
+def test_the_entities_table_reads_the_kafka_offset(tmp_path):
+    create_ngsild_tables.main(output_folder=str(tmp_path))
+    tables = _tables((tmp_path / 'ngsild.yaml').read_text())
+    assert _field_value(tables['entities'], 'offset') == 'BIGINT METADATA VIRTUAL'
+    sqlite = (tmp_path / 'ngsild.sqlite').read_text()
+    assert '`offset`' not in sqlite
 
 
 def test_entities_declares_a_rowtime_too(tmp_path):
@@ -170,12 +188,21 @@ def _attributes_view():
 
 
 def _order_by(statement):
-    return statement.split('ORDER BY')[1].split(')')[0].strip()
+    return statement.split('ORDER BY')[1].split(') AS rownum')[0].strip()
 
 
-def test_the_view_orders_by_the_event_time_then_the_write_time():
-    """Event time first; the write time breaks a tie for the later write."""
-    assert _order_by(_attributes_view()) == '`eventTime` DESC, `ts` DESC'
+def test_the_view_orders_by_the_event_time_then_the_write_time_then_the_offset():
+    """Event time first; the write time and then the offset break a tie for
+    the later write."""
+    assert _order_by(_attributes_view()) == '`eventTime` DESC, `ts` DESC, `offset` DESC'
+
+
+def test_the_oracle_orders_as_the_view():
+    """SQLite: the event time, the write time, then the insertion order."""
+    create_core_tables.main()
+    sqlite = pathlib.Path('output/core.sqlite').read_text()
+    view = sqlite.split('CREATE VIEW `attributes_view` AS')[1].split(';')[0]
+    assert _order_by(view) == 'COALESCE(`observedAt`, `ts`) DESC, ts DESC, rowid DESC'
 
 
 def test_the_views_are_a_rank_not_a_rowtime_deduplicate(tmp_path):
@@ -192,15 +219,19 @@ def test_the_views_are_a_rank_not_a_rowtime_deduplicate(tmp_path):
             f'{name} sorts on one column and becomes a rowtime Deduplicate: ORDER BY {order_by}'
 
 
-def test_entities_view_orders_by_ts_then_the_id(tmp_path):
-    """entities has no event time but the write time; the id makes it a Rank."""
+def test_entities_view_orders_by_ts_then_the_offset(tmp_path):
+    """entities has no event time but the write time; the offset breaks a
+    tie and makes it a Rank. It is not projected."""
     create_ngsild_tables.main(output_folder=str(tmp_path))
     views = _view_statements((tmp_path / 'ngsild.yaml').read_text())
     entities = [s for name, s in views.items() if name and 'entities' in name]
     assert entities, 'no entities view generated'
     for statement in entities:
-        assert '`offset`' not in statement
-        assert _order_by(statement) == 'ts DESC, `id`'
+        assert '`offset`' not in statement.split('FROM (')[0]
+        assert _order_by(statement) == 'ts DESC, `offset` DESC'
+    sqlite = (tmp_path / 'ngsild.sqlite').read_text()
+    view = sqlite.split('CREATE VIEW `entities_view` AS')[1].split(';')[0]
+    assert _order_by(view) == 'ts DESC, rowid DESC'
 
 
 def test_the_event_time_is_not_exposed_by_the_view():

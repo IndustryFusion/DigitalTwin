@@ -101,14 +101,17 @@ spec:
     # for a historical observation was deleted on contact.
     - 'observedAt': TIMESTAMP(3)
     - 'ts': TIMESTAMP(3) METADATA FROM 'timestamp'
-    # Declaring the watermark promotes eventTime to a ROWTIME, which is what
-    # makes attributes_view compile into Deduplicate (keep-last-row) rather
-    # than a general Rank: ties go to arrival, and the changelog is declared
-    # correctly on Flink 2.1+. Nothing windows over this table, so no operator
-    # here consumes the watermark; Deduplicate compares rowtimes and does not
-    # drop late rows, so an out-of-order event time is ordered, not discarded.
-    # COALESCE so a writer setting no observedAt (the `synced` writeback) falls
-    # back to write time instead of NULL. Mirrors create_core_tables.py.
+    # The Kafka offset, the last tie-break of attributes_view: the records of
+    # one key are in one partition, so a later write has a higher offset even
+    # when its event time and write time equal the incumbent's.
+    - 'offset': BIGINT METADATA VIRTUAL
+    # Declaring the watermark promotes eventTime to a ROWTIME, the first sort
+    # column of attributes_view. Nothing windows over this table, so no
+    # operator here consumes the watermark; the Rank compares sort keys and
+    # does not drop late rows, so an out-of-order event time is ordered, not
+    # discarded. COALESCE so a writer setting no observedAt (the `synced`
+    # writeback) falls back to write time instead of NULL. Mirrors
+    # create_core_tables.py.
     - 'eventTime': AS COALESCE(`observedAt`, `ts`)
     - 'watermark': FOR `eventTime` AS `eventTime`
   kafka:
@@ -178,16 +181,18 @@ spec:
       -- the -U that withdraws the previous value would never be emitted and
       -- every consumer would keep counting an attribute that is gone.
       -- A top-1 Rank, not a rowtime Deduplicate: the event time first, the
-      -- write time `ts` as the tie-break. With ONE rowtime sort column this
-      -- compiled into Deduplicate, whose mini-batch bundle flushes only on a
-      -- watermark from the same topic, so the last records of a burst waited
-      -- for the next record on a quiet topic. The Rank emits at once.
+      -- write time `ts` and the Kafka `offset` as the tie-breaks. With ONE
+      -- rowtime sort column this compiled into Deduplicate, whose mini-batch
+      -- bundle flushes only on a watermark from the same topic, so the last
+      -- records of a burst waited for the next record on a quiet topic. The
+      -- Rank emits at once.
       --
       -- Ties: same-instant records are real -- the bridge stamps records
-      -- lacking an observedAt with its receive time, and snapshot
-      -- re-emissions repeat their record's timestamp exactly. A Rank keeps
-      -- the INCUMBENT on a tie, so the write time breaks it: the later write
-      -- wins, as it did in the Deduplicate. Measured on urn:filter:1
+      -- lacking an observedAt with its receive time, snapshot re-emissions
+      -- repeat their record's timestamp exactly, and the records of one
+      -- producer batch share their write time. A Rank keeps the INCUMBENT on
+      -- a tie, so the write time and then the offset break it: the later
+      -- write wins, as it did in the Deduplicate. Measured on urn:filter:1
       -- hasStrength without a tie-break: the view latched a deleted=true row
       -- and four later re-emissions of the live value tied and lost.
       --
@@ -199,7 +204,7 @@ spec:
       -- Must mirror lib/utils.py create_yaml_view.
       SELECT *,
       ROW_NUMBER() OVER (PARTITION BY `id`, `datasetId`
-         ORDER BY `eventTime` DESC, `ts` DESC) AS rownum
+         ORDER BY `eventTime` DESC, `ts` DESC, `offset` DESC) AS rownum
       FROM `attributes`)
       -- Live rows only, filtered AFTER the dedup (see create_yaml_view
       -- live_only): a delete becomes a retraction downstream.

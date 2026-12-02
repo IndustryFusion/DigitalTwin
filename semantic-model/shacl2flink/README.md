@@ -266,9 +266,16 @@ re-snapshot.
 ## Resync the SHACL alerts
 
 ```bash
-make shacl-resync                  # keep the running validation job
+make shacl-resync                  # keep the running validation job, if it can
 make shacl-resync REPLACE=fresh    # replace it with a fresh job
 ```
+
+The running job can be kept only when its statementset sets a state TTL
+(`table.exec.state.ttl`): Flink's aggregates and deduplications pass an
+unchanged result on again only while state expiry is enabled. The generated
+statementset sets none, so without a TTL the re-snapshot would bring no closed
+alert of a constraint that is still violated back. On such a statementset
+`make shacl-resync` says so and runs as `REPLACE=fresh`.
 
 `REPLACE=package` replaces the validation by a new package: the steps of a
 fresh job, with the install of the package (`RESYNC_INSTALL`) between the reset

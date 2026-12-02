@@ -399,6 +399,10 @@ def create_sql_table(name, table, primary_key, dialect=SQL_DIALECT. SQL):
         for fname, ftype in field.items():
             if fname.lower() == 'watermark':
                 break
+            if (fname.lower() == 'offset' and
+                    dialect in [SQL_DIALECT.SQLITE, SQL_DIALECT.POSTGRES]):
+                # The Kafka offset; SQLite's rowid takes its place.
+                continue
             if 'metadata' in ftype.lower() and 'timestamp' in ftype.lower():
                 if dialect in [SQL_DIALECT.SQLITE, SQL_DIALECT.POSTGRES]:
                     ftype = 'DEFAULT CURRENT_TIMESTAMP'
@@ -510,19 +514,20 @@ def create_yaml_view(name, table, primary_key=None, live_only=False):
     # never advances a watermark. A second sort column makes the planner choose a top-1 Rank
     # (AppendFastStrategy), which has no bundle and emits at once.
     #
-    # The second column is the tie-break. A Rank keeps the INCUMBENT on a tie
-    # and replaces it only on a strictly greater key, while Deduplicate took
-    # the later arrival. Same-instant records are real: the bridge stamps
-    # records lacking an observedAt with its receive time, and a snapshot
-    # re-emission repeats its record's observedAt exactly. Measured on
+    # The columns after the first break a tie. A Rank keeps the INCUMBENT on
+    # a tie and replaces it only on a strictly greater key, while Deduplicate
+    # took the later arrival. Same-instant records are real: the bridge stamps
+    # records lacking an observedAt with its receive time, a snapshot
+    # re-emission repeats its record's observedAt exactly, and the records of
+    # one producer batch share their Kafka timestamp. Measured on
     # urn:filter:1 hasStrength when this was a Rank once before: the view
     # latched a deleted=true row, four later re-emissions of the live value
     # tied and lost. So where the event time is not `ts` itself, the write
-    # time `ts` (the Kafka record timestamp) breaks the tie: a later write
-    # wins, as it did in the Deduplicate. For a table whose only time is `ts`
-    # the partition key is the second column; it is constant per partition,
-    # so a tie there still keeps the incumbent, which takes two writes for the
-    # same key in the same millisecond.
+    # time `ts` (the Kafka record timestamp) breaks the tie, and the Kafka
+    # `offset` breaks a tie of both: the later write wins, as it did in the
+    # Deduplicate. The records of one key are in one partition, so its
+    # offsets increase with every write. A delete and a re-creation written
+    # with the same timestamp would otherwise keep whichever came first.
     #
     # Flink 2.1+ declares a top-1 ROW_NUMBER whose ORDER BY is not a single
     # time attribute INSERT_ONLY and drops its retractions (see
@@ -546,8 +551,13 @@ def create_yaml_view(name, table, primary_key=None, live_only=False):
     elif has('observedat'):
         order_by = "COALESCE(`observedAt`, `ts`) DESC, `ts` DESC"
     else:
-        tie_break = ', '.join(f'`{key}`' for key in (primary_key or []))
-        order_by = f"ts DESC, {tie_break}" if tie_break else "ts DESC"
+        order_by = "ts DESC"
+    if has('offset'):
+        order_by += ", `offset` DESC"
+    elif order_by == "ts DESC" and primary_key:
+        # No offset to break a tie: the partition key, constant per
+        # partition, only makes the sort two columns, hence a Rank.
+        order_by += ', ' + ', '.join(f'`{key}`' for key in primary_key)
     sqlstatement += f"\nORDER BY {order_by}) AS rownum\n"
     sqlstatement += f'FROM `{name}` )\nWHERE rownum = 1'
     if live_only:
@@ -581,6 +591,8 @@ def create_sql_view(table_name, table, primary_key=None,
         for field_name, field_type in field.items():
             if ('metadata' not in field_name.lower() and
                     field_name.lower() != "watermark" and
+                    # Kafka-only: the oracle's tie-break is its rowid
+                    field_name.lower() != "offset" and
                     field_name.lower() != "type"):
                 if first:
                     first = False
@@ -595,15 +607,16 @@ def create_sql_view(table_name, table, primary_key=None,
         else:
             sqlstatement += ','
         sqlstatement += f'`{key}`'
-    # rowid is SQLite's insertion order, so this mirrors the Kafka offset the
-    # streaming view orders by: on equal ts the later-inserted row wins. Without
-    # it a tie is resolved arbitrarily and the oracle could disagree with Flink
-    # on exactly the delete-vs-value case the tie-break exists for.
-    order_col = ('COALESCE(`observedAt`, `ts`)'
-                 if any(fn.lower() == 'observedat'
-                        for field in table for fn in field)
-                 else 'ts')
-    sqlstatement += f"\nORDER BY {order_col} DESC, rowid DESC) AS rownum\n"
+    # The order of create_yaml_view: the event time, the write time, then
+    # rowid, SQLite's insertion order, for the Kafka offset: on equal times
+    # the later-inserted row wins. Without it a tie is resolved arbitrarily
+    # and the oracle could disagree with Flink on exactly the delete-vs-value
+    # case the tie-break exists for.
+    if any(fn.lower() == 'observedat' for field in table for fn in field):
+        order_by = 'COALESCE(`observedAt`, `ts`) DESC, ts DESC'
+    else:
+        order_by = 'ts DESC'
+    sqlstatement += f"\nORDER BY {order_by}, rowid DESC) AS rownum\n"
     sqlstatement += f'FROM `{table_name}` )\nWHERE rownum = 1'
     if live_only:
         # Mirrors create_yaml_view(live_only=True): filter after the dedup.

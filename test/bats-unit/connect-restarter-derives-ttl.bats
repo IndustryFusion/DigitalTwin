@@ -106,7 +106,7 @@ teardown() {
 }
 
 @test "a pod older than the threshold is restarted via the label selector" {
-    # shellcheck disable=SC2031  # per-test env is intentionally test-local
+    # shellcheck disable=SC2030,SC2031  # per-test env is intentionally test-local
     export MOCK_POD_AGE_S=1000
     MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
     [ "${status}" -eq 0 ]

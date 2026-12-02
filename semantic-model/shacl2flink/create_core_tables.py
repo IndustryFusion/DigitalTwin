@@ -167,11 +167,18 @@ def main():
         # dedup orders by.
         {'observedAt': 'TIMESTAMP(3)'},
         {'ts': "TIMESTAMP(3) METADATA FROM 'timestamp'"},
+        # The Kafka offset: the last tie-break of attributes_view. Records of
+        # one key are in one partition, so a later write has a higher offset
+        # even when the event time and the write time are equal, which they
+        # are for records written in the same millisecond or stamped with the
+        # same explicit timestamp. Read only by the view's ORDER BY.
+        {'offset': 'BIGINT METADATA VIRTUAL'},
         # The event time as a ROWTIME attribute. attributes_view orders by it
-        # and breaks ties by the write time `ts`, which makes it a top-1 Rank
-        # rather than a rowtime Deduplicate; see create_yaml_view for why (the
-        # Deduplicate's mini-batch bundle stalls on a quiet topic) and for the
-        # Flink 2.1+ caveat of a two-column sort.
+        # and breaks ties by the write time `ts` and then the offset, which
+        # makes it a top-1 Rank rather than a rowtime Deduplicate; see
+        # create_yaml_view for why (the Deduplicate's mini-batch bundle stalls
+        # on a quiet topic) and for the Flink 2.1+ caveat of a multi-column
+        # sort.
         #
         # COALESCE, not observedAt alone: a writer that sets no observedAt --
         # the writeback stamping `synced`, for one -- would otherwise produce

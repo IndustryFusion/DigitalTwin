@@ -146,7 +146,9 @@ select_for() {
     makefile="${BATS_TEST_DIRNAME}/../../semantic-model/shacl2flink/Makefile"
     grep -q "PLATFORM_PROFILE: \${{ matrix.shard == 'flink-throughput' && 'highthroughput-ci' || 'default' }}" "${e2e}"
     # the install takes the profile as -e, the shacl2flink step (make flink-deploy) as HELMFILE_ENVIRONMENT
+    # shellcheck disable=SC2016  # the workflow text is matched literally, nothing expands
     grep -q 'install-platform.sh -l -e "$PLATFORM_PROFILE" -c all' "${e2e}"
+    # shellcheck disable=SC2016  # literal match, as above
     grep -q 'HELMFILE_ENVIRONMENT: \${{ env.PLATFORM_PROFILE }}' "${e2e}"
     grep -q "matrix.shard != 'flink-throughput'" "${e2e}"
     grep -q "matrix.shard == 'flink-throughput'$" "${e2e}"

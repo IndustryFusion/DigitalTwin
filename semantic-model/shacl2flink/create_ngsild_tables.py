@@ -81,13 +81,16 @@ def main(output_folder='output'):
         base_entity_table.append({sq("type"): "STRING"})
         base_entity_table.append({sq("deleted"): "BOOLEAN"})
         base_entity_table.append({sq("ts"): "TIMESTAMP(3) METADATA FROM 'timestamp'"})
+        # The Kafka offset, the tie-break of entities_view: Flink only, the
+        # SQLite oracle orders by its rowid instead.
+        base_entity_table.append({sq("offset"): "BIGINT METADATA VIRTUAL"})
         # Entities carry no observedAt, so their event time IS the write time.
-        # entities_view orders by `ts` and then by `id`, which makes it a
-        # top-1 Rank, not a rowtime Deduplicate (whose mini-batch bundle
-        # stalls on a quiet topic; see create_yaml_view). The id is constant
-        # per partition, so a tie in `ts` keeps the incumbent; that takes two
-        # writes of one entity in the same millisecond. Zero delay, so each
-        # record advances the watermark past itself.
+        # entities_view orders by `ts` and then by the offset, which makes it
+        # a top-1 Rank, not a rowtime Deduplicate (whose mini-batch bundle
+        # stalls on a quiet topic; see create_yaml_view). A Rank keeps the
+        # incumbent on a tie, and the bridge writes the records of one batch
+        # with the same timestamp, so the offset lets the later write win.
+        # Zero delay, so each record advances the watermark past itself.
         base_entity_table.append({sq("watermark"): "FOR `ts` AS `ts`"})
 
         base_entity_tablename = configs.kafka_topic_ngsi_prefix_name

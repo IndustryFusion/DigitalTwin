@@ -17,8 +17,16 @@
 # Brings the SHACL alerts in Alerta in line with what the deployed validation
 # finds now (`make shacl-resync`). The leaf checks write only violations, so
 # nothing overwrites an alert whose constraint is satisfied now; this closes
-# them all and lets a complete re-snapshot raise what is violated now. The
-# validation runs with a state TTL, so it passes unchanged results on again.
+# them all and lets a complete re-snapshot raise what is violated now.
+#
+# A job that keeps its validation running passes an unchanged result on again
+# only while its statementset sets a state TTL: Flink's aggregates and
+# deduplications drop a result equal to the one they emitted before unless
+# state expiry is enabled. Without a state TTL the re-snapshot changes no
+# result, so the closed alerts of constraints still violated would stay
+# closed. On such a statementset the resync therefore replaces the job with a
+# fresh one (as REPLACE=fresh), even when no replacement is asked for: a job
+# without state emits every verdict.
 #
 # Steps, in this order, each after the previous one completed:
 #
@@ -39,7 +47,9 @@
 #
 # Environment (time limits in seconds; exceeding one fails the step):
 #   NAMESPACE                  iff
-#   REPLACE                    none (default), fresh, package or checkpoint
+#   REPLACE                    none (default), fresh, package or checkpoint;
+#                              none on a statementset without a state TTL
+#                              runs as fresh
 #   RESTORE_FROM               the checkpoint or savepoint for REPLACE=checkpoint
 #   RESYNC_INSTALL             REPLACE=package: the command that installs the new
 #                              package (writes its tables, creates its statementset);
@@ -172,44 +182,48 @@ LATEST_SOURCES=${RESYNC_LATEST_SOURCES:-}
 trap cleanup_work EXIT
 
 T0=$(date +%s)
-if [ "$REPLACE" = fresh ]; then
-    STEPS=("mark the validation degraded" "stop the validation job and empty its topics"
-        "close the SHACL alerts" "reset Core Services" "start the validation job"
-        "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
-        "end the degraded state")
-elif [ "$REPLACE" = package ]; then
-    STEPS=("mark the validation degraded" "stop the validation job and empty its topics"
-        "close the SHACL alerts" "reset Core Services" "install the new package"
-        "start the new package's validation job"
-        "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
-        "end the degraded state")
-else
-    STEPS=("mark the validation degraded" "close the SHACL alerts" "reset Core Services"
-        "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
-        "end the degraded state")
-fi
-TOTAL=${#STEPS[@]}
-# The watchdog takes a resync still marked as running after this as failed:
-# the sum of what each step can take, waits and single calls, plus a margin.
-# Every step starts with a mark and a post (kubectl, Alerta's 30 s); the
-# reset waits for the job and its reader and reads three topics; the stop
-# waits for the statementset and the job and empties three topics (60 s each
-# besides two Kafka calls); the start waits for the job and its readers.
-CALL=$(( KUBECTL_TIMEOUT + 30 ))
-DEADLINE=$(( T0 + TOTAL * CALL + 2 * CONNECT_TIMEOUT \
-    + CALL + CLOSE_TIMEOUT \
-    + 2 * RESET_TIMEOUT + 4 * KUBECTL_TIMEOUT \
-    + SNAPSHOT_TIMEOUT + KUBECTL_TIMEOUT \
-    + PROCESSED_TIMEOUT + 2 * KUBECTL_TIMEOUT \
-    + KUBECTL_TIMEOUT + 300 ))
-if [ "$REPLACE" = fresh ] || [ "$REPLACE" = package ]; then
-    DEADLINE=$(( DEADLINE + 2 * STOP_TIMEOUT + 3 * (60 + 3 * KUBECTL_TIMEOUT) + SETTLE_TIMEOUT \
-        + 2 * START_TIMEOUT + 2 * KUBECTL_TIMEOUT ))
-fi
-if [ "$REPLACE" = package ]; then
-    # the install and the wait for the statementset it creates
-    DEADLINE=$(( DEADLINE + INSTALL_TIMEOUT + START_TIMEOUT ))
-fi
+# plan_steps: the steps of REPLACE and the time limit of the whole resync
+plan_steps() {
+    if [ "$REPLACE" = fresh ]; then
+        STEPS=("mark the validation degraded" "stop the validation job and empty its topics"
+            "close the SHACL alerts" "reset Core Services" "start the validation job"
+            "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
+            "end the degraded state")
+    elif [ "$REPLACE" = package ]; then
+        STEPS=("mark the validation degraded" "stop the validation job and empty its topics"
+            "close the SHACL alerts" "reset Core Services" "install the new package"
+            "start the new package's validation job"
+            "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
+            "end the degraded state")
+    else
+        STEPS=("mark the validation degraded" "close the SHACL alerts" "reset Core Services"
+            "trigger a complete re-snapshot" "wait until the re-snapshot is processed"
+            "end the degraded state")
+    fi
+    TOTAL=${#STEPS[@]}
+    # The watchdog takes a resync still marked as running after this as failed:
+    # the sum of what each step can take, waits and single calls, plus a margin.
+    # Every step starts with a mark and a post (kubectl, Alerta's 30 s); the
+    # reset waits for the job and its reader and reads three topics; the stop
+    # waits for the statementset and the job and empties three topics (60 s each
+    # besides two Kafka calls); the start waits for the job and its readers.
+    CALL=$(( KUBECTL_TIMEOUT + 30 ))
+    DEADLINE=$(( T0 + TOTAL * CALL + 2 * CONNECT_TIMEOUT \
+        + CALL + CLOSE_TIMEOUT \
+        + 2 * RESET_TIMEOUT + 4 * KUBECTL_TIMEOUT \
+        + SNAPSHOT_TIMEOUT + KUBECTL_TIMEOUT \
+        + PROCESSED_TIMEOUT + 2 * KUBECTL_TIMEOUT \
+        + KUBECTL_TIMEOUT + 300 ))
+    if [ "$REPLACE" = fresh ] || [ "$REPLACE" = package ]; then
+        DEADLINE=$(( DEADLINE + 2 * STOP_TIMEOUT + 3 * (60 + 3 * KUBECTL_TIMEOUT) + SETTLE_TIMEOUT \
+            + 2 * START_TIMEOUT + 2 * KUBECTL_TIMEOUT ))
+    fi
+    if [ "$REPLACE" = package ]; then
+        # the install and the wait for the statementset it creates
+        DEADLINE=$(( DEADLINE + INSTALL_TIMEOUT + START_TIMEOUT ))
+    fi
+}
+plan_steps
 
 # ---------------------------------------------------------------- helpers
 
@@ -313,6 +327,12 @@ step_check() {
         else
             fail "no validation statementset ${STATEMENTSET} is deployed in ${NAMESPACE}: deploy the validation first (make flink-deploy), then run the resync. Nothing has been changed."
         fi
+    elif [ "$REPLACE" = none ] && [ "$(jq -r '(.spec.sqlsettings // []) | length' <<<"$ss")" -gt 0 ] \
+        && jq -e '[(.spec.sqlsettings // [])[] | objects | has("table.exec.state.ttl")] | any | not' <<<"$ss" >/dev/null; then
+        # Read as the Kafka Connect restarter and the watchdog read it: a
+        # statementset with settings, none of them a state TTL.
+        echo "the statementset ${STATEMENTSET} sets no state ttl: its job passes no unchanged result on again, so the resync replaces it with a fresh job (REPLACE=fresh)"
+        touch "${WORK}/no_state_ttl"
     fi
     marks=$(kube get configmap "$STATE_CONFIGMAP" -o json | jq -c '.data // {}') \
         || fail "the ConfigMap ${STATE_CONFIGMAP} of the platform watchdog can't be read: deploy the alerta chart with the platform watchdog first. Nothing has been changed."
@@ -1100,6 +1120,11 @@ run_step() {
 
 run_step 0 step_check
 ENVIRONMENT=$(cat "${WORK}/environment")
+if [ -e "${WORK}/no_state_ttl" ]; then
+    REPLACE=fresh
+    COMMAND="make shacl-resync REPLACE=fresh"
+    plan_steps
+fi
 STEP_FNS=(step_mark)
 [ "$REPLACE" = fresh ] || [ "$REPLACE" = package ] && STEP_FNS+=(step_stop)
 STEP_FNS+=(step_close step_reset)

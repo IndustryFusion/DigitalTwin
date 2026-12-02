@@ -518,6 +518,60 @@ step 8/8 end the degraded state: done'
     [ -z "$(ls -A "${RESYNC_STATE_DIR}")" ]
 }
 
+# with_sqlsettings <json array>: the deployed statementset's settings
+with_sqlsettings() {
+    jq --argjson s "$1" '.spec.sqlsettings = $s' "${STATE}/ss.json" > "${STATE}/ss.new"
+    mv "${STATE}/ss.new" "${STATE}/ss.json"
+}
+
+@test "a statementset without a state ttl: without a replacement asked for, the job is replaced by a fresh one" {
+    # A job without a state TTL drops an unchanged result, so a re-snapshot
+    # under the running job would bring no closed alert back.
+    with_sqlsettings '[{"table.exec.mini-batch.enabled": "true"}, {"parallelism.default": "1"}]'
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"the statementset shacl-validation sets no state ttl: its job passes no unchanged result on again, so the resync replaces it with a fresh job (REPLACE=fresh)"* ]]
+    # said before the first step
+    [ "$(grep -n 'sets no state ttl' <<<"${output}" | cut -d: -f1)" -lt "$(grep -n '^step 1/8' <<<"${output}" | head -1 | cut -d: -f1)" ]
+    [ "$(grep '^step ' <<<"${output}")" = "${STEPS_FRESH}" ]
+    [ "$(calls "kafka-delete-records.sh")" -gt 0 ]
+    # another job ID, the same settings
+    [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-1" ]
+    jq -e '.spec.sqlsettings == [{"table.exec.mini-batch.enabled": "true"}, {"parallelism.default": "1"}]' "${STATE}/created.json"
+}
+
+@test "a statementset without a state ttl: a failure after the stop names the fresh resync" {
+    with_sqlsettings '[{"table.exec.mini-batch.enabled": "true"}]'
+    export STUB_CREATE_FAIL=1
+    run --separate-stderr bash "${SCRIPT}"
+    [ "$status" -ne 0 ]
+    # shellcheck disable=SC2154  # stderr is assigned by run --separate-stderr
+    [[ "${stderr}" == *"resync failed in step 5/8 start the validation job: the statementset shacl-validation can't be created"* ]]
+    [[ "${stderr}" == *"The SHACL validation doesn't run: its job was stopped and not started again"*"make shacl-resync REPLACE=fresh"* ]]
+}
+
+@test "a statementset with a state ttl: without a replacement the job is kept" {
+    with_sqlsettings '[{"table.exec.mini-batch.enabled": "true"}, {"table.exec.state.ttl": "3600 s"}]'
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" != *"sets no state ttl"* ]]
+    [ "$(grep '^step ' <<<"${output}")" = "${STEPS_NONE}" ]
+    [ "$(calls "beamsqlstatementset shacl-validation --wait=false")" -eq 0 ]
+    [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-0" ]
+}
+
+@test "a statementset without a state ttl: a replacement by a new package stays one" {
+    with_sqlsettings '[{"table.exec.mini-batch.enabled": "true"}]'
+    package_install
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" != *"sets no state ttl"* ]]
+    [ "$(grep '^step ' <<<"${output}")" = "${STEPS_PACKAGE}" ]
+}
+
 @test "with a fresh job: the three topics are emptied up to their end offsets, and no other topic" {
     export REPLACE=fresh
     run bash "${SCRIPT}"

@@ -53,8 +53,8 @@ def test_chart_attributes_view_matches_generator_ordering():
     """The dedup ordering is the event-time contract; the chart copy must
     carry the same clause the generator emits (see
     test_attribute_dedup_semantics for the generator side): a top-1 Rank on
-    the event time with the write time as tie-break."""
-    assert 'ORDER BY `eventTime` DESC, `ts` DESC)' in _chart_attributes_view()
+    the event time with the write time and the Kafka offset as tie-breaks."""
+    assert 'ORDER BY `eventTime` DESC, `ts` DESC, `offset` DESC)' in _chart_attributes_view()
 
 
 def _chart_attributes_table():
@@ -69,10 +69,10 @@ def _chart_attributes_table():
     return _chart_text().split('name: attributes\n')[2].split('---')[0]
 
 
-def test_chart_attributes_table_has_no_offset_column():
-    """The write time breaks ties; the offset column must not come back."""
-    assert '`offset`' not in _chart_attributes_table(), \
-        'the attributes table regained the offset tie-break column'
+def test_chart_attributes_table_reads_the_offset():
+    """The view's last tie-break, declared as the generator declares it."""
+    assert "'offset': BIGINT METADATA VIRTUAL" in _chart_attributes_table(), \
+        'the attributes table does not read the offset the view orders by'
 
 
 def test_chart_attributes_table_declares_the_event_time_rowtime():

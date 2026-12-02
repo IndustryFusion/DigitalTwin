@@ -105,6 +105,13 @@ def test_create_sql_table():
                                     utils.SQL_DIALECT.SQL)
     assert result == 'DROP TABLE IF EXISTS `name`;\nCREATE TABLE `name` \
 (\n`field` type,\n`timestamp` TIMESTAMP(3));\n'
+    # the Kafka offset: Flink only, SQLite has its rowid
+    table = [{'field': 'type'}, {'offset': 'BIGINT METADATA VIRTUAL'}]
+    result = utils.create_sql_table('name', table, None, utils.SQL_DIALECT.SQLITE)
+    assert result == 'DROP TABLE IF EXISTS `name`;\nCREATE TABLE `name` \
+(\n`field` type);\n'
+    result = utils.create_sql_table('name', table, None, utils.SQL_DIALECT.SQL)
+    assert '`offset` BIGINT METADATA VIRTUAL' in result
 
 
 @patch('lib.utils.class_to_obj_name')
@@ -255,6 +262,11 @@ def test_create_yaml_view_materializes_rowtime(mock_check, mock_class):
     sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
     assert 'CAST(`ts` AS TIMESTAMP(3)) AS `ts`' in sql
     assert 'ORDER BY ts DESC, `id`' in sql
+    # with a Kafka offset, the offset breaks the tie and is not projected
+    table = table[:3] + [{'offset': 'BIGINT METADATA VIRTUAL'}] + table[3:]
+    sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
+    assert 'ORDER BY ts DESC, `offset` DESC)' in sql
+    assert '`offset`' not in sql.split('FROM (')[0]
     table = [{'id': 'STRING'}, {'ts': 'TIMESTAMP(3)'}]
     sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
     assert 'CAST(' not in sql and ' `ts` FROM' in sql
