@@ -117,7 +117,7 @@ def test_constraint(tmp_path):
     assert found == {('u:1', 'S'): ('ok', 'All ok'), ('u:2', 'S'): ('warning', f'found {EX}OFF'),
                      # a deleted entity keeps a row, which closes its alert
                      ('u:3', 'S'): ('ok', 'All ok'), ('u:5', 'S'): ('ok', 'All ok')}
-    assert len(flink) == 1 and 'STATE_TTL' in flink[0] and flink[0].startswith('INSERT INTO alerts_bulk')
+    assert len(flink) == 1 and 'STATE_TTL' not in flink[0] and flink[0].startswith('INSERT INTO alerts_bulk')
     assert rows.startswith('INSERT INTO "rdf"') and 'urn:iff:sparql-ladder:pattern:current' in rows
     assert 'entities-view' in views and 'rdf' in tables
 
@@ -167,7 +167,7 @@ def test_aggregate(tmp_path):
     sql, (flink, _, _), _ = build(tmp_path, shape(query, 'rule'))
     db = execute(sql, [('u:1', 'Machine')], [('u:1', 'num', 'V', '3'), ('u:1', 'num', 'V', '4')])
     assert db.execute('SELECT attributeValue FROM attributes_insert_filter').fetchall() == [('14',)]
-    # attribute history is unbounded: no join which sees it may be pinned
+    # attribute history is unbounded: it must not enter the joins over the live model
     assert 'history_o1' in flink[0] and 'STATE_TTL' not in flink[0] and 'FROM attributes WHERE' in flink[0]
 
 

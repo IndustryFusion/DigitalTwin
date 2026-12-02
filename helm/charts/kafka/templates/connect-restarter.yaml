@@ -31,6 +31,12 @@ data:
     # derived from the TTL that is ACTUALLY DEPLOYED on the shacl-validation
     # statementset -- a hardcoded copy of the TTL is exactly how the two
     # drifted apart and validations went silent between resyncs.
+    #
+    # A statementset WITHOUT table.exec.state.ttl keeps its state until the
+    # job is replaced: the views carry only live rows, so deletes free their
+    # state and nothing has to be swept. Then there is nothing to re-feed and
+    # the script does nothing. A re-snapshot is still needed after the job's
+    # state was emptied without a checkpoint (make restart-connect).
 
     # usage: parse_duration "10d" -> 864000 ; parse_duration "5m" -> 300 ; parse_duration "3600 s" -> 3600
     parse_duration() {
@@ -55,9 +61,13 @@ data:
     NAMESPACE="{{.Release.Namespace}}"
 
     # 1. the deployed TTL wins; the helm value is only the fallback
-    TTL_RAW=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets shacl-validation \
-        -o jsonpath='{.spec.sqlsettings}' 2>/dev/null \
-      | grep -o '"table.exec.state.ttl":"[^"]*"' | head -1 | cut -d'"' -f4)
+    SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets shacl-validation \
+        -o jsonpath='{.spec.sqlsettings}' 2>/dev/null)
+    TTL_RAW=$(grep -o '"table.exec.state.ttl":"[^"]*"' <<<"$SQLSETTINGS" | head -1 | cut -d'"' -f4)
+    if [ -n "$SQLSETTINGS" ] && [ -z "$TTL_RAW" ]; then
+      echo "deployed statementset has no state ttl: its state does not expire, nothing to do"
+      exit 0
+    fi
     if [ -z "$TTL_RAW" ]; then
       TTL_RAW="{{ .Values.flink.ttl }}"
       echo "statementset not readable, falling back to helm value $TTL_RAW"

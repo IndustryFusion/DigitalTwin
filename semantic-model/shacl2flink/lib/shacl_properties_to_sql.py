@@ -133,27 +133,8 @@ def attribute_level_context(filter_deleted=False):
         instance_term(level, columns[level + 1])
         for level in range(len(columns) - 1)) or "''"
 
-    def ttl_pin(alias_names):
-        pins = ', '.join(f"'{a}' = '0d'" for a in alias_names)
-        return f"/*+ STATE_TTL({pins}) */"
-
     return {
         'attribute_joins': '\n            '.join(joins),
-        # Pin EVERY side of the base join, not just the constraint table.
-        # The inputs are deduplicated changelogs -- one live row per key --
-        # so this state is bounded by the number of live attributes, not by
-        # stream length. Left unpinned it expires under
-        # table.exec.state.ttl, and an expired join is dead for good:
-        # measured with per-vertex counters, a full debezium re-snapshot
-        # (~560 records) flowed into the expired joins and they emitted
-        # nothing, because the dedup rank folds identical re-publications
-        # into no-ops that never refresh downstream state.
-        # Aliases differ per base: the relationship base reads the entity
-        # class check as C and the subclass closure as G; the property base
-        # reads rdf as C. A hint naming an alias absent from the block is
-        # rejected by Flink, so each base gets exactly its own list.
-        'relationship_ttl_hint': ttl_pin(['A', 'D', 'C', 'G'] + list(aliases)),
-        'property_ttl_hint': ttl_pin(['A', 'D', 'C'] + list(aliases)),
         'deepest': deepest,
         'effective_path': effective_path,
         'parent_path': parent_path,
@@ -449,7 +430,7 @@ order by ?inheritedTargetclass
 sql_check_relationship_base = """
             INSERT {% if sqlite %}OR REPlACE{% endif %} INTO {{alerts_bulk_table}}
             WITH {{ focus_ctes }}A1 as (
-                    SELECT {{ relationship_ttl_hint }} A.id AS this,
+                    SELECT A.id AS this,
                         A.`type` as typ,
                         -- Deleted entities stay in A1 and carry the flag, so
                         -- that a count of zero can be told apart from an
@@ -551,28 +532,19 @@ sql_check_relationship_property_class = """
 # and hasXXXWorkpiece, where tsdb held a single row per attribute. A count must
 # count live data only.
 #
-# STATE_TTL('A1' = '0d') pins the ACCUMULATOR, and it is load-bearing. Without
-# it the aggregate inherits table.exec.state.ttl, and once an accumulator has
-# expired the next input for that group is a RETRACTION with nothing to subtract
-# from, so it is dropped in silence: the constraint can then neither fire nor
-# clear, for the life of the job.
-#
-# Measured with per-vertex counters on the same verified delete, fresh job
-# versus one past the TTL, everything upstream byte-identical:
-#
-#   GlobalGroupAggregate[269]   fresh: in+1 out+1     aged: in+1 out+0
-#
-# numRestarts was 0, so this is expiry and not a crash. Pinning the join inputs
-# alone (D, C) does not help -- they are a different piece of state. Note the
-# aggregate is only WRITTEN on a genuine change, so the kafka-connect cron that
-# keeps entities_view and attributes_view alive cannot reach it.
+# The accumulator must never expire: once it has, the next input for that
+# group is a RETRACTION with nothing to subtract from, so it is dropped in
+# silence and the constraint can neither fire nor clear (measured with
+# per-vertex counters while the job ran with a state TTL). The job sets no
+# state TTL; the views are live-only, so a deleted entity's rows are retracted
+# and its groups empty instead of accumulating.
 sql_check_relationship_property_count = """
             {% set constraint_cond %}
             (MAX(CASE WHEN edeleted THEN 1 ELSE 0 END) = 0 AND
             (SUM(CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END) > SQL_DIALECT_CAST(`maxCount` AS INTEGER)
                                             OR SUM(CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END) < SQL_DIALECT_CAST(`minCount` AS INTEGER)))
             {% endset %}
-            SELECT /*+ STATE_TTL('A1' = '0d') */ this AS resource,
+            SELECT this AS resource,
                 'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')' AS event,
                 `constraint_id` as constraint_id,
                 true as triggered,
@@ -602,21 +574,20 @@ sql_check_relationship_property_count = """
 # than the forward count, `redeleted`, because a reference here has two
 # owners: the attribute row (adeleted) and the REFERRING entity (redeleted),
 # and a deleted referrer whose attribute rows have not been swept must not
-# keep a violation alive. STATE_TTL('A1' = '0d') pins the accumulator, and
-# the join inputs are pinned in the inner hint, both load-bearing for
-# retraction.
+# keep a violation alive. The accumulator and the join inputs must never
+# expire (the job sets no state TTL), both load-bearing for retraction.
 #
 # One streaming property is unique to the inverse form: the GROUP KEY is the
 # attribute VALUE, so re-pointing a reference MIGRATES rows between groups.
 # That migration is the intended semantics -- the retraction of the old row
 # lands in the old focus node's group and clears its violation, the insert
-# lands in the new one's -- and it is exactly the case the pinned accumulator
-# exists for: an expired accumulator would drop that retraction in silence
-# and freeze the violation on the old focus node forever.
+# lands in the new one's -- and it is exactly why the accumulator must not
+# expire: an expired accumulator would drop that retraction in silence and
+# freeze the violation on the old focus node forever.
 sql_check_inverse_relationship_count = """
             INSERT {% if sqlite %}OR REPlACE{% endif %} INTO {{alerts_bulk_table}}
             WITH A1 as (
-                    SELECT /*+ STATE_TTL('A' = '0d', 'D' = '0d', 'R' = '0d', 'RE' = '0d') */
+                    SELECT
                         A.id AS this,
                         IFNULL(A.`deleted`, false) as edeleted,
                         R.`entityId` as referrer,
@@ -635,7 +606,7 @@ sql_check_inverse_relationship_count = """
                     WHERE D.attributeType = '{{ inverse_marker }}'
             )
             {%- set live_referrers %}COUNT(DISTINCT CASE WHEN NOT edeleted AND NOT adeleted AND NOT redeleted THEN referrer ELSE NULL END){% endset %}
-            SELECT /*+ STATE_TTL('A1' = '0d') */ this AS resource,
+            SELECT this AS resource,
                 'CountConstraintComponent(^' || `propertyPath` || ')' AS event,
                 `constraint_id` as constraint_id,
                 true as triggered,
@@ -694,9 +665,9 @@ NOT_A_LITERAL = '@no-literal'
 # several paths, and a join against them all would give one row per path, so
 # they are grouped to one row per (node, class): the base keeps one
 # row per attribute, and the lookup stays a key lookup as the rdf:type triple
-# was. The knowledge is static, and every input is pinned like the base's.
+# was. The knowledge is static and, like every input, never expires.
 sql_class_member_ctes = """rdf_type_closure AS (
-                SELECT /*+ STATE_TTL('T' = '0d', 'S' = '0d') */ T.subject AS subject, S.object AS object
+                SELECT T.subject AS subject, S.object AS object
                 FROM {{rdf_table_name}} AS T
                 JOIN {{rdf_table_name}} AS S ON S.subject = T.object
                     AND S.predicate = '<http://www.w3.org/2000/01/rdf-schema#subClassOf>'
@@ -706,7 +677,7 @@ sql_class_member_ctes = """rdf_type_closure AS (
                 WHERE predicate = '<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>'
             ),
             rdf_class_members AS (
-                SELECT /*+ STATE_TTL('rdf_type_closure' = '0d') */ subject, object
+                SELECT subject, object
                 FROM rdf_type_closure
                 GROUP BY subject, object
             ),
@@ -714,7 +685,7 @@ sql_class_member_ctes = """rdf_type_closure AS (
 
 sql_check_property_iri_base = """
 INSERT {% if sqlite %} OR REPlACE{% endif %} INTO {{alerts_bulk_table}}
-WITH {{ focus_ctes }}{{ class_member_ctes }}A1 AS (SELECT {{ property_ttl_hint }} A.id as this,
+WITH {{ focus_ctes }}{{ class_member_ctes }}A1 AS (SELECT A.id as this,
                    A.`type` as typ,
                    -- Carried, not filtered; see sql_check_relationship_base.
                    IFNULL(A.`deleted`, false) as edeleted,
@@ -786,7 +757,7 @@ sql_check_property_count = """
     ({{ instance_count }} > SQL_DIALECT_CAST(`maxCount` AS INTEGER)
                                     OR {{ instance_count }} < SQL_DIALECT_CAST(`minCount` AS INTEGER)))
 {% endset %}
-SELECT /*+ STATE_TTL('A1' = '0d') */ this AS resource,
+SELECT this AS resource,
     'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')' AS event,
     `constraint_id` as constraint_id,
     true as triggered,
@@ -1329,22 +1300,22 @@ sql_check_literal_hasvalue = sql_check_literal_hasvalue.replace(
 # and sql_relationship_node_check raises one alert per relationship instance
 # on the owning entity from them.
 #
-# Every input is pinned '0d' like the other bases: the state is bounded by the
-# live model (one row per live relationship), and an expired join or
-# accumulator stops the check for good -- see attribute_level_context.
+# The state is bounded by the live model (one row per live relationship); the
+# job sets no state TTL, as an expired join or accumulator would stop the
+# check for good.
 #
 # The focus types EVERY relationship's object with the synthetic class of its
-# owner's type and the relationship, and leaves it to the base's pinned
+# owner's type and the relationship, and leaves it to the base's
 # `A JOIN D ON A.type = D.targetClass` to keep the classes that have constraint
 # rows. Joining the node rows here instead, to keep only relationships with a
 # node check, is what it did first, and Flink defeated it: it pushes the
 # GROUP BY below that join, replacing the node rows by a GROUP BY targetClass of
-# their own, and the STATE_TTL pin of 'N' does not follow. The join state then
-# expired with table.exec.state.ttl -- measured on the local cluster, the check
-# answered nothing once the job was an hour old. Here the grouping key depends
-# on both sides of the one join, so nothing can be pushed below it.
+# their own; while the job had a state TTL, that pushed-down state was not
+# pinned and the check answered nothing once the job was an hour old. Here the
+# grouping key depends on both sides of the one join, so nothing can be pushed
+# below it.
 sql_node_focus_ctes = """node_focus_join AS (
-                SELECT /*+ STATE_TTL('O' = '0d', 'RL' = '0d') */
+                SELECT
                     RL.`attributeValue` AS id,
                     '{{ class_prefix }}' || O.`type` || '{{ class_separator }}' || RL.name AS `type`
                 FROM {{target_class}}_view AS O
@@ -1354,7 +1325,7 @@ sql_node_focus_ctes = """node_focus_join AS (
                 WHERE COALESCE(O.`deleted`, false) = false
             ),
             node_focus AS (
-                SELECT /*+ STATE_TTL('node_focus_join' = '0d') */ id, `type`, false AS `deleted`
+                SELECT id, `type`, false AS `deleted`
                 FROM node_focus_join
                 GROUP BY id, `type`
             ),
@@ -1381,7 +1352,7 @@ sql_node_focus_ctes = """node_focus_join AS (
 sql_relationship_node_check = """
 INSERT {% if sqlite %}OR REPLACE {% endif %}INTO {{ constraint_trigger_table }}
 WITH node_member_pairs AS (
-    SELECT /*+ STATE_TTL('M' = '0d', 'M2' = '0d') */
+    SELECT
         M.member_constraint_id AS memberId,
         M.target_constraint_id AS nodeId
     FROM {{ constraint_combination_table }} AS M
@@ -1392,12 +1363,12 @@ WITH node_member_pairs AS (
     WHERE M.operation = '{{ node_operation }}'
 ),
 node_members AS (
-    SELECT /*+ STATE_TTL('node_member_pairs' = '0d') */ memberId, nodeId, COUNT(*) AS pos
+    SELECT memberId, nodeId, COUNT(*) AS pos
     FROM node_member_pairs
     GROUP BY memberId, nodeId
 ),
 node_violations AS (
-    SELECT /*+ STATE_TTL('O' = '0d', 'RL' = '0d', 'N' = '0d', 'NM' = '0d', 'T' = '0d') */
+    SELECT
         O.id AS owner,
         IFNULL(O.`deleted`, false) AS odeleted,
         RL.name AS relPath,
@@ -1418,7 +1389,7 @@ node_violations AS (
     JOIN {{ constraint_trigger_table }} AS T
         ON T.resource = RL.`attributeValue` AND T.constraint_id = NM.memberId AND T.triggered
 )
-SELECT /*+ STATE_TTL('node_violations' = '0d') */ owner AS resource,
+SELECT owner AS resource,
     'NodeConstraintComponent(' || relPath || '[' || relIndex || '])' AS event,
     nodeId AS constraint_id,
     true AS triggered,
@@ -1438,7 +1409,7 @@ HAVING MAX(CASE WHEN odeleted THEN 1 ELSE 0 END) = 0;
 
 sql_insert_constraint_in_alerts = """
 INSERT {% if sqlite %} OR REPlACE{% endif %} INTO {{alerts_bulk_table}}
-SELECT /*+ STATE_TTL('comb' = '0d', 'ct' = '0d') */
+SELECT
   t.resource,
   t.event,
   'Development'                      AS environment,
@@ -1504,7 +1475,7 @@ INSERT{% if sqlite %} OR REPlACE {% endif %} INTO constraint_trigger_table
 WITH
   -- 1) How many members each circuit node has. Static: from the edge list.
   needed AS (
-    SELECT /*+ STATE_TTL('constraint_combination_table' = '0d') */
+    SELECT
       target_constraint_id,
       COUNT(*) AS needed_count
     FROM
@@ -1518,7 +1489,7 @@ WITH
 {%- if not needs_universe %}
   -- 2a) The member verdicts of the circuit nodes on this level.
   member_rows AS (
-    SELECT /*+ STATE_TTL('comb' = '0d', 'ct' = '0d') */
+    SELECT
       t.resource AS resource,
       t.instance AS instance,
       t.constraint_id AS constraint_id,
@@ -1552,7 +1523,7 @@ WITH
   --     branch of an sh:or are not taken as one value meeting neither. Any
   --     other node is judged once for the entity ('').
   node_groups AS (
-    SELECT /*+ STATE_TTL('m' = '0d') */ DISTINCT
+    SELECT DISTINCT
       m.resource AS resource,
       m.target_constraint_id AS target_constraint_id,
       CASE WHEN m.instanceScoped = 1 THEN m.instance ELSE '' END AS instance
@@ -1564,15 +1535,12 @@ WITH
   --    distinct members actually triggered, plus their collected texts.
   fired AS (
     -- constraint_table and the needed counts are STATIC: loaded once by CDC at
-    -- start and never updated. An input not named here inherits
-    -- table.exec.state.ttl (an hour), so their join state expired and no
-    -- entity arriving afterwards could join against them again -- the circuit
-    -- nodes silently stopped producing verdicts while the leaf checks, which
-    -- pin constraint_table as 'D', carried on. Connectives are exactly the
+    -- start and never updated, so their join state must never expire (the job
+    -- sets no state TTL). While it had one, the circuit nodes silently stopped
+    -- producing verdicts an hour after the start. Connectives are exactly the
     -- constraints that cannot be expressed any other way, so losing them is
     -- invisible in the alert stream: fewer alerts looks like a healthier model.
-    {%- set pins = "'comb' = '0d', 'ct' = '0d'" if needs_universe else "'g' = '0d', 'm' = '0d'" %}
-    SELECT /*+ STATE_TTL({{ pins }}, 'nm' = '0d') */
+        SELECT
 {%- if needs_universe %}
       A.id AS resource,
       -- NOT and XONE are judged for the entity as a whole: their universe is
@@ -1663,7 +1631,7 @@ WITH
 {%- endif %}
   )
 
-SELECT /*+ STATE_TTL('f' = '0d') */
+SELECT
   f.resource                             AS resource,
   f.events                               AS event,
   f.target_constraint_id                 AS constraint_id,
@@ -3459,7 +3427,7 @@ def translate(shaclefile, knowledgefile, prefixes):
             sqlite += sql_command_sqlite
             statementsets.append(sql_command_yaml)
     # Only when an inverse constraint exists: the check is a whole extra job
-    # vertex with pinned state, and a model without inverse shapes should not
+    # vertex with its own state, and a model without inverse shapes should not
     # pay for it.
     if any(check['attributeType'] == INVERSE_RELATIONSHIP_TYPE
            for check in constraint_checks):

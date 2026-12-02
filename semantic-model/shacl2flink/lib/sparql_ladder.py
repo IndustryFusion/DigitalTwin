@@ -488,7 +488,8 @@ class Rule:
     def __init__(self, name, query, tree):
         self.name, self.query, self.tree = name, query, tree
         self.layout = tree.layout()
-        # Attribute history is unbounded, so it must not enter pinned joins.
+        # Attribute history is unbounded, so it must not enter the joins over
+        # the live model, whose state never expires.
         self.ladder = 'current' if query.group is None else 'history'
         self.root_key = []
         self.rows = []              # (kind, row)

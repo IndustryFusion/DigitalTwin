@@ -82,12 +82,12 @@ def main(output_folder='output'):
         base_entity_table.append({sq("deleted"): "BOOLEAN"})
         base_entity_table.append({sq("ts"): "TIMESTAMP(3) METADATA FROM 'timestamp'"})
         # Entities carry no observedAt, so their event time IS the write time.
-        # Declaring the rowtime makes entities_view a Deduplicate
-        # (keep-last-row) instead of a general Rank, so a tie in `ts` goes to
-        # the later ARRIVAL. A Rank keeps the incumbent, which is the same
-        # latent defect that made a deleted ATTRIBUTE go on being counted;
-        # entity deletes had it too. Zero delay, so each record advances the
-        # watermark past itself.
+        # entities_view orders by `ts` and then by `id`, which makes it a
+        # top-1 Rank, not a rowtime Deduplicate (whose mini-batch bundle
+        # stalls on a quiet topic; see create_yaml_view). The id is constant
+        # per partition, so a tie in `ts` keeps the incumbent; that takes two
+        # writes of one entity in the same millisecond. Zero delay, so each
+        # record advances the watermark past itself.
         base_entity_table.append({sq("watermark"): "FOR `ts` AS `ts`"})
 
         base_entity_tablename = configs.kafka_topic_ngsi_prefix_name
@@ -100,18 +100,11 @@ def main(output_folder='output'):
               file=sqlitef)
         print('---', file=f)
         base_entity_view_primary_key = ['id']
-        # The dedup keeping the latest row per entity id had no STATE_TTL hint
-        # at all, so it silently inherited whatever the job was set to. It now
-        # names its own setting, which DEFAULTS to the same value -- the point
-        # is that the choice is visible here, not that it differs.
-        #
-        # Do not set it to never-expire. Expiry is what lets a rebuild repair
-        # drifted state: kafka-connect is bounced every ttl/2 and Debezium
-        # re-snapshots every live entity from Postgres before its state ages
-        # out. Pinning it was tried and made bad state permanent instead.
+        # No state TTL: live-only, so a deleted entity leaves one dedup row.
         yaml.dump(utils.create_yaml_view(base_entity_tablename, base_entity_table, base_entity_view_primary_key,
-                                         ttl=configs.view_state_ttl), f)
-        print(utils.create_sql_view(base_entity_tablename, base_entity_table, base_entity_view_primary_key),
+                                         live_only=True), f)
+        print(utils.create_sql_view(base_entity_tablename, base_entity_table, base_entity_view_primary_key,
+                                    live_only=True),
               file=sqlitef)
         # No KafkaTopic for the entities topic: the platform's kafka-bridges
         # chart owns it, and the Debezium bridge writes it whether or not a

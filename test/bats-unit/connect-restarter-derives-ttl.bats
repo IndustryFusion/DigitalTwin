@@ -33,6 +33,10 @@ setup() {
 echo "$*" >> "${MOCK_LOG}"
 case "$*" in
     *"get beamsqlstatementsets"*)
+        if [ -n "${MOCK_NO_TTL}" ]; then
+            printf '[{"parallelism.default":"2"}]'
+            exit 0
+        fi
         if [ -n "${MOCK_TTL}" ]; then
             printf '[{"table.exec.state.ttl":"%s"}]' "${MOCK_TTL}"
             exit 0
@@ -108,4 +112,13 @@ teardown() {
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"deleting pod"* ]]
     grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
+}
+
+@test "a deployed statementset without a state ttl restarts nothing" {
+    # shellcheck disable=SC2031  # per-test env is intentionally test-local
+    export MOCK_POD_AGE_S=100000
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"has no state ttl"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
 }

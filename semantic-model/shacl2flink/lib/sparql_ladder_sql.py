@@ -70,9 +70,6 @@ class Dialect:
     def is_current(self, column):
         return f'IFNULL({column}, FALSE) IS FALSE'
 
-    def pin(self, aliases, pinned):
-        return utils.get_state_ttl_metadata(aliases) + ' ' if pinned and not self.sqlite else ''
-
     def time(self, column):
         iso = utils.process_sql_dialect(f'SQL_DIALECT_ISO_TIMESTAMP{{{column}}}', self.sqlite)
         return f"IFNULL('\"' || {iso} || '\"', '')"
@@ -111,8 +108,7 @@ def facts(dialect, rows):
 
 
 def ladder_ctes(dialect, name, rows, levels):
-    """The CTEs facts .. oK of one ladder, as [(name, sql)]. `current` is pinned, see Rule.ladder."""
-    pinned = name == 'current'
+    """The CTEs facts .. oK of one ladder, as [(name, sql)]."""
     pre = f'{name}_'
     columns = ', '.join(f"{dialect.field('`object`', c)} AS {c}" for c in
                         ('p', 'src', 'cs', 'co', 'flt', 'node', 'side', 'path'))
@@ -122,7 +118,7 @@ def ladder_ctes(dialect, name, rows, levels):
             (pre + 'pat', f"SELECT {columns} FROM rdf WHERE predicate = {quote(ROW_PREDICATE + 'pattern:' + name)}")]
     parts = ', '.join(f'{dialect.part(p)} AS {p}' for p in ('lvl', 'node', 'side', 'k', 'b', 'path'))
     ctes.append((pre + 'alpha',
-                 f"SELECT {parts} FROM (SELECT {dialect.pin(['f', 'p'], pinned)}"
+                 f"SELECT {parts} FROM (SELECT "
                  "sparql_route(p.lvl, p.node, p.side, p.keyspec, p.flt, p.path, f.s, f.o, f.ts) AS T "
                  f"FROM {pre}facts AS f JOIN {pre}pat AS p ON f.p = p.p AND f.src = p.src "
                  "WHERE (p.cs = '' OR p.cs = f.s) AND (p.co = '' OR p.co = f.o)) AS routed"))
@@ -133,7 +129,7 @@ def ladder_ctes(dialect, name, rows, levels):
                 inputs += f" UNION ALL SELECT node, k, b, path FROM {pre}o{level - 1} WHERE side = '{which}'"
             return inputs
         ctes.append((f'{pre}o{level}',
-                     f"SELECT {parts} FROM (SELECT {dialect.pin(['l', 'r'], pinned)}"
+                     f"SELECT {parts} FROM (SELECT "
                      f"sparql_step({level}, l.path, l.b, r.b) AS T FROM ({side('L')}) AS l "
                      f"LEFT JOIN ({side('R')}) AS r ON l.node = r.node AND l.k = r.k) AS stepped"))
     # Roots are on the last level; a query of one pattern is a leaf above it.
@@ -169,15 +165,15 @@ def alerts_statement(dialect, ctes):
                                                          'severity': 'severity', 'msg': 'msg'})]
     service = "'[SHACL Validator]'" if dialect.sqlite else "ARRAY ['SHACL Validator']"
     hit = f"v.b IS NOT NULL AND {dialect.is_current('e.`deleted`')}"
-    select = f"""SELECT {dialect.pin(['x'], True)}resource, event, 'Development' AS environment, {service} AS service,
+    select = f"""SELECT resource, event, 'Development' AS environment, {service} AS service,
     CASE WHEN MAX(hit) = 1 THEN MAX(CASE WHEN hit = 1 THEN severity END) ELSE 'ok' END AS severity,
     'customer' AS customer,
     CASE WHEN MAX(hit) = 1 THEN MAX(CASE WHEN hit = 1 THEN `text` END) ELSE 'All ok' END AS `text`
     {', CURRENT_TIMESTAMP' if dialect.sqlite else ''}
-FROM (SELECT {dialect.pin(['e', 'v'], True)}e.id AS resource, e.event AS event, e.severity AS severity,
+FROM (SELECT e.id AS resource, e.event AS event, e.severity AS severity,
         CASE WHEN {hit} THEN 1 ELSE 0 END AS hit,
         CASE WHEN {hit} THEN sparql_text(e.msg, v.b) END AS `text`
-    FROM (SELECT {dialect.pin(['e', 'r'], True)}e.id AS id, e.`deleted` AS `deleted`, r.rule AS rule,
+    FROM (SELECT e.id AS id, e.`deleted` AS `deleted`, r.rule AS rule,
             r.event AS event, r.severity AS severity, r.msg AS msg
         FROM entities_view AS e JOIN constraint_rule AS r ON e.`type` = r.cls) AS e
     LEFT JOIN current_out AS v ON v.node = e.rule AND v.k = '<' || e.id || '>' || {char(dialect)}) AS x
@@ -208,7 +204,7 @@ def constructs_statement(dialect, ctes, has_construct, has_aggregate):
     sources = []
     if has_construct:
         ctes.append(rule_rows_cte(dialect, 'construct', common))
-        sources.append(f"SELECT {dialect.pin(['o', 'r'], True)}r.name AS name, r.suffix AS suffix, "
+        sources.append("SELECT r.name AS name, r.suffix AS suffix, "
                        "sparql_text(r.entity, o.b) AS entity, sparql_value(r.val, o.b) AS val "
                        "FROM current_out AS o JOIN construct_rule AS r ON o.node = r.rule")
     if has_aggregate:

@@ -172,40 +172,38 @@ spec:
            `observedAt`,
            `ts`
     FROM (
-      -- viewTtl, not ttl. This dedup holds one row per live attribute and is
-      -- what turns a stream of attribute rows into a changelog. Expiring a
-      -- key makes the next row for it an INSERT rather than an update, so the
-      -- -U that would have withdrawn the previous value is never emitted and
-      -- every consumer keeps counting an attribute that is gone. A delete
-      -- arrives as an ordinary row carrying deleted=true, so it is exactly
-      -- the case this breaks.
-      -- ONE sort column, and it is the ROWTIME `eventTime`. That compiles
-      -- into Flink's Deduplicate (keep-last-row) instead of a general Rank,
-      -- which matters twice.
+      -- No state TTL. This dedup holds one row per attribute key and is what
+      -- turns a stream of attribute rows into a changelog. Expiring a key
+      -- would make the next row for it an INSERT rather than an update, so
+      -- the -U that withdraws the previous value would never be emitted and
+      -- every consumer would keep counting an attribute that is gone.
+      -- A top-1 Rank, not a rowtime Deduplicate: the event time first, the
+      -- write time `ts` as the tie-break. With ONE rowtime sort column this
+      -- compiled into Deduplicate, whose mini-batch bundle flushes only on a
+      -- watermark from the same topic, so the last records of a burst waited
+      -- for the next record on a quiet topic. The Rank emits at once.
       --
       -- Ties: same-instant records are real -- the bridge stamps records
       -- lacking an observedAt with its receive time, and snapshot
       -- re-emissions repeat their record's timestamp exactly. A Rank keeps
-      -- the INCUMBENT on a tie; Deduplicate takes the later arrival.
-      -- Measured on urn:filter:1 hasStrength (observedAt 2024-02-28T13:52:35):
-      -- the view latched a deleted=true row, four later re-emissions of the
-      -- live value all tied and lost, and the count constraint reported
-      -- "Found 0 properties instead of [1, 1]" against an attribute that
-      -- plainly existed. A Kafka-offset tie-break column used to restore this
-      -- explicitly; the rowtime gives it for free, so that column is gone.
+      -- the INCUMBENT on a tie, so the write time breaks it: the later write
+      -- wins, as it did in the Deduplicate. Measured on urn:filter:1
+      -- hasStrength without a tie-break: the view latched a deleted=true row
+      -- and four later re-emissions of the live value tied and lost.
       --
-      -- Soundness: from Flink 2.1 a top-1 ROW_NUMBER whose ORDER BY is not a
-      -- single time attribute is wrongly declared INSERT_ONLY and its
-      -- retractions are silently dropped -- alerts raise and never clear. The
-      -- two-column key hit exactly that. Do NOT add a second sort column.
-      -- See semantic-model/shacl2flink/bug-reports/flink-2.1-topn-lost-retraction/README.md.
+      -- Flink 2.1+ declares a top-1 ROW_NUMBER whose ORDER BY is not a single
+      -- time attribute INSERT_ONLY and drops its retractions. Sound on 1.20;
+      -- see semantic-model/shacl2flink/bug-reports/flink-2.1-topn-lost-retraction/README.md
+      -- before moving to 2.x.
       --
       -- Must mirror lib/utils.py create_yaml_view.
-      SELECT /*+ STATE_TTL('attributes' = '{{.Values.flink.viewTtl}}') */ *,
+      SELECT *,
       ROW_NUMBER() OVER (PARTITION BY `id`, `datasetId`
-         ORDER BY `eventTime` DESC) AS rownum
+         ORDER BY `eventTime` DESC, `ts` DESC) AS rownum
       FROM `attributes`)
-      WHERE rownum = 1;
+      -- Live rows only, filtered AFTER the dedup (see create_yaml_view
+      -- live_only): a delete becomes a retraction downstream.
+      WHERE rownum = 1 AND COALESCE(`deleted`, false) = false;
 ---
 apiVersion: industry-fusion.com/v1alpha2
 kind: BeamSqlTable
@@ -292,7 +290,7 @@ spec:
           `synced`,
           `ts`
     FROM (
-      SELECT /*+ STATE_TTL('attributes_insert_filter' = '{{.Values.flink.ttl}}') */ *,
+      SELECT *,
       ROW_NUMBER() OVER (PARTITION BY `id`, `datasetId`
          ORDER BY ts DESC) AS rownum
       FROM `attributes_insert_filter`)

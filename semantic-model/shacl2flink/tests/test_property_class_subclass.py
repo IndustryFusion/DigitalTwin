@@ -83,8 +83,7 @@ def test_the_property_base_looks_up_class_members():
         assert "C.predicate = '<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>'" not in sql
 
 
-def test_the_class_member_inputs_are_pinned():
+def test_the_class_member_inputs_carry_no_state_ttl_hint():
     _, flink = props.create_property_sql()
-    assert "STATE_TTL('T' = '0d', 'S' = '0d')" in flink
-    assert "STATE_TTL('rdf_type_closure' = '0d')" in flink
+    assert 'STATE_TTL' not in flink
     assert f'FROM {configs.rdf_table_name} AS T' in flink

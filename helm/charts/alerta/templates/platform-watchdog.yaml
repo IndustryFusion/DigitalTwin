@@ -169,10 +169,21 @@ data:
     }
 
     # --- check 1: the validation state must be consistent (see the top).
-    TTL_RAW=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
-        -o jsonpath='{.spec.sqlsettings}' 2>/dev/null \
-      | grep -o '"table.exec.state.ttl":"[^"]*"' | head -1 | cut -d'"' -f4)
-    if [ -z "$TTL_RAW" ]; then
+    SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.spec.sqlsettings}' 2>/dev/null)
+    TTL_RAW=$(grep -o '"table.exec.state.ttl":"[^"]*"' <<<"$SQLSETTINGS" | head -1 | cut -d'"' -f4)
+    # A statementset without a state TTL keeps its state until the job is
+    # replaced: nothing expires, so no refresh window can be missed and the
+    # watchdog never latches an inconsistency or reports a refresh as late.
+    # A state emptied without a checkpoint still needs one complete refresh,
+    # and that is still reported as rebuilding.
+    NO_TTL=""
+    if [ -n "$SQLSETTINGS" ] && [ -z "$TTL_RAW" ]; then
+      NO_TTL=true
+      echo "the statementset has no state ttl: its state does not expire"
+      # far beyond any run: every window comparison below stays open
+      TTL_RAW="3153600000 s"
+    elif [ -z "$TTL_RAW" ]; then
       TTL_RAW="$FALLBACK_TTL"
       echo "statementset not readable, falling back to helm value $TTL_RAW"
     fi
@@ -488,6 +499,12 @@ data:
         inconsistent "$RESTORE_NOTE"
       elif resync_report; then
         :
+      elif [ -n "$REBUILDING" ] && [ -n "$NO_TTL" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
+          "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. The state has no TTL, so no cron refreshes it: restarting kafka-connect (make restart-connect in shacl2flink) does it now."
+      elif [ -n "$UNSEEN" ] && [ -n "$NO_TTL" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "no refresh seen yet" \
+          "NOT ASSESSED YET: no complete refresh of ${UNSEEN} seen since the watchdog began observing at $(fmt "$OBSERVING_SINCE"), and the state was emptied before that. The state has no TTL, so no cron refreshes it: restarting kafka-connect refreshes now."
       elif [ -n "$REBUILDING" ]; then
         post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
           "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. It is consistent again after the first complete Debezium refresh; the kafka-connect-restart cron triggers one by $(fmt $(( RESET + TTL_SECONDS / 2 ))), restarting kafka-connect does it now. Without one by $(fmt $(( RESET + TTL_SECONDS ))) the state becomes inconsistent and needs a resync with a fresh job."

@@ -167,22 +167,11 @@ def main():
         # dedup orders by.
         {'observedAt': 'TIMESTAMP(3)'},
         {'ts': "TIMESTAMP(3) METADATA FROM 'timestamp'"},
-        # The event time as a ROWTIME attribute, which is what makes the
-        # attributes_view dedup compile into Flink's Deduplicate (keep-last-row)
-        # instead of a general Rank. That matters twice:
-        #
-        #   ties     -- Deduplicate accepts a later row of EQUAL eventTime,
-        #               a Rank keeps the incumbent. Same-instant records are
-        #               real (bridge-stamped receive times, snapshot
-        #               re-emissions), which is why a tie-break was needed at
-        #               all. Deduplicate breaks them by arrival for free, so the
-        #               `offset` column this table used to carry is gone.
-        #   soundness -- from Flink 2.1 a top-1 ROW_NUMBER whose ORDER BY is not
-        #               a single time attribute is wrongly declared INSERT_ONLY
-        #               and its retractions are silently dropped: alerts raise
-        #               and never clear. A two-column key hit that; a rowtime
-        #               single-column key does not. See
-        #               bug-reports/flink-2.1-topn-lost-retraction/README.md.
+        # The event time as a ROWTIME attribute. attributes_view orders by it
+        # and breaks ties by the write time `ts`, which makes it a top-1 Rank
+        # rather than a rowtime Deduplicate; see create_yaml_view for why (the
+        # Deduplicate's mini-batch bundle stalls on a quiet topic) and for the
+        # Flink 2.1+ caveat of a two-column sort.
         #
         # COALESCE, not observedAt alone: a writer that sets no observedAt --
         # the writeback stamping `synced`, for one -- would otherwise produce
@@ -191,7 +180,7 @@ def main():
         {'eventTime': "AS COALESCE(`observedAt`, `ts`)"},
         # Nothing windows over this table, so the watermark is not consumed by
         # any operator here; declaring it is what promotes eventTime to a
-        # rowtime. Deduplicate compares rowtimes, it does not drop late rows,
+        # rowtime. The Rank compares sort keys, it does not drop late rows,
         # so out-of-order event times (a 2024 model observation arriving after
         # live data) are ordered, not discarded.
         {'watermark': "FOR `eventTime` AS `eventTime`"}
@@ -230,12 +219,11 @@ def main():
     print(utils.create_sql_table(table_name, sqlite_table, primary_key,
                                  utils.SQL_DIALECT.SQLITE), file=sqlitef)
     print('---', file=f)
-    # Names its own TTL setting for the same reason as entities_view, and
-    # defaults to the same value. Not to be set to never-expire -- see
-    # lib/configs.py.
+    # No state TTL: live-only, so a deleted attribute leaves one dedup row.
     yaml.dump(utils.create_yaml_view(table_name, table, ['id', 'datasetId'],
-                                     ttl=configs.view_state_ttl), f)
-    print(utils.create_sql_view(table_name, sqlite_table, ['id', 'datasetId']),
+                                     live_only=True), f)
+    print(utils.create_sql_view(table_name, sqlite_table, ['id', 'datasetId'],
+                                live_only=True),
           file=sqlitef)
     # attributes_insert upsert-table
     table_name = "attributes-insert"

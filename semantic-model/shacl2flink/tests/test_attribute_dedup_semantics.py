@@ -15,37 +15,39 @@
 #
 
 """
-The attributes dedup must be a rowtime Deduplicate over ONE sort column.
+The views are a top-1 Rank on the event time, with the write time as tie-break.
 
 `attributes_view` is what turns a stream of attribute rows into a changelog:
-one row per live attribute, ordered by event time. Two properties of the
-operator behind it are load-bearing, and both depend on the ORDER BY being a
-single ROWTIME column.
+one row per live attribute, ordered by event time; `entities_view` does the
+same per entity. Three properties of the operator behind them are load-bearing.
+
+Liveness under mini-batch. With ONE rowtime sort column Flink compiles the view
+into a rowtime Deduplicate, and under mini-batch that operator flushes its
+bundle only when a watermark from the same topic crosses the end of the
+allow-latency window. The last records of a burst then wait for the next
+record on that topic; in a local reproduction of the e2e delete cycle a
+deleted entity's alert stayed open until the next write. A second sort column
+makes it a top-1 Rank, which has no bundle.
 
 Ties. Same-instant records are real -- the bridge stamps records lacking an
 observedAt with its receive time, and a snapshot re-emission repeats its
-record's timestamp exactly. Flink's Deduplicate (keep-last-row) takes the later
-ARRIVAL on a tie; a general Rank keeps the INCUMBENT and replaces only on a
-strictly greater key. Measured on urn:filter:1 hasStrength: the view latched a
-deleted=true row, four later re-emissions of the live value tied and lost, and
-the count constraint reported "Found 0 properties instead of [1, 1]" against an
-attribute that plainly existed. A Kafka `offset` column used to restore
-tie-by-arrival explicitly; the rowtime gives it for free, so that column is gone.
+record's timestamp exactly. A Rank keeps the INCUMBENT on a tie and replaces
+only on a strictly greater key. Measured on urn:filter:1 hasStrength when the
+view had no tie-break: it latched a deleted=true row, four later re-emissions
+of the live value tied and lost, and the count constraint reported "Found 0
+properties instead of [1, 1]". So the write time `ts` is the second sort
+column: a later write wins, as it did in the Deduplicate.
 
 Soundness. From Flink 2.1, a top-1 ROW_NUMBER whose ORDER BY is not a single
-time attribute is wrongly declared INSERT_ONLY and its retractions are silently
-dropped -- alerts raise and never clear, with a healthy job and no error. The
-two-column key hit exactly that. This is why a tie-break column must NOT come
-back. See bug-reports/flink-2.1-topn-lost-retraction/README.md.
+time attribute is wrongly declared INSERT_ONLY and its retractions are
+silently dropped. The platform runs 1.20, where the Rank is sound; this form
+must be revisited before a move to 2.x. See
+bug-reports/flink-2.1-topn-lost-retraction/README.md.
 
-A NOTE ON LATENESS, because an earlier version of this file asserted the
-opposite. Declaring the rowtime does NOT make old records "late" and discarded.
-Only time-based operators -- windows, interval and temporal joins, windowed
-TopN, CEP -- consume a watermark, and nothing here windows.
-`RowTimeDeduplicateFunctionHelper.deduplicateOnRowTime` calls only
-`shouldKeepCurrentRow(...)`, a pure rowtime comparison with no watermark check.
-Verified at runtime on Flink 2.3.0: a row stamped BEHIND the watermark but
-NEWER than the incumbent won the dedup and cleared the verdict. The regression
+A NOTE ON LATENESS. Declaring the rowtime does NOT make old records "late" and
+discarded. Only time-based operators -- windows, interval and temporal joins,
+windowed TopN, CEP -- consume a watermark, and nothing here windows; the Rank
+compares sort keys only. The regression
 once blamed on lateness had a different cause -- observedAt lived in the Kafka
 record timestamp, so retention.ms, a wall-clock STORAGE policy, deleted records
 on contact (logStart == logEnd). That is why event time now travels in the
@@ -99,7 +101,7 @@ def _field_value(fields, wanted):
 
 
 def test_attributes_declares_a_rowtime_on_the_event_time():
-    """Without the WATERMARK the dedup is a general Rank, not a Deduplicate."""
+    """The event time stays a rowtime; the job's mini-batch is rowtime-driven."""
     tables = _core_tables()
     assert 'attributes' in tables, 'create_core_tables.py emitted no attributes table'
     watermark = _field_value(tables['attributes'], 'watermark')
@@ -126,22 +128,19 @@ def test_both_timestamp_columns_are_still_there():
 
 
 def test_the_kafka_offset_tie_break_is_gone():
-    """A rowtime Deduplicate breaks ties by arrival without it, and a second
-    sort column is exactly what trips the Flink 2.1+ insert-only bug."""
+    """The write time breaks ties; no Kafka offset column is needed."""
     assert 'offset' not in _field_names(_core_tables()['attributes'])
 
 
 def test_entities_declares_a_rowtime_too(tmp_path):
-    """Without it entities_view is a general Rank, which keeps the incumbent
-    on a tie -- the same latent defect that made a deleted attribute go on
-    being counted, and entity deletes had it too."""
+    """entities_view orders on `ts`, the write time and its rowtime."""
     create_ngsild_tables.main(output_folder=str(tmp_path))
     tables = _tables((tmp_path / 'ngsild.yaml').read_text())
     entities = [name for name in tables if name and 'entities' in name]
     assert entities, 'create_ngsild_tables.py emitted no entities table'
     for name in entities:
         assert 'watermark' in _field_names(tables[name]), \
-            f'{name} lost its rowtime; ties would go to the incumbent again'
+            f'{name} lost its rowtime'
 
 
 def test_alerts_bulk_keeps_its_watermark():
@@ -170,30 +169,38 @@ def _attributes_view():
     return _view_statements(pathlib.Path('output/core.yaml').read_text())['attributes_view']
 
 
-def test_the_view_orders_by_the_event_time_rowtime():
-    statement = _attributes_view()
-    assert 'ORDER BY `eventTime` DESC' in statement, \
-        'the dedup no longer orders on the event-time rowtime'
+def _order_by(statement):
+    return statement.split('ORDER BY')[1].split(')')[0].strip()
 
 
-def test_the_order_by_has_exactly_one_sort_column():
-    """THE Flink 2.1+ guard. A second sort column makes the planner declare
-    this dedup INSERT_ONLY and silently drop every retraction."""
-    statement = _attributes_view()
-    order_by = statement.split('ORDER BY')[1].split(')')[0]
-    assert ',' not in order_by, \
-        f'the dedup must sort on ONE column, got ORDER BY{order_by}'
+def test_the_view_orders_by_the_event_time_then_the_write_time():
+    """Event time first; the write time breaks a tie for the later write."""
+    assert _order_by(_attributes_view()) == '`eventTime` DESC, `ts` DESC'
 
 
-def test_a_view_without_an_event_time_still_orders_by_ts_alone(tmp_path):
-    """entities has no event time, so it orders by its single ts column."""
+def test_the_views_are_a_rank_not_a_rowtime_deduplicate(tmp_path):
+    """A single rowtime sort column compiles into a rowtime Deduplicate, whose
+    mini-batch bundle waits for the next record on the same topic. Both views
+    need a second sort column."""
+    create_ngsild_tables.main(output_folder=str(tmp_path))
+    views = _view_statements((tmp_path / 'ngsild.yaml').read_text())
+    views['attributes_view'] = _attributes_view()
+    assert 'entities_view' in views, 'no entities view generated'
+    for name in ('attributes_view', 'entities_view'):
+        order_by = _order_by(views[name])
+        assert ',' in order_by, \
+            f'{name} sorts on one column and becomes a rowtime Deduplicate: ORDER BY {order_by}'
+
+
+def test_entities_view_orders_by_ts_then_the_id(tmp_path):
+    """entities has no event time but the write time; the id makes it a Rank."""
     create_ngsild_tables.main(output_folder=str(tmp_path))
     views = _view_statements((tmp_path / 'ngsild.yaml').read_text())
     entities = [s for name, s in views.items() if name and 'entities' in name]
     assert entities, 'no entities view generated'
     for statement in entities:
         assert '`offset`' not in statement
-        assert 'ORDER BY ts DESC' in statement
+        assert _order_by(statement) == 'ts DESC, `id`'
 
 
 def test_the_event_time_is_not_exposed_by_the_view():

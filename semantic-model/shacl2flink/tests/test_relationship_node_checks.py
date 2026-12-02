@@ -266,9 +266,9 @@ def test_the_node_statements_name_nothing_flink_reserves():
 
 
 def test_the_node_focus_does_not_join_the_constraint_rows():
-    # Flink pushed the focus's GROUP BY below a join with the node rows and the STATE_TTL pin of those rows did not
-    # follow: the check answered nothing once the job was older than the state TTL. The bases' pinned join on the
-    # target class does the filtering instead.
+    # Flink pushed the focus's GROUP BY below a join with the node rows; while the job had a state TTL, that state was
+    # not pinned and the check answered nothing once the job was older than the TTL. The bases' join on the target
+    # class does the filtering instead. The job sets no state TTL now, so no hint is emitted.
     ctes = props.node_focus(True)['focus_ctes']
     assert 'constraint_table' not in ctes and "'NODE'" not in ctes
-    assert "STATE_TTL('O' = '0d', 'RL' = '0d')" in ctes and "STATE_TTL('node_focus_join' = '0d')" in ctes
+    assert 'STATE_TTL' not in ctes

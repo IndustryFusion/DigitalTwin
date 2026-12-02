@@ -23,7 +23,6 @@ from lib.shacl_sparql_to_sql import translate as translate_sparql
 from lib.shacl_construct_to_sql import translate as translate_construct
 import lib.sparql_ladder_sql as ladder_sql
 from lib.sparql_ladder_sql import translate as translate_ladder
-from lib.configs import shacl_state_ttl
 import ruamel.yaml
 import rdflib
 import argparse
@@ -144,10 +143,6 @@ accessible: {e}")
                                                     configs.max_sql_configmap_size)
     split_constraints = utils.split_statementsets(constraints,
                                                   configs.max_sql_configmap_size)
-    # Its own setting rather than the shared one, defaulting to the same value.
-    # Expiring this state is deliberate: it is what a re-snapshot rebuilds, and
-    # so what keeps drift from becoming permanent. See flink.shaclTtl.
-    ttl = shacl_state_ttl
     with open(os.path.join(output_folder, "shacl-validation.yaml"), "w") as f, \
             open(os.path.join(output_folder, "shacl-validation-maps.yaml"), "w") as fm:
 
@@ -159,7 +154,7 @@ accessible: {e}")
             configmapname = 'shacl-validation-configmap' + str(num)
             yaml.dump(utils.create_configmap(configmapname, statementset_map), fm)
             statementmap.append(f'{maps_namespace}/{configmapname}')
-        yaml.dump(utils.create_statementmap('shacl-validation', tables, views, ttl,
+        yaml.dump(utils.create_statementmap('shacl-validation', tables, views,
                                             statementmap, enable_checkpointing, use_rocksdb=(not disable_rocksdb)), f)
 
     with open(os.path.join(output_folder, "shacl-validation.sqlite"), "w") as sqlitef, \
@@ -184,7 +179,7 @@ accessible: {e}")
             configmapname = 'shacl-constraints-configmap' + str(num)
             yaml.dump(utils.create_configmap(configmapname, statementset_map), fm)
             statementmap.append(f'{maps_namespace}/{configmapname}')
-        yaml.dump(utils.create_statementmap('shacl-constraints', tables, views, ttl,
+        yaml.dump(utils.create_statementmap('shacl-constraints', tables, views,
                                             statementmap, enable_checkpointing=False, use_rocksdb=False), f)
 
 

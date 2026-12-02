@@ -48,6 +48,13 @@ spec:
     state.backend.rocksdb.log.file-num: 10
     state.backend.rocksdb.log.dir: /tmp/rocksdb/logs
     state.backend.incremental: false
+    # glibc malloc with two arenas for the TaskManager. RocksDB allocates
+    # outside the JVM heap; under jemalloc with checkpoints the TaskManager's
+    # resident memory kept growing in the local measurements, with glibc and
+    # MALLOC_ARENA_MAX=2 it stayed flat. The flink image's entrypoint reads
+    # DISABLE_JEMALLOC.
+    containerized.taskmanager.env.DISABLE_JEMALLOC: "true"
+    containerized.taskmanager.env.MALLOC_ARENA_MAX: "2"
     # RocksDB metrics and Flamegraph. Enable these for debugging troubleshooting
     # rest.flamegraph.enabled: true
     # state.backend.rocksdb.metrics.actual-delayed-write-rate: true

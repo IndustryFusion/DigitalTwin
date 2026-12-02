@@ -441,7 +441,7 @@ def create_sql_table(name, table, primary_key, dialect=SQL_DIALECT. SQL):
     return sqltable
 
 
-def create_yaml_view(name, table, primary_key=None, ttl=None):
+def create_yaml_view(name, table, primary_key=None, live_only=False):
     table_name = class_to_obj_name(name)
     if not check_dns_name(table_name):
         raise DnsNameNotCompliant
@@ -454,9 +454,14 @@ def create_yaml_view(name, table, primary_key=None, ttl=None):
     spec = {}
     yaml_view['spec'] = spec
     spec['name'] = f'{name}_view'
-    ttl_expression = ''
-    if ttl is not None:
-        ttl_expression = f"/*+ STATE_TTL('{name}' = '{ttl}') */ "
+    # The table's rowtime: the column its watermark is declared FOR.
+    rowtime = None
+    for field in table:
+        for field_name, field_type in field.items():
+            if field_name.lower() == 'watermark':
+                match = re.match(r'\s*FOR\s+`?(\w+)`?', str(field_type), re.IGNORECASE)
+                if match:
+                    rowtime = match.group(1).lower()
     sqlstatement = "SELECT `type`"
     for field in table:
         for field_name, field_type in field.items():
@@ -468,8 +473,23 @@ def create_yaml_view(name, table, primary_key=None, ttl=None):
                     # downstream joins, which is not what they are.
                     field_name.lower() != "eventtime" and
                     field_name.lower() != "type"):
-                sqlstatement += f',\n `{field_name}`'
-    sqlstatement += f" FROM (\n  SELECT {ttl_expression}*,\nROW_NUMBER() OVER (PARTITION BY "
+                if field_name.lower() == rowtime:
+                    # A rowtime the view must output (entities_view's `ts`)
+                    # leaves it as a plain TIMESTAMP(3). Left a time
+                    # attribute, it reaches the sub-plans the statements
+                    # share, and with
+                    # table.optimizer.reuse-optimize-block-with-digest-enabled
+                    # Flink 1.20 merges sub-plans of equal digest whose `ts`
+                    # is a rowtime in one statement and already materialized
+                    # in another; the planner then fails with "Cannot add
+                    # expression of different type to set" (the time
+                    # attribute of a shared block, cf. FLINK-18070). The
+                    # inner ORDER BY still sorts by the rowtime, so the Rank
+                    # is unchanged; only the projection after it casts.
+                    sqlstatement += f',\n CAST(`{field_name}` AS TIMESTAMP(3)) AS `{field_name}`'
+                else:
+                    sqlstatement += f',\n `{field_name}`'
+    sqlstatement += " FROM (\n  SELECT *,\nROW_NUMBER() OVER (PARTITION BY "
     first = True
     for key in (primary_key or []):
         if first:
@@ -477,71 +497,72 @@ def create_yaml_view(name, table, primary_key=None, ttl=None):
         else:
             sqlstatement += ', '
         sqlstatement += f'`{key}`'
-    # Kafka offset breaks the tie, where the table offers one.
+    # A top-1 RANK, not a rowtime Deduplicate.
     #
-    # Ties are real: two writes can carry the same observedAt (debeziumBridge
-    # stamps every record lacking one with its own receive time, and a delete
-    # with its deletion time, so same-instant events happen). The tie must go
-    # to ARRIVAL, which held while `ts` was a rowtime and this compiled into
-    # Flink's Deduplicate (keep-last-row). Without the watermark it compiles
-    # into a general Rank, and Rank keeps the INCUMBENT on a tie: it replaces
-    # only on a strictly greater sort key -- so the later same-instant write
-    # ties, loses, and is discarded.
+    # With ONE rowtime sort column Flink compiles this into Deduplicate
+    # (keep-last-row). Under mini-batch that operator buffers its input until
+    # a watermark crosses the end of the allow-latency window, and the
+    # watermark comes from the records on the same topic. The last records of
+    # a burst therefore waited for the next record on that topic: in a local
+    # reproduction of the e2e delete cycle a deleted entity's alert stayed
+    # open until something else was written. idle-timeout cannot help, it
+    # never advances a watermark. A second sort column makes the planner choose a top-1 Rank
+    # (AppendFastStrategy), which has no bundle and emits at once.
     #
-    # Measured: urn:filter:1's hasXXXWorkpiece was deleted in Scorpio and the
-    # delete published, yet the job went on counting it -- reporting a
-    # ClassConstraint violation ("not linked to existing entity of type
-    # Workpiece"), which only fires when a non-deleted row with a datasetId is
-    # present. Republishing the same delete with a CURRENT timestamp cleared it
-    # within seconds, and the alert became the correct CountConstraint. Only a
-    # strictly greater key displaced the row.
+    # The second column is the tie-break. A Rank keeps the INCUMBENT on a tie
+    # and replaces it only on a strictly greater key, while Deduplicate took
+    # the later arrival. Same-instant records are real: the bridge stamps
+    # records lacking an observedAt with its receive time, and a snapshot
+    # re-emission repeats its record's observedAt exactly. Measured on
+    # urn:filter:1 hasStrength when this was a Rank once before: the view
+    # latched a deleted=true row, four later re-emissions of the live value
+    # tied and lost. So where the event time is not `ts` itself, the write
+    # time `ts` (the Kafka record timestamp) breaks the tie: a later write
+    # wins, as it did in the Deduplicate. For a table whose only time is `ts`
+    # the partition key is the second column; it is constant per partition,
+    # so a tie there still keeps the incumbent, which takes two writes for the
+    # same key in the same millisecond.
     #
-    # The offset is strictly monotonic per partition, so it IS arrival order,
-    # stated explicitly rather than inherited from whichever operator Flink
-    # happens to choose. The earlier objection to ordering by it -- that a plain
-    # BIGINT downgrades Deduplicate to a general rank -- no longer applies:
-    # `ts` is no longer a rowtime, so this is a general rank either way.
-    # Order on the EVENT time, which now travels in the payload. It used to be
-    # read from `ts`, the Kafka record timestamp, because the bridge put
-    # observedAt there -- which meant retention.ms, a wall-clock STORAGE policy,
-    # was being applied to an event time. The kms model observes at 2024-02-28,
-    # so every attribute record was born older than any sane retention and Kafka
-    # deleted it on contact: measured, three snapshot bursts of 249 records and
-    # logStart == logEnd every time. `ts` is now write time and observedAt is
-    # data. The ordering means exactly what it meant before.
+    # Flink 2.1+ declares a top-1 ROW_NUMBER whose ORDER BY is not a single
+    # time attribute INSERT_ONLY and drops its retractions (see
+    # bug-reports/flink-2.1-topn-lost-retraction/README.md). This form is
+    # sound on 1.20, which the platform runs; check that bug before moving to
+    # 2.x.
+    #
+    # Event time first: it travels in the payload as observedAt, and `ts` is
+    # the write time, so retention.ms acts on the write time and not on a 2024
+    # observation.
 
     def has(field_name):
         return any(fn.lower() == field_name
                    for field in table for fn in field)
 
-    # ONE sort column, and where the table declares it, a ROWTIME one. That is
-    # what compiles this into Flink's Deduplicate (keep-last-row) rather than a
-    # general Rank, which buys two things: ties go to ARRIVAL for free (a Rank
-    # keeps the incumbent, so a later same-instant write would be discarded --
-    # measured, it made a deleted attribute go on being counted), and the
-    # changelog is declared correctly. From Flink 2.1 a top-1 ROW_NUMBER whose
-    # ORDER BY is not a single time attribute is wrongly declared INSERT_ONLY
-    # and its retractions are dropped -- alerts raise and never clear. So do
-    # NOT add a second sort column here; a tie-break column is exactly what
-    # trips it. See bug-reports/flink-2.1-topn-lost-retraction/README.md.
-    #
     # `eventTime` is COALESCE(observedAt, ts) declared on the table, so a
     # writer that sets no observedAt falls back to the write time instead of
     # producing NULL and losing every comparison.
     if has('eventtime'):
-        order_by = "`eventTime` DESC"
+        order_by = "`eventTime` DESC, `ts` DESC"
     elif has('observedat'):
-        order_by = "COALESCE(`observedAt`, `ts`) DESC"
+        order_by = "COALESCE(`observedAt`, `ts`) DESC, `ts` DESC"
     else:
-        order_by = "ts DESC"
+        tie_break = ', '.join(f'`{key}`' for key in (primary_key or []))
+        order_by = f"ts DESC, {tie_break}" if tie_break else "ts DESC"
     sqlstatement += f"\nORDER BY {order_by}) AS rownum\n"
     sqlstatement += f'FROM `{name}` )\nWHERE rownum = 1'
+    if live_only:
+        # Filter AFTER the dedup, never before it: the dedup must still see
+        # the deleted=true row so that it replaces (retracts) the live one.
+        # Downstream a delete is then a pure retraction (-U of the live row;
+        # the +U of the deleted row is dropped here), so joins and aggregates
+        # free their rows instead of keeping a deleted row in state. The
+        # history keeps the flag: this filters the view, not the topic.
+        sqlstatement += ' AND COALESCE(`deleted`, false) = false'
     spec['sqlstatement'] = sqlstatement
     return yaml_view
 
 
 def create_sql_view(table_name, table, primary_key=None,
-                    additional_keys=['type']):
+                    additional_keys=['type'], live_only=False):
     sqlstatement = f'DROP VIEW IF EXISTS `{table_name}_view`;\n'
     sqlstatement += f"CREATE VIEW `{table_name}_view` AS\n"
     sqlstatement += "SELECT "
@@ -582,7 +603,11 @@ def create_sql_view(table_name, table, primary_key=None,
                         for field in table for fn in field)
                  else 'ts')
     sqlstatement += f"\nORDER BY {order_col} DESC, rowid DESC) AS rownum\n"
-    sqlstatement += f'FROM `{table_name}` )\nWHERE rownum = 1;\n'
+    sqlstatement += f'FROM `{table_name}` )\nWHERE rownum = 1'
+    if live_only:
+        # Mirrors create_yaml_view(live_only=True): filter after the dedup.
+        sqlstatement += ' AND COALESCE(`deleted`, 0) = 0'
+    sqlstatement += ';\n'
     return sqlstatement
 
 
@@ -607,7 +632,7 @@ def create_configmap_generic(object_name, data, labels=None):
 
 
 def create_statementmap(object_name, table_object_names,
-                        view_object_names, ttl, statementmaps, enable_checkpointing=False, refresh_interval=None,
+                        view_object_names, statementmaps, enable_checkpointing=False, refresh_interval=None,
                         use_rocksdb=True):
     yaml_bsqls = {}
     yaml_bsqls['apiVersion'] = 'industry-fusion.com/v1alpha4'
@@ -637,10 +662,27 @@ def create_statementmap(object_name, table_object_names,
         # previous one, and the trigger topic took ~670 writes/s without it).
         # All three keys are required for it to take effect.
         #
-        # Next step: run with mini-batch to optimize Flink operation.
-        {"table.exec.mini-batch.enabled": "false"},
+        # Mini-batch bundles flush only when a watermark crosses the end of
+        # the allow-latency window, and the watermark comes from the records
+        # themselves. So the views must not be rowtime Deduplicates: those
+        # held the last records of a burst until the next record on the same
+        # topic came, which on a quiet topic can be never. See
+        # create_yaml_view, which makes them a top-1 Rank.
+        {"table.exec.mini-batch.enabled": "true"},
         {"table.exec.mini-batch.allow-latency": "500 ms"},
         {"table.exec.mini-batch.size": "1000"},
+        # One-phase aggregation, no local pre-aggregation. With mini-batch on,
+        # TWO_PHASE has FLINK-31595 in its local aggregate (open on every
+        # branch). ONE_PHASE has FLINK-35661 instead, a bundle with a
+        # retraction-only key loses the rest of the bundle; that one is fixed
+        # in Flink 1.20.6.
+        {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
+        # Reuse sub-plans of equal digest across the statements, not only
+        # sub-plans that are the same object: the statements repeat the same
+        # view joins, and merging them cut 520 to 444 tasks on k3d and about
+        # doubled the throughput. It needs the views to output no time
+        # attribute; see create_yaml_view.
+        {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
         {"execution.savepoint.ignore-unclaimed-state": "true"},
         {"pipeline.object-reuse": "true"},
         {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
@@ -648,47 +690,31 @@ def create_statementmap(object_name, table_object_names,
     ]
     if use_rocksdb:
         spec['sqlsettings'].append({"state.backend": "rocksdb"})
-        spec['sqlsettings'].append({"state.backend.rocksdb.writebuffer.size": "64 kb"})
+        # 4 mb, not 64 kb: with 64 kb every few hundred records filled a
+        # memtable, and the flushes ran into write stalls (RocksDB.put blocked
+        # on fsync). Measured locally on the same job: about 41 msg/s with the
+        # old settings, 550-600 msg/s with 4 mb on one slot. The buffer is
+        # taken from the slot's managed memory, so a TaskManager with many
+        # slots and little managed memory can still stall.
+        spec['sqlsettings'].append({"state.backend.rocksdb.writebuffer.size": "4 mb"})
         spec['sqlsettings'].append({"state.backend.rocksdb.use-bloom-filter": "true"})
         spec['sqlsettings'].append({"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"})
-    if ttl is not None:
-        spec['sqlsettings'].append({"table.exec.state.ttl": f"{ttl}"})
+        # Incremental checkpoints upload only the new SST files instead of
+        # the whole state each time.
+        spec['sqlsettings'].append({"state.backend.incremental": "true"})
+        # One transfer thread per RocksDB instance: the default pools of every
+        # stateful operator added up to about 2400 threads and kept the
+        # TaskManager's resident memory growing.
+        spec['sqlsettings'].append({"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"})
+    # No table.exec.state.ttl: the job's state never expires. The views carry
+    # live rows only, so a delete is a retraction and frees the state it held;
+    # what remains is bounded by the live model plus one dedup row per key
+    # ever seen. An expiring state needed a periodic Debezium re-snapshot to
+    # re-feed it, and every input that must not expire needed a STATE_TTL
+    # pin; both are gone.
     if enable_checkpointing:
         spec['sqlsettings'].append({"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"})
     spec['sqlstatementmaps'] = statementmaps
-    spec['updateStrategy'] = "none"
-    return yaml_bsqls
-
-
-def create_statementset(object_name, table_object_names,
-                        view_object_names, ttl, statementsets, refresh_interval=None):
-    yaml_bsqls = {}
-    yaml_bsqls['apiVersion'] = 'industry-fusion.com/v1alpha4'
-    yaml_bsqls['kind'] = 'BeamSqlStatementSet'
-    metadata = {}
-    yaml_bsqls['metadata'] = metadata
-    metadata['name'] = object_name
-
-    spec = {}
-    yaml_bsqls['spec'] = spec
-    spec['tables'] = table_object_names
-    if refresh_interval:
-        spec['refreshInterval'] = refresh_interval
-    spec['views'] = view_object_names
-    if ttl is not None:
-        spec['sqlsettings'] = [
-            {"table.exec.state.ttl": f"{ttl}"},
-            {"state.backend.rocksdb.writebuffer.size": "64 kb"},
-            {"state.backend.rocksdb.use-bloom-filter": "true"},
-            {"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"},
-            {"table.exec.sink.upsert-materialize": "none"},
-            {"state.backend": "rocksdb"},
-            {"execution.savepoint.ignore-unclaimed-state": "true"},
-            {"pipeline.object-reuse": "true"},
-            {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"},
-            {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"}
-        ]
-    spec['sqlstatements'] = statementsets
     spec['updateStrategy'] = "none"
     return yaml_bsqls
 
@@ -1364,16 +1390,3 @@ def attribute_id_suffix(name, datasetId='@none', sqlite=False):
         return f'\\{name}\\{datasetId}'
     hashed = hashlib.sha256(f'{name}\\{datasetId}'.encode()).hexdigest()
     return '\\' + hashed[:attribute_hash_length]
-
-
-def get_state_ttl_metadata(tablenames):
-    """
-    Create STATE_TTL metadata for a list of tables.
-    For instance, if we get tablenames ['D', 'C'], we return:
-    /*+ STATE_TTL('D' = '0d', 'C' = '0d') */
-
-    Args:
-        tablenames (list): A list of table names.
-    """
-    ttl_expr = ', '.join([f"'{name}' = '0d'" for name in tablenames])
-    return f"/*+ STATE_TTL({ttl_expr}) */"

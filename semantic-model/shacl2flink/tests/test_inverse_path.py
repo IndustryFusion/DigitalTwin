@@ -190,19 +190,14 @@ def test_inverse_check_reads_every_liveness_flag(translated):
     assert "IFNULL(RE.`deleted`, false) as redeleted" in translated
 
 
-def test_inverse_check_pins_its_state(translated):
-    """Join inputs and the accumulator are pinned never-expire.
-
-    The group key is the attribute VALUE, so re-pointing a reference migrates
-    rows between groups: the retraction landing in the OLD group is what
-    clears its violation, and an expired accumulator would drop it in silence
-    and freeze the alert forever.
-    """
-    assert "STATE_TTL('A' = '0d', 'D' = '0d', 'R' = '0d', 'RE' = '0d')" \
-        in translated
+def test_inverse_check_carries_no_state_ttl_hint(translated):
+    """The job sets no state TTL, so the accumulator and the join inputs never
+    expire without a pin. The group key is the attribute VALUE: re-pointing a
+    reference migrates rows between groups, and the retraction landing in the
+    OLD group is what clears its violation."""
     inverse_part = translated[translated.find('CountConstraintComponent(^'):]
-    assert "STATE_TTL('A1' = '0d')" in translated
     assert inverse_part, 'inverse check missing entirely'
+    assert 'STATE_TTL' not in translated
 
 
 def test_maxcount_zero_compiles(tmp_path_factory):

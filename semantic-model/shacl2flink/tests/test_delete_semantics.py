@@ -35,14 +35,12 @@ its group rather than migrate to a muted one. It is asserted on the generated
 SQL rather than end to end because the failure needs an hour of wall clock to
 appear, and the e2e runs minutes after a deploy.
 
-It deliberately does NOT pin the state TTL to "never expire". That was tried
-and reverted -- expiry is the repair mechanism, not the fault. kafka-connect is
-bounced every ttl/2 and Debezium rebuilds every live key from Postgres before
-its state ages out, which sweeps drift; with the TTL disabled the same cluster
-reported "Found 2" and "Found 3" for attributes existing exactly once, and kept
-reporting them. What the tests below pin instead is that each view and the job
-NAME the setting they use, so the choice is visible in the generated artefact
-rather than silently inherited.
+The views are live-only (filtered after the dedup), so a delete reaches the
+joins and aggregates as a retraction and frees their state, and the job runs
+without a state TTL. That replaced the earlier repair by expiry, where
+kafka-connect was bounced every ttl/2 so Debezium rebuilt every live key before
+its state aged out. The redundant `deleted` predicates downstream of the views
+stay for now; the tests below on edeleted still hold.
 
 The behaviour these settings produce is covered by
 tests/sql-tests/sql-cases/deleted-entities (batch semantics) and by the
@@ -59,76 +57,72 @@ import lib.configs as configs
 import lib.shacl_properties_to_sql as props
 
 
-def _entities_view_statement(tmp_path):
+def test_the_views_and_the_job_set_no_state_ttl(tmp_path):
     """
-    The entities_view as actually GENERATED -- create_ngsild_tables.py is run
-    and its output read back.
+    Nothing in the validation expires: no STATE_TTL hint on the views, no
+    table.exec.state.ttl on the job, and no helm value for either. A state TTL
+    makes the next row of an expired key an INSERT, so the -U that withdraws
+    the previous value is never emitted, and it needed a periodic re-snapshot
+    to re-feed every key in time.
+    """
+    flink, _ = _generated_views(tmp_path)
+    for name in ('attributes_view', 'entities_view'):
+        assert 'STATE_TTL' not in flink[name], f'{name} carries a STATE_TTL hint'
+    for name in ('flink_ttl', 'view_state_ttl', 'shacl_state_ttl'):
+        assert not hasattr(configs, name), f'lib.configs.{name} is back'
+    values = (pathlib.Path(__file__).parents[3] / 'helm' / 'values.yaml.gotmpl').read_text()
+    for name in ('viewTtl', 'shaclTtl'):
+        assert not re.search(rf'^\s+{name}:', values, re.MULTILINE), f'flink.{name} is back'
 
-    Rebuilding the view here by calling create_yaml_view with a ttl of our own
-    would assert nothing about the call site: the hint would be present because
-    the test put it there, and dropping it from the generator would still pass.
-    """
+
+def _generated_views(tmp_path):
+    """attributes_view and entities_view as generated, for Flink and SQLite."""
+    import create_core_tables
     create_ngsild_tables.main(output_folder=str(tmp_path))
-    document = (tmp_path / 'ngsild.yaml').read_text()
-    for section in ruamel.yaml.YAML(typ='safe').load_all(document):
-        if section and section.get('spec', {}).get('name') == 'entities_view':
-            return section['spec']['sqlstatement']
-    raise AssertionError('create_ngsild_tables.py emitted no entities_view')
+    create_core_tables.main()
+    flink = {}
+    for document in ((tmp_path / 'ngsild.yaml').read_text(),
+                     pathlib.Path('output/core.yaml').read_text()):
+        try:
+            for section in ruamel.yaml.YAML(typ='safe').load_all(document):
+                if section and 'sqlstatement' in section.get('spec', {}):
+                    flink[section['spec']['name']] = section['spec']['sqlstatement']
+        except ruamel.yaml.YAMLError:
+            pass  # the files end with Helm directives
+    sqlite = (tmp_path / 'ngsild.sqlite').read_text() + \
+        pathlib.Path('output/core.sqlite').read_text()
+    return flink, sqlite
 
 
-def test_entity_dedup_names_its_own_state_ttl(tmp_path):
+def test_views_are_live_only(tmp_path):
     """
-    The view keeping the latest row per entity id carried no STATE_TTL hint at
-    all, so whatever the job was set to applied to it silently. That is the
-    part worth pinning: the value is a tuning decision, but it should be a
-    VISIBLE one, stated in the generated artefact and changeable without
-    touching every operator that happens to share the job.
+    attributes_view and entities_view carry live rows only. The filter sits
+    AFTER the dedup -- the dedup must still see the deleted=true row so that
+    it replaces the live one -- so downstream a delete is a pure retraction.
+    Joins and aggregates then free the rows of a deleted entity or attribute
+    instead of keeping a deleted row in their state forever, which is what
+    lets the job run without a state TTL.
     """
-    statement = _entities_view_statement(tmp_path)
-    assert 'STATE_TTL' in statement, \
-        'entities_view has no STATE_TTL hint and silently inherits the job TTL'
-    assert configs.view_state_ttl in statement, \
-        'entities_view is not bound to the dedicated view TTL setting'
+    flink, sqlite = _generated_views(tmp_path)
+    for name in ('attributes_view', 'entities_view'):
+        assert name in flink, f'{name} was not generated'
+        inner, outer = flink[name].split('FROM (', 1)[1].split('WHERE rownum', 1)
+        assert re.fullmatch(r' = 1 AND COALESCE\(`deleted`, false\) = false\s*', outer), \
+            f'{name} is not live-only after the dedup: {outer.strip()!r}'
+        assert 'deleted' not in inner.split('rownum', 1)[1], \
+            f'{name} filters deleted rows BEFORE the dedup, so a delete never retracts'
+    for name in ('attributes_view', 'entities_view'):
+        view = sqlite.split(f'CREATE VIEW `{name}` AS', 1)[1].split(';', 1)[0]
+        assert view.rstrip().endswith('WHERE rownum = 1 AND COALESCE(`deleted`, 0) = 0'), \
+            f'the SQLite oracle of {name} is not live-only like the Flink view'
 
 
-def test_view_and_job_ttl_are_separate_settings():
-    """
-    Separate knobs so the two can be moved independently while investigating.
-    They default to the same value; this only pins that they can differ.
-    """
-    assert configs.view_state_ttl != configs.flink_ttl
-    assert configs.shacl_state_ttl != configs.flink_ttl
-
-
-def _helm_value(name):
-    """The default of a flink.* key in the umbrella values file."""
-    values = pathlib.Path(__file__).parents[3] / 'helm' / 'values.yaml.gotmpl'
-    match = re.search(rf'^\s+{name}:\s*"([^"]*)"', values.read_text(),
-                      re.MULTILINE)
-    assert match, f'{name} is not defined in {values}'
-    return match.group(1)
-
-
-def test_deployed_state_ttls_still_expire():
-    """
-    None of these may be shipped as 0 ("never expire").
-
-    Expiry is the repair mechanism: charts/kafka/templates/connect-restarter
-    bounces kafka-connect every ttl/2, so Debezium rebuilds every live key from
-    Postgres before its state ages out, and anything that has drifted -- an
-    aggregate that lost a retraction, a dedup holding a row later records
-    should have replaced -- is swept and reconstructed from a source of truth.
-
-    Setting these to 0 was tried on a live cluster. Counts that should read 1
-    reported "Found 2" and "Found 3" for attributes existing exactly once and
-    stayed wrong across redeploys, because nothing swept them any more. It does
-    not make bad state correct; it makes it permanent.
-    """
-    for name in ('ttl', 'viewTtl', 'shaclTtl'):
-        value = _helm_value(name)
-        assert not value.lstrip().startswith('0'), \
-            f'flink.{name} = {value!r} disables expiry, so drifted state is ' \
-            f'never rebuilt and becomes permanent'
+def test_chart_attributes_view_is_live_only():
+    """The sql-core chart deploys attributes_view; it must filter like the generator."""
+    chart = pathlib.Path(__file__).parents[3] / 'helm' / 'charts' / 'sql-core' / \
+        'templates' / 'core-tables.yaml'
+    view = chart.read_text().split('name: attributes_view\n')[1].split('---')[0]
+    assert 'WHERE rownum = 1 AND COALESCE(`deleted`, false) = false;' in view
 
 
 def _generated_checks():

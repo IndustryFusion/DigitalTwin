@@ -165,26 +165,8 @@ def test_create_sql_view():
 \nWHERE rownum = 1;\n'
 
 
-def test_create_statementset():
-    result = utils.create_statementset('object', 'table_object', 'view', None,
-                                       'statementset')
-    assert result == {
-        'apiVersion': 'industry-fusion.com/v1alpha4',
-        'kind': 'BeamSqlStatementSet',
-        'metadata': {
-            'name': 'object'
-        },
-        'spec': {
-            'tables': 'table_object',
-            'views': 'view',
-            'sqlstatements': 'statementset',
-            'updateStrategy': 'none'
-        }
-    }
-
-
 def test_create_statementmap():
-    result = utils.create_statementmap('object', 'table_object', 'view', None,
+    result = utils.create_statementmap('object', 'table_object', 'view',
                                        ['namespace/configmap'])
     assert result == {
         'apiVersion': 'industry-fusion.com/v1alpha4',
@@ -197,56 +179,28 @@ def test_create_statementmap():
             'views': 'view',
             'sqlsettings': [
                 {"table.exec.sink.upsert-materialize": "auto"},
-                {"table.exec.mini-batch.enabled": "false"},
+                {"table.exec.mini-batch.enabled": "true"},
                 {"table.exec.mini-batch.allow-latency": "500 ms"},
                 {"table.exec.mini-batch.size": "1000"},
+                {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
+                {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
                 {"execution.savepoint.ignore-unclaimed-state": "true"},
                 {"pipeline.object-reuse": "true"},
                 {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
                 {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"},
                 {"state.backend": "rocksdb"},
-                {"state.backend.rocksdb.writebuffer.size": "64 kb"},
-                {"state.backend.rocksdb.use-bloom-filter": "true"},
-                {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"}
-            ],
-            'sqlstatementmaps': ['namespace/configmap'],
-            'updateStrategy': 'none'
-        }
-    }
-
-    result = utils.create_statementmap('object', 'table_object', 'view', 'ttl',
-                                       ['namespace/configmap'])
-
-    assert result == {
-        'apiVersion': 'industry-fusion.com/v1alpha4',
-        'kind': 'BeamSqlStatementSet',
-        'metadata': {
-            'name': 'object'
-        },
-        'spec': {
-            'tables': 'table_object',
-            'views': 'view',
-            'sqlsettings': [
-                {"table.exec.sink.upsert-materialize": "auto"},
-                {"table.exec.mini-batch.enabled": "false"},
-                {"table.exec.mini-batch.allow-latency": "500 ms"},
-                {"table.exec.mini-batch.size": "1000"},
-                {"execution.savepoint.ignore-unclaimed-state": "true"},
-                {"pipeline.object-reuse": "true"},
-                {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
-                {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"},
-                {"state.backend": "rocksdb"},
-                {"state.backend.rocksdb.writebuffer.size": "64 kb"},
+                {"state.backend.rocksdb.writebuffer.size": "4 mb"},
                 {"state.backend.rocksdb.use-bloom-filter": "true"},
                 {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"},
-                {"table.exec.state.ttl": 'ttl'}
+                {"state.backend.incremental": "true"},
+                {"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"}
             ],
             'sqlstatementmaps': ['namespace/configmap'],
             'updateStrategy': 'none'
         }
     }
 
-    result = utils.create_statementmap('object', 'table_object', 'view', None,
+    result = utils.create_statementmap('object', 'table_object', 'view',
                                        ['namespace/configmap'], enable_checkpointing=True, refresh_interval="12h")
 
     assert result == {
@@ -261,23 +215,45 @@ def test_create_statementmap():
             'views': 'view',
             'sqlsettings': [
                 {"table.exec.sink.upsert-materialize": "auto"},
-                {"table.exec.mini-batch.enabled": "false"},
+                {"table.exec.mini-batch.enabled": "true"},
                 {"table.exec.mini-batch.allow-latency": "500 ms"},
                 {"table.exec.mini-batch.size": "1000"},
+                {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
+                {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
                 {"execution.savepoint.ignore-unclaimed-state": "true"},
                 {"pipeline.object-reuse": "true"},
                 {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
                 {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"},
                 {"state.backend": "rocksdb"},
-                {"state.backend.rocksdb.writebuffer.size": "64 kb"},
+                {"state.backend.rocksdb.writebuffer.size": "4 mb"},
                 {"state.backend.rocksdb.use-bloom-filter": "true"},
                 {"state.backend.rocksdb.predefined-options": "SPINNING_DISK_OPTIMIZED_HIGH_MEM"},
+                {"state.backend.incremental": "true"},
+                {"state.backend.rocksdb.checkpoint.transfer.thread.num": "1"},
                 {"execution.checkpointing.interval": "{{ .Values.flink.checkpointInterval }}"}
             ],
             'sqlstatementmaps': ['namespace/configmap'],
             'updateStrategy': 'none'
         }
     }
+
+
+@patch('lib.utils.class_to_obj_name')
+@patch('lib.utils.check_dns_name')
+def test_create_yaml_view_materializes_rowtime(mock_check, mock_class):
+    """The view outputs its table's rowtime as a plain TIMESTAMP(3), so no time
+    attribute reaches sub-plans shared by digest reuse; the Rank still orders by it."""
+    mock_check.return_value = True
+    mock_class.return_value = 'object'
+    table = [{'id': 'STRING'}, {'type': 'STRING'},
+             {'ts': "TIMESTAMP(3) METADATA FROM 'timestamp'"},
+             {'watermark': 'FOR `ts` AS `ts`'}]
+    sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
+    assert 'CAST(`ts` AS TIMESTAMP(3)) AS `ts`' in sql
+    assert 'ORDER BY ts DESC, `id`' in sql
+    table = [{'id': 'STRING'}, {'ts': 'TIMESTAMP(3)'}]
+    sql = utils.create_yaml_view('name', table, ['id'])['spec']['sqlstatement']
+    assert 'CAST(' not in sql and ' `ts` FROM' in sql
 
 
 def test_create_configmap():
@@ -600,7 +576,7 @@ def test_add_table_values():
     def test_create_statementmap_use_rocksdb_and_checkpointing():
         # Test with use_rocksdb=True and enable_checkpointing=True
         result = utils.create_statementmap(
-            'object', 'table_object', 'view', None, ['namespace/configmap'],
+            'object', 'table_object', 'view', ['namespace/configmap'],
             enable_checkpointing=True, use_rocksdb=True
         )
         sqlsettings = result['spec']['sqlsettings']
@@ -609,7 +585,7 @@ def test_add_table_values():
 
         # Test with use_rocksdb=False and enable_checkpointing=True
         result = utils.create_statementmap(
-            'object', 'table_object', 'view', None, ['namespace/configmap'],
+            'object', 'table_object', 'view', ['namespace/configmap'],
             enable_checkpointing=True, use_rocksdb=False
         )
         sqlsettings = result['spec']['sqlsettings']
@@ -618,7 +594,7 @@ def test_add_table_values():
 
         # Test with use_rocksdb=True and enable_checkpointing=False
         result = utils.create_statementmap(
-            'object', 'table_object', 'view', None, ['namespace/configmap'],
+            'object', 'table_object', 'view', ['namespace/configmap'],
             enable_checkpointing=False, use_rocksdb=True
         )
         sqlsettings = result['spec']['sqlsettings']
@@ -627,7 +603,7 @@ def test_add_table_values():
 
         # Test with use_rocksdb=False and enable_checkpointing=False
         result = utils.create_statementmap(
-            'object', 'table_object', 'view', None, ['namespace/configmap'],
+            'object', 'table_object', 'view', ['namespace/configmap'],
             enable_checkpointing=False, use_rocksdb=False
         )
         sqlsettings = result['spec']['sqlsettings']

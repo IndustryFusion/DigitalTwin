@@ -1,10 +1,12 @@
 """Two regression guards born from live debugging.
 
-State pins: every side of a validation join must carry a STATE_TTL '0d'
-hint. An expired join is dead for good -- re-publication is folded to a
-no-op by the dedup rank and never refreshes downstream state -- so a
-missing pin surfaces as rules that silently stop firing about one TTL
-after the last full re-sync (measured with per-vertex counters).
+No state TTL: the validation job sets no table.exec.state.ttl and its SQL
+carries no STATE_TTL hint. Its views are live-only, so deletes retract their
+state and nothing has to expire. A TTL needed a periodic Debezium re-snapshot
+to re-feed every key, and a '0d' pin on every input that must not expire --
+a missing pin surfaced as rules that silently stopped firing about one TTL
+after the last full re-sync. Both are gone, and these tests keep a TTL from
+coming back halfway.
 
 Chart drift: helm/charts/sql-core/templates/core-tables.yaml is a
 hand-maintained copy of what create_core_tables.py generates. Fixing the
@@ -15,27 +17,26 @@ asserted here against the same expectations the generator tests use.
 import pathlib
 
 import lib.shacl_properties_to_sql
+import lib.utils
 
 
-def test_property_bases_pin_every_join_side():
+def test_property_bases_carry_no_state_ttl_hint():
     context = lib.shacl_properties_to_sql.attribute_level_context()
-    rel = context['relationship_ttl_hint']
-    prop = context['property_ttl_hint']
-    for alias in ('A', 'D', 'C'):
-        assert f"'{alias}' = '0d'" in rel
-        assert f"'{alias}' = '0d'" in prop
-    # the subclass-closure join of the relationship base
-    assert "'G' = '0d'" in rel
-    # every attribute join level in use
-    assert "'B' = '0d'" in rel and "'B' = '0d'" in prop
+    assert not any('STATE_TTL' in str(v) for v in context.values())
+    relationship, _ = lib.shacl_properties_to_sql.create_relationship_sql()
+    prop, _ = lib.shacl_properties_to_sql.create_property_sql()
+    assert 'STATE_TTL' not in relationship and 'STATE_TTL' not in prop
 
 
-def test_base_templates_use_the_generated_pins():
-    src = pathlib.Path(lib.shacl_properties_to_sql.__file__).read_text()
-    assert '{{ relationship_ttl_hint }}' in src, \
-        'the relationship base no longer renders the join pins'
-    assert '{{ property_ttl_hint }}' in src, \
-        'the property base no longer renders the join pins'
+def test_the_statementset_sets_no_state_ttl():
+    statementset = lib.utils.create_statementmap('shacl-validation', [], [], ['ns/cm'],
+                                                 enable_checkpointing=True)
+    keys = {k for setting in statementset['spec']['sqlsettings'] for k in setting}
+    assert 'table.exec.state.ttl' not in keys
+
+
+def test_the_chart_carries_no_state_ttl_hint():
+    assert 'STATE_TTL' not in _chart_text()
 
 
 def _chart_text():
@@ -44,12 +45,16 @@ def _chart_text():
     return chart.read_text()
 
 
+def _chart_attributes_view():
+    return _chart_text().split('name: attributes_view\n')[1].split('---')[0]
+
+
 def test_chart_attributes_view_matches_generator_ordering():
     """The dedup ordering is the event-time contract; the chart copy must
     carry the same clause the generator emits (see
-    test_attribute_dedup_semantics for the generator side)."""
-    text = _chart_text()
-    assert 'ORDER BY `eventTime` DESC' in text
+    test_attribute_dedup_semantics for the generator side): a top-1 Rank on
+    the event time with the write time as tie-break."""
+    assert 'ORDER BY `eventTime` DESC, `ts` DESC)' in _chart_attributes_view()
 
 
 def _chart_attributes_table():
@@ -64,14 +69,10 @@ def _chart_attributes_table():
     return _chart_text().split('name: attributes\n')[2].split('---')[0]
 
 
-def test_chart_attributes_view_sorts_on_one_column():
-    """A second sort column makes Flink 2.1+ declare the dedup INSERT_ONLY and
-    silently drop its retractions. The chart is what actually deploys, so it
-    needs the guard as much as the generator does."""
+def test_chart_attributes_table_has_no_offset_column():
+    """The write time breaks ties; the offset column must not come back."""
     assert '`offset`' not in _chart_attributes_table(), \
         'the attributes table regained the offset tie-break column'
-    assert 'COALESCE(`observedAt`, `ts`) DESC,' not in _chart_text(), \
-        'the two-column dedup ordering is back'
 
 
 def test_chart_attributes_table_declares_the_event_time_rowtime():
@@ -80,5 +81,4 @@ def test_chart_attributes_table_declares_the_event_time_rowtime():
     assert "'eventTime': AS COALESCE(`observedAt`, `ts`)" in attributes, \
         'the chart does not declare the eventTime computed column'
     assert 'watermark' in attributes.lower(), \
-        'without the watermark the dedup compiles to a general Rank, which ' \
-        'keeps the incumbent on a tie and is declared INSERT_ONLY on 2.1+'
+        'the chart lost the eventTime rowtime the generator declares'

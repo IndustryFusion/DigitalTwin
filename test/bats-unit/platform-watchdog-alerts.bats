@@ -169,6 +169,10 @@ case "$*" in
         printf '{"status":{"connectorStatus":{"connector":{"state":"%s"},"tasks":[{"id":0,"state":"%s"}]}}}' "${connector}" "${task}"
         ;;
     *"get beamsqlstatementsets"*"jsonpath={.spec.sqlsettings}"*)
+        if [ -n "${MOCK_NO_TTL}" ]; then
+            printf '[{"parallelism.default":"2"}]'
+            exit 0
+        fi
         if [ -n "${MOCK_TTL}" ]; then
             printf '[{"table.exec.state.ttl":"%s"}]' "${MOCK_TTL}"
             exit 0
@@ -672,6 +676,29 @@ teardown() {
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"falling back to helm value 3600 s"* ]]
     [[ "${output}" == *"[critical] shacl-validation/StatementsetState: not found"* ]]
+}
+
+@test "without a state ttl no window closes: long after the last refresh it is consistent" {
+    export MOCK_NO_TTL=1
+    export WATCHDOG_NOW=$(( B + 100000 ))
+    run bash "${WORK}/watchdog.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"has no state ttl"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
+    run ! grep -q '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}"
+}
+
+@test "without a state ttl an emptied state is rebuilding until a refresh, never inconsistent" {
+    export MOCK_NO_TTL=1
+    failover $(( B + 300 ))
+    export WATCHDOG_NOW=$(( B + 50000 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
+    consistency | grep -q 'The state has no TTL, so no cron refreshes it: restarting kafka-connect'
+    refresh $(( B + 50100 )) $(( B + 50105 ))
+    export WATCHDOG_NOW=$(( B + 50200 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "a non-RUNNING statementset is critical with the state in the value" {
