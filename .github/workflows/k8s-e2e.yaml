@@ -123,8 +123,9 @@ jobs:
       KUBECONFIG: /home/runner/.kube/config
       # flink-throughput installs the platform and deploys the validation with
       # the high-throughput profile, sized for this runner (4 vCPU, 16 GB):
-      # helm/environment/highthroughput-ci.yaml. Every helmfile call reads it.
-      HELMFILE_ENVIRONMENT: ${{ matrix.shard == 'flink-throughput' && 'highthroughput-ci' || 'default' }}
+      # helm/environment/highthroughput-ci.yaml. install-platform.sh takes it
+      # as -e, the shacl2flink step as HELMFILE_ENVIRONMENT.
+      PLATFORM_PROFILE: ${{ matrix.shard == 'flink-throughput' && 'highthroughput-ci' || 'default' }}
     steps:
     - uses: actions/checkout@v4
     - name: Start the resource monitor
@@ -148,7 +149,7 @@ jobs:
         bash test/platform-images.sh load "$RUNNER_TEMP/platform-images.tar.zst"
         rm -f "$RUNNER_TEMP/platform-images.tar.zst"
     - name: Install from local registry
-      run: cd test && bash ./install-platform.sh -l -c all
+      run: cd test && bash ./install-platform.sh -l -e "$PLATFORM_PROFILE" -c all
     - name: Wait until the Flink jobs run every task
       run: bash test/wait-for-flink-jobs.sh 600
     - name: Run the suites of the shard
@@ -175,6 +176,8 @@ jobs:
         # on it and a throughput smoke test (test-flink-throughput-e2e).
         E2E_TARGET: ${{ matrix.shard == 'flink-deploy' && 'test-flink-deploy-e2e' || matrix.shard == 'flink-throughput' && 'test-flink-throughput-e2e' || 'test-flink-e2e' }}
         SPARQL_ENGINE: ${{ matrix.shard == 'flink-ladder' && 'ladder' || 'classic' }}
+        # make flink-deploy runs helmfile itself: the same profile as the install.
+        HELMFILE_ENVIRONMENT: ${{ env.PLATFORM_PROFILE }}
       run: |
         cd semantic-model/shacl2flink && make setup && make "$E2E_TARGET"
     - name: Resources used

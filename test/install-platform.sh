@@ -17,18 +17,31 @@ set -e
 
 . ../helm/env.sh
 
-usage="Usage: $(basename "$0") [-t label] [-c command] [-olsv] <command>\n-t:\
+usage="Usage: $(basename "$0") [-t label] [-c command] [-e environment] [-olsv] <command>\n-t:\
     Define label to apply\n-o:\
     offline installation\n-l:\
     local installation (for test & debug)\n-c:\
-    command: apply|sync|all|show|destroy|opinst|opuninst\n-v:\
+    command: apply|sync|all|show|destroy|opinst|opuninst\n-e:\
+    helmfile environment (profile) of helm/helmfile.yaml, e.g. default or\n\
+    highthroughput; default: \$HELMFILE_ENVIRONMENT, else default\n-v:\
     verbose output\n"
-while getopts 't:c:olsv' opt; do
+
+# The environments helm/helmfile.yaml declares, one per line.
+helmfile_environments(){
+    awk '/^environments:/ {inside=1; next}
+         inside && /^[^ #]/ {exit}
+         inside && /^  [A-Za-z0-9_-]+:[[:space:]]*$/ {sub(/^  /, ""); sub(/:.*/, ""); print}' ../helm/helmfile.yaml
+}
+
+while getopts 't:c:e:olsv' opt; do
   # shellcheck disable=SC2221,SC2222
   case "$opt" in
     t)
       arg="$OPTARG"
       labels="${arg}"
+      ;;
+    e)
+      environment="$OPTARG"
       ;;
     o)
       export OFFLINE=true
@@ -76,6 +89,17 @@ case $command in
   ;;
 esac
 
+
+# The profile goes to every helmfile call through HELMFILE_ENVIRONMENT, also
+# to the ones of child scripts (deploy_validation.sh, make flink-deploy), so
+# the platform and the validation are installed with the same values.
+environment="${environment:-${HELMFILE_ENVIRONMENT:-default}}"
+if ! helmfile_environments | grep -qx -- "$environment"; then
+    echo "Unknown helmfile environment: $environment (known: $(helmfile_environments | tr '\n' ' '))"
+    exit 1
+fi
+export HELMFILE_ENVIRONMENT="$environment"
+echo "Helmfile environment: $HELMFILE_ENVIRONMENT"
 
 if [ "$LOCAL" = "true" ]; then
     export REGISTRY=${LOCAL_REGISTRY}

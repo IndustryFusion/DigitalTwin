@@ -108,3 +108,22 @@ conf() {  # conf <key>: a key of flinkConfiguration in the render on stdin
     [ "$(conf kubernetes.taskmanager.cpu.limit-factor <<<"${out}")" = "4.0" ]
     [ "$(yq '.spec.taskManager.resource.cpu' <<<"${out}")" = 0.5 ]
 }
+
+# install-platform.sh -e: the profile is checked against the environments of
+# helm/helmfile.yaml before anything is installed, and an unknown name stops it.
+@test "install-platform.sh refuses an unknown helmfile environment and names the known ones" {
+    cd "${BATS_TEST_DIRNAME}/.."
+    run bash ./install-platform.sh -e no-such-profile -c show
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Unknown helmfile environment: no-such-profile"* ]]
+    [[ "${output}" == *"default"* ]]
+    [[ "${output}" == *"highthroughput"* ]]
+    [[ "${output}" == *"highthroughput-ci"* ]]
+}
+
+@test "install-platform.sh takes the profile from HELMFILE_ENVIRONMENT when -e is not given" {
+    cd "${BATS_TEST_DIRNAME}/.."
+    HELMFILE_ENVIRONMENT=also-not-there run bash ./install-platform.sh -c show
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"Unknown helmfile environment: also-not-there"* ]]
+}

@@ -36,7 +36,7 @@ set -euo pipefail
 # nightly (k8s-tests.yaml) runs it on every change.
 #
 # flink-throughput: the high-throughput deployment profile (helm/README.md,
-# HELMFILE_ENVIRONMENT=highthroughput-ci) with shacl2flink's
+# install-platform.sh -e highthroughput-ci) with shacl2flink's
 # test-flink-throughput-e2e; no suites of its own. Like flink-ladder, it runs
 # for its own files only (and with e2e-all): the profile, the Flink chart that
 # renders it, and its test.

@@ -138,14 +138,18 @@ If no proxy environment variables are set, none of the above proxy configuration
 ## Installation Script
 The installation script is located in the `../test` directory. It provides several installation options:
 ```
-Usage: install-platform.sh [-t label] [-c command] [-olsv] <command>
+Usage: install-platform.sh [-t label] [-c command] [-e environment] [-olsv] <command>
 -t:    Define label to apply
 -o:    offline installation
 -l:    local installation (for test & debug)
 -c:    command: apply|sync|all|show|destroy|opinst|opuninst
+-e:    helmfile environment (profile) of helm/helmfile.yaml, e.g. default or
+       highthroughput; default: $HELMFILE_ENVIRONMENT, else default
 -v:    verbose output
 
 ```
+`-e` picks the profile (see [High-throughput profile](#high-throughput-profile)). The script checks the name against the environments of `helmfile.yaml` before it installs anything, and exports it as `HELMFILE_ENVIRONMENT`, so every helmfile call of the run uses it.
+
 With the `-c` option it can either 
 * install `all` by using `-c all`
 * install dedicated sub parts by using `-c apply` and additional tag e.g.
@@ -273,11 +277,11 @@ With RocksDB, 2 slots on one TaskManager stalled, because the 4 mb write-buffer 
 
 ## Deploying the profile
 
-Deploy the platform **and** the validation with the same environment. `HELMFILE_ENVIRONMENT` is read by every helmfile call, including the ones that `install-platform.sh` and `make flink-deploy` run:
+Deploy the platform **and** the validation with the same environment. `HELMFILE_ENVIRONMENT` is read by every helmfile call, including the ones that `install-platform.sh` and `make flink-deploy` run. `install-platform.sh -e highthroughput` sets it for the installation; `make flink-deploy` runs in a shell of its own, so export it there as well:
 
 ```
 export HELMFILE_ENVIRONMENT=highthroughput
-(cd ../test && bash ./install-platform.sh -c all)
+(cd ../test && bash ./install-platform.sh -e highthroughput -c all)
 (cd ../semantic-model/shacl2flink && make flink-deploy)
 ```
 
@@ -309,7 +313,7 @@ The task heap is roughly the process size minus 256m metaspace, 10 % JVM overhea
 
 ## The K8s e2e shard
 
-The `flink-throughput` shard of K8s e2e (`.github/workflows/k8s-e2e.yaml`) installs the platform with `HELMFILE_ENVIRONMENT=highthroughput-ci`. That environment is the profile sized for a GitHub-hosted runner (4 vCPU, 16 GB): `environment/highthroughput-ci.yaml` sets 3 TaskManagers × 1792m, 128m managed memory, and a 0.5 CPU request with a limit of 2 CPU. The shard then runs `make test-flink-throughput-e2e` in `semantic-model/shacl2flink`, which:
+The `flink-throughput` shard of K8s e2e (`.github/workflows/k8s-e2e.yaml`) installs the platform with `install-platform.sh -e highthroughput-ci` and runs the shacl2flink target with `HELMFILE_ENVIRONMENT=highthroughput-ci`. That environment is the profile sized for a GitHub-hosted runner (4 vCPU, 16 GB): `environment/highthroughput-ci.yaml` sets 3 TaskManagers × 1792m, 128m managed memory, and a 0.5 CPU request with a limit of 2 CPU. The shard then runs `make test-flink-throughput-e2e` in `semantic-model/shacl2flink`, which:
 
 1. checks that the job runs as the profile says;
 2. runs `test-shacl-flink-scorpio-e2e`, whose results must be those of the default profile;
