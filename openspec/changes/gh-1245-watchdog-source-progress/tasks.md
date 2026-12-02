@@ -1,0 +1,25 @@
+## 1. Tests first (fail on main)
+
+- [ ] 1.1 In `test/bats-unit/platform-watchdog-alerts.bats`, extend the stub Flink REST with the jobs' source vertices and their `currentOffset` metrics, and add a stub of the offset reads per topic and partition (start and end). Verified: the stub answers as the real Flink metric names do (`…KafkaSourceReader.topic.<t>.partition.<p>.currentOffset`).
+- [ ] 1.2 One test per scenario of the delta's *Source progress*: nothing read after a restore, a source that stops moving, behind but moving, a partition without records, shorter than the span, the source reads again, Core Services, offsets not readable. Verified: each fails on main.
+
+## 2. The check
+
+- [ ] 2.1 Find the Kafka source partitions of the validation job and of Core Services from their vertices, as `shacl-resync` does. Verified: a test with two sources and two partitions each.
+- [ ] 2.2 Read the partitions' start and end offsets by D1's choice. Verified: a test of the unreadable case.
+- [ ] 2.3 Keep per job, topic and partition the last position and when it last moved in the watchdog's ConfigMap; judge the stall against `watchdog.sourceStallSpan` (default `10m`). Verified: the span tests of 1.2.
+- [ ] 2.4 Post and close the alert by D2's choice. Verified: the raise and close tests of 1.2.
+
+## 3. Chart and access
+
+- [ ] 3.1 The access of D1: the image or container, or the `pods/exec` rule restricted by `resourceNames`. Verified: `bats test/bats-unit`, and the Role in the rendered chart has no other new rule.
+- [ ] 3.2 The value `watchdog.sourceStallSpan` in the chart's values, documented next to the watchdog's other values.
+
+## 4. End to end
+
+- [ ] 4.1 In `test/bats/test-jobs/platform-watchdog.bats` (K8s): the watchdog reports no stall on a healthy platform, and after a source's partition is made unreadable for longer than a short span, a critical stall naming it. Verified: the test passes in the jobs shard.
+
+## 5. Docs and PR
+
+- [ ] 5.1 The watchdog's documentation names the new alert, what it means and the repair (restart the job; see #1245 for the cause).
+- [ ] 5.2 The PR states that the cause of #1245's freeze is a follow-up, and links #1246.
