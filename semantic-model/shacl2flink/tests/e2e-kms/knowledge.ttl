@@ -296,3 +296,18 @@
 
 :e2e_node_UNRELATED a owl:NamedIndividual,
         :E2EOther .
+
+# A SPARQL rule over the attribute history with a time horizon (#1263): see
+# E2EReadingsOfTheLastHourShape. hasE2EReadingCount is written by the rule.
+:E2EHorizonMachine a owl:Class,
+        owl:NamedIndividual .
+
+:hasE2EReading a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EHorizonMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+:hasE2EReadingCount a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EHorizonMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .

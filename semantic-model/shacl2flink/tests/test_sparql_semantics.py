@@ -543,6 +543,7 @@ E2E_JOINS = {  # shape: (main before #1144, now)
     'E2EQueryNumbersShape': (1, 0), 'E2EQueryOptionalFirstShape': (1, 0), 'E2EQuerySameAttributeShape': (1, 0),
     'E2EQuerySubclassStarShape': (2, 1), 'E2EQuerySubclassStarNotShape': (2, 0),
     'E2EQuerySubclassStarConstShape': (2, 0), 'E2EStateValueShape': (3, 2), 'E2EUndeclaredShape': (1, 0),
+    'E2EReadingsOfTheLastHourShape': (1, 0),
 }
 KNOWN_CLASSES = {'E2EQuerySubclassStarNotShape', 'E2EQuerySubclassStarConstShape'}
 

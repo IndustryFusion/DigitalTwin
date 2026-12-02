@@ -99,6 +99,16 @@ TEST_NODE_PART="urn:e2e-scorpio-node-part:${RUN_ID}"
 TEST_TARGET="urn:e2e-scorpio-target:${RUN_ID}"
 TEST_RECREATE="urn:e2e-scorpio-recreate:${RUN_ID}"
 TEST_SPARQL="urn:e2e-scorpio-sparql:${RUN_ID}"
+TEST_HORIZON="urn:e2e-scorpio-horizon:${RUN_ID}"
+
+# An aggregate over the attribute history with a time horizon (#1263):
+# E2EReadingsOfTheLastHourShape writes the number of hasE2EReading versions
+# observed within one hour of the newest one into hasE2EReadingCount, and
+# E2EHorizonMachineShape alerts when that count is above 1.
+HORIZON_TYPE=${E2E}/E2EHorizonMachine
+READING_PROP=${E2E}/hasE2EReading
+READING_COUNT_PROP=${E2E}/hasE2EReadingCount
+MAXINCLUSIVE_CONSTRAINT=MaxInclusiveConstraintComponent
 
 # Numbers as JSON-LD 1.1 types them (#958), one entity each:
 # name|attribute|value as written. Loud ones must raise a datatype alert,
@@ -288,7 +298,8 @@ setup() {
 
 teardown() {
     for id in "${TEST_MISSING}" "${TEST_LINKED}" "${TEST_TARGET}" "${TEST_RECREATE}" \
-              "${TEST_SPARQL}" "${TEST_NODE_OWNER}" "${TEST_NODE_PART}" ${CYCLE_IDS}; do
+              "${TEST_SPARQL}" "${TEST_NODE_OWNER}" "${TEST_NODE_PART}" "${TEST_HORIZON}" \
+              ${CYCLE_IDS}; do
         delete_entity "${id}" >/dev/null 2>&1 || true
     done
     local spec
@@ -372,6 +383,33 @@ set_property() {
             -H "Authorization: Bearer $(get_token)" \
             -H 'Content-Type: application/ld+json' \
             --data-binary @- "${NGSILD_URL}/entities/${id}/attrs"
+}
+
+# A Property observed at a given time, as the extra member of a create_entity body.
+observed_property_json() {
+    printf '"%s":{"type":"Property","value":%s,"observedAt":"%s"}' "$1" "$2" "$3"
+}
+
+# Replace the default instance of a Property with a value observed at a given time.
+set_observed_property() {
+    local id=$1 prop=$2 value=$3 observed=$4
+    printf '{"@context":"%s",%s}' "${CONTEXT}" "$(observed_property_json "${prop}" "${value}" "${observed}")" \
+        | curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $(get_token)" \
+            -H 'Content-Type: application/ld+json' \
+            --data-binary @- "${NGSILD_URL}/entities/${id}/attrs"
+}
+
+# observed_at <epoch seconds>: the NGSI-LD observedAt of that second, in UTC.
+observed_at() {
+    date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z
+}
+
+# The value of a Property of an entity in Scorpio, for failure diagnostics.
+property_value() {
+    curl -s -H "Authorization: Bearer $(get_token)" -H 'Accept: application/json' \
+        "${NGSILD_URL}/entities/$1" \
+        | jq -r --arg p "$2" '.[$p] | if type == "array" then .[0] else . end | .value? // "none"'
 }
 
 delete_entity() {
@@ -799,4 +837,42 @@ bare_event() {
             assert_no_alert "urn:e2e-hasvalue-${name}:${RUN_ID}" "${HASVALUE_CONSTRAINT}(${E2E}/${attr})"
         done
     done
+}
+
+@test "a SPARQL aggregate counts only the versions within its horizon, through scorpio and the bridge" {
+    # The aggregate time horizon (#1263) on a real Flink, with the readings
+    # going through Scorpio and the debezium bridge, which carries the
+    # NGSI-LD observedAt into the attribute record. The horizon (PT1H on the
+    # rule) is anchored on the newest observedAt of the attribute instance,
+    # not on the wall clock, so the observedAt values set here decide which
+    # versions count, whenever the test runs. They lie in the past, as
+    # historical observations do.
+    local t0 t1 t2 code
+    t0=$(observed_at $((RUN_ID - 6 * 3600)))
+    t1=$(observed_at $((RUN_ID - 6 * 3600 + 1800)))
+    t2=$(observed_at $((RUN_ID - 6 * 3600 + 1800 + 3 * 3600)))
+
+    # Two readings half an hour apart: both within the hour, the count is 2.
+    code=$(create_entity "${TEST_HORIZON}" "${HORIZON_TYPE}" \
+        "$(observed_property_json "${READING_PROP}" 1 "${t0}")")
+    [ "${code}" = "201" ]
+    code=$(set_observed_property "${TEST_HORIZON}" "${READING_PROP}" 2 "${t1}")
+    [ "${code}" = "204" ]
+    echo "# ${TEST_HORIZON}: readings observed at ${t0} and ${t1}" >&3
+    assert_alert "${TEST_HORIZON}" "${MAXINCLUSIVE_CONSTRAINT}(${READING_COUNT_PROP}" || {
+        echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
+        return 1
+    }
+
+    # A third reading three hours later moves the anchor: the two before it
+    # are older than its hour, leave the window and are counted out. The
+    # count drops to 1 (without the horizon it would be 3), and the alert
+    # clears.
+    code=$(set_observed_property "${TEST_HORIZON}" "${READING_PROP}" 3 "${t2}")
+    [ "${code}" = "204" ]
+    echo "# a third reading observed at ${t2}" >&3
+    assert_no_alert "${TEST_HORIZON}" "${MAXINCLUSIVE_CONSTRAINT}(${READING_COUNT_PROP}" || {
+        echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
+        return 1
+    }
 }

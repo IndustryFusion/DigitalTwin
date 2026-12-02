@@ -1,5 +1,6 @@
 @prefix : <https://industryfusion.github.io/contexts/example/v0/e2e_shacl/> .
 @prefix iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/> .
+@prefix ifa: <https://industry-fusion.com/aggregators/v0.9/> .
 @prefix ngsild: <https://uri.etsi.org/ngsi-ld/> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix sh: <http://www.w3.org/ns/shacl#> .
@@ -464,4 +465,43 @@ SELECT $this WHERE {
     $this e:hasE2EOpen [ ngsild:hasValue ?kind ] .
     ?kind rdfs:subClassOf* e:E2ENotAClass .
 }
+""" ] .
+
+# ------------------------------------------------- aggregate time horizon
+# A SPARQL rule that aggregates over the attribute history, with a horizon of
+# its own (#1263): hasE2EReadingCount is the number of hasE2EReading versions
+# observed within one hour of the newest one. The horizon is anchored on the
+# newest observedAt of the attribute instance, not on the wall clock, so a
+# test that sets observedAt decides which versions count. The rule writes the
+# count back, and the property shape makes it visible as an alert: more than
+# one reading within the hour violates sh:maxInclusive 1. A third reading
+# observed hours later leaves the two before it outside the horizon, the
+# count drops to 1, and the alert clears; without the horizon it would be 3.
+:E2EHorizonMachineShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EHorizonMachine ;
+    sh:property [ sh:path iffBaseEntities:hasE2EReading ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ] ,
+        [ sh:path iffBaseEntities:hasE2EReadingCount ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ;
+                    sh:maxInclusive 1 ] ] .
+
+:E2EReadingsOfTheLastHourShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EHorizonMachine ;
+    sh:rule [ a sh:SPARQLRule ;
+            ifa:horizon "PT1H"^^xsd:duration ;
+            sh:construct """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+    $this e:hasE2EReadingCount [ ngsild:hasValue ?readings ] .
+}
+WHERE {
+    $this e:hasE2EReading [ ngsild:hasValue ?reading ] .
+    BIND(COUNT(?reading) AS ?readings)
+}
+GROUP BY $this
 """ ] .
