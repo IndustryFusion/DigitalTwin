@@ -59,7 +59,6 @@ RANGE_PROP=${E2E}/hasE2ERange
 RUN_ID=${THROUGHPUT_RUN_ID:-$(date +%s)}
 PREFIX="urn:e2e-throughput:${RUN_ID}:"
 MARKER="urn:e2e-throughput-marker:${RUN_ID}"
-ALERTS_OUT=/tmp/SHACL_FLINK_THROUGHPUT_ALERTS
 export BATS_TEST_TIMEOUT=${BATS_TEST_TIMEOUT:-1200}
 
 setup_file() {
@@ -72,7 +71,6 @@ setup_file() {
 teardown_file() {
     # shellcheck disable=SC2086
     [ "$DEBUG" = "true" ] || ${SUDO} killall kubefwd 2>/dev/null || true
-    rm -f "${ALERTS_OUT}"
 }
 
 k() {
@@ -120,6 +118,25 @@ backlog() {  # backlog <job>: records of the topic the job has not handed on
     echo $(( last - read ))
 }
 
+# alerts_end: the offset the next record of iff.alerts.bulk gets, 0 when that
+# cannot be read (reading from 0 only reads more). Taken before the marker is
+# published, so the marker's alert is at or after it.
+alerts_end() {
+    local last
+    last=$(kafka_tail "${BULK_ALERTS_TOPIC}" 1 -f '%o\n' 2>/dev/null | tail -1)
+    [[ "${last}" =~ ^[0-9]+$ ]] && echo $(( last + 1 )) || echo 0
+}
+
+# marker_alerted <offset>: whether iff.alerts.bulk holds the marker's XONE
+# alert at or after offset. Each call reads the topic anew from there, so a
+# connection to the broker that is slow to come up (kubefwd under load) only
+# delays the answer; a consumer started at the topic's end could miss it.
+marker_alerted() {
+    timeout "${KAFKA_TAIL_TIMEOUT:-30}" kafkacat -C -t "${BULK_ALERTS_TOPIC}" -b "${KAFKA_BOOTSTRAP}" -o "$1" -e \
+        -X auto.offset.reset=earliest -f '%k;%s\n' 2>/dev/null \
+        | awk -F';' -v r="${MARKER}" 'index($0,r) && index($0,"XoneConstraintComponent") && $2!="" {f=1} END {exit !f}'
+}
+
 publish() {  # publish <topic>: the records on stdin
     kafkacat -P -t "$1" -b "${KAFKA_BOOTSTRAP}"
 }
@@ -130,7 +147,7 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
 }
 
 @test "the validation reads ${RATE} attribute records/s for ${DURATION}s and catches up within ${DRAIN_TIMEOUT}s" {
-    local job sampler waited=0 left peak sent_from sent_to
+    local job sampler waited=0 left peak sent_from sent_to alerts_from deadline
     job=$(job_id)
     [ -n "${job}" ]
     # The entities (the load gives them their values) and the marker with a valid value.
@@ -158,9 +175,9 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
     [ $(( sent_to - sent_from )) -ge $(( ${RATE%.*} * ${DURATION%.*} )) ]
 
     # The violation after the load: its alert needs every record before it.
-    (exec stdbuf -oL kafkacat -C -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end -f '%k;%s\n' >"${ALERTS_OUT}") &
-    sleep 3
+    alerts_from=$(alerts_end)
     marker_property 50 | publish "${ATTRIBUTES_TOPIC}"
+    progress "the marker's violation is published; its alert is looked for from offset ${alerts_from} of ${BULK_ALERTS_TOPIC}"
 
     peak=0
     while true; do
@@ -169,7 +186,6 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
         [ "${left}" -ne 0 ] || break
         [ "${waited}" -lt "${DRAIN_TIMEOUT}" ] || {
             progress "still ${left} records behind ${DRAIN_TIMEOUT}s after the load"
-            killall kafkacat 2>/dev/null || true
             false
         }
         sleep 5
@@ -177,18 +193,17 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
     done
     progress "caught up ${waited}s after the load (largest backlog seen after it: ${peak})"
 
-    waited=0
-    until awk -F';' -v r="${MARKER}" 'index($0,r) && index($0,"XoneConstraintComponent") && $2!="" {f=1} END {exit !f}' "${ALERTS_OUT}"; do
-        [ "${waited}" -lt "${ALERT_TIMEOUT}" ] || {
-            progress "no XONE alert for ${MARKER} ${ALERT_TIMEOUT}s after the backlog was read"
-            killall kafkacat 2>/dev/null || true
+    deadline=$(( SECONDS + ALERT_TIMEOUT ))
+    until marker_alerted "${alerts_from}"; do
+        [ "${SECONDS}" -lt "${deadline}" ] || {
+            progress "no XONE alert for ${MARKER} at or after offset ${alerts_from} of ${BULK_ALERTS_TOPIC}" \
+                "${ALERT_TIMEOUT}s after the backlog was read"
             false
         }
         sleep 3
-        waited=$(( waited + 3 ))
     done
-    killall kafkacat 2>/dev/null || true
-    progress "the marker's alert arrived ${waited}s after the backlog was read"
+    progress "the marker's alert is in ${BULK_ALERTS_TOPIC} (from offset ${alerts_from})" \
+        "$(( ALERT_TIMEOUT - deadline + SECONDS ))s after the backlog was read"
     # the same job throughout: no failover under the load
     [ "$(job_id)" = "${job}" ]
     [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = RUNNING ]
