@@ -748,7 +748,9 @@ def create_statementmap(object_name, table_object_names,
         # themselves. So the views must not be rowtime Deduplicates: those
         # held the last records of a burst until the next record on the same
         # topic came, which on a quiet topic can be never. See
-        # create_yaml_view, which makes them a top-1 Rank.
+        # create_yaml_view, which makes them a top-1 Rank. With no rowtime
+        # operator left the watermarks are processing-time ones, and sources
+        # must not go idle for them to flow; see the idle-timeout below.
         {"table.exec.mini-batch.enabled": "true"},
         {"table.exec.mini-batch.allow-latency": "500 ms"},
         {"table.exec.mini-batch.size": "1000"},
@@ -764,10 +766,42 @@ def create_statementmap(object_name, table_object_names,
         # doubled the throughput. It needs the views to output no time
         # attribute; see create_yaml_view.
         {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
+        # A ChangelogNormalize after every CDC source (the postgres-cdc
+        # constraint_table and constraint_combination_table). Not for
+        # duplicates: it keeps the mini-batch assigner after those sources.
+        # With digest reuse, a source that all statements read with nothing
+        # shared above it becomes an optimize block of its own whose root is
+        # the bare scan, and Flink's MiniBatchIntervalInferRule only puts an
+        # assigner above a scan that is the input of another node in the
+        # same block. Without the assigner the CDC branch emits no watermark
+        # at all, every join with a constraint table forwards Long.MIN_VALUE,
+        # and the bundles after it flush only at a checkpoint: each pass
+        # through the trigger topic cost one checkpoint interval, and the e2e
+        # node-shape alert came 1-3 min late on k3d. The upsert-kafka sources
+        # have their ChangelogNormalize anyway and kept their assigners.
+        {"table.exec.source.cdc-events-duplicate": "true"},
         {"execution.savepoint.ignore-unclaimed-state": "true"},
         {"pipeline.object-reuse": "true"},
         {"parallelism.default": parallelism},
-        {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"}
+        # No source idleness. The job has no event-time operator (the views
+        # are Ranks, see create_yaml_view), so mini-batch runs in processing
+        # time: an assigner after every source emits a watermark each
+        # allow-latency, and that watermark is what flushes the bundles. A
+        # source marked idle stops it -- Flink drops every watermark an
+        # operator emits while its input is idle -- and the entities and
+        # attributes sources went idle one idle-timeout after their last
+        # record. A bundle whose inputs all come from those two topics, such
+        # as the GROUP BY of a node check's focus over entities_view and
+        # attributes_view, then held its records until the next write to the
+        # topics or the next checkpoint (which flushes every bundle).
+        # Measured with the in-process MiniCluster on the e2e node-shape
+        # scenario, with the idle-timeout shorter than the processing
+        # latency: without checkpoints the owner's NodeConstraint alert never
+        # came, with a checkpoint every 60 s it came 42 s late; without
+        # idleness it came in 1.5 s, as with mini-batch off. (The late alert
+        # on k3d had another cause, the missing assigner after the CDC
+        # sources; see cdc-events-duplicate above.) 0 ms disables idleness.
+        {"table.exec.source.idle-timeout": "0 ms"}
     ]
     if use_rocksdb and backend_from_values:
         spec['sqlsettings'].append({STATE_BACKEND_MARKER: 'checkpointing' if enable_checkpointing else 'none'})

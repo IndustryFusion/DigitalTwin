@@ -115,7 +115,7 @@ def test_constraint(tmp_path):
                    [('u:1', 'state', 'I', EX + 'ON'), ('u:2', 'state', 'I', EX + 'OFF'),
                     ('u:3', 'state', 'I', EX + 'OFF'), ('u:4', 'state', 'I', EX + 'OFF')])
     assert found == {('u:1', 'S'): ('ok', 'All ok'), ('u:2', 'S'): ('warning', f'found {EX}OFF'),
-                     # a deleted entity keeps a row, which closes its alert
+                     # a view that still carries a deleted row turns it to ok
                      ('u:3', 'S'): ('ok', 'All ok'), ('u:5', 'S'): ('ok', 'All ok')}
     assert len(flink) == 1 and 'STATE_TTL' not in flink[0] and flink[0].startswith('INSERT INTO alerts_bulk')
     assert rows.startswith('INSERT INTO "rdf"') and 'urn:iff:sparql-ladder:pattern:current' in rows

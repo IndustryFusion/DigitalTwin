@@ -63,3 +63,23 @@ def test_main(mock_utils, mock_configs,
     assert os.path.exists(os.path.join(tmp_path, 'ngsild.yaml')) is True
     assert os.path.exists(os.path.join(tmp_path, 'ngsild.sqlite')) is True
     assert os.path.exists(os.path.join(tmp_path, 'ngsild-kafka.yaml')) is True
+
+
+@patch('create_ngsild_tables.ruamel.yaml')
+@patch('create_ngsild_tables.configs')
+@patch('create_ngsild_tables.utils')
+def test_cdc_sources_have_distinct_debezium_names(mock_utils, mock_configs, mock_yaml, tmp_path):
+    """Debezium names its JMX metrics after database.server.name. With the
+    default (postgres_cdc_source) for both postgres-cdc tables, the second
+    source in a TaskManager retried the MBean registration for about a minute
+    per metrics set before its snapshot, and the validation produced no
+    verdict for about 110 s after every start."""
+    mock_utils.get_common_data.return_value = {'flink': {'db': {'replicationUser': 'r', 'writeUser': 'w'}}}
+    mock_utils.transitive_closure.side_effect = lambda val: val
+    create_ngsild_tables.main(tmp_path)
+    cdc_tables = mock_utils.create_constraint_yaml_table.call_args[0][3]
+    cdc_combination = mock_utils.create_constraint_combination_yaml_table.call_args[0][3]
+    assert cdc_tables['debezium.database.server.name'] == cdc_tables['table-name']
+    assert cdc_combination['debezium.database.server.name'] == cdc_combination['table-name']
+    assert cdc_tables['debezium.database.server.name'] != cdc_combination['debezium.database.server.name']
+    assert cdc_tables['slot.name'] != cdc_combination['slot.name']

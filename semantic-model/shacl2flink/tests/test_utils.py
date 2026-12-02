@@ -186,10 +186,11 @@ def test_create_statementmap():
                 {"table.exec.mini-batch.size": "1000"},
                 {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
                 {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
+                {"table.exec.source.cdc-events-duplicate": "true"},
                 {"execution.savepoint.ignore-unclaimed-state": "true"},
                 {"pipeline.object-reuse": "true"},
                 {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
-                {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"},
+                {"table.exec.source.idle-timeout": "0 ms"},
                 {"state.backend": "rocksdb"},
                 {"state.backend.rocksdb.writebuffer.size": "4 mb"},
                 {"state.backend.rocksdb.use-bloom-filter": "true"},
@@ -222,10 +223,11 @@ def test_create_statementmap():
                 {"table.exec.mini-batch.size": "1000"},
                 {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
                 {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
+                {"table.exec.source.cdc-events-duplicate": "true"},
                 {"execution.savepoint.ignore-unclaimed-state": "true"},
                 {"pipeline.object-reuse": "true"},
                 {"parallelism.default": "{{ .Values.flink.defaultParalellism }}"},
-                {"table.exec.source.idle-timeout": "{{ .Values.flink.idleTimeout }}"},
+                {"table.exec.source.idle-timeout": "0 ms"},
                 {"state.backend": "rocksdb"},
                 {"state.backend.rocksdb.writebuffer.size": "4 mb"},
                 {"state.backend.rocksdb.use-bloom-filter": "true"},
@@ -815,3 +817,37 @@ def test_canonical_blank_nodes_do_not_depend_on_the_parse(tmp_path):
     assert sorted(map(str, first)) == sorted(map(str, second)) == sorted(map(str, third))
     original = utils.load_graph(path)
     assert len(first) == len(original) and _ground(first) == _ground(original)
+
+
+def test_sources_never_go_idle_under_mini_batch():
+    """Mini-batch without an event-time operator flushes its bundles on the
+    processing-time watermarks of an assigner after every source, and Flink
+    drops those while the source is idle. An idle-timeout made the entities
+    and attributes sources idle one timeout after their last record, so a
+    bundle fed by them alone -- a node check's focus GROUP BY -- held its rows
+    until the next write or checkpoint (the e2e node-shape alert stayed open
+    for ~180 s). Every statementset with mini-batch on disables idleness, and
+    no helm value can turn it back on."""
+    for kwargs in ({}, {'backend_from_values': True}, {'use_rocksdb': False}, {'enable_checkpointing': True}):
+        settings = utils.create_statementmap('shacl-validation', [], [], ['ns/cm'], **kwargs)['spec']['sqlsettings']
+        flat = {k: v for setting in settings for k, v in setting.items()}
+        assert flat['table.exec.mini-batch.enabled'] == 'true'
+        assert flat['table.exec.source.idle-timeout'] == '0 ms'
+
+
+def test_cdc_sources_keep_their_mini_batch_assigner():
+    """With digest reuse a postgres-cdc source read by every statement with
+    nothing shared above it is an optimize block whose root is the bare scan,
+    and Flink 1.20's MiniBatchIntervalInferRule puts no assigner above it. The
+    constraint tables then emit no watermark, every join with them forwards
+    Long.MIN_VALUE, and mini-batch bundles after it flush only at checkpoints
+    (the e2e node-shape alert came 1-3 min late, one checkpoint per pass
+    through the trigger topic). cdc-events-duplicate puts a shared
+    ChangelogNormalize above the CDC scans, so the assigner comes back. It
+    must be set wherever mini-batch and digest reuse are both on."""
+    for kwargs in ({}, {'backend_from_values': True}, {'use_rocksdb': False}, {'enable_checkpointing': True}):
+        settings = utils.create_statementmap('shacl-validation', [], [], ['ns/cm'], **kwargs)['spec']['sqlsettings']
+        flat = {k: v for setting in settings for k, v in setting.items()}
+        assert flat['table.exec.mini-batch.enabled'] == 'true'
+        assert flat['table.optimizer.reuse-optimize-block-with-digest-enabled'] == 'true'
+        assert flat['table.exec.source.cdc-events-duplicate'] == 'true'

@@ -158,8 +158,13 @@ def statement(dialect, target, ctes, select):
 
 def alerts_statement(dialect, ctes):
     """
-    The alerts of all constraints. An entity which is deleted keeps its row and
-    turns to ok, which closes its alerts.
+    The alerts of all constraints, one row per (entity, constraint) of a live
+    entity. entities_view is live-only, so a deleted entity leaves it and the
+    GROUP BY retracts its rows: the alerts_bulk upsert sink writes a tombstone
+    for (resource, event), which Core Services reads as severity 'ok'
+    (KeyValueRecordDeserializer) and forwards, so Alerta closes the alert.
+    The `deleted` test below only matters for a view that still carries
+    deleted rows.
     """
     ctes = ctes + [rule_rows_cte(dialect, 'constraint', {'rule': 'rule', 'type': 'cls', 'event': 'event',
                                                          'severity': 'severity', 'msg': 'msg'})]

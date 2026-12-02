@@ -137,7 +137,14 @@ def main(output_folder='output'):
             'schema-name': '{{.Values.flink.db.schema}}',
             'table-name': constraint_table_name,
             'slot.name': '{{.Values.flink.db.constraintSlotName}}',
-            'debezium.database.sslmode': 'require'
+            'debezium.database.sslmode': 'require',
+            # Each CDC source its own Debezium logical name. Both default to
+            # postgres_cdc_source, and Debezium names its JMX metrics after
+            # it: in one TaskManager the second source found the first one's
+            # MBean, retried the registration 12 times 5 s and only then took
+            # its snapshot, so the validation had no constraint rows, and
+            # produced no verdict, for about 110 s after every (re)start.
+            'debezium.database.server.name': constraint_table_name
         }
         common_data = utils.get_common_data()
 
@@ -183,8 +190,9 @@ def main(output_folder='output'):
                                            config),
                   fk)
         # Create constraint combination table
-        cdc['table-name'] = constraint_combination_table_name
-        cdc['slot.name'] = '{{.Values.flink.db.constraintCombinationSlotName}}'
+        cdc = dict(cdc, **{'table-name': constraint_combination_table_name,
+                           'slot.name': '{{.Values.flink.db.constraintCombinationSlotName}}',
+                           'debezium.database.server.name': constraint_combination_table_name})
         kafka_constraint_combination_checks = {
             'topic': configs.kafka_topic_constraint_combination_table_name,
             'properties': {'bootstrap.servers': configs.kafka_bootstrap},
