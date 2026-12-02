@@ -1,0 +1,153 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The forms of an aggregating query whose attribute tables used to be read
+# without a window (lib/horizon.py, #1263): (a) a variable predicate, (b) a
+# relationship read from its object, which an earlier pattern binds, and (c)
+# the first table of a group of patterns in an OPTIONAL. Every one of them
+# reads the window of its rule's horizon (PT1H) like any other history table.
+# The ladder compiles (b) and (c), not (a) (a variable predicate).
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix iff: <https://industry-fusion.com/types/v0.9/> .
+@prefix ifa: <https://industry-fusion.com/aggregators/v0.9/> .
+@prefix oee: <https://industry-fusion.com/oee/v0.9/> .
+
+iff:CutterShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:property [
+        sh:path iff:hasOutWorkpiece ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasObject> ;
+            sh:class iff:workpiece ;
+        ] ;
+        sh:property [
+            sh:path rdf:type ;
+            sh:hasValue <https://uri.etsi.org/ngsi-ld/Relationship> ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:availabilityState ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+        sh:property [
+            sh:path rdf:type ;
+            sh:hasValue <https://uri.etsi.org/ngsi-ld/Property> ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:totalCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:availabilityTimeAgg ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:goodCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+.
+
+# (a) a variable predicate: COUNT over the versions of availabilityState and speed.
+iff:VariablePredicateShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        ifa:horizon "PT1H"^^xsd:duration ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:goodCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?versions ] .
+            }
+            WHERE {
+                $this ?attribute [ <https://uri.etsi.org/ngsi-ld/hasValue> ?value ] .
+                FILTER(?attribute IN (oee:availabilityState, iff:speed))
+                bind(COUNT(?value) as ?versions)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.
+# (b) a relationship read from its object, which an earlier pattern binds:
+# the pairs of a version of $this and a version of any cutter (itself too)
+# that point at the same workpiece, both within their windows.
+iff:BoundObjectShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        ifa:horizon "PT1H"^^xsd:duration ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:totalCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?pairs ] .
+            }
+            WHERE {
+                $this iff:hasOutWorkpiece [ <https://uri.etsi.org/ngsi-ld/hasObject> ?workpiece ] .
+                ?other iff:hasOutWorkpiece [ <https://uri.etsi.org/ngsi-ld/hasObject> ?workpiece ] .
+                bind(COUNT(?workpiece) as ?pairs)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.
+# (c) the first table of a group of patterns in an OPTIONAL.
+iff:OptionalGroupShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        ifa:horizon "PT1H"^^xsd:duration ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:availabilityTimeAgg [ <https://uri.etsi.org/ngsi-ld/hasValue> ?workpieces ] .
+            }
+            WHERE {
+                $this iff:speed [ <https://uri.etsi.org/ngsi-ld/hasValue> ?speed ] .
+                OPTIONAL {
+                    $this iff:hasOutWorkpiece [ <https://uri.etsi.org/ngsi-ld/hasObject> ?workpiece ] .
+                    ?workpiece iff:weight [ <https://uri.etsi.org/ngsi-ld/hasValue> ?weight ] .
+                }
+                bind(COUNT(?workpiece) as ?workpieces)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.

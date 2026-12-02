@@ -37,6 +37,7 @@ from rdflib.plugins.sparql.algebra import translateQuery
 from rdflib.plugins.sparql.parser import parseQuery
 
 import lib.utils as utils
+import lib.horizon as horizon
 from lib.bgp_translation_utils import ngsild
 from lib.shacl_construct_to_sql import sparql_get_all_rule_nodes
 from lib.shacl_sparql_to_sql import sparql_get_all_sparql_nodes, sparql_get_all_subclasses
@@ -485,17 +486,37 @@ def pattern_rows(rule, tree, levels, root_key):
 class Rule:
     """A compiled query: its tree, where it runs and the rows which say what becomes of its result."""
 
-    def __init__(self, name, query, tree):
+    def __init__(self, name, query, tree, horizon_ms=None):
         self.name, self.query, self.tree = name, query, tree
+        # the time horizon of its aggregate over history (lib/horizon.py)
+        self.horizon_ms = horizon_ms
         self.layout = tree.layout()
         # Attribute history is unbounded, so it must not enter the joins over
         # the live model, whose state never expires.
         self.ladder = 'current' if query.group is None else 'history'
+        if self.ladder == 'history':
+            # A history leaf reads the window of its own horizon: its source
+            # names it (PH7200000), so the facts of each (attribute, horizon)
+            # pair come from that pair's window, and rules of one horizon over
+            # an attribute share it (sparql_ladder_sql.facts).
+            if self.horizon_ms is None:
+                self.horizon_ms = horizon.default_ms()
+            for leaf in tree.leaves():
+                if leaf.src in ('PH', 'RH'):
+                    leaf.src += str(self.horizon_ms)
         self.root_key = []
         self.rows = []              # (kind, row)
 
     def value(self, var):
         return resolve(self.query.env.get(var, ['v', var]), self.layout)
+
+
+def history_source(src):
+    """(P|R, horizon ms) of a history leaf's source (PH7200000), else None"""
+    found = re.fullmatch(r'([PR])H(\d*)', src or '')
+    if not found:
+        return None
+    return found[1], int(found[2]) if found[2] else None
 
 
 def message_ast(message, rule):
@@ -528,11 +549,13 @@ def constraint_rules(g, prefixes, relationships):
         name = f'S{num}'
         text = row.select.toPython()
         try:
+            # an invalid ifa:horizon on the shape stops the build, as for a rule (construct_rules)
+            horizon_ms = horizon.of_rule(g, None, row.nodeshape)
             query = Query(relationships)
             tree = query.finish(query.tree(parse(text)))
             if query.group is not None:
                 raise UnsupportedQuery('GROUP BY in a constraint')
-            rule = Rule(name, query, tree)
+            rule = Rule(name, query, tree, horizon_ms)
             rule.root_key = [rule.value('this')]
             msg = to_json(message_ast(row.message.toPython(), rule))
         except UnsupportedQuery as err:
@@ -586,7 +609,7 @@ def construct_rules(g, relationships):
             typed = Leaf(RDF_TYPE, 'E', Variable('this'), Variable('this type'))
             typed.filters.append(['or'] + [['=', ['s', 1], ['c', term(URIRef(cls))]] for cls in sorted(types)])
             tree = Join(tree, typed)
-            rule = Rule(name, query, query.finish(tree))
+            rule = Rule(name, query, query.finish(tree), horizon.of_rule(g, row.rule, row.nodeshape))
             rule.rows = [construct_row(rule, *output)
                          for output in output_attributes(algebra.template, relationships)]
         except UnsupportedQuery as err:

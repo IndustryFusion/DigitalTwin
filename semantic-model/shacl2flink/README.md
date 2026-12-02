@@ -203,6 +203,64 @@ running job's plan (`sparql_ladder_joins.py <plan.json>` counts them there) and 
 one of `SPARQL_ENGINE`. More means the planner copies levels (see `Functions.Barrier`), which doubles the joins with every
 level: the check runs on every Flink the `flink-ladder` shard and the nightly run on.
 
+### The time horizon of aggregates
+
+A query with `GROUP BY` reads the attributes it aggregates with their history (every version). Before its joins, each
+attribute instance (`id`) is cut to a window: the versions whose time is newer than the instance's newest time minus the
+horizon, at most the newest `flink.aggregateVersions` of them (the cap, below). The time of a version is its
+`observedAt`, else its write time `ts`. The anchor is the instance's newest version, not the wall clock: an instance
+without new versions keeps its window. The aggregates stay the standard ones (`COUNT`, `SUM`, ...): when a version leaves
+the window, Flink retracts it and the aggregate counts it out.
+
+```turtle
+iff:WorkpiecesOfTheLastHourShape a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [ a sh:SPARQLRule ;
+        ifa:horizon "PT1H"^^xsd:duration ;    # ifa: <https://industry-fusion.com/aggregators/v0.9/>
+        sh:construct """ ... GROUP BY $this """ ] .
+```
+
+`ifa:horizon` on the rule node wins over one on the node shape, which wins over the default: `flink.aggregateHorizon` of
+`helm/common.yaml` (`PT24H`), or `make build AGGREGATE_HORIZON=PT6H`.
+
+**One window per (attribute, horizon).** A rule reads the window of its own horizon. Two rules over one attribute with
+different horizons (in `tests/sql-tests/kms-rules/test8`, a `SUM` over `availabilityState` with the default `PT24H` and
+a `COUNT` with its shape's `PT2H`) each get their own window and count different versions. Rules with the same horizon
+over one attribute get the same window SQL, which Flink plans once and every reader shares. Flink cuts with a top-N
+`ROW_NUMBER` per attribute instance (the newest versions, of equal times the later Kafka offset), joined with the
+instance's newest time (`MAX`); SQLite keeps the same versions with window functions. Nothing of it is correlated
+(no `UNNEST`), so the ladder, which reads its history facts in several places, gets one copy of each window and of
+the joins above it. The ladder tags each history pattern with its horizon (`PH7200000`) and reads one window per
+horizon. Every form of a pattern reads its window: a relationship read from its object, the first pattern of a group in
+an `OPTIONAL`, and a variable predicate (`$this ?attribute [ ngsild:hasValue ?v ]`, classic only), which reads the
+window of every attribute: each instance is cut alike (`tests/sql-tests/sql-cases/aggregate-horizon-shapes`).
+
+**A version that a `FILTER` drops still anchors the window.** The window is cut before the query's joins and filters,
+by the instance's newest version, whatever the query does with that version. In `tests/sql-tests/kms-rules/test4`
+`model8.jsonld`, `urn:plasmacutter:1` has three `hasOutWorkpiece` versions, observed 2023-03-24 13:42 and 14:42, and
+2100-03-24 15:42. The OEE rules count the workpieces observed between `startTime` (2000) and `endTime` (2099). The 2100
+version is the newest, so the window (`PT24H`) keeps only it, and the `FILTER` then drops it: `urn:oee:1` gets no
+`totalCount` and no `goodCount`, although two 2023 versions are inside the OEE interval. The same applies to a deleted
+attribute version (`deleted=true`): it anchors, but counts nowhere. So after an attribute is deleted, its earlier
+versions within the horizon still count: an aggregate over history counts what was observed, unlike the other checks,
+which read only the live rows of the attributes view.
+
+**The cap.** `flink.aggregateVersions` defaults to `auto`: `table.exec.mini-batch.size / 10` of the job, rounded down,
+at least 1. With the generator's mini-batch size of 1000 (`lib/configs.py`, `MINI_BATCH_SIZE`, which the statementset is
+written with) that is 100. The reason: a new version moves the anchor and re-emits the whole window of its instance,
+as a retraction of its rows with the old anchor and an insertion with the new one, so about 2 x cap rows per window,
+which its readers share. They must fit into one
+mini-batch, so the retract/insert pairs of the unchanged versions cancel before the joins and the aggregate; with a cap
+near the mini-batch size they fall into different batches and every row flows through. An explicit integer overrides it:
+`flink.aggregateVersions` in `helm/common.yaml`, `--aggregate-versions`, or `make build AGGREGATE_VERSIONS=...`. The
+build warns with the effective cap and the knob once a window is written. See `lib/horizon.py`.
+
+**The cap shortens the horizon of fast attributes.** A window holds at most the newest `cap` versions, so the horizon
+holds fully only for an attribute that changes at most once per `horizon / cap`: with the default cap of 100, once per
+14.4 min for `PT24H` and once per 1.2 min for `PT2H`. An attribute that changes faster counts only its newest `cap`
+versions, a shorter span than its horizon. The build names this interval for every horizon it writes a window for.
+If such an attribute needs its full horizon, raise the cap: each update then re-emits more rows, and above a tenth of
+the mini-batch size the unchanged ones no longer cancel within one batch.
 
 ## Test locally with SQLite
 
@@ -253,11 +311,13 @@ RocksDB by default, HashMap with the opt-in high-throughput profile
 to use it. `make test-flink-throughput-e2e` tests it on a platform installed
 with that profile.
 
-Without a state TTL, rules that aggregate over the attribute history (all values
-an attribute ever had, rather than its live value) and, with
-`SPARQL_ENGINE=ladder`, the ladder over the history that runs every SPARQL query
-with an aggregate grow their state without bound on both backends, RocksDB and
-HashMap, until a later change adds a time horizon to them.
+Rules that aggregate over the attribute history (the versions of an attribute,
+rather than its live value) and, with `SPARQL_ENGINE=ladder`, the ladder over the
+history that runs every SPARQL query with an aggregate keep their state bounded
+without a state TTL, on both backends, RocksDB and HashMap: each attribute
+instance's history is cut to its time horizon (`ifa:horizon`, default `PT24H`)
+and to at most the newest `flink.aggregateVersions` versions (the cap) before the
+joins. See [The time horizon of aggregates](#the-time-horizon-of-aggregates).
 
 Kafka Connect is restarted only once the deployed job reads entities and
 attributes, which the job reads from the latest offset: after the operator has

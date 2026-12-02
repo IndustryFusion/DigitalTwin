@@ -1,0 +1,46 @@
+[
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:cutter:1",
+    "type": "https://industry-fusion.com/types/v0.9/cutter",
+    "https://industry-fusion.com/types/v0.9/hasOutWorkpiece": [
+      {"type": "Relationship", "object": "urn:workpiece:1", "observedAt": "2026-01-01T10:00:00.000Z"},
+      {"type": "Relationship", "object": "urn:workpiece:2", "observedAt": "2026-01-01T11:00:00.000Z"},
+      {"type": "Relationship", "object": "urn:workpiece:3", "observedAt": "2026-01-01T11:30:00.000Z"},
+      {"type": "Relationship", "object": "urn:workpiece:4", "observedAt": "2026-01-01T12:00:00.000Z"}
+    ],
+    "https://industry-fusion.com/oee/v0.9/availabilityState": [
+      {"type": "Property", "value": "1", "observedAt": "2025-12-31T09:00:00.000Z"},
+      {"type": "Property", "value": "1", "observedAt": "2025-12-31T12:00:00.000Z"},
+      {"type": "Property", "value": "1", "observedAt": "2025-12-31T12:00:00.001Z"},
+      {"type": "Property", "value": "0", "observedAt": "2026-01-01T10:30:00.000Z"},
+      {"type": "Property", "value": "1", "observedAt": "2026-01-01T11:30:00.000Z"},
+      {"type": "Property", "value": "1", "observedAt": "2026-01-01T12:00:00.000Z"}
+    ]
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:cutter:2",
+    "type": "https://industry-fusion.com/types/v0.9/cutter",
+    "https://industry-fusion.com/types/v0.9/hasOutWorkpiece": [
+      {"type": "Relationship", "object": "urn:workpiece:5", "observedAt": "2025-06-01T08:00:00.000Z"},
+      {"type": "Relationship", "object": "urn:workpiece:5", "observedAt": "2025-06-01T08:10:00.000Z"},
+      {"type": "Relationship", "object": "urn:workpiece:6", "observedAt": "2025-06-01T08:20:00.000Z"}
+    ],
+    "https://industry-fusion.com/oee/v0.9/availabilityState": {
+      "type": "Property", "value": "1", "observedAt": "2025-06-01T08:20:00.000Z"
+    }
+  },
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:1",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"},
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:2",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"},
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:3",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"},
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:4",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"},
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:5",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"},
+  {"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld", "id": "urn:workpiece:6",
+   "type": "https://industry-fusion.com/types/v0.9/workpiece"}
+]

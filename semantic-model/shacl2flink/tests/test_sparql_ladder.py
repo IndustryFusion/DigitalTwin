@@ -68,8 +68,9 @@ def build(tmp_path, *shapes):
 TABLES = """
 CREATE TABLE rdf(subject TEXT, predicate TEXT, object TEXT, `index` INTEGER);
 CREATE TABLE entities_view(id TEXT, `type` TEXT, `deleted` BOOLEAN);
-CREATE TABLE attributes(id TEXT, parentId TEXT, entityId TEXT, name TEXT, nodeType TEXT, `type` TEXT,
-  attributeValue TEXT, observedAt TEXT, `deleted` BOOLEAN);
+CREATE TABLE attributes(id TEXT, parentId TEXT, entityId TEXT, name TEXT, nodeType TEXT, valueType TEXT,
+  `type` TEXT, attributeValue TEXT, datasetId TEXT, unitCode TEXT, lang TEXT, `deleted` BOOLEAN, synced BOOLEAN,
+  observedAt TEXT, ts TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE VIEW attributes_view AS SELECT * FROM attributes;
 CREATE TABLE alerts_bulk(resource, event, environment, service, severity, customer, `text`, ts,
   PRIMARY KEY(resource, event));
@@ -89,7 +90,8 @@ def execute(sql, entities, attributes):
     for entity, cls, *deleted in entities:
         db.execute('INSERT INTO entities_view VALUES(?,?,?)', (entity, EX + cls, bool(deleted)))
     for entity, name, kind, value in attributes:
-        db.execute('INSERT INTO attributes VALUES(?,NULL,?,?,?,?,?,?,0)',
+        db.execute('INSERT INTO attributes(id, parentId, entityId, name, nodeType, `type`, attributeValue, '
+                   'observedAt, `deleted`) VALUES(?,NULL,?,?,?,?,?,?,0)',
                    (entity + name, entity, EX + name, '@value' if kind == 'V' else '@id',
                     'https://uri.etsi.org/ngsi-ld/' + ('Relationship' if kind == 'R' else 'Property'),
                     value, '2026-01-02 03:04:05'))

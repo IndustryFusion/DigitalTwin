@@ -1,0 +1,148 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The time horizon of the aggregates over attribute history (lib/horizon.py).
+# A version counts only while its observedAt is newer than the newest
+# observedAt of its attribute instance minus the horizon: ifa:horizon on the
+# rule node, else on the node shape, else the default (PT24H). There is one
+# window per (attribute, horizon): availabilityState is read with PT24H by
+# AvailabilityOfTheLastDay (the default) and with PT2H by goodCount (its
+# shape's), so the two count different versions of one attribute.
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix iff: <https://industry-fusion.com/types/v0.9/> .
+@prefix ifa: <https://industry-fusion.com/aggregators/v0.9/> .
+@prefix oee: <https://industry-fusion.com/oee/v0.9/> .
+
+iff:CutterShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:property [
+        sh:path iff:hasOutWorkpiece ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasObject> ;
+            sh:class iff:workpiece ;
+        ] ;
+        sh:property [
+            sh:path rdf:type ;
+            sh:hasValue <https://uri.etsi.org/ngsi-ld/Relationship> ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:availabilityState ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+        sh:property [
+            sh:path rdf:type ;
+            sh:hasValue <https://uri.etsi.org/ngsi-ld/Property> ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:totalCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:availabilityTimeAgg ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+    sh:property [
+        sh:path oee:goodCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [
+            sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ;
+            sh:nodeKind sh:Literal ;
+        ] ;
+    ] ;
+.
+
+# The workpieces of the last hour, by the rule's own horizon.
+iff:WorkpiecesOfTheLastHourShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        ifa:horizon "PT1H"^^xsd:duration ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:totalCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?workpieces ] .
+            }
+            WHERE {
+                $this iff:hasOutWorkpiece [ <https://uri.etsi.org/ngsi-ld/hasObject> ?workpiece ] .
+                bind(COUNT(DISTINCT ?workpiece) as ?workpieces)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.
+
+# The availability of the last 24 hours: no ifa:horizon, the default.
+iff:AvailabilityOfTheLastDayShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+            CONSTRUCT {
+                $this oee:availabilityTimeAgg [ <https://uri.etsi.org/ngsi-ld/hasValue> ?available ] .
+            }
+            WHERE {
+                $this oee:availabilityState [ <https://uri.etsi.org/ngsi-ld/hasValue> ?state ] .
+                bind(SUM(xsd:integer(?state)) as ?available)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.
+
+# The horizon of the node shape: every observation of the last 2 hours.
+iff:ObservationsOfTwoHoursShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    ifa:horizon "PT2H"^^xsd:duration ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        sh:construct """
+            PREFIX iff: <https://industry-fusion.com/types/v0.9/>
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:goodCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?observations ] .
+            }
+            WHERE {
+                $this oee:availabilityState [ <https://uri.etsi.org/ngsi-ld/hasValue> ?state ] .
+                bind(COUNT(?state) as ?observations)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.

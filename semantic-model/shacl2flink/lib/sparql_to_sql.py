@@ -28,6 +28,7 @@ import copy
 import lib.utils as utils
 import lib.bgp_translation_utils as bgp_translation_utils
 import lib.configs as configs
+import lib.horizon as horizon
 
 
 sh = Namespace("http://www.w3.org/ns/shacl#")
@@ -52,7 +53,7 @@ VALUE_COLUMN = re.compile(r'`\w+`\.`attributeValue`')
 g = Graph()
 
 
-def translate_sparql(shaclfile, knowledgefile, sparql_query, target_class, lg):
+def translate_sparql(shaclfile, knowledgefile, sparql_query, target_class, lg, horizon_ms=None):
     """
     Translates shaclfile + knowledgefile into SQL instructions
 
@@ -61,6 +62,7 @@ def translate_sparql(shaclfile, knowledgefile, sparql_query, target_class, lg):
         knowledgefile (string): filename of knowledge file
         sparql_query (string) : query as string
         target_class          : class of the `this` variable
+        horizon_ms            : the time horizon of its aggregates over history (lib/horizon.py), the default if None
 
     Returns:
         sql_term (string)
@@ -74,7 +76,7 @@ def translate_sparql(shaclfile, knowledgefile, sparql_query, target_class, lg):
         parsed_query = translateQuery(parseQuery(sparql_query))
     except Exception as e:
         raise utils.SparqlValidationFailed(f'The query does not parse: {e}')
-    ctx = translate_query(parsed_query, target_class, sparql_query)
+    ctx = translate_query(parsed_query, target_class, sparql_query, horizon_ms)
     terms.clear()
     computed = ctx.get('computed') or ()
     terms.update(utils.create_varname(var) for var in ctx.get('PV') or () if var in computed)
@@ -138,7 +140,7 @@ def target_types(target_class):
     return sorted(found, key=str)
 
 
-def translate_query(query, target_class, orig_query):
+def translate_query(query, target_class, orig_query, horizon_ms=None):
     """
     Decomposes parsed SparQL object
     query: parsed sparql object
@@ -168,6 +170,7 @@ def translate_query(query, target_class, orig_query):
         'add_triples': [(Variable('this'), RDF['type'], Variable(randomstr))],
         'target_types': (Variable(randomstr), target_types(target_class)),
         'query': orig_query,
+        'horizon_ms': horizon_ms,
     }
     if algebra.name == 'SelectQuery' or algebra.name == 'ConstructQuery':
         translate(ctx, algebra)
@@ -298,11 +301,20 @@ def translate_group(ctx, elem):
     elem['where'] = elem.p['where']
 
 
+def horizon_ms(ctx):
+    """The time horizon of the query's aggregates over history (lib/horizon.py), the default if it has none.
+    One window per (attribute, horizon): queries of equal horizon over an attribute get the same window SQL
+    and share it in Flink."""
+    ms = ctx.get('horizon_ms')
+    return horizon.default_ms() if ms is None else ms
+
+
 def translate_aggregate_join(ctx, elem):
     translate(ctx, elem.p)
     vars = utils.get_aggregate_vars(ctx)
+    ms = horizon_ms(ctx)
     try:
-        elem['target_sql'] = bgp_translation_utils.replace_attributes_table_expression(elem.p['target_sql'], vars)
+        elem['target_sql'] = bgp_translation_utils.replace_attributes_table_expression(elem.p['target_sql'], vars, ms)
     except Exception:
         raise utils.SparqlValidationFailed('Group by aggregation defined but no aggregated variables found.')
     elem['where'] = elem.p['where']

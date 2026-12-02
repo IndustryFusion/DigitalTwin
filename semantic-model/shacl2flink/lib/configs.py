@@ -73,6 +73,12 @@ constraint_trigger_table_object_name = 'constraint-trigger-table'
 rdf_max_per_set = 1500
 max_sql_configmap_size = 200000
 
+# table.exec.mini-batch.size of the statementset (lib/utils.py
+# create_statementmap). lib/horizon.py derives the default cap of the aggregate
+# windows from it (size / 10), so the two cannot drift: one update re-emits
+# about 2 x cap rows, which must fit in one batch.
+MINI_BATCH_SIZE = 1000
+
 
 # debeziumBridge.js truncates its attribute-id hash to kafkaBridge.hashlength.
 # Read from the chart rather than hardcoded, because a rule that hashes to a

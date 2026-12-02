@@ -89,6 +89,12 @@ for testdir in ${testdirs_sqlcases}; do
     # every test stayed green. A message is a product surface; pin it.
     echo "select resource, event, severity, text from alerts_bulk_view;" | sqlite3 -quote  -noheader ${DATABASE}| sort > ${OUTPUTDIR}/${TESTOUT}
     diff ${OUTPUTDIR}/${TESTOUT} expected || { echo "failed"; exit 1; }
+    # What the rules write, where the case has rules: their input is the
+    # attributes table as well (versions, deletes).
+    if [ -f expected-rules ]; then
+        echo "select entityId, name, nodeType, valueType, datasetId, \`type\`, attributeValue from attributes_insert_filter;" | sqlite3 -quote  -noheader ${DATABASE} | LC_ALL="en_US.UTF-8" sort > ${OUTPUTDIR}/${TESTOUT}-rules
+        diff ${OUTPUTDIR}/${TESTOUT}-rules expected-rules || { echo "failed"; exit 1; }
+    fi
     echo " ok"
     [ "$DEBUG" = "true" ] || rm -rf $OUTPUTDIR
     popd

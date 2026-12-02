@@ -5,6 +5,7 @@ from jinja2 import Template
 
 import lib.configs as configs
 import lib.utils as utils
+import lib.horizon as horizon
 from lib.query_check import problem_of
 import lib.sparql_to_sql as sparql_to_sql
 from lib.sparql_to_sql import translate_sparql
@@ -122,7 +123,8 @@ def translate(shaclfile, knowledgefile, prefixes):
         targetclass = f'{configs.kafka_topic_ngsi_prefix_name}'
         severitylabel = row.severitylabel.toPython() if row.severitylabel is not None else 'warning'
         try:
-            sql_expression, tables = translate_sparql(shaclfile, knowledgefile, select, target_class, g)
+            sql_expression, tables = translate_sparql(shaclfile, knowledgefile, select, target_class, g,
+                                                      horizon.of_rule(g, None, row.nodeshape))
             terms = set(sparql_to_sql.terms)
             sql_expression_yaml = utils.process_sql_dialect(sql_expression, False)
             sql_expression_sqlite = utils.process_sql_dialect(sql_expression, True)

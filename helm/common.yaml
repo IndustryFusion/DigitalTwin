@@ -22,6 +22,17 @@ kafkaBridge:
   hashlength: 24
 
 flink:
+  # The default time horizon of the SPARQL aggregates over attribute history
+  # (an xsd:duration; a rule's ifa:horizon overrides it). Read by shacl2flink
+  # when it generates the job, so a change needs a rebuild of the job.
+  aggregateHorizon: PT24H
+  # The most versions of one attribute instance such an aggregate counts
+  # within the horizon (the newest); the window state of an instance holds
+  # at most this many versions. auto = table.exec.mini-batch.size / 10 of the
+  # job (1000 / 10 = 100): a new version re-emits about 2 x this many rows per
+  # window, which must fit into one mini-batch so the unchanged ones cancel.
+  # An explicit integer overrides it.
+  aggregateVersions: auto
   db:
     name: flink
     schema: public

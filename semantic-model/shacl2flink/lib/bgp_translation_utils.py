@@ -37,24 +37,43 @@ ngsild = Namespace("https://uri.etsi.org/ngsi-ld/")
 
 replace_attributes_prefix = 'REPLACE_ATTRIBUTES_TABLE_FOR_'
 replace_attributes_postfix = 'POSTFIX'
+# The placeholder of an attribute table in an aggregating query carries the
+# variable it binds and the attribute's name (hex, empty for a variable
+# predicate): REPLACE_ATTRIBUTES_TABLE_FOR_<var>_HZ_<hex name>POSTFIX.
+replace_attributes_name = '_HZ_'
+PLACEHOLDER = re.compile(replace_attributes_prefix + r'(\S+?)' + replace_attributes_name + r'([0-9a-f]*)' +
+                         replace_attributes_postfix)
 
 
-def replace_attributes_table_expression(sql_expression, vars):
-    for var in vars:
-        toreplace = replace_attributes_prefix + var + replace_attributes_postfix
-        sql_expression = sql_expression.replace(toreplace, 'attributes')
-    sql_expression = re.sub(replace_attributes_prefix + r'[^\s]+' + replace_attributes_postfix,
-                            'attributes_view',
-                            sql_expression)
-    return sql_expression
+def replace_attributes_table_expression(sql_expression, vars, horizon_ms):
+    """The tables of an aggregating query: the attributes of the aggregated
+    variables are read with their history, each cut to the window of its
+    attribute instances (lib/horizon.py, SQL_DIALECT_HZ_WINDOW{name|ms}: the
+    versions newer than the instance's newest time minus horizon_ms, at most
+    the newest horizon.cap()); the others are read as they are now
+    (attributes_view). The window is put where the table is written, so no
+    form of the query (a variable predicate, a relationship read backwards,
+    the first table of a group) reads the bare history. A variable predicate
+    has no name: its window cuts the instances of every attribute (an
+    instance is of one attribute, so it is the same cut)."""
+    aggregated = set(vars)
+
+    def table(found):
+        if found[1] not in aggregated:
+            return 'attributes_view'
+        name = bytes.fromhex(found[2]).decode()
+        return f'(SQL_DIALECT_HZ_WINDOW{{{name}|{horizon_ms}}})'
+    return PLACEHOLDER.sub(table, sql_expression)
 
 
-def create_attribute_table_expression(ctx, attribute_tablename, var):
+def create_attribute_table_expression(ctx, attribute_tablename, var, name):
+    """name: the attribute's IRI, None for a variable predicate"""
     if 'group_by_vars' not in ctx:
         expression = f'attributes_view AS {attribute_tablename}'
     else:
-        expression = f'{replace_attributes_prefix}{utils.create_varname(var)}{replace_attributes_postfix} \
-AS {attribute_tablename}'
+        hexname = '' if name is None else str(name).encode().hex()
+        expression = f'{replace_attributes_prefix}{utils.create_varname(var)}{replace_attributes_name}{hexname}\
+{replace_attributes_postfix} AS {attribute_tablename}'
     return expression
 
 
@@ -619,10 +638,12 @@ Consider to use a variable and FILTER.')
         # what the variable is.
         attribute_tablename = f'{subject_varname.upper()}ANY{utils.create_varname(p).upper()}ATTRIBUTETABLE{subquery}'
         name_condition = attribute_name_condition(ctx, local_ctx, p, attribute_tablename)
+        attribute_name = None
     else:
         attribute_sqltable = utils.camelcase_to_snake_case(utils.strip_class(p))
         attribute_tablename = f'{subject_varname.upper()}{attribute_sqltable.upper()}TABLE{subquery}'
         name_condition = f"{attribute_tablename}.name = '{p}'"
+        attribute_name = str(p)
     if ngsildtype[0] == ngsild['hasValue']:
         column = f'`{attribute_tablename}`.`attributeValue`'
         bound = local_ctx['bounds'].get(utils.create_varname(ngsildvar[0]))
@@ -653,7 +674,7 @@ Consider to use a variable and FILTER.')
                 same = f'({term}) = {other}'
             local_ctx['where'] = merge_where_expression(local_ctx['where'], same)
         if attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables']:
-            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0])
+            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name)
             join_condition = f"{name_condition} and {subject_tablename}.id = \
 {attribute_tablename}.entityId and {attribute_tablename}.type = '{str(ngsild['Property'])}' and \
 IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename}.parentId IS NULL"
@@ -690,7 +711,7 @@ Consider using a variable and FILTER instead.')
             if read:
                 raise second_value(s, p, 'targets')
             local_ctx['bgp_sql_expression'].append({
-                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0]),
+                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name),
                 'join_condition': f"{name_condition} and {attribute_tablename}.entityId = {subject_tablename}.id and \
 {attribute_tablename}.`attributeValue` = '{target}' and {attribute_tablename}.type = '{str(ngsild['Relationship'])}' \
 and IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename}.parentId IS NULL"})
@@ -702,7 +723,7 @@ and IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_table
             join_condition = f"{name_condition} and {attribute_tablename}.entityId = \
 {subject_tablename}.id and IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and \
 {attribute_tablename}.parentId IS NULL"
-            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0])
+            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name)
             local_ctx['bgp_tables'][attribute_tablename] = []
 
             local_ctx['bgp_tables'][object_tablename] = []
@@ -722,7 +743,7 @@ and IFNULL({object_tablename}.`deleted`, FALSE) IS FALSE'})
                 (subject_tablename in ctx['tables'] or subject_tablename in local_ctx['bgp_tables']):
             # both are known: only the relationship between them is read
             local_ctx['bgp_sql_expression'].append({
-                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0]),
+                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name),
                 'join_condition': f"{name_condition} and {attribute_tablename}.entityId = \
 {local_ctx['bounds'][subject_varname]} and {attribute_tablename}.`attributeValue` = \
 {local_ctx['bounds'][object_varname]} and {attribute_tablename}.type = '{str(ngsild['Relationship'])}' and \
@@ -733,7 +754,7 @@ IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename
             join_condition = f'{attribute_tablename}.`attributeValue` = \
 {object_tablename}.id and {attribute_tablename}.type = \
 \'{str(ngsild["Relationship"])}\' and IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE'
-            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0])
+            sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name)
             local_ctx['bgp_sql_expression'].append({'statement': f'{sql_expression}',
                                                     'join_condition': f'{join_condition}'})
             join_condition = f"{name_condition} and {attribute_tablename}.entityId = \

@@ -30,6 +30,7 @@ import re
 import rdflib
 
 import lib.configs as configs
+import lib.horizon as horizon
 import lib.utils as utils
 import lib.sparql_ladder as ladder
 
@@ -76,9 +77,16 @@ class Dialect:
 
 
 def facts(dialect, rows):
-    """Only what a pattern asks for: the knowledge alone can be hundreds of thousands of triples."""
+    """Only what a pattern asks for: the knowledge alone can be hundreds of thousands of triples.
+    A history source names its horizon (PH7200000, sparql_ladder.Rule): those facts come from the
+    window of that horizon (lib/horizon.py), one per horizon, as src PH<ms>/RH<ms>."""
     asked = {}
+    by_horizon = {}
     for row in rows:
+        history = ladder.history_source(row['src'])
+        if history is not None and history[1] is not None:
+            by_horizon.setdefault(history[1], set()).add(row['p'])
+            continue
         asked.setdefault(row['src'], set()).add(row['p'])
     parts = []
     if 'E' in asked:
@@ -90,12 +98,10 @@ def facts(dialect, rows):
         if not names:
             continue
         table = 'attributes' if history else 'attributes_view'
-        parts.append(
-            f"SELECT CASE `type` WHEN {quote(RELATIONSHIP)} THEN 'R{history}' WHEN {quote(PROPERTY)} "
-            f"THEN 'P{history}' ELSE '' END AS src, name AS p, '<' || entityId || '>' AS s, "
-            f"CASE WHEN `type` = {quote(RELATIONSHIP)} OR nodeType = '@id' THEN '<' || attributeValue || '>' "
-            f"ELSE '\"' || attributeValue || '\"' END AS o, {dialect.time('`observedAt`')} AS ts FROM {table} "
-            f"WHERE {dialect.is_current('`deleted`')} AND parentId IS NULL AND {in_list('name', names)}")
+        parts.append(attribute_facts(dialect, history, table, names))
+    for ms, names in sorted(by_horizon.items()):
+        window = f"({horizon.window({name: ms for name in names}, dialect.sqlite)}) AS hist"
+        parts.append(attribute_facts(dialect, f'H{ms}', window, names))
     if 'K' in asked:
         # rdf writes numbers without quotes (utils.format_node_type): the ladder
         # reads them so, as numbers (sparql_ladder.kind)
@@ -105,6 +111,15 @@ def facts(dialect, rows):
             f"AS o, '' AS ts FROM rdf WHERE {in_list('predicate', {f'<{p}>' for p in asked['K']})}")
     sql = '\nUNION ALL '.join(parts)
     return sql if dialect.sqlite else sql.replace('SUBSTR(', 'SUBSTRING(').replace('LENGTH(', 'CHAR_LENGTH(')
+
+
+def attribute_facts(dialect, history, table, names):
+    """the facts of the attributes names read from table, src P/R + history"""
+    return (f"SELECT CASE `type` WHEN {quote(RELATIONSHIP)} THEN 'R{history}' WHEN {quote(PROPERTY)} "
+            f"THEN 'P{history}' ELSE '' END AS src, name AS p, '<' || entityId || '>' AS s, "
+            f"CASE WHEN `type` = {quote(RELATIONSHIP)} OR nodeType = '@id' THEN '<' || attributeValue || '>' "
+            f"ELSE '\"' || attributeValue || '\"' END AS o, {dialect.time('`observedAt`')} AS ts FROM {table} "
+            f"WHERE {dialect.is_current('`deleted`')} AND parentId IS NULL AND {in_list('name', names)}")
 
 
 def ladder_ctes(dialect, name, rows, levels):
@@ -312,4 +327,6 @@ def translate(shaclfile, knowledgefile, knowledge, prefixes):
 
 
 def count_joins(sql):
-    return len(re.findall(r'\bJOIN\b', sql))
+    # The join of a history window (lib/horizon.py: its versions with their anchor) is no join of the ladder:
+    # sparql_ladder_joins.py does not count it in the plan either, and readers of one window share it.
+    return len(re.findall(r'\bJOIN\b', sql)) - len(re.findall(horizon.WINDOW_JOIN, sql))

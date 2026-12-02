@@ -9,6 +9,7 @@ import ruamel.yaml
 
 import lib.configs as configs
 import lib.utils as utils
+import lib.horizon as horizon
 from lib.query_check import problem_of
 from lib.sparql_to_sql import translate_sparql
 
@@ -19,13 +20,12 @@ attributes_insert_table_obj_name = configs.attributes_insert_table_obj_name
 sparql_get_all_rule_nodes = """
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX sh: <http://www.w3.org/ns/shacl#>
-SELECT ?nodeshape ?targetclass ?construct
+SELECT ?nodeshape ?targetclass ?construct ?rule
 where {
     ?nodeshape a sh:NodeShape .
     ?nodeshape sh:targetClass ?targetclass .
-    ?nodeshape sh:rule [
-            sh:construct ?construct ;
-            ] ;
+    ?nodeshape sh:rule ?rule .
+    ?rule sh:construct ?construct .
 }
 
 """
@@ -125,7 +125,8 @@ def translate(shaclfile, knowledgefile):
         target_class = row.targetclass
         construct = row.construct.toPython() if row.construct else None
         try:
-            sql_expression, tables = translate_sparql(shaclfile, knowledgefile, construct, target_class, g)
+            sql_expression, tables = translate_sparql(shaclfile, knowledgefile, construct, target_class, g,
+                                                      horizon.of_rule(g, getattr(row, 'rule', None), row.nodeshape))
 
             sql_command_yaml = utils.process_sql_dialect(sql_expression, False)
             sql_command_sqlite = utils.process_sql_dialect(sql_expression, True)

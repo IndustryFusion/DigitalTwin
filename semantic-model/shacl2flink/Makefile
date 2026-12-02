@@ -33,6 +33,13 @@ CHECKPOINT ?= false
 # How SPARQL constraints and rules are compiled: classic, one statement per query,
 # or ladder (ALPHA), all queries as data for one fixed set of joins. See README.
 SPARQL_ENGINE ?= classic
+# The time horizon of the aggregates over attribute history (lib/horizon.py):
+# AGGREGATE_HORIZON overrides flink.aggregateHorizon, AGGREGATE_VERSIONS
+# flink.aggregateVersions (the most versions per attribute instance: an
+# integer, or auto = table.exec.mini-batch.size / 10) of
+# helm/common.yaml.
+AGGREGATE_HORIZON ?=
+AGGREGATE_VERSIONS ?=
 # The shapes of tests/e2e-kms that SPARQL_ENGINE=ladder refuses: its end-to-end
 # run deploys the KMS without them (tests/e2e-kms/without_shapes.py).
 LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape E2EQuerySubclassStarShape
@@ -79,7 +86,10 @@ build: $(SHACL) $(KNOWLEDGE) $(MODEL)
 	${PYTHON} create_udfs.py
 	$(PYTHON) create_ngsild_tables.py $(KAFKA_TOPICS)
 	$(PYTHON) create_ngsild_models.py $(SHACL) $(KNOWLEDGE) $(MODEL)
-	$(PYTHON) create_sql_checks_from_shacl.py $(CHECKPOINTSWITCH) $(NOROCKSDBSWITCH) --sparql-engine $(SPARQL_ENGINE) $(SHACL) $(KNOWLEDGE)
+	$(PYTHON) create_sql_checks_from_shacl.py $(CHECKPOINTSWITCH) $(NOROCKSDBSWITCH) --sparql-engine $(SPARQL_ENGINE) \
+		$(if $(AGGREGATE_HORIZON),--aggregate-horizon $(AGGREGATE_HORIZON)) \
+		$(if $(AGGREGATE_VERSIONS),--aggregate-versions $(AGGREGATE_VERSIONS)) \
+		$(SHACL) $(KNOWLEDGE)
 
 # Which SPARQL expressions of the package cannot be compiled, and why, without a build.
 check-queries: $(SHACL)

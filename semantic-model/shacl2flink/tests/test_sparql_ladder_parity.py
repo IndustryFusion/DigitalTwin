@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / 'tests' / 'sql-tests'
 CASES = ['kms-constraints/test2', 'kms-constraints/test5', 'kms-constraints/test8', 'kms-constraints/test35',
          'kms-constraints/kms',
-         'kms-rules/test3', 'kms-rules/test4', 'kms-rules/test7']
+         'kms-rules/test3', 'kms-rules/test4', 'kms-rules/test7', 'kms-rules/test8']
 
 
 def run(tool, *args, cwd):

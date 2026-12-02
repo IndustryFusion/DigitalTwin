@@ -22,6 +22,7 @@ from lib.shacl_properties_to_sql import translate as translate_properties
 from lib.shacl_sparql_to_sql import translate as translate_sparql
 from lib.shacl_construct_to_sql import translate as translate_construct
 import lib.sparql_ladder_sql as ladder_sql
+import lib.horizon as horizon
 from lib.sparql_ladder_sql import translate as translate_ladder
 import ruamel.yaml
 import rdflib
@@ -46,6 +47,13 @@ from the common helmfile configs.')
     parser.add_argument('--sparql-engine', choices=['classic', 'ladder'], default='classic',
                         help="How SPARQL constraints and rules are compiled. classic (default): one SQL statement per \
 query. ladder (ALPHA): all queries as data for one fixed set of joins.")
+    parser.add_argument('--aggregate-horizon', default=None,
+                        help="The default time horizon of the aggregates over attribute history, an xsd:duration \
+(PT24H, P7D). A rule's ifa:horizon overrides it. Default: flink.aggregateHorizon of helm/common.yaml, else PT24H.")
+    parser.add_argument('--aggregate-versions', default=None,
+                        help="The most versions of one attribute instance an aggregate over history counts within \
+its horizon (the newest): an integer, or auto = table.exec.mini-batch.size / 10 of the job (100). Default: \
+flink.aggregateVersions of helm/common.yaml, else auto.")
 
     parsed_args = parser.parse_args(args)
     return parsed_args
@@ -194,5 +202,15 @@ if __name__ == '__main__':
     knowledgefile = args.knowledgefile
     context = args.context
     maps_namespace = args.namespace
+    try:
+        if args.aggregate_horizon is not None:
+            horizon.set_default(args.aggregate_horizon)
+        if args.aggregate_versions is not None:
+            horizon.set_versions(args.aggregate_versions)
+        horizon.check()
+    except horizon.HorizonError as error:
+        print(f'ERROR: {error}', file=sys.stderr)
+        sys.exit(1)
     main(shaclfile, knowledgefile, context, maps_namespace, enable_checkpointing=args.enable_checkpointing,
          disable_rocksdb=args.disable_rocksdb, sparql_engine=args.sparql_engine)
+    horizon.warn()

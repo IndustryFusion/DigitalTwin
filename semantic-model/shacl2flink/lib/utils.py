@@ -28,6 +28,8 @@ from collections import deque
 from lib.configs import constraint_table_name, constraint_trigger_table_name, constraint_combination_table_name
 from lib.configs import attribute_hash_length
 from lib.jsonld_numbers import read_jsonld
+import lib.configs as configs
+import lib.horizon as horizon
 
 NGSILD = Namespace('https://uri.etsi.org/ngsi-ld/')
 commonyamlfile = '../../../helm/common.yaml'
@@ -766,7 +768,7 @@ def create_statementmap(object_name, table_object_names,
         # must not go idle for them to flow; see the idle-timeout below.
         {"table.exec.mini-batch.enabled": "true"},
         {"table.exec.mini-batch.allow-latency": "500 ms"},
-        {"table.exec.mini-batch.size": "1000"},
+        {"table.exec.mini-batch.size": str(configs.MINI_BATCH_SIZE)},
         # One-phase aggregation, no local pre-aggregation. With mini-batch on,
         # TWO_PHASE has FLINK-31595 in its local aggregate (open on every
         # branch). ONE_PHASE has FLINK-35661 instead, a bundle with a
@@ -946,7 +948,8 @@ def process_sql_dialect(expression, isSqlite):
             or "SQL_DIALECT_ISO_TIMESTAMP" in result_expression \
             or "SQL_DIALECT_NUMBER" in result_expression \
             or "SQL_DIALECT_CHAR_" in result_expression \
-            or "SQL_DIALECT_STRING_OF_TERM" in result_expression:
+            or "SQL_DIALECT_STRING_OF_TERM" in result_expression \
+            or "SQL_DIALECT_HZ_WINDOW" in result_expression:
         max_recursion = max_recursion - 1
         if max_recursion == 0:
             raise WrongSparqlStructure("Unexpected problem with SQL_DIALECT macros.")
@@ -996,6 +999,7 @@ def process_sql_dialect(expression, isSqlite):
                                        lambda m: "'" + attribute_id_suffix(m.group(1), sqlite=True) + "'",
                                        result_expression)
             result_expression = result_expression.replace('SQL_DIALECT_CAST', 'CAST')
+            result_expression = horizon_window_macro(result_expression, True)
         else:
             result_expression = re.sub(r'SQL_DIALECT_STRIP_IRI{([^{}]*)}',
                                        r"REGEXP_REPLACE(CAST(\1 as STRING), '>|<', '')",
@@ -1053,7 +1057,18 @@ def process_sql_dialect(expression, isSqlite):
                                        lambda m: "'" + attribute_id_suffix(m.group(1)) + "'",
                                        result_expression)
             result_expression = result_expression.replace('SQL_DIALECT_CAST', 'TRY_CAST')
+            result_expression = horizon_window_macro(result_expression, False)
     return result_expression
+
+
+def horizon_window_macro(expression, isSqlite):
+    """SQL_DIALECT_HZ_WINDOW{name|ms}: the window of the attribute instances of
+    name, of every attribute if name is empty (a variable predicate) (lib/horizon.py,
+    bgp_translation_utils.replace_attributes_table_expression)."""
+    def window(m):
+        name, ms = m.group(1).rsplit('|', 1)
+        return horizon.window({name or None: int(ms)}, isSqlite)
+    return re.sub(r'SQL_DIALECT_HZ_WINDOW{([^{}]*)}', window, expression)
 
 
 def unwrap_variables(ctx, var):

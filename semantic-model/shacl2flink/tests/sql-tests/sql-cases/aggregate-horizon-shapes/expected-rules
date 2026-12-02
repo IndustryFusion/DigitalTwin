@@ -1,0 +1,8 @@
+'urn:cutter:1','https://industry-fusion.com/oee/v0.9/availabilityTimeAgg','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','2'
+'urn:cutter:1','https://industry-fusion.com/oee/v0.9/goodCount','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','3'
+'urn:cutter:1','https://industry-fusion.com/oee/v0.9/totalCount','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','6'
+'urn:cutter:2','https://industry-fusion.com/oee/v0.9/availabilityTimeAgg','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','1'
+'urn:cutter:2','https://industry-fusion.com/oee/v0.9/goodCount','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','1'
+'urn:cutter:2','https://industry-fusion.com/oee/v0.9/totalCount','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','3'
+'urn:cutter:3','https://industry-fusion.com/oee/v0.9/availabilityTimeAgg','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','0'
+'urn:cutter:3','https://industry-fusion.com/oee/v0.9/goodCount','@value',NULL,'@none','https://uri.etsi.org/ngsi-ld/Property','1'
