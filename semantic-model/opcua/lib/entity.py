@@ -52,6 +52,9 @@ PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 SELECT ?instance WHERE {
     ?instance a ?c .
     ?instance base:hasValueNode ?valueNode .
+    # A member may belong to several enumerations, with a value node for each: the value of the enumeration
+    # asked for, not of another one.
+    ?valueNode base:hasValueClass ?c .
     ?valueNode 	base:hasEnumValue ?value .
 }
 """
@@ -63,8 +66,11 @@ PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 SELECT ?instance WHERE {
     ?instance a ?c .
     ?instance base:hasValueNode ?valueNode .
+    # The lowest value of the enumeration asked for (a member may have other values in other enumerations),
+    # the member's name breaking a tie, so that the default does not change from run to run.
+    ?valueNode base:hasValueClass ?c .
     ?valueNode 	base:hasEnumValue ?value .
-} order by ?value limit 1
+} order by ?value str(?instance) limit 1
 """
 
 

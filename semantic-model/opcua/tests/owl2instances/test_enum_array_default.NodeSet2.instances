@@ -14,6 +14,18 @@
         "test:hasRules": {
             "type": "ListProperty",
             "valueList": []
+        },
+        "test:hasMode": {
+            "type": "Property",
+            "value": {
+                "@id": "http://my.test/OTHER"
+            }
+        },
+        "test:hasModeValue": {
+            "type": "Property",
+            "value": {
+                "@id": "http://my.test/OTHER"
+            }
         }
     }
 ]

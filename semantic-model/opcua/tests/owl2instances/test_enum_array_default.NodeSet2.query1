@@ -1,0 +1,7 @@
+ask where {
+  # OFF is a member of both enumerations, with a value node for each that names its enumeration
+  test:OFF a test:ModeAEnumeration, test:ModeBEnumeration .
+  test:OFF base:hasValueNode ?a, ?b .
+  ?a base:hasValueClass test:ModeAEnumeration ; base:hasEnumValue 1 .
+  ?b base:hasValueClass test:ModeBEnumeration ; base:hasEnumValue -1 .
+}

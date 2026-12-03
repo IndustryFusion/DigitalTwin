@@ -6,7 +6,11 @@ The default value of an enumeration variable which has no value.
   used to be the scalar default enumeration value, which the shape rejects (hasValueList is required).
 - AlphaType/Rule is a mandatory scalar NamingRuleType without a value: its default stays the default
   enumeration value.
+- OFF is a member of ModeAEnumeration (value 1) and of ModeBEnumeration (value -1). AlphaType/Mode is a
+  ModeAEnumeration without a value: its default is ModeAEnumeration's lowest member, OTHER (0), not OFF, whose
+  lowest value belongs to the other enumeration. AlphaType/ModeValue has the value 0: OTHER as well, not OFF.
 -->
+
 <UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd" LastModified="2026-11-27T00:00:00Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
   <Models>
     <Model ModelUri="http://my.test/" XmlSchemaUri="http://opcfoundation.org/UA/2008/02/Types.xsd" Version="1.05.03" PublicationDate="2026-11-27T00:00:00Z" ModelVersion="1.5.3" />
@@ -22,14 +26,51 @@ The default value of an enumeration variable which has no value.
     <Alias Alias="HasModellingRule">i=37</Alias>
   </Aliases>
 
+  <UADataType NodeId="ns=1;i=3001" BrowseName="1:ModeAEnumeration">
+    <DisplayName>ModeAEnumeration</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+    <Definition Name="1:ModeAEnumeration">
+      <Field Name="OTHER" Value="0" />
+      <Field Name="OFF" Value="1" />
+    </Definition>
+  </UADataType>
+  <UADataType NodeId="ns=1;i=3002" BrowseName="1:ModeBEnumeration">
+    <DisplayName>ModeBEnumeration</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=29</Reference>
+    </References>
+    <Definition Name="1:ModeBEnumeration">
+      <Field Name="OFF" Value="-1" />
+      <Field Name="ON" Value="0" />
+    </Definition>
+  </UADataType>
+
   <UAObjectType NodeId="ns=1;i=1001" BrowseName="1:AlphaType">
     <DisplayName>AlphaType</DisplayName>
     <References>
       <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
       <Reference ReferenceType="HasProperty">ns=1;i=1002</Reference>
       <Reference ReferenceType="HasProperty">ns=1;i=1003</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1004</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1005</Reference>
     </References>
   </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1004" BrowseName="1:Mode" DataType="ns=1;i=3001" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Mode</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1005" BrowseName="1:ModeValue" DataType="ns=1;i=3001" ParentNodeId="ns=1;i=1001">
+    <DisplayName>ModeValue</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
   <UAVariable NodeId="ns=1;i=1002" BrowseName="1:Rules" DataType="NamingRuleType" ValueRank="1" ArrayDimensions="0" ParentNodeId="ns=1;i=1001">
     <DisplayName>Rules</DisplayName>
     <References>
@@ -51,8 +92,25 @@ The default value of an enumeration variable which has no value.
       <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
       <Reference ReferenceType="HasProperty">ns=1;i=5001</Reference>
       <Reference ReferenceType="HasProperty">ns=1;i=5002</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=5003</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=5004</Reference>
     </References>
   </UAObject>
+  <UAVariable NodeId="ns=1;i=5003" BrowseName="1:Mode" DataType="ns=1;i=3001" ParentNodeId="ns=1;i=5000">
+    <DisplayName>Mode</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=5004" BrowseName="1:ModeValue" DataType="ns=1;i=3001" ParentNodeId="ns=1;i=5000">
+    <DisplayName>ModeValue</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:Int32>0</uax:Int32>
+    </Value>
+  </UAVariable>
   <UAVariable NodeId="ns=1;i=5001" BrowseName="1:Rules" DataType="NamingRuleType" ValueRank="1" ParentNodeId="ns=1;i=5000">
     <DisplayName>Rules</DisplayName>
     <References>

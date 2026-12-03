@@ -212,6 +212,44 @@ class TestDefaultEnumerationValue(unittest.TestCase):
         self.assertIsNone(self.default(Literal(-1)))
 
 
+class TestSharedEnumerationMembers(unittest.TestCase):
+    """A member may belong to several enumerations, with a value node for each: values and defaults are those of
+    the enumeration asked for (Entity.get_contentclass, Entity.get_default_contentclass)."""
+
+    def setUp(self):
+        self.entity = Entity(Namespace("http://example.org/entity/"), BASE, OPCUA)
+        g = self.entity.get_graph()
+        # ModeA: OTHER = 0, OFF = 1; ModeB: OFF = -1, OTHER = 1
+        for member, enumeration, value in ((EX['OTHER'], EX['ModeA'], 0), (EX['OFF'], EX['ModeA'], 1),
+                                           (EX['OFF'], EX['ModeB'], -1), (EX['OTHER'], EX['ModeB'], 1)):
+            node = URIRef(f"{member}{enumeration.split('/')[-1]}Value")
+            g.add((member, RDF.type, enumeration))
+            g.add((member, BASE['hasValueNode'], node))
+            g.add((node, RDF.type, BASE['ValueNode']))
+            g.add((node, BASE['hasValueClass'], enumeration))
+            g.add((node, BASE['hasEnumValue'], Literal(value)))
+
+    def test_value_of_the_enumeration_asked_for(self):
+        self.assertEqual(self.entity.get_contentclass(EX['ModeA'], Literal(0)), EX['OTHER'])
+        self.assertEqual(self.entity.get_contentclass(EX['ModeA'], Literal(1)), EX['OFF'])
+        self.assertEqual(self.entity.get_contentclass(EX['ModeB'], Literal(1)), EX['OTHER'])
+        self.assertEqual(self.entity.get_contentclass(EX['ModeB'], Literal(-1)), EX['OFF'])
+        self.assertIsNone(self.entity.get_contentclass(EX['ModeB'], Literal(0)))
+
+    def test_default_is_the_lowest_value_of_the_enumeration(self):
+        self.assertEqual(self.entity.get_default_contentclass(EX['ModeA']), EX['OTHER'])
+        self.assertEqual(self.entity.get_default_contentclass(EX['ModeB']), EX['OFF'])
+
+    def test_default_tie_is_broken_by_name(self):
+        g = self.entity.get_graph()
+        node = URIRef(f"{EX['ALSO']}ModeAValue")
+        g.add((EX['ALSO'], RDF.type, EX['ModeA']))
+        g.add((EX['ALSO'], BASE['hasValueNode'], node))
+        g.add((node, BASE['hasValueClass'], EX['ModeA']))
+        g.add((node, BASE['hasEnumValue'], Literal(0)))
+        self.assertEqual(self.entity.get_default_contentclass(EX['ModeA']), EX['ALSO'])
+
+
 class TestDeclaringTypeShapes(unittest.TestCase):
     """Every declaration is in the shape of the type which declares it: owl2instances.finalize_type_shapes
     and the helpers of lib/shacl.py it uses."""
