@@ -413,15 +413,15 @@ class TestShacl(unittest.TestCase):
         self.assertIsNone(shacl_rule['contentclass'])
         self.assertIsNone(shacl_rule['datatype'])
 
-    @patch.object(Graph, 'query', side_effect=Exception("query failed"))
+    @patch.object(Shacl, '_member_rows', side_effect=Exception("lookup failed"))
     def test_get_modelling_rule_and_path_query_error(self, mock_query):
-        """A failing query gives no match (and the defaults) instead of an error."""
+        """A failing lookup gives no match (and the defaults) instead of an error."""
         optional, array, path = self.shacl_instance.get_modelling_rule_and_path(
             "attributeName", URIRef("http://example.org/TargetClass"), URIRef("http://example.org/AttributeClass"),
             "has", bridge=URIRef("http://example.org/hasattributeName"))
         self.assertEqual((optional, array, path), (True, True, None))
 
-    @patch.object(Graph, 'query')
+    @patch.object(Shacl, '_member_rows')
     def test_get_modelling_rule_and_path(self, mock_query):
         """Test get_modelling_rule_and_path method."""
         name = "attributeName"

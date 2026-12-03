@@ -644,71 +644,12 @@ class Shacl:
         wrong type. Where the whole browse name is the placeholder (<Part>), every name matches, so only
         children of its class or a subclass count as instances. A fixed-name member of the type, or of the
         declaration, takes precedence over a placeholder."""
-        query_minmax = """
-            SELECT ?path ?pattern ?mincount ?maxcount ?localName ?shclass
-            WHERE {
-                ?shape a sh:NodeShape ;
-                    sh:property ?property .
-                TARGET_PATTERN
-
-                ?property sh:path ?path ;
-                    sh:property ?object .
-                ?object sh:path <https://uri.etsi.org/ngsi-ld/hasObject> .
-                OPTIONAL {
-                    ?object sh:class ?shclass .
-                }
-                OPTIONAL {
-                    ?property base:hasPlaceHolderPattern ?pattern .
-                }
-
-                OPTIONAL {
-                    ?property sh:maxCount ?maxcount .
-                }
-
-                OPTIONAL {
-                    ?property sh:minCount ?mincount .
-                }
-
-                # Extract the local name from the path (after the last occurrence of '/', '#' or ':')
-                BIND(REPLACE(str(?path), '.*[#/](?=[^#/]*$)', '') AS ?localName)
-
-                # Conditional filtering based on whether the pattern exists
-                FILTER (
-                    IF(bound(?pattern),
-                    # The pattern has to match the whole browse name, or the name is the placeholder's own
-                    regex(?name, CONCAT("^", ?pattern, "$")) || NAME_EXPRESSION,
-                    NAME_EXPRESSION CLASS_EXPRESSION           # Otherwise, match the name
-                    )
-                )
-            BIND(IF(NAME_EXPRESSION, 0, 1) AS ?order)
-            }
-            ORDER BY ?order
-        """
-        bindings = {'name': Literal(name), 'prefixname': Literal(f'{prefix}{name}')}
-        if bridge is not None:
-            query_minmax = query_minmax.replace('NAME_EXPRESSION', '?path = ?bridge')
-            bindings['bridge'] = URIRef(bridge)
-        else:
-            query_minmax = query_minmax.replace('NAME_EXPRESSION', '?localName = ?prefixname')
-        if shape is None:
-            query_minmax = query_minmax.replace('TARGET_PATTERN', '?shape sh:targetClass ?targetclass .')
-            # A fixed-name member of a type still needs the child's class (Item<no> or <Part> do not)
-            query_minmax = query_minmax.replace('CLASS_EXPRESSION', '&& ?shclass = ?attributeclass')
-            bindings['targetclass'] = target_class
-            bindings['attributeclass'] = attributeclass
-        else:
-            # In a declaration shape a relationship member is found by its name (or placeholder pattern) alone,
-            # so that its sh:class checks the instance's class instead of deciding whether the member matches.
-            query_minmax = query_minmax.replace('TARGET_PATTERN', '')
-            query_minmax = query_minmax.replace('CLASS_EXPRESSION', '')
-            bindings['shape'] = shape
         optional = True
         array = True
         path = None
         warn_message = None
         try:
-            results = list(self.shaclg.query(query_minmax, initBindings=bindings,
-                                             initNs={'sh': SH, 'base': self.basens}))
+            results = self._member_rows(name, target_class, attributeclass, prefix, shape, bridge)
             results = self._placeholder_members(results, attributeclass)
             if len(results) > 1:  # try similarity between options
                 warn_message = "Warning: found ambigous path match. Most likely due to use of generic FolderType \
@@ -738,6 +679,60 @@ or placeholders or both. Will try to guess the right value, but this can go wron
         if warn_message is not None:
             print_warning('ambiguous path match', warn_message)
         return optional, array, path
+
+    def _member_rows(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
+        """The relationship members of the shapes of `target_class` (or of `shape`) which the member `name`
+        may be, as rows (path, pattern, mincount, maxcount, localName, shclass), name matches first.
+
+        A walk over the properties of these shapes only: a SPARQL query over the whole shapes graph costs
+        as much per member as the graph is large, and the instance scan asks for every member of every
+        entity, in the shape of its type and of each superclass.
+
+        - Only relationships count: a property whose own sh:property has the path ngsi-ld:hasObject.
+        - A name match: the path is the member's semantic bridge when given, otherwise its local name (after
+          the last '/' or '#') is prefix + name. In the shape of a type, a fixed-name member matches only
+          with the child's class as its sh:class; in a declaration shape the name alone decides.
+        - A placeholder (base:hasPlaceHolderPattern) matches when the pattern matches the whole browse name,
+          or by name as above.
+        """
+        if shape is not None:
+            shapes = [shape] if (shape, RDF.type, SH.NodeShape) in self.shaclg else []
+        elif target_class is None:
+            return []
+        else:
+            shapes = [s for s in self.shaclg.subjects(SH.targetClass, URIRef(target_class))
+                      if (s, RDF.type, SH.NodeShape) in self.shaclg]
+        has_object = self.ngsildns['hasObject']
+        prefixname = f'{prefix}{name}'
+        rows = []
+        for node_shape in shapes:
+            for property in self.shaclg.objects(node_shape, SH.property):
+                for path in self.shaclg.objects(property, SH.path):
+                    local_name = re.sub(r'.*[#/](?=[^#/]*$)', '', str(path))
+                    by_name = path == URIRef(bridge) if bridge is not None else local_name == prefixname
+                    patterns = list(self.shaclg.objects(property, self.basens['hasPlaceHolderPattern'])) or [None]
+                    maxcounts = list(self.shaclg.objects(property, SH.maxCount)) or [None]
+                    mincounts = list(self.shaclg.objects(property, SH.minCount)) or [None]
+                    for obj in self.shaclg.objects(property, SH.property):
+                        if (obj, SH.path, has_object) not in self.shaclg:
+                            continue
+                        for shclass in list(self.shaclg.objects(obj, SH['class'])) or [None]:
+                            for pattern in patterns:
+                                if pattern is not None:
+                                    matches = by_name or re.search(f'^{pattern}$', str(name)) is not None
+                                elif shape is None:
+                                    matches = by_name and shclass is not None and attributeclass is not None \
+                                        and shclass == URIRef(attributeclass)
+                                else:
+                                    matches = by_name
+                                if not matches:
+                                    continue
+                                for maxcount in maxcounts:
+                                    for mincount in mincounts:
+                                        rows.append(((0 if by_name else 1),
+                                                     (path, pattern, mincount, maxcount, Literal(local_name),
+                                                      shclass)))
+        return [row for _, row in sorted(rows, key=lambda item: item[0])]
 
     def _placeholder_members(self, results, attributeclass):
         """The matches of get_modelling_rule_and_path that the child of class `attributeclass` is a member of.
