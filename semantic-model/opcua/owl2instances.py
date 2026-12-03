@@ -369,7 +369,8 @@ def split_own_declarations(hierarchy, instancetype):
 
 def scan_superclasses(instancetype, own, supertype):
     """Create the shapes of the interfaces `instancetype` implements and of its nearest supertype, each once,
-    and record them -- with what they inherit themselves, nearest first -- as the superclasses whose shapes
+    and record them -- interfaces first, then the supertype; what they inherit themselves is resolved when the
+    hierarchy is asked for (Shacl.shape_classes) -- as the superclasses whose shapes
     hold the inherited members of `instancetype`, so that the scan of its instances finds them."""
     superclasses = []
     for curtype, curnode in own:
@@ -382,9 +383,7 @@ def scan_superclasses(instancetype, own, supertype):
         if superclass not in scanned_superclasses:
             scanned_superclasses.add(superclass)
             scan_type(supernode, superclass, inherited=True)
-        shaclg.add_superclass(instancetype, superclass)
-        for inherited in shaclg.superclasses.get(URIRef(superclass), []):
-            shaclg.add_superclass(instancetype, inherited)
+        shaclg.add_superclass(instancetype, superclass)  # what it inherits is resolved by shape_classes
 
 
 def finalize_type_shapes():
@@ -401,6 +400,7 @@ def finalize_type_shapes():
     """
     for shape, targetclass in sorted(shaclg.shaclg.subject_objects(SH.targetClass)):
         superclasses = shaclg.shape_classes(targetclass)[1:]
+        is_folder = None  # asked once per shape, and only when a declaration overrides another
         for property in sorted(shaclg.shaclg.objects(shape, SH.property), key=str):
             path = next(shaclg.shaclg.objects(property, SH.path), None)
             overridden = None
@@ -412,7 +412,18 @@ def finalize_type_shapes():
                 continue
             shclass = shaclg._get_shclass_from_property(property)
             overridden_class = shaclg._get_shclass_from_property(overridden)
-            if shclass is not None and overridden_class is not None and \
+            if is_folder is None:
+                is_folder = utils.is_subclass(g, targetclass, opcuans['FolderType'])
+            if is_folder and shclass is not None and overridden_class is not None and shclass != overridden_class:
+                # A folder organizes objects of either class: both declarations take their common supertype,
+                # as one shape did when it held both (check_object_consistency).
+                common = utils.get_common_supertype(g, shclass, overridden_class)
+                shaclg.update_shclass_in_property(property, common)
+                shaclg.update_shclass_in_property(overridden, common)
+                print_warning('folder_reference_inconsistency', f"Class inconsistency found in (FolderType) "
+                              f"{targetclass}. The class {shclass} and {overridden_class} are defined for the "
+                              f"same reference {path}.")
+            elif shclass is not None and overridden_class is not None and \
                     not utils.is_subclass(g, shclass, overridden_class):
                 print_warning('subclass_inconsistency', f"Class inconsistency found in shape {shape}. The class "
                               f"{shclass} must be subclass of {overridden_class} found in the hierarchy.")
@@ -862,7 +873,8 @@ def create_binding(node_id, var_node, attributename, shacl_rule):
     """Bind a Variable, so that the binding delivers the value in the same form as the instance has it."""
     logic = None
     attribute_type = None
-    is_scalar = shacl_rule.get('value_rank') is None or int(shacl_rule['value_rank']) <= 0
+    # value rank 0 is one or more dimensions: an array, as in the instance (get_default_contentclasses)
+    is_scalar = shacl_rule.get('value_rank') is None or int(shacl_rule['value_rank']) < 0
     if not shacl_rule['is_iri'] and shacl_rule['datatype'] is not None and RDF.JSON in shacl_rule['datatype']:
         # A structure, or an array of structures, is a JsonProperty like in the instance
         attribute_type = utils.NGSILD['JsonProperty']

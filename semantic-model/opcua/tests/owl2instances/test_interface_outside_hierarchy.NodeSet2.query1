@@ -1,0 +1,4 @@
+ask where {
+  # a type is a subclass of the interface it implements, also when the interface is no BaseInterfaceType
+  test:DeviceType rdfs:subClassOf test:WrongInterfaceType .
+}

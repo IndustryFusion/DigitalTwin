@@ -42,9 +42,11 @@ class Shacl:
         self.opcuans = opcuans
         self.data_graph = data_graph
         self.value_rank_subshapes_enabled = value_rank_subshapes_enabled
-        # class -> its superclasses whose shapes hold its inherited members: the interfaces it implements and its
-        # supertypes, with what they inherit themselves, nearest first. A shape holds only the declarations of
-        # its own class; the shapes of the superclasses apply to its instances through rdfs:subClassOf.
+        # class -> its direct superclasses whose shapes hold its inherited members: the interfaces it implements,
+        # then its supertype. What those inherit is resolved when asked (shape_classes), so that a class
+        # recorded while its superclass is still being scanned sees the superclass's complete hierarchy. A shape
+        # holds only the declarations of its own class; the shapes of the superclasses apply to its instances
+        # through rdfs:subClassOf.
         self.superclasses = {}
 
     def add_superclass(self, targetclass, superclass):
@@ -58,7 +60,17 @@ class Shacl:
         nearest first, so that a declaration of the class wins over the one it overrides."""
         if targetclass is None:
             return [None]
-        return [URIRef(targetclass)] + self.superclasses.get(URIRef(targetclass), [])
+        result, seen = [], set()
+
+        def walk(cls):
+            if cls in seen:
+                return
+            seen.add(cls)
+            result.append(cls)
+            for superclass in self.superclasses.get(cls, []):
+                walk(superclass)
+        walk(URIRef(targetclass))
+        return result
 
     def get_shape(self, targetclass):
         """The shape with sh:targetClass `targetclass`, or None."""
@@ -616,21 +628,26 @@ class Shacl:
         shape of the superclass (supertype or interface) which declares it; the class's own shape is asked
         first, so that its declaration wins over the one it overrides.
 
-        See _modelling_rule_and_path for how a member is matched."""
-        if shape is not None:
-            return self._modelling_rule_and_path(name, target_class, attributeclass, prefix, shape, bridge)
-        first = None
-        for shape_class in self.shape_classes(target_class):
-            found = self._modelling_rule_and_path(name, shape_class, attributeclass, prefix, None, bridge)
-            if found[2] is not None:
-                return found
-            if first is None:
-                first = found
-        return first
+        The members of all these shapes are matched together, so that a fixed-name member of a superclass
+        takes precedence over a placeholder of the class, as it did when one shape held both. Of the
+        declarations of one path, the nearest (the class's own, then its superclasses in order) is used.
 
-    def _modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
-        """Modelling rule and path of the member `name` in the shape of `target_class`, or in `shape`
-        when given (a declaration shape, which has no target class).
+        See _modelling_rule_and_path for how a member is matched."""
+        try:
+            if shape is not None:
+                rows = self._member_rows(name, target_class, attributeclass, prefix, shape, bridge)
+            else:
+                rows, paths = [], set()
+                for shape_class in self.shape_classes(target_class):
+                    own = self._member_rows(name, shape_class, attributeclass, prefix, None, bridge)
+                    rows += [row for row in own if row[0] not in paths]
+                    paths.update(row[0] for row in own)
+        except Exception:
+            return True, True, None
+        return self._modelling_rule_and_path(name, target_class, prefix, rows, attributeclass)
+
+    def _modelling_rule_and_path(self, name, target_class, prefix, rows, attributeclass):
+        """Modelling rule and path of the member `name` from the matching `rows` (see _member_rows).
 
         A BrowseName is a QualifiedName: its namespace is part of it. `bridge` is the member's own semantic
         bridge (the namespace of its BrowseName plus has<name>, see nodesetparser); when given, a member
@@ -649,8 +666,7 @@ class Shacl:
         path = None
         warn_message = None
         try:
-            results = self._member_rows(name, target_class, attributeclass, prefix, shape, bridge)
-            results = self._placeholder_members(results, attributeclass)
+            results = self._placeholder_members(rows, attributeclass)
             if len(results) > 1:  # try similarity between options
                 warn_message = "Warning: found ambigous path match. Most likely due to use of generic FolderType \
 or placeholders or both. Will try to guess the right value, but this can go wrong."
@@ -719,7 +735,9 @@ or placeholders or both. Will try to guess the right value, but this can go wron
                         for shclass in list(self.shaclg.objects(obj, SH['class'])) or [None]:
                             for pattern in patterns:
                                 if pattern is not None:
-                                    matches = by_name or re.search(f'^{pattern}$', str(name)) is not None
+                                    compiled = self._placeholder_regex(pattern)
+                                    matches = by_name or (compiled is not None and
+                                                          compiled.search(str(name)) is not None)
                                 elif shape is None:
                                     matches = by_name and shclass is not None and attributeclass is not None \
                                         and shclass == URIRef(attributeclass)
@@ -733,6 +751,19 @@ or placeholders or both. Will try to guess the right value, but this can go wron
                                                      (path, pattern, mincount, maxcount, Literal(local_name),
                                                       shclass)))
         return [row for _, row in sorted(rows, key=lambda item: item[0])]
+
+    def _placeholder_regex(self, pattern):
+        """The compiled regex of a placeholder pattern, matching the whole browse name, or None (with a warning,
+        once) when it is not a valid regex, so that one bad pattern loses only its own matches."""
+        cache = self.__dict__.setdefault('_placeholder_regexes', {})
+        if pattern not in cache:
+            try:
+                cache[pattern] = re.compile(f'^{pattern}$')
+            except re.error as error:
+                print_warning('invalid placeholder pattern', f"Placeholder pattern {pattern} is no valid regex: "
+                              f"{error}. It matches no child.")
+                cache[pattern] = None
+        return cache[pattern]
 
     def _placeholder_members(self, results, attributeclass):
         """The matches of get_modelling_rule_and_path that the child of class `attributeclass` is a member of.

@@ -67,6 +67,8 @@ TESTNODESETS=(
     test_placeholder_membership.NodeSet2,${TESTURI}AlphaType
     test_declaring_type_shapes.NodeSet2,${TESTURI}AlphaType
     test_enum_array_default.NodeSet2,${TESTURI}AlphaType
+    test_folder_redeclaration.NodeSet2,${TESTURI}AlphaType,,,,FOLDER_INCONSISTENCY
+    test_interface_outside_hierarchy.NodeSet2,${TESTURI}AlphaType,,,,INTERFACE_NOT_SUBTYPE_OF_INTERFACETYPE
     )
 CLEANGRAPH=cleangraph.py
 TYPEURI=http://example.org/MinimalNodeset

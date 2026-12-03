@@ -1,0 +1,5 @@
+ask where {
+  # the folder subtype is a subclass of the folder supertype, whose shape takes the common supertype
+  test:FolderSubType rdfs:subClassOf test:FolderSuperType .
+  test:AType rdfs:subClassOf test:CommonType .
+}

@@ -1,0 +1,42 @@
+[
+    {
+        "type": "test:FolderSubType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "opcua:Organizes": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMg"
+            }
+        ]
+    },
+    {
+        "type": "test:AlphaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMA",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasFolder": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMQ"
+            }
+        ]
+    },
+    {
+        "type": "test:AType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMg",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasWeight": {
+            "type": "Property",
+            "value": {
+                "@value": 1.5,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        }
+    }
+]

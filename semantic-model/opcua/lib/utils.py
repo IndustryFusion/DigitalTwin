@@ -946,8 +946,9 @@ class RdfUtils:
 
     def _interface_chain(self, g, node, interface_node):
         """The interface `interface_node` added to `node` and its supertypes up to BaseInterfaceType
-        (exclusive), as [(URIRef type, URIRef typenode)]. Empty, with a warning, when the interface is not a
-        subtype of BaseInterfaceType."""
+        (exclusive), as [(URIRef type, URIRef typenode)]. When the interface is not a subtype of
+        BaseInterfaceType, a warning, and the chain up to BaseObjectType (exclusive): its members are still
+        validated."""
         chain = []
         curnode = interface_node
         curtype = next(g.objects(curnode, UARDF['definesType']), None)
@@ -955,7 +956,7 @@ class RdfUtils:
             if curtype == self.opcuans['BaseObjectType']:
                 warnmsg = f"Interface added to {node} is not subtype of BaseInterfaceType."
                 print_warning('interface_not_subtype_of_interfacetype', warnmsg)
-                return []
+                break
             chain.append((curtype, curnode))
             curtype = next(g.objects(curtype, RDFS.subClassOf), None)
             curnode = next(g.subjects(UARDF['definesType'], curtype), None)
@@ -979,8 +980,9 @@ class RdfUtils:
         return supertypes
 
     def get_type_interfaces(self, g, node):
-        """The interfaces a type node implements (HasInterface), as their classes. Only interfaces which are
-        subtypes of BaseInterfaceType count, the others are reported as by get_interfaces.
+        """The interfaces a type node implements (HasInterface), as their classes. An interface which is no
+        subtype of BaseInterfaceType is reported as by get_interfaces and still counts, so that its members are
+        validated.
 
         A type is a subclass of every interface it implements: the members of an interface are validated by
         the interface's own shape, which applies through rdfs:subClassOf, instead of being copied into the

@@ -72,14 +72,17 @@ class TestTypeInterfaces(unittest.TestCase):
         # every HasInterface counts (not only the first), each with its supertypes below BaseInterfaceType
         with self.assertWarns(UserWarning):
             result = self.utils.get_interfaces(self.g, self.type_node)
+        # an interface below BaseObjectType instead of BaseInterfaceType: a warning, and it still counts
         self.assertEqual(result, [(EX['ISubOneType'], self.sub_iface_node), (EX['IOneType'], self.iface1_node),
-                                  (EX['ITwoType'], self.iface2_node)])
+                                  (EX['ITwoType'], self.iface2_node), (EX['WrongInterface'], self.wrong_node)])
 
     def test_get_type_interfaces(self):
-        # only the interfaces themselves, without their supertypes, and only real interfaces
+        # only the interfaces themselves, without their supertypes; one below BaseObjectType is kept (warning),
+        # so that its members are still validated
         with self.assertWarns(UserWarning):
             result = self.utils.get_type_interfaces(self.g, self.type_node)
-        self.assertEqual(result, [(EX['ISubOneType'], self.sub_iface_node), (EX['ITwoType'], self.iface2_node)])
+        self.assertEqual(result, [(EX['ISubOneType'], self.sub_iface_node), (EX['ITwoType'], self.iface2_node),
+                                  (EX['WrongInterface'], self.wrong_node)])
         self.assertEqual(self.utils.get_type_interfaces(self.g, self.iface1_node), [])
 
     def test_hierarchy_without_type_interfaces(self):
@@ -105,7 +108,7 @@ class TestTypeInterfaces(unittest.TestCase):
         with self.assertWarns(UserWarning):
             result = self.utils.get_interface_subclasses(self.g)
         self.assertEqual(result, [(EX['MyType'], EX['ISubOneType']), (EX['MyType'], EX['ITwoType']),
-                                  (EX['SuperType'], EX['ITwoType'])])
+                                  (EX['MyType'], EX['WrongInterface']), (EX['SuperType'], EX['ITwoType'])])
 
 
 class TestInterfaceShapes(unittest.TestCase):
@@ -129,6 +132,37 @@ class TestInterfaceShapes(unittest.TestCase):
         self.shacl.add_superclass(EX['MyType'], EX['IOneType'])
         self.assertEqual(self.shacl.shape_classes(EX['MyType']), [EX['MyType'], EX['IOneType']])
         self.assertEqual(self.shacl.shape_classes(None), [None])
+
+    def test_shape_classes_are_resolved_when_asked(self):
+        # MyType is recorded before its superclass knows its own superclasses (a scan in progress): the
+        # hierarchy is complete anyway, depth first, nearest first, each class once
+        self.shacl.add_superclass(EX['MyType'], EX['SuperType'])
+        self.shacl.add_superclass(EX['SuperType'], EX['IOneType'])
+        self.shacl.add_superclass(EX['SuperType'], EX['TopType'])
+        self.shacl.add_superclass(EX['IOneType'], EX['TopType'])
+        self.assertEqual(self.shacl.shape_classes(EX['MyType']),
+                         [EX['MyType'], EX['SuperType'], EX['IOneType'], EX['TopType']])
+
+    def test_fixed_member_of_a_superclass_wins_over_an_own_placeholder(self):
+        # SuperType declares the fixed member ItemA; MyType declares the placeholder Item<no>
+        super_shape = self.shacl.create_shacl_type(EX['SuperType'])
+        self.add_relationship(super_shape, EX['hasItemA'], EX['XType'])
+        placeholder = self.add_relationship(self.type_shape, EX['hasItem'], EX['YType'])
+        self.shacl.shaclg.add((placeholder, BASE['isPlaceHolder'], Literal(True)))
+        self.shacl.shaclg.add((placeholder, BASE['hasPlaceHolderPattern'], Literal('Item[0-9A-Za-z]*')))
+        self.shacl.add_superclass(EX['MyType'], EX['SuperType'])
+        self.assertEqual(self.shacl.get_modelling_rule_and_path('ItemA', EX['MyType'], EX['XType'], 'has')[2],
+                         EX['hasItemA'])
+        # another child is still an instance of the placeholder
+        self.assertEqual(self.shacl.get_modelling_rule_and_path('Item7', EX['MyType'], EX['YType'], 'has')[2],
+                         EX['hasItem'])
+
+    def test_invalid_placeholder_pattern_loses_only_its_own_matches(self):
+        broken = self.add_relationship(self.type_shape, EX['hasBroken'], EX['YType'])
+        self.shacl.shaclg.add((broken, BASE['hasPlaceHolderPattern'], Literal('Item[')))
+        with self.assertWarns(UserWarning):
+            self.assertEqual(self.shacl.get_modelling_rule_and_path('Own', EX['MyType'], EX['OwnType'], 'has'),
+                             (False, False, EX['hasOwn']))
 
     def test_members_of_interfaces(self):
         self.assertIsNone(self.shacl._get_property(EX['MyType'], EX['hasMember']))
@@ -269,7 +303,8 @@ class TestDeclaringTypeShapes(unittest.TestCase):
 
     def finalize(self, direct=(EX['MyType'],)):
         import owl2instances
-        state = {'shaclg': self.shacl, 'e': self.entity, 'g': self.graph, 'direct_types': set(direct)}
+        state = {'shaclg': self.shacl, 'e': self.entity, 'g': self.graph, 'direct_types': set(direct),
+                 'basens': BASE, 'opcuans': OPCUA}
         saved = {name: getattr(owl2instances, name, None) for name in state}
         try:
             for name, value in state.items():
@@ -377,6 +412,38 @@ class TestDeclaringTypeShapes(unittest.TestCase):
         self.assertEqual(self.paths(self.type_shape), [])
         self.assertEqual(self.domains(EX['hasManufacturer']), {EX['IFace'], EX['SuperType']})
 
+    def common_classes(self):
+        for cls in ('AType', 'BType'):
+            self.graph.add((EX[cls], RDFS.subClassOf, EX['CommonType']))
+        self.graph.add((EX['CommonType'], RDFS.subClassOf, OPCUA['BaseObjectType']))
+
+    def classes(self, prop):
+        obj = self.shacl.shaclg.value(prop, SH.property)
+        return set(self.shacl.shaclg.objects(obj, SH['class']))
+
+    def test_folder_redeclaration_takes_the_common_supertype(self):
+        # a folder type organizes objects of either class, as one shape did when it held both
+        self.graph.add((EX['SuperType'], RDFS.subClassOf, OPCUA['FolderType']))
+        self.common_classes()
+        inherited = self.relationship(self.super_shape, EX['hasItem'], EX['BType'])
+        self.relationship(self.type_shape, EX['hasItem'], EX['AType'])
+        with self.assertWarns(UserWarning) as caught:
+            self.finalize()
+        self.assertTrue(any('FOLDER_INCONSISTENCY' in str(w.message) for w in caught.warnings))
+        self.assertEqual(self.classes(inherited), {EX['CommonType']})
+        self.assertEqual(self.paths(self.type_shape), [])     # identical after widening: dropped
+
+    def test_narrowed_non_hierarchical_reference_of_a_non_folder_stays(self):
+        # outside folders a non-hierarchical reference is a member like any other: a subclass narrows it
+        self.graph.add((EX['BSubType'], RDFS.subClassOf, EX['BType']))
+        inherited = self.relationship(self.super_shape, EX['ConnectsTo'], EX['BType'], mincount=1)
+        own = self.relationship(self.type_shape, EX['ConnectsTo'], EX['BSubType'], mincount=1)
+        for prop in (inherited, own):
+            self.shacl.shaclg.add((prop, RDF.type, BASE['PeerRelationship']))
+        self.finalize()
+        self.assertEqual(self.classes(inherited), {EX['BType']})
+        self.assertEqual(self.classes(own), {EX['BSubType']})
+
     def test_scan_superclasses_scans_each_once_and_records_nearest_first(self):
         import owl2instances
         from unittest import mock
@@ -404,6 +471,19 @@ class TestDeclaringTypeShapes(unittest.TestCase):
         self.assertEqual(self.shacl.shape_classes(EX['NewType']),
                          [EX['NewType'], EX['IOne'], EX['ITwo'], EX['SuperType'], EX['TopType']])
         self.assertEqual(self.shacl.shape_classes(EX['OtherType'])[-2:], [EX['SuperType'], EX['TopType']])
+
+    def test_binding_of_value_rank_0_enumeration_is_an_array(self):
+        # value rank 0 is one or more dimensions: no scalar enumeration transform, like the instance's list
+        import owl2instances
+        from unittest import mock
+        bindings, entity = mock.Mock(), mock.Mock()
+        rule = {'is_iri': True, 'datatype': [EX['ModeEnumeration']], 'contentclass': EX['ModeEnumeration']}
+        with mock.patch.multiple(owl2instances, bindingsg=bindings, e=entity, g=self.graph, opcuans=OPCUA,
+                                 create=True):
+            for rank, scalar in ((-1, True), (0, False), (1, False), (None, True)):
+                bindings.reset_mock()
+                owl2instances.create_binding('urn:x', EX['var'], EX['hasMode'], dict(rule, value_rank=rank))
+                self.assertEqual(bindings.enum_logic.called, scalar, rank)
 
     def test_interface_without_members_has_no_shape(self):
         self.shacl.create_shacl_type(EX['IEmpty'])
