@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 from rdflib import Graph, Namespace, Literal, URIRef, BNode
 from rdflib.namespace import RDF, RDFS, SH, split_uri
 from rdflib.collection import Collection
+from rdflib.compare import isomorphic
 from pyshacl import validate
 import lib.utils as utils
 from lib.jsonld import JsonLd
@@ -41,23 +42,67 @@ class Shacl:
         self.opcuans = opcuans
         self.data_graph = data_graph
         self.value_rank_subshapes_enabled = value_rank_subshapes_enabled
-        # class -> the interfaces it implements, directly or through its supertypes. A type is a subclass of its
-        # interfaces, so their shapes judge its instances as well as its own shape does.
-        self.interfaces = {}
+        # class -> its superclasses whose shapes hold its inherited members: the interfaces it implements and its
+        # supertypes, with what they inherit themselves, nearest first. A shape holds only the declarations of
+        # its own class; the shapes of the superclasses apply to its instances through rdfs:subClassOf.
+        self.superclasses = {}
 
-    def add_interface(self, targetclass, interfaceclass):
-        """Record that `targetclass` implements `interfaceclass`, so that the members of the interface are
-        looked up in the interface's shape."""
-        known = self.interfaces.setdefault(URIRef(targetclass), [])
-        if URIRef(interfaceclass) not in known:
-            known.append(URIRef(interfaceclass))
+    def add_superclass(self, targetclass, superclass):
+        """Record that the shape of `superclass` holds inherited members of `targetclass`."""
+        known = self.superclasses.setdefault(URIRef(targetclass), [])
+        if URIRef(superclass) not in known and URIRef(superclass) != URIRef(targetclass):
+            known.append(URIRef(superclass))
 
     def shape_classes(self, targetclass):
-        """The classes whose shapes hold the members of `targetclass`: the class itself (its shape holds the
-        members of its supertypes too), then the interfaces it implements."""
+        """The classes whose shapes hold the members of `targetclass`: the class itself, then its superclasses,
+        nearest first, so that a declaration of the class wins over the one it overrides."""
         if targetclass is None:
             return [None]
-        return [URIRef(targetclass)] + self.interfaces.get(URIRef(targetclass), [])
+        return [URIRef(targetclass)] + self.superclasses.get(URIRef(targetclass), [])
+
+    def get_shape(self, targetclass):
+        """The shape with sh:targetClass `targetclass`, or None."""
+        return next(self.shaclg.subjects(SH.targetClass, URIRef(targetclass)), None)
+
+    def type_has_own_rules(self, targetclass):
+        """Whether the shape of `targetclass` itself holds a property (rule)."""
+        shape = self.get_shape(targetclass)
+        return shape is not None and next(self.shaclg.objects(shape, SH.property), None) is not None
+
+    def _closure(self, node):
+        """The triples of `node` and of the blank nodes it reaches: the whole of a property shape."""
+        triples, pending, seen = [], [node], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for _, p, o in self.shaclg.triples((current, None, None)):
+                triples.append((current, p, o))
+                if isinstance(o, BNode):
+                    pending.append(o)
+        return triples
+
+    def same_property(self, property1, property2):
+        """Whether two property shapes say the same: equal up to the names of their blank nodes."""
+        root = URIRef('urn:owl2instances:property')
+        graphs = []
+        for property in (property1, property2):
+            graph = Graph()
+            for s, p, o in self._closure(property):
+                graph.add((root if s == property else s, p, root if o == property else o))
+            graphs.append(graph)
+        return isomorphic(graphs[0], graphs[1])
+
+    def remove_property(self, shape, property):
+        """Remove the property shape `property` of `shape`, with its blank nodes."""
+        self.shaclg.remove((shape, SH.property, property))
+        for triple in self._closure(property):
+            self.shaclg.remove(triple)
+
+    def remove_shape(self, shape):
+        """Remove a node shape which holds no property."""
+        self.shaclg.remove((shape, None, None))
 
     def create_shacl_type(self, targetclass):
         name = self.get_typename(targetclass) + 'Shape'
@@ -567,8 +612,9 @@ class Shacl:
 
     def get_modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
         """Modelling rule and path of the member `name` in the shape of `target_class`, or in `shape`
-        when given (a declaration shape, which has no target class). A member of an interface the class
-        implements is found in the interface's shape; the class's own shape is asked first.
+        when given (a declaration shape, which has no target class). An inherited member is found in the
+        shape of the superclass (supertype or interface) which declares it; the class's own shape is asked
+        first, so that its declaration wins over the one it overrides.
 
         See _modelling_rule_and_path for how a member is matched."""
         if shape is not None:
@@ -757,8 +803,8 @@ or placeholders or both. Will try to guess the right value, but this can go wron
         return result
 
     def _get_property(self, targetclass, propertypath):
-        """The property shape of `propertypath` in the shape of `targetclass`, or in the shape of an
-        interface the class implements."""
+        """The property shape of `propertypath` in the shape of `targetclass`, or in the shape of the
+        nearest superclass (supertype or interface) which declares it."""
         for shape_class in self.shape_classes(targetclass):
             try:
                 # First find the right nodeshape
@@ -786,8 +832,8 @@ or placeholders or both. Will try to guess the right value, but this can go wron
             return False
 
     def type_has_rules(self, targetclass):
-        """Whether the shape of `targetclass`, or of an interface it implements, holds at least one property
-        (rule)."""
+        """Whether the shape of `targetclass`, or of one of its superclasses (supertypes and interfaces), holds at
+        least one property (rule)."""
         if targetclass is None:
             return False
         return any(True for shape_class in self.shape_classes(targetclass)

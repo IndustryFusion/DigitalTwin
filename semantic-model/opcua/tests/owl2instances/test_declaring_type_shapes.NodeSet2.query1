@@ -1,0 +1,5 @@
+ask where {
+  # a type is a subclass of its supertype and of every interface it implements (both, not only the first)
+  test:DeviceType rdfs:subClassOf test:BaseDeviceType, test:ISubNameplateType, test:IExtraType .
+  test:ISubNameplateType rdfs:subClassOf test:INameplateType .
+}

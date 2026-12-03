@@ -1,0 +1,55 @@
+[
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:ok",
+    "type": "iffBaseEntities:Lasercutter",
+    "iffBaseEntities:hasSerial": {"type": "Property", "value": "S1"},
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"},
+    "iffBaseEntities:hasManufacturer": {"type": "Property", "value": "ACME"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:ok-cutter",
+    "type": "iffBaseEntities:Cutter",
+    "iffBaseEntities:hasSerial": {"type": "Property", "value": "S2"},
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"},
+    "iffBaseEntities:hasManufacturer": {"type": "Property", "value": "ACME"},
+    "iffBaseEntities:hasPower": {"type": "Property", "value": 1.5}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:machine-without-serial",
+    "type": "iffBaseEntities:Machine",
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:no-state",
+    "type": "iffBaseEntities:Lasercutter",
+    "iffBaseEntities:hasSerial": {"type": "Property", "value": "S3"},
+    "iffBaseEntities:hasManufacturer": {"type": "Property", "value": "ACME"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:no-manufacturer",
+    "type": "iffBaseEntities:Lasercutter",
+    "iffBaseEntities:hasSerial": {"type": "Property", "value": "S4"},
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:no-serial",
+    "type": "iffBaseEntities:Lasercutter",
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"},
+    "iffBaseEntities:hasManufacturer": {"type": "Property", "value": "ACME"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t36:bad-power",
+    "type": "iffBaseEntities:Lasercutter",
+    "iffBaseEntities:hasSerial": {"type": "Property", "value": "S5"},
+    "iffBaseEntities:hasState": {"type": "Property", "value": "idle"},
+    "iffBaseEntities:hasManufacturer": {"type": "Property", "value": "ACME"},
+    "iffBaseEntities:hasPower": {"type": "Property", "value": "high"}
+  }
+]

@@ -16,7 +16,7 @@
 """A type is a subclass of the interfaces it implements: the members of an interface are in the
 interface's own shape, not copied into the shape of every type that implements it."""
 import unittest
-from rdflib import Graph, Namespace, URIRef, Literal
+from rdflib import Graph, Namespace, URIRef, Literal, BNode
 from rdflib.namespace import RDF, RDFS, OWL, SH
 from lib.utils import RdfUtils, UARDF
 from lib.shacl import Shacl
@@ -25,6 +25,19 @@ from lib.entity import Entity
 OPCUA = Namespace("http://opcfoundation.org/UA/")
 BASE = Namespace("https://industryfusion.github.io/contexts/ontology/v0/base/")
 EX = Namespace("http://example.org/")
+
+
+def relationship(g, shape, path, cls, mincount=0):
+    """A relationship property shape of `shape`, with blank nodes as the generator writes it."""
+    prop, obj = BNode(), BNode()
+    g.add((shape, SH.property, prop))
+    g.add((prop, SH.path, path))
+    g.add((prop, SH.minCount, Literal(mincount)))
+    g.add((prop, SH.maxCount, Literal(1)))
+    g.add((prop, SH.property, obj))
+    g.add((obj, SH.path, URIRef("https://uri.etsi.org/ngsi-ld/hasObject")))
+    g.add((obj, SH['class'], cls))
+    return prop
 
 
 def type_node(g, cls, supercls=None):
@@ -108,28 +121,19 @@ class TestInterfaceShapes(unittest.TestCase):
         self.shacl.shaclg.add((self.placeholder, BASE['isPlaceHolder'], Literal(True)))
 
     def add_relationship(self, shape, path, cls, mincount=0):
-        g = self.shacl.shaclg
-        prop, obj = URIRef(f"{path}Property"), URIRef(f"{path}Object")
-        g.add((shape, SH.property, prop))
-        g.add((prop, SH.path, path))
-        g.add((prop, SH.minCount, Literal(mincount)))
-        g.add((prop, SH.maxCount, Literal(1)))
-        g.add((prop, SH.property, obj))
-        g.add((obj, SH.path, URIRef("https://uri.etsi.org/ngsi-ld/hasObject")))
-        g.add((obj, SH['class'], cls))
-        return prop
+        return relationship(self.shacl.shaclg, shape, path, cls, mincount)
 
     def test_shape_classes(self):
         self.assertEqual(self.shacl.shape_classes(EX['MyType']), [EX['MyType']])
-        self.shacl.add_interface(EX['MyType'], EX['IOneType'])
-        self.shacl.add_interface(EX['MyType'], EX['IOneType'])
+        self.shacl.add_superclass(EX['MyType'], EX['IOneType'])
+        self.shacl.add_superclass(EX['MyType'], EX['IOneType'])
         self.assertEqual(self.shacl.shape_classes(EX['MyType']), [EX['MyType'], EX['IOneType']])
         self.assertEqual(self.shacl.shape_classes(None), [None])
 
     def test_members_of_interfaces(self):
         self.assertIsNone(self.shacl._get_property(EX['MyType'], EX['hasMember']))
         self.assertFalse(self.shacl.is_placeholder(EX['MyType'], EX['hasItem']))
-        self.shacl.add_interface(EX['MyType'], EX['IOneType'])
+        self.shacl.add_superclass(EX['MyType'], EX['IOneType'])
         self.assertEqual(self.shacl._get_property(EX['MyType'], EX['hasMember']), self.member)
         self.assertEqual(self.shacl._get_property(EX['MyType'], EX['hasOwn']), self.own)
         self.assertTrue(self.shacl.is_placeholder(EX['MyType'], EX['hasItem']))
@@ -139,14 +143,14 @@ class TestInterfaceShapes(unittest.TestCase):
         empty = EX['EmptyType']
         self.shacl.create_shacl_type(empty)
         self.assertFalse(self.shacl.type_has_rules(empty))
-        self.shacl.add_interface(empty, EX['IOneType'])
+        self.shacl.add_superclass(empty, EX['IOneType'])
         self.assertTrue(self.shacl.type_has_rules(empty))
         self.assertFalse(self.shacl.type_has_rules(None))
 
     def test_modelling_rule_and_path_of_interface_members(self):
         args = ('Member', EX['MyType'], EX['MemberType'], 'has')
         self.assertEqual(self.shacl.get_modelling_rule_and_path(*args), (True, True, None))
-        self.shacl.add_interface(EX['MyType'], EX['IOneType'])
+        self.shacl.add_superclass(EX['MyType'], EX['IOneType'])
         self.assertEqual(self.shacl.get_modelling_rule_and_path(*args), (True, False, EX['hasMember']))
         # the own shape is asked first
         self.assertEqual(self.shacl.get_modelling_rule_and_path('Own', EX['MyType'], EX['OwnType'], 'has'),
@@ -162,6 +166,174 @@ class TestInterfaceKnowledge(unittest.TestCase):
         self.assertIn((EX['MyType'], RDFS.subClassOf, EX['IOneType']), g)
         self.assertIn((EX['MyType'], RDF.type, OWL.Class), g)
         self.assertIn((EX['IOneType'], RDF.type, OWL.Class), g)
+
+    def test_remove_instancetype(self):
+        entity = Entity(Namespace("http://example.org/entity/"), BASE, OPCUA)
+        entity.add_instancetype(EX['MyType'], EX['hasPart'])
+        entity.remove_instancetype(EX['MyType'], EX['hasPart'])
+        self.assertEqual(list(entity.get_graph().objects(EX['hasPart'], RDFS.domain)), [])
+
+
+class TestDeclaringTypeShapes(unittest.TestCase):
+    """Every declaration is in the shape of the type which declares it: owl2instances.finalize_type_shapes
+    and the helpers of lib/shacl.py it uses."""
+
+    def setUp(self):
+        self.shacl = Shacl(Graph(), "http://example.org/", BASE, OPCUA)
+        self.entity = Entity(Namespace("http://example.org/entity/"), BASE, OPCUA)
+        self.super_shape = self.shacl.create_shacl_type(EX['SuperType'])
+        self.type_shape = self.shacl.create_shacl_type(EX['MyType'])
+        self.shacl.add_superclass(EX['MyType'], EX['SuperType'])
+        self.graph = Graph()           # the ontologies: the class hierarchy
+        for sub, sup in ((EX['MyType'], EX['SuperType']), (EX['SubPart'], EX['Part'])):
+            self.graph.add((sub, RDFS.subClassOf, sup))
+
+    def relationship(self, shape, path, cls, mincount=0):
+        return relationship(self.shacl.shaclg, shape, path, cls, mincount)
+
+    def finalize(self, direct=(EX['MyType'],)):
+        import owl2instances
+        state = {'shaclg': self.shacl, 'e': self.entity, 'g': self.graph, 'direct_types': set(direct)}
+        saved = {name: getattr(owl2instances, name, None) for name in state}
+        try:
+            for name, value in state.items():
+                setattr(owl2instances, name, value)
+            owl2instances.finalize_type_shapes()
+        finally:
+            for name, value in saved.items():
+                setattr(owl2instances, name, value)
+
+    def paths(self, shape):
+        return sorted(str(self.shacl.shaclg.value(p, SH.path)).split('/')[-1]
+                      for p in self.shacl.shaclg.objects(shape, SH.property))
+
+    def domains(self, attribute):
+        return set(self.entity.get_graph().objects(attribute, RDFS.domain))
+
+    def test_split_own_declarations(self):
+        import owl2instances
+        hierarchy = [(None, EX['decl']), (EX['IOneType'], EX['ifacenode']), (EX['MyType'], EX['typenode']),
+                     (EX['SuperType'], EX['supernode']), (EX['TopType'], EX['topnode'])]
+        own, supertype = owl2instances.split_own_declarations(hierarchy, EX['MyType'])
+        self.assertEqual(own, hierarchy[:3])
+        self.assertEqual(supertype, (EX['SuperType'], EX['supernode']))
+        self.assertEqual(owl2instances.split_own_declarations(hierarchy[:3], EX['MyType']), (hierarchy[:3], None))
+
+    def test_same_and_remove_property(self):
+        first = self.relationship(self.super_shape, EX['hasPart'], EX['Part'])
+        second = self.relationship(self.type_shape, EX['hasPart'], EX['Part'])
+        narrowed = self.relationship(self.type_shape, EX['hasOther'], EX['SubPart'])
+        self.assertTrue(self.shacl.same_property(first, second))
+        self.assertFalse(self.shacl.same_property(first, narrowed))
+        self.shacl.remove_property(self.type_shape, second)
+        self.assertEqual(self.paths(self.type_shape), ['hasOther'])
+        self.assertEqual(list(self.shacl.shaclg.triples((second, None, None))), [])
+
+    def test_get_shape_and_own_rules(self):
+        self.assertEqual(self.shacl.get_shape(EX['MyType']), self.type_shape)
+        self.assertIsNone(self.shacl.get_shape(EX['Unknown']))
+        self.assertFalse(self.shacl.type_has_own_rules(EX['SuperType']))
+        self.relationship(self.super_shape, EX['hasPart'], EX['Part'])
+        self.assertTrue(self.shacl.type_has_own_rules(EX['SuperType']))
+        self.assertFalse(self.shacl.type_has_own_rules(EX['MyType']))   # inherited only
+        self.assertTrue(self.shacl.type_has_rules(EX['MyType']))
+        self.shacl.add_superclass(EX['MyType'], EX['MyType'])           # a class is no superclass of itself
+        self.assertEqual(self.shacl.shape_classes(EX['MyType']), [EX['MyType'], EX['SuperType']])
+
+    def test_identical_redeclaration_is_dropped(self):
+        self.relationship(self.super_shape, EX['hasPart'], EX['Part'])
+        self.relationship(self.type_shape, EX['hasPart'], EX['Part'])
+        self.entity.add_instancetype(EX['SuperType'], EX['hasPart'])
+        self.entity.add_instancetype(EX['MyType'], EX['hasPart'])
+        self.finalize()
+        self.assertEqual(self.paths(self.type_shape), [])
+        self.assertEqual(self.paths(self.super_shape), ['hasPart'])
+        self.assertEqual(self.domains(EX['hasPart']), {EX['SuperType']})
+
+    def test_narrowed_redeclaration_stays(self):
+        self.relationship(self.super_shape, EX['hasPart'], EX['Part'])
+        self.relationship(self.type_shape, EX['hasPart'], EX['SubPart'], mincount=1)
+        self.entity.add_instancetype(EX['SuperType'], EX['hasPart'])
+        self.entity.add_instancetype(EX['MyType'], EX['hasPart'])
+        self.finalize()
+        self.assertEqual(self.paths(self.type_shape), ['hasPart'])
+        # the attribute is declared by the supertype; the override narrows it
+        self.assertEqual(self.domains(EX['hasPart']), {EX['SuperType']})
+
+    def test_inconsistent_class_is_reported(self):
+        self.relationship(self.super_shape, EX['hasPart'], EX['Part'])
+        self.relationship(self.type_shape, EX['hasPart'], EX['Other'])
+        with self.assertWarns(UserWarning) as caught:
+            self.finalize()
+        self.assertTrue(any('SUBCLASS_INCONSISTENCY' in str(w.message) for w in caught.warnings))
+        self.assertEqual(self.paths(self.type_shape), ['hasPart'])
+
+    def test_empty_superclass_shapes_are_removed(self):
+        # SuperType holds nothing and is only a superclass: no shape; MyType is a type of its own: kept
+        self.finalize()
+        self.assertIsNone(self.shacl.get_shape(EX['SuperType']))
+        self.assertEqual(self.shacl.get_shape(EX['MyType']), self.type_shape)
+        self.assertFalse(self.shacl.type_has_rules(EX['MyType']))
+
+    def test_unrelated_superclasses_are_both_domains(self):
+        # MyType implements IFace and is a SuperType; both declare hasManufacturer, MyType does not
+        iface_shape = self.shacl.create_shacl_type(EX['IFace'])
+        self.shacl.superclasses[EX['MyType']] = [EX['IFace'], EX['SuperType']]   # interfaces first, as scanned
+        self.relationship(iface_shape, EX['hasManufacturer'], EX['Part'], mincount=1)
+        self.relationship(self.super_shape, EX['hasManufacturer'], EX['Part'])
+        self.entity.add_instancetype(EX['IFace'], EX['hasManufacturer'])
+        self.entity.add_instancetype(EX['SuperType'], EX['hasManufacturer'])
+        self.finalize()
+        self.assertEqual(self.domains(EX['hasManufacturer']), {EX['IFace'], EX['SuperType']})
+        self.assertEqual(self.paths(iface_shape), ['hasManufacturer'])
+        self.assertEqual(self.paths(self.super_shape), ['hasManufacturer'])
+
+    def test_redeclaration_is_compared_with_the_interface_first(self):
+        # identical to IFace's (mandatory) declaration, narrower than SuperType's: dropped, as IFace is nearest
+        iface_shape = self.shacl.create_shacl_type(EX['IFace'])
+        self.shacl.superclasses[EX['MyType']] = [EX['IFace'], EX['SuperType']]
+        self.relationship(iface_shape, EX['hasManufacturer'], EX['Part'], mincount=1)
+        self.relationship(self.super_shape, EX['hasManufacturer'], EX['Part'])
+        self.relationship(self.type_shape, EX['hasManufacturer'], EX['Part'], mincount=1)
+        for cls in ('IFace', 'SuperType', 'MyType'):
+            self.entity.add_instancetype(EX[cls], EX['hasManufacturer'])
+        self.finalize()
+        self.assertEqual(self.paths(self.type_shape), [])
+        self.assertEqual(self.domains(EX['hasManufacturer']), {EX['IFace'], EX['SuperType']})
+
+    def test_scan_superclasses_scans_each_once_and_records_nearest_first(self):
+        import owl2instances
+        from unittest import mock
+        scanned = []
+
+        def fake_scan_type(node, instancetype, shape_node=None, inherited=False):
+            scanned.append((instancetype, node, inherited))
+            if instancetype == EX['SuperType']:      # the supertype inherits TopType
+                self.shacl.add_superclass(EX['SuperType'], EX['TopType'])
+            return True
+
+        own = [(None, EX['decl']), (EX['NewType'], EX['typenode'])]
+        rdfutils = mock.Mock()
+        rdfutils.get_type_interfaces.return_value = [(EX['IOne'], EX['ionenode']), (EX['ITwo'], EX['itwonode'])]
+        with mock.patch.multiple(owl2instances, rdfutils=rdfutils, scan_type=fake_scan_type, shaclg=self.shacl,
+                                 g=self.graph, scanned_superclasses=set(), create=True):
+            owl2instances.scan_superclasses(EX['NewType'], own, (EX['SuperType'], EX['supernode']))
+            owl2instances.scan_superclasses(EX['OtherType'], [(EX['OtherType'], EX['othernode'])],
+                                            (EX['SuperType'], EX['supernode']))
+        # the declaration entry (None) is skipped; each superclass is scanned once, as an inherited type
+        rdfutils.get_type_interfaces.assert_any_call(self.graph, EX['typenode'])
+        self.assertEqual(scanned, [(EX['IOne'], EX['ionenode'], True), (EX['ITwo'], EX['itwonode'], True),
+                                   (EX['SuperType'], EX['supernode'], True)])
+        # interfaces before the supertype, then what the supertype inherits
+        self.assertEqual(self.shacl.shape_classes(EX['NewType']),
+                         [EX['NewType'], EX['IOne'], EX['ITwo'], EX['SuperType'], EX['TopType']])
+        self.assertEqual(self.shacl.shape_classes(EX['OtherType'])[-2:], [EX['SuperType'], EX['TopType']])
+
+    def test_interface_without_members_has_no_shape(self):
+        self.shacl.create_shacl_type(EX['IEmpty'])
+        self.shacl.add_superclass(EX['MyType'], EX['IEmpty'])
+        self.finalize()
+        self.assertIsNone(self.shacl.get_shape(EX['IEmpty']))
 
 
 if __name__ == '__main__':

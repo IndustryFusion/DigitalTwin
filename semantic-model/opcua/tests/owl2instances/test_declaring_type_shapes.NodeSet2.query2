@@ -1,0 +1,13 @@
+ask where {
+  # an attribute's domain is the type which declares it, also when a subtype redeclares it
+  # (identically: Counter, Note; narrowed: Serial)
+  test:hasCounter rdfs:domain test:BaseDeviceType .
+  test:hasSerial rdfs:domain test:BaseDeviceType .
+  test:hasLocation rdfs:domain test:BaseDeviceType .
+  test:hasManufacturer rdfs:domain test:INameplateType .
+  test:hasNote rdfs:domain test:INameplateType .
+  test:hasLabel rdfs:domain test:IExtraType .
+  test:hasSpeed rdfs:domain test:DeviceType .
+  FILTER NOT EXISTS { ?attribute rdfs:domain test:DeviceType .
+                      VALUES ?attribute { test:hasCounter test:hasSerial test:hasNote test:hasLocation } }
+}

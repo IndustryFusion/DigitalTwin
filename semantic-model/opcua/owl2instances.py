@@ -199,7 +199,8 @@ opcuans = None  # dito
 ngsildns = Namespace('https://uri.etsi.org/ngsi-ld/')
 scanned_types = set()
 scanned_entities = set()
-scanned_interfaces = set()       # interfaces whose shapes are created
+scanned_superclasses = set()     # supertypes and interfaces whose shapes are created
+direct_types = set()             # types scanned as types of members or roots, not only as superclasses
 # declaring type -> browse paths of declarations that add members more than one relationship deep
 deep_additions = defaultdict(set)
 # instance declaration node -> its declaration shape (one shape per declaration, also when several types
@@ -305,22 +306,32 @@ def report_deep_additions():
                       f"relationship deep, which are not validated: {', '.join(paths)}")
 
 
-def scan_type(node, instancetype, shape_node=None):
+def scan_type(node, instancetype, shape_node=None, inherited=False):
+    """Create the rules of `instancetype` from its type node `node`: in its own shape (sh:targetClass), or in
+    `shape_node` when given (the nested shape of a variable, which holds the members of the variable's type).
+
+    A type shape holds the declarations of the type itself. The declarations of its supertypes and of the
+    interfaces it implements are in their own shapes, which apply to the instances of the type through
+    rdfs:subClassOf (see scan_superclasses); a redeclaration which says nothing more than the declaration it
+    overrides is dropped at the end (finalize_type_shapes).
+
+    Returns:
+        bool: whether the type has rules, its own or inherited ones
+    """
     logger.debug('Scanning type: %s with node %s', instancetype, node)
-    # Loop through all supertypes. A type shape holds the members of the type and its supertypes; the members of
-    # the interfaces the types implement are in the interfaces' own shapes, which apply because a type is a
-    # subclass of its interfaces (see scan_interfaces).
     type_shape = shape_node is None
-    supertypes = rdfutils.get_all_supertypes_and_interfaces(g, instancetype, node, type_interfaces=not type_shape)
-    # Loop through all components
+    hierarchy = rdfutils.get_all_supertypes_and_interfaces(g, instancetype, node, type_interfaces=not type_shape)
     if type_shape:
         shapename = shaclg.create_shacl_type(instancetype)
+        if not inherited:
+            direct_types.add(URIRef(instancetype))
+        entries, supertype = split_own_declarations(hierarchy, instancetype)
+        scan_superclasses(instancetype, entries, supertype)
     else:
         shapename = shape_node
+        entries = hierarchy
     has_components = False
-    if type_shape:
-        has_components = scan_interfaces(instancetype, supertypes)
-    for (curtype, curnode) in supertypes:
+    for (curtype, curnode) in entries:
         children = rdfutils.get_all_subreferences(g, curnode, opcuans['HasChild'])
         for reference, target in children:
             if reference not in ignored_hierarchical_references:
@@ -340,29 +351,79 @@ def scan_type(node, instancetype, shape_node=None):
             if generic_reference not in ignored_references:
                 has_components = scan_type_non_hierachical(target, curnode, instancetype, shapename,
                                                            generic_reference) or has_components
+    if type_shape:
+        has_components = shaclg.type_has_rules(instancetype) or has_components
     return has_components
 
 
-def scan_interfaces(instancetype, supertypes):
-    """Create the shapes of the interfaces which `instancetype` and its supertypes implement, each once, and
-    record them as interfaces of `instancetype`, so that the scan of its instances finds their members.
+def split_own_declarations(hierarchy, instancetype):
+    """Split the inheritance hierarchy of `instancetype` (get_all_supertypes_and_interfaces) into the entries
+    whose declarations are the type's own -- the type node, and an instance declaration with the interfaces it
+    adds when the scan starts from one -- and the nearest supertype (type, typenode), or None."""
+    for index, (curtype, _) in enumerate(hierarchy):
+        if curtype is not None and curtype == URIRef(instancetype):
+            rest = hierarchy[index + 1:]
+            return hierarchy[:index + 1], (rest[0] if rest else None)
+    return hierarchy, None
 
-    Returns:
-        bool: whether one of the interfaces has rules
-    """
-    has_rules = False
-    for curtype, curnode in supertypes:
+
+def scan_superclasses(instancetype, own, supertype):
+    """Create the shapes of the interfaces `instancetype` implements and of its nearest supertype, each once,
+    and record them -- with what they inherit themselves, nearest first -- as the superclasses whose shapes
+    hold the inherited members of `instancetype`, so that the scan of its instances finds them."""
+    superclasses = []
+    for curtype, curnode in own:
         if curtype is None or curnode is None:
             continue  # an instance declaration: the interfaces it adds are part of the scan
-        for interfacetype, interfacenode in rdfutils.get_type_interfaces(g, curnode):
-            if interfacetype not in scanned_interfaces:
-                scanned_interfaces.add(interfacetype)
-                scan_type(interfacenode, interfacetype)
-            shaclg.add_interface(instancetype, interfacetype)
-            for inherited in shaclg.interfaces.get(interfacetype, []):
-                shaclg.add_interface(instancetype, inherited)
-            has_rules = shaclg.type_has_rules(interfacetype) or has_rules
-    return has_rules
+        superclasses += rdfutils.get_type_interfaces(g, curnode)
+    if supertype is not None and supertype[1] is not None:
+        superclasses.append(supertype)
+    for superclass, supernode in superclasses:
+        if superclass not in scanned_superclasses:
+            scanned_superclasses.add(superclass)
+            scan_type(supernode, superclass, inherited=True)
+        shaclg.add_superclass(instancetype, superclass)
+        for inherited in shaclg.superclasses.get(URIRef(superclass), []):
+            shaclg.add_superclass(instancetype, inherited)
+
+
+def finalize_type_shapes():
+    """After the scan of the types: compare every declaration a type shape holds with the declaration it
+    overrides, the nearest one of the same path in the shapes of its superclasses.
+
+    - A narrowed class must be a subclass of the overridden one (warning subclass_inconsistency otherwise).
+    - A redeclaration which says the same as the overridden declaration is dropped, so that one rule is not
+      checked (and reported) twice. A redeclaration which says more (e.g. mandatory instead of optional, or a
+      subtype as class) stays: both apply, as the subtype's declaration narrows the supertype's.
+    - Either way, the attribute's rdfs:domain is the superclass which declares it, not the overriding type.
+
+    Finally the shapes of superclasses which hold no rule are removed: they are only part of the hierarchy.
+    """
+    for shape, targetclass in sorted(shaclg.shaclg.subject_objects(SH.targetClass)):
+        superclasses = shaclg.shape_classes(targetclass)[1:]
+        for property in sorted(shaclg.shaclg.objects(shape, SH.property), key=str):
+            path = next(shaclg.shaclg.objects(property, SH.path), None)
+            overridden = None
+            for superclass in superclasses:
+                overridden = shaclg.get_property_from_shape(shaclg.get_shape(superclass), path)
+                if overridden is not None:
+                    break
+            if overridden is None:
+                continue
+            shclass = shaclg._get_shclass_from_property(property)
+            overridden_class = shaclg._get_shclass_from_property(overridden)
+            if shclass is not None and overridden_class is not None and \
+                    not utils.is_subclass(g, shclass, overridden_class):
+                print_warning('subclass_inconsistency', f"Class inconsistency found in shape {shape}. The class "
+                              f"{shclass} must be subclass of {overridden_class} found in the hierarchy.")
+            # The attribute is declared by the superclass; an override narrows it but does not declare it again
+            # (two rdfs:domain would mean an attribute of both classes at once)
+            e.remove_instancetype(targetclass, path)
+            if shaclg.same_property(property, overridden):
+                shaclg.remove_property(shape, property)
+    for shape, targetclass in list(shaclg.shaclg.subject_objects(SH.targetClass)):
+        if targetclass not in direct_types and not shaclg.type_has_own_rules(targetclass):
+            shaclg.remove_shape(shape)
 
 
 def is_unconstrained_value(shacl_rule):
@@ -977,6 +1038,7 @@ Machinery Folder was found in instance ontology.")
         logger.debug(f"Scanning type: {instancetype}")
         root = next(g.subjects(UARDF['definesType'], URIRef(str(instancetype))))
         scan_type(root, instancetype)
+    finalize_type_shapes()
     report_deep_additions()
     if shaclname is not None:
         shaclg.serialize(destination=shaclname)

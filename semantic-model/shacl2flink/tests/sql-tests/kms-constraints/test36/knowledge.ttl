@@ -1,0 +1,17 @@
+@prefix : <https://industryfusion.github.io/contexts/example/v0/base_entities/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# A class with two superclasses, as the OPC UA generator writes a type which has a supertype and implements an
+# interface: Cutter is a Machine and an INameplate; Lasercutter is a Cutter. Each class which declares members
+# has its own shape; the shapes of the superclasses apply to the subclasses through rdfs:subClassOf.
+
+:Machine a owl:Class .
+
+:INameplate a owl:Class .
+
+:Cutter a owl:Class ;
+    rdfs:subClassOf :Machine, :INameplate .
+
+:Lasercutter a owl:Class ;
+    rdfs:subClassOf :Cutter .

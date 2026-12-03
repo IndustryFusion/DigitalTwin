@@ -1,0 +1,49 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+@prefix iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/> .
+@prefix ngsild: <https://uri.etsi.org/ngsi-ld/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Shapes on the classes which declare the members, as the OPC UA generator writes them: the supertype (Machine)
+# and the interface (INameplate) have their own shapes; the subtype (Cutter) holds only what it declares itself,
+# including a redeclaration which narrows an inherited one (hasSerial: optional in Machine, mandatory in Cutter).
+# Lasercutter has no shape: all it must carry is inherited, over one and two levels, along both superclasses.
+
+<https://industryfusion.github.io/contexts/example/v0/base_shacl/MachineShape> a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:Machine ;
+    sh:property [ sh:path iffBaseEntities:hasSerial ; sh:minCount 0 ; sh:maxCount 1 ; sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+                    sh:datatype xsd:string ] ] ,
+        [ sh:path iffBaseEntities:hasState ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+                    sh:datatype xsd:string ] ] .
+
+<https://industryfusion.github.io/contexts/example/v0/base_shacl/INameplateShape> a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:INameplate ;
+    sh:property [ sh:path iffBaseEntities:hasManufacturer ; sh:minCount 1 ; sh:maxCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+                    sh:datatype xsd:string ] ] .
+
+<https://industryfusion.github.io/contexts/example/v0/base_shacl/CutterShape> a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:Cutter ;
+    sh:property [ sh:path iffBaseEntities:hasSerial ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+                    sh:datatype xsd:string ] ] ,
+        [ sh:path iffBaseEntities:hasPower ; sh:minCount 0 ; sh:maxCount 1 ; sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+                    sh:datatype xsd:double ] ] .

@@ -50,21 +50,6 @@ shacl:AlphaTypeShape a sh:NodeShape ;
     sh:targetClass test:AlphaType .
 
 shacl:BSubTypeShape a sh:NodeShape ;
-    sh:property [ sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:boolean ;
-                                sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:nodeKind sh:Literal ;
-                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:boolean ;
-                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
-                                sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path test:hasMyVariable ;
-            base:hasReferenceType opcua:HasComponent ] ;
     sh:targetClass test:BSubType .
 
 shacl:BTypeShape a sh:NodeShape ;
@@ -120,7 +105,40 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
                                             sh:property [ sh:datatype xsd:string ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path devices:hasManufacturer ;
+            sh:path devices:hasProductInstanceUri ;
+            base:hasReferenceType opcua:HasProperty ] ;
+    sh:targetClass machinery:IMachineVendorNameplateType .
+
+shacl:IMachineryItemVendorNameplateTypeShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:or ( [ sh:property [ sh:datatype xsd:string ;
+                                sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:nodeKind sh:Literal ;
+                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:or ( [ sh:nodeKind sh:BlankNode ;
+                                            sh:property [ sh:datatype xsd:string ;
+                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
+                                sh:path ngsi-ld:hasValueList ] ] ) ;
+            sh:path devices:hasSerialNumber ;
+            base:hasReferenceType opcua:HasProperty ],
+        [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:or ( [ sh:property [ sh:datatype xsd:integer ;
+                                sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:nodeKind sh:Literal ;
+                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:or ( [ sh:nodeKind sh:BlankNode ;
+                                            sh:property [ sh:datatype xsd:integer ;
+                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
+                                sh:path ngsi-ld:hasValueList ] ] ) ;
+            sh:path machinery:hasYearOfConstruction ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
@@ -135,10 +153,25 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
                                             sh:property [ sh:datatype xsd:dateTime ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path devices:hasSoftwareReleaseDate ;
+            sh:path machinery:hasInitialOperationDate ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:or ( [ sh:property [ sh:datatype xsd:integer ;
+                                sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:nodeKind sh:Literal ;
+                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:or ( [ sh:nodeKind sh:BlankNode ;
+                                            sh:property [ sh:datatype xsd:integer ;
+                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
+                                sh:path ngsi-ld:hasValueList ] ] ) ;
+            sh:path machinery:hasMonthOfConstruction ;
+            base:hasReferenceType opcua:HasProperty ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
             sh:nodeKind sh:BlankNode ;
             sh:or ( [ sh:property [ sh:datatype xsd:string ;
                                 sh:maxCount 1 ;
@@ -150,24 +183,12 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
                                             sh:property [ sh:datatype xsd:string ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path devices:hasSoftwareRevision ;
-            base:hasReferenceType opcua:HasProperty ],
-        [ sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:string ;
-                                sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:nodeKind sh:Literal ;
-                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:string ;
-                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
-                                sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path devices:hasHardwareRevision ;
-            base:hasReferenceType opcua:HasProperty ],
-        [ sh:maxCount 1 ;
+            sh:path devices:hasManufacturer ;
+            base:hasReferenceType opcua:HasProperty ] ;
+    sh:targetClass machinery:IMachineryItemVendorNameplateType .
+
+shacl:IVendorNameplateTypeShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
             sh:or ( [ sh:property [ sh:datatype xsd:string ;
@@ -196,6 +217,21 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
             sh:path devices:hasDeviceManual ;
+            base:hasReferenceType opcua:HasProperty ],
+        [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:or ( [ sh:property [ sh:datatype xsd:string ;
+                                sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:nodeKind sh:Literal ;
+                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:or ( [ sh:nodeKind sh:BlankNode ;
+                                            sh:property [ sh:datatype xsd:string ;
+                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
+                                sh:path ngsi-ld:hasValueList ] ] ) ;
+            sh:path devices:hasProductInstanceUri ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
@@ -284,22 +320,22 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
             sh:path devices:hasManufacturerUri ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
-            sh:minCount 1 ;
+            sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:string ;
+            sh:or ( [ sh:property [ sh:datatype xsd:dateTime ;
                                 sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:nodeKind sh:Literal ;
                                 sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:string ;
+                                            sh:property [ sh:datatype xsd:dateTime ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path devices:hasProductInstanceUri ;
+            sh:path devices:hasSoftwareReleaseDate ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
-            sh:minCount 1 ;
+            sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
             sh:or ( [ sh:property [ sh:datatype xsd:string ;
                                 sh:maxCount 1 ;
@@ -316,47 +352,47 @@ shacl:IMachineVendorNameplateTypeShape a sh:NodeShape ;
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:integer ;
+            sh:or ( [ sh:property [ sh:datatype xsd:string ;
                                 sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:nodeKind sh:Literal ;
                                 sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:integer ;
+                                            sh:property [ sh:datatype xsd:string ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path machinery:hasYearOfConstruction ;
+            sh:path devices:hasSoftwareRevision ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:dateTime ;
+            sh:or ( [ sh:property [ sh:datatype xsd:string ;
                                 sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:nodeKind sh:Literal ;
                                 sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:dateTime ;
+                                            sh:property [ sh:datatype xsd:string ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path machinery:hasInitialOperationDate ;
+            sh:path devices:hasHardwareRevision ;
             base:hasReferenceType opcua:HasProperty ],
         [ sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:integer ;
+            sh:or ( [ sh:property [ sh:datatype xsd:string ;
                                 sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:nodeKind sh:Literal ;
                                 sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
                                 sh:minCount 1 ;
                                 sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:integer ;
+                                            sh:property [ sh:datatype xsd:string ;
                                                     sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
                                 sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path machinery:hasMonthOfConstruction ;
+            sh:path devices:hasManufacturer ;
             base:hasReferenceType opcua:HasProperty ] ;
-    sh:targetClass machinery:IMachineVendorNameplateType .
+    sh:targetClass devices:IVendorNameplateType .
 

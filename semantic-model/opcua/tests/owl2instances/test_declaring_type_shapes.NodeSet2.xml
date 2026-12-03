@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+Every declaration is validated by the shape of the type which declares it; the shapes of supertypes and of
+interfaces apply to the instances of a type through rdfs:subClassOf.
+- BaseDeviceType (abstract) declares Serial (optional), Counter (optional), Location (mandatory) and Part
+  (optional, PartType).
+- DeviceType is a BaseDeviceType and implements ISubNameplateType (a subtype of the interface INameplateType)
+  and IExtraType. It redeclares Serial as mandatory (narrowed: kept, both rules apply), Counter as before
+  (identical: dropped from its shape), Part with SubPartType (narrowed: kept) and the interface member Note as
+  before (identical: dropped). It declares Speed itself.
+- INameplateType declares Manufacturer (mandatory) and Note (optional); ISubNameplateType adds Model; IExtraType
+  declares Label (mandatory). Both interfaces count, not only the first one.
+The instance Device has no Serial (DeviceType's rule), no Location (BaseDeviceType's rule, inherited), no Label
+(IExtraType's rule, through the second interface) and a Part which is a PartType but no SubPartType.
+-->
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd" LastModified="2026-11-27T00:00:00Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <Models>
+    <Model ModelUri="http://my.test/" XmlSchemaUri="http://opcfoundation.org/UA/2008/02/Types.xsd" Version="1.05.03" PublicationDate="2026-11-27T00:00:00Z" ModelVersion="1.5.3" />
+  </Models>
+  <NamespaceUris>
+    <Uri>http://my.test/</Uri>
+  </NamespaceUris>
+  <Aliases>
+    <Alias Alias="Int32">i=6</Alias>
+    <Alias Alias="Double">i=11</Alias>
+    <Alias Alias="String">i=12</Alias>
+    <Alias Alias="HasComponent">i=47</Alias>
+    <Alias Alias="HasProperty">i=46</Alias>
+    <Alias Alias="HasSubtype">i=45</Alias>
+    <Alias Alias="HasTypeDefinition">i=40</Alias>
+    <Alias Alias="HasModellingRule">i=37</Alias>
+    <Alias Alias="HasInterface">i=17603</Alias>
+  </Aliases>
+
+  <!-- AlphaType: the root, with its device -->
+  <UAObjectType NodeId="ns=1;i=1001" BrowseName="1:AlphaType">
+    <DisplayName>AlphaType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1002</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=1002" BrowseName="1:Device" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Device</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1100</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+
+  <!-- Interfaces -->
+  <UAObjectType NodeId="ns=1;i=1050" BrowseName="1:INameplateType" IsAbstract="true">
+    <DisplayName>INameplateType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=17602</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1051</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1052</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1051" BrowseName="1:Manufacturer" DataType="String" ParentNodeId="ns=1;i=1050">
+    <DisplayName>Manufacturer</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1052" BrowseName="1:Note" DataType="String" ParentNodeId="ns=1;i=1050">
+    <DisplayName>Note</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1060" BrowseName="1:ISubNameplateType" IsAbstract="true">
+    <DisplayName>ISubNameplateType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=1050</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1061</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1061" BrowseName="1:Model" DataType="String" ParentNodeId="ns=1;i=1060">
+    <DisplayName>Model</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1055" BrowseName="1:IExtraType" IsAbstract="true">
+    <DisplayName>IExtraType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=17602</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1056</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1056" BrowseName="1:Label" DataType="String" ParentNodeId="ns=1;i=1055">
+    <DisplayName>Label</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+
+  <!-- BaseDeviceType: the abstract supertype -->
+  <UAObjectType NodeId="ns=1;i=1090" BrowseName="1:BaseDeviceType" IsAbstract="true">
+    <DisplayName>BaseDeviceType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1091</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1092</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1093</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1094</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1091" BrowseName="1:Serial" DataType="String" ParentNodeId="ns=1;i=1090">
+    <DisplayName>Serial</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1092" BrowseName="1:Counter" DataType="Int32" ParentNodeId="ns=1;i=1090">
+    <DisplayName>Counter</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1093" BrowseName="1:Location" DataType="String" ParentNodeId="ns=1;i=1090">
+    <DisplayName>Location</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=1094" BrowseName="1:Part" ParentNodeId="ns=1;i=1090">
+    <DisplayName>Part</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1200</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAObject>
+
+  <!-- DeviceType: the subtype, with its overrides and interfaces -->
+  <UAObjectType NodeId="ns=1;i=1100" BrowseName="1:DeviceType">
+    <DisplayName>DeviceType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=1090</Reference>
+      <Reference ReferenceType="HasInterface">ns=1;i=1060</Reference>
+      <Reference ReferenceType="HasInterface">ns=1;i=1055</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1101</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1102</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1104</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1105</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1106</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1101" BrowseName="1:Serial" DataType="String" ParentNodeId="ns=1;i=1100">
+    <DisplayName>Serial</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1102" BrowseName="1:Counter" DataType="Int32" ParentNodeId="ns=1;i=1100">
+    <DisplayName>Counter</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=1104" BrowseName="1:Part" ParentNodeId="ns=1;i=1100">
+    <DisplayName>Part</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1210</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=1105" BrowseName="1:Note" DataType="String" ParentNodeId="ns=1;i=1100">
+    <DisplayName>Note</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1106" BrowseName="1:Speed" DataType="Double" ParentNodeId="ns=1;i=1100">
+    <DisplayName>Speed</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+
+  <!-- PartType and its subtype -->
+  <UAObjectType NodeId="ns=1;i=1200" BrowseName="1:PartType">
+    <DisplayName>PartType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1201</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1201" BrowseName="1:Weight" DataType="Double" ParentNodeId="ns=1;i=1200">
+    <DisplayName>Weight</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=80</Reference>
+    </References>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1210" BrowseName="1:SubPartType">
+    <DisplayName>SubPartType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=1200</Reference>
+    </References>
+  </UAObjectType>
+
+  <!-- The instance -->
+  <UAObject NodeId="ns=1;i=5000" BrowseName="1:AlphaInstance">
+    <DisplayName>AlphaInstance</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=5001</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=5001" BrowseName="1:Device" ParentNodeId="ns=1;i=5000">
+    <DisplayName>Device</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1100</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=5002</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=5003</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=5004</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=5006</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=5002" BrowseName="1:Counter" DataType="Int32" ParentNodeId="ns=1;i=5001">
+    <DisplayName>Counter</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value>5</Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=5003" BrowseName="1:Manufacturer" DataType="String" ParentNodeId="ns=1;i=5001">
+    <DisplayName>Manufacturer</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>ACME</Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=5004" BrowseName="1:Part" ParentNodeId="ns=1;i=5001">
+    <DisplayName>Part</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1200</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=5005</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=5005" BrowseName="1:Weight" DataType="Double" ParentNodeId="ns=1;i=5004">
+    <DisplayName>Weight</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value>1.5</Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=5006" BrowseName="1:Speed" DataType="Double" ParentNodeId="ns=1;i=5001">
+    <DisplayName>Speed</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value>2.5</Value>
+  </UAVariable>
+</UANodeSet>

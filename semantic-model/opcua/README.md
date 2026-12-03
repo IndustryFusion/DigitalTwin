@@ -499,6 +499,44 @@ or a server's namespace. Their membership is decided by the name and the type as
 a child that is not the fixed member of its name can still be an instance of a placeholder; otherwise
 it keeps its own attribute, named from its own namespace.
 
+### Where a Declaration Is Validated
+
+OPC UA lets a type inherit every declaration of its supertypes and interfaces. owl2instances does not
+copy them into the type's shape. Instead, each declaration is validated by the shape of the type or
+interface that declares it, and the class hierarchy in `entities.ttl` applies that shape to the
+instances of every subtype:
+
+- A type is `rdfs:subClassOf` its supertype and **every** interface it implements (each `HasInterface`).
+  An interface that a type implements gets one shape with `sh:targetClass` set to the interface.
+- A type's shape holds only what the type declares itself. SHACL processors such as pySHACL, and
+  shacl2flink, evaluate `sh:targetClass` through `rdfs:subClassOf*`, so a mandatory member of an
+  abstract supertype is still required on every instance of its subtypes.
+- If a subtype redeclares an inherited member, the redeclaration is compared with the nearest
+  declaration of that member: first the type's interfaces, then its supertype and what that
+  inherits. An identical redeclaration is dropped. A narrowing one (mandatory instead of optional,
+  or a subclass as class) stays in the subtype's shape, and the inherited constraint applies as
+  well. If the redeclared class is no subclass of the inherited one, the generator warns
+  (`SUBCLASS_INCONSISTENCY`) and validation reports the instance against the inherited class.
+- An attribute's `rdfs:domain` is the type or interface that declares it, never a type that only
+  redeclares it. If a type's supertype and its interface both declare a member of the same name,
+  both are domains of the attribute.
+- A supertype or interface that declares no member with a rule gets no shape, but stays a superclass
+  in `entities.ttl`.
+
+```turtle
+ex:DeviceType rdfs:subClassOf ex:BaseDeviceType, ex:INameplateType .
+
+shacl:BaseDeviceTypeShape sh:targetClass ex:BaseDeviceType ;
+    sh:property [ sh:path ex:hasLocation ; sh:minCount 1 ; ... ] .   # applies to DeviceType instances too
+shacl:INameplateTypeShape sh:targetClass ex:INameplateType ;
+    sh:property [ sh:path ex:hasManufacturer ; sh:minCount 1 ; ... ] .
+shacl:DeviceTypeShape sh:targetClass ex:DeviceType ;
+    sh:property [ sh:path ex:hasSpeed ; ... ] .                       # only its own declarations
+```
+
+To see everything an instance of a type must carry, read the shapes of the type and of all its
+superclasses in `entities.ttl`.
+
 ## owl2kms.py
 
 Assemble the output of `nodeset2owl.py` and `owl2instances.py` into a KMS

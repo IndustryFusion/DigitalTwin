@@ -1,0 +1,4 @@
+'urn:t36:bad-power','DatatypeConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasPower[0])','warning'
+'urn:t36:no-manufacturer','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasManufacturer)','warning'
+'urn:t36:no-serial','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasSerial)','warning'
+'urn:t36:no-state','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasState)','warning'

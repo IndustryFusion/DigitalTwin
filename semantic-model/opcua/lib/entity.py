@@ -94,6 +94,10 @@ class Entity:
         self.e.add((iri, RDFS.domain, URIRef(instancetype)))
         self.e.add((iri, RDF.type, OWL.NamedIndividual))
 
+    def remove_instancetype(self, instancetype, attributename):
+        """Drop `instancetype` as rdfs:domain of `attributename` (its declaration there is the inherited one)."""
+        self.e.remove((URIRef(attributename), RDFS.domain, URIRef(instancetype)))
+
     def add_subclass(self, type):
         self.e.add((type, RDF.type, OWL.Class))
         self.e.add((type, RDF.type, OWL.NamedIndividual))

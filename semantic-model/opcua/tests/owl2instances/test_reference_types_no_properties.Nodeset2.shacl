@@ -12,28 +12,6 @@ shacl:AlphaSubType2Shape a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance2 ;
-            sh:property [ sh:class test:AlphaSubType2 ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB2 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasAddIn ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
             sh:path test:hasB1 ;
             sh:property [ sh:class test:BType ;
                     sh:maxCount 1 ;
@@ -61,6 +39,45 @@ shacl:AlphaSubType2Shape a sh:NodeShape ;
                     sh:minCount 1 ;
                     sh:nodeKind sh:IRI ;
                     sh:path ngsi-ld:hasObject ] ;
+            base:hasReferenceType test:X ] ;
+    sh:targetClass test:AlphaSubType2 .
+
+shacl:AlphaSubTypeShape a sh:NodeShape ;
+    sh:property [ a base:SubComponentRelationship ;
+            sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:path test:hasB1 ;
+            sh:property [ sh:class test:BType ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsi-ld:hasObject ] ;
+            base:hasReferenceType opcua:HasComponent ] ;
+    sh:targetClass test:AlphaSubType .
+
+shacl:AlphaTypeShape a sh:NodeShape ;
+    sh:property [ a base:SubComponentRelationship ;
+            sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:path test:hasSubAlphaInstance ;
+            sh:property [ sh:class test:AlphaSubType ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:node shacl:AlphaSubType_SubAlphaInstanceDeclarationShape ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsi-ld:hasObject ] ;
+            base:hasReferenceType opcua:HasComponent ],
+        [ a base:PeerRelationship ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:path test:X ;
+            sh:property [ sh:class test:BType ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsi-ld:hasObject ] ;
             base:hasReferenceType test:X ],
         [ a base:PeerRelationship ;
             sh:minCount 0 ;
@@ -72,78 +89,6 @@ shacl:AlphaSubType2Shape a sh:NodeShape ;
                     sh:nodeKind sh:IRI ;
                     sh:path ngsi-ld:hasObject ] ;
             base:hasReferenceType opcua:Organizes ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB4 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB3 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance ;
-            sh:property [ sh:class test:AlphaSubType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:node shacl:AlphaType_SubAlphaInstanceDeclarationShape ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ] ;
-    sh:targetClass test:AlphaSubType2 .
-
-shacl:AlphaSubTypeShape a sh:NodeShape ;
-    sh:property [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance ;
-            sh:property [ sh:class test:AlphaSubType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:node shacl:AlphaType_SubAlphaInstanceDeclarationShape ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance2 ;
-            sh:property [ sh:class test:AlphaSubType2 ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance ;
-            sh:property [ sh:class test:AlphaSubType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:node shacl:AlphaType_SubAlphaInstanceDeclarationShape ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
         [ a base:SubComponentRelationship ;
             sh:maxCount 1 ;
             sh:minCount 0 ;
@@ -159,62 +104,6 @@ shacl:AlphaSubTypeShape a sh:NodeShape ;
             sh:maxCount 1 ;
             sh:minCount 0 ;
             sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB1 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:PeerRelationship ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:X ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType test:X ],
-        [ a base:PeerRelationship ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path opcua:Organizes ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:Organizes ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB4 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB3 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ] ;
-    sh:targetClass test:AlphaSubType .
-
-shacl:AlphaTypeShape a sh:NodeShape ;
-    sh:property [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
             sh:path test:hasSubAlphaInstance2 ;
             sh:property [ sh:class test:AlphaSubType2 ;
                     sh:maxCount 1 ;
@@ -243,83 +132,10 @@ shacl:AlphaTypeShape a sh:NodeShape ;
                     sh:minCount 1 ;
                     sh:nodeKind sh:IRI ;
                     sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasSubAlphaInstance ;
-            sh:property [ sh:class test:AlphaSubType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:node shacl:AlphaType_SubAlphaInstanceDeclarationShape ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasComponent ],
-        [ a base:PeerRelationship ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:X ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType test:X ],
-        [ a base:PeerRelationship ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path opcua:Organizes ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:Organizes ],
-        [ a base:SubComponentRelationship ;
-            sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:path test:hasB2 ;
-            sh:property [ sh:class test:BType ;
-                    sh:maxCount 1 ;
-                    sh:minCount 1 ;
-                    sh:nodeKind sh:IRI ;
-                    sh:path ngsi-ld:hasObject ] ;
-            base:hasReferenceType opcua:HasAddIn ] ;
+            base:hasReferenceType opcua:HasComponent ] ;
     sh:targetClass test:AlphaType .
 
 shacl:BSubTypeShape a sh:NodeShape ;
-    sh:property [ sh:maxCount 1 ;
-            sh:minCount 0 ;
-            sh:nodeKind sh:BlankNode ;
-            sh:or ( [ sh:property [ sh:datatype xsd:double ;
-                                sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:nodeKind sh:Literal ;
-                                sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
-                                sh:minCount 1 ;
-                                sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                            sh:property [ sh:datatype xsd:double ;
-                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
-                                sh:path ngsi-ld:hasValueList ] ] ) ;
-            sh:path test:hasMyVariable ;
-            sh:property [ sh:maxCount 1 ;
-                    sh:minCount 0 ;
-                    sh:nodeKind sh:BlankNode ;
-                    sh:or ( [ sh:property [ sh:datatype xsd:double ;
-                                        sh:maxCount 1 ;
-                                        sh:minCount 1 ;
-                                        sh:nodeKind sh:Literal ;
-                                        sh:path ngsi-ld:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
-                                        sh:minCount 1 ;
-                                        sh:or ( [ sh:nodeKind sh:BlankNode ;
-                                                    sh:property [ sh:datatype xsd:double ;
-                                                            sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
-                                        sh:path ngsi-ld:hasValueList ] ] ) ;
-                    sh:path test:hasMySubVariable ;
-                    base:hasReferenceType opcua:HasComponent ] ;
-            base:hasReferenceType opcua:HasComponent ] ;
     sh:targetClass test:BSubType .
 
 shacl:BTypeShape a sh:NodeShape ;
@@ -355,7 +171,7 @@ shacl:BTypeShape a sh:NodeShape ;
             base:hasReferenceType opcua:HasComponent ] ;
     sh:targetClass test:BType .
 
-shacl:AlphaType_SubAlphaInstanceDeclarationShape a sh:NodeShape ;
+shacl:AlphaSubType_SubAlphaInstanceDeclarationShape a sh:NodeShape ;
     sh:property [ a base:SubComponentRelationship ;
             sh:maxCount 1 ;
             sh:minCount 0 ;
