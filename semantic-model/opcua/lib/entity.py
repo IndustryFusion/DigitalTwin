@@ -210,17 +210,17 @@ class Entity:
         return foundclass
 
     def get_default_contentclasses(self, g, contentclass, rank, array_dimensions):
-        array_length = calculate_array_dimensions(g, array_dimensions)
+        """The default value of an enumeration variable without a value, as JsonLd.get_default_value gives it for
+        other data types: a value rank >= 0 (one or more dimensions) is an array -- empty, unless the array
+        dimensions give it a fixed length, then that many default instances -- and only a value rank < 0
+        (scalar, any, scalar or one dimension) or none at all is the scalar default instance."""
         foundclass = self.get_default_contentclass(contentclass)
-        try:
-            if int(rank) > 0 and int(array_length) == 0:
-                return []
-            if foundclass is not None:
-                if int(rank) > 0:
-                    return [foundclass] * int(array_length)
-        except Exception:
-            pass
-        return foundclass
+        if rank is None or int(rank) < 0:
+            return foundclass
+        array_length = calculate_array_dimensions(g, array_dimensions)
+        if not array_length or foundclass is None:
+            return []
+        return [foundclass] * int(array_length)
 
     def get_default_contentclass(self, contentclass):
         bindings = {'c': contentclass}

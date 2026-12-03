@@ -174,6 +174,44 @@ class TestInterfaceKnowledge(unittest.TestCase):
         self.assertEqual(list(entity.get_graph().objects(EX['hasPart'], RDFS.domain)), [])
 
 
+class TestDefaultEnumerationValue(unittest.TestCase):
+    """Entity.get_default_contentclasses: the default of an enumeration variable without a value follows its value
+    rank, as JsonLd.get_default_value does for other data types."""
+
+    def setUp(self):
+        self.entity = Entity(Namespace("http://example.org/entity/"), BASE, OPCUA)
+        self.entity.get_default_contentclass = lambda contentclass: EX['Default']
+        self.g = Graph()
+
+    def dimensions(self, *lengths):
+        from rdflib.collection import Collection
+        head = BNode()
+        Collection(self.g, head, [Literal(n) for n in lengths])
+        return head
+
+    def default(self, rank, dimensions=None):
+        return self.entity.get_default_contentclasses(self.g, EX['Enumeration'], rank, dimensions)
+
+    def test_scalar(self):
+        for rank in (None, Literal(-1), Literal(-2), Literal(-3)):
+            self.assertEqual(self.default(rank), EX['Default'])
+
+    def test_array_without_dimensions_is_empty(self):
+        # an array whose instance gives no ArrayDimensions: the empty list, not the scalar default
+        self.assertEqual(self.default(Literal(1)), [])
+        self.assertEqual(self.default(Literal(0)), [])
+        self.assertEqual(self.default(Literal(1), self.dimensions(0)), [])
+
+    def test_array_with_fixed_length(self):
+        self.assertEqual(self.default(Literal(1), self.dimensions(2)), [EX['Default'], EX['Default']])
+        self.assertEqual(self.default(Literal(2), self.dimensions(2, 3)), [EX['Default']] * 6)
+
+    def test_array_without_default_instance(self):
+        self.entity.get_default_contentclass = lambda contentclass: None
+        self.assertEqual(self.default(Literal(1), self.dimensions(2)), [])
+        self.assertIsNone(self.default(Literal(-1)))
+
+
 class TestDeclaringTypeShapes(unittest.TestCase):
     """Every declaration is in the shape of the type which declares it: owl2instances.finalize_type_shapes
     and the helpers of lib/shacl.py it uses."""

@@ -1,0 +1,19 @@
+[
+    {
+        "type": "test:AlphaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9NTAwMA",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasRule": {
+            "type": "Property",
+            "value": {
+                "@id": "http://opcfoundation.org/UA/Mandatory"
+            }
+        },
+        "test:hasRules": {
+            "type": "ListProperty",
+            "valueList": []
+        }
+    }
+]
