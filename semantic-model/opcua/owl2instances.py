@@ -199,6 +199,7 @@ opcuans = None  # dito
 ngsildns = Namespace('https://uri.etsi.org/ngsi-ld/')
 scanned_types = set()
 scanned_entities = set()
+scanned_interfaces = set()       # interfaces whose shapes are created
 # declaring type -> browse paths of declarations that add members more than one relationship deep
 deep_additions = defaultdict(set)
 # instance declaration node -> its declaration shape (one shape per declaration, also when several types
@@ -306,14 +307,19 @@ def report_deep_additions():
 
 def scan_type(node, instancetype, shape_node=None):
     logger.debug('Scanning type: %s with node %s', instancetype, node)
-    # Loop through all supertypes
-    supertypes = rdfutils.get_all_supertypes_and_interfaces(g, instancetype, node)
+    # Loop through all supertypes. A type shape holds the members of the type and its supertypes; the members of
+    # the interfaces the types implement are in the interfaces' own shapes, which apply because a type is a
+    # subclass of its interfaces (see scan_interfaces).
+    type_shape = shape_node is None
+    supertypes = rdfutils.get_all_supertypes_and_interfaces(g, instancetype, node, type_interfaces=not type_shape)
     # Loop through all components
-    if shape_node is None:
+    if type_shape:
         shapename = shaclg.create_shacl_type(instancetype)
     else:
         shapename = shape_node
     has_components = False
+    if type_shape:
+        has_components = scan_interfaces(instancetype, supertypes)
     for (curtype, curnode) in supertypes:
         children = rdfutils.get_all_subreferences(g, curnode, opcuans['HasChild'])
         for reference, target in children:
@@ -335,6 +341,28 @@ def scan_type(node, instancetype, shape_node=None):
                 has_components = scan_type_non_hierachical(target, curnode, instancetype, shapename,
                                                            generic_reference) or has_components
     return has_components
+
+
+def scan_interfaces(instancetype, supertypes):
+    """Create the shapes of the interfaces which `instancetype` and its supertypes implement, each once, and
+    record them as interfaces of `instancetype`, so that the scan of its instances finds their members.
+
+    Returns:
+        bool: whether one of the interfaces has rules
+    """
+    has_rules = False
+    for curtype, curnode in supertypes:
+        if curtype is None or curnode is None:
+            continue  # an instance declaration: the interfaces it adds are part of the scan
+        for interfacetype, interfacenode in rdfutils.get_type_interfaces(g, curnode):
+            if interfacetype not in scanned_interfaces:
+                scanned_interfaces.add(interfacetype)
+                scan_type(interfacenode, interfacetype)
+            shaclg.add_interface(instancetype, interfacetype)
+            for inherited in shaclg.interfaces.get(interfacetype, []):
+                shaclg.add_interface(instancetype, inherited)
+            has_rules = shaclg.type_has_rules(interfacetype) or has_rules
+    return has_rules
 
 
 def is_unconstrained_value(shacl_rule):
@@ -996,6 +1024,9 @@ added. This will potentially create validation issues."
         result = g.query(query_subclasses)
         e.add_subclasses(result)
         e.add_subclasses_recursive(g, UARDF['Node'])
+        # A type is a subclass of every interface it implements, so that the shapes of the interfaces apply
+        for typeclass, interfacetype in rdfutils.get_interface_subclasses(g):
+            e.add_subclass_of(typeclass, interfacetype)
         e.serialize(destination=entitiesname)
     entities_ns = utils.extract_namespaces(e.get_graph())
     shacl_ns = utils.extract_namespaces(shaclg.get_graph())

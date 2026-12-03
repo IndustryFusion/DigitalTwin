@@ -41,6 +41,23 @@ class Shacl:
         self.opcuans = opcuans
         self.data_graph = data_graph
         self.value_rank_subshapes_enabled = value_rank_subshapes_enabled
+        # class -> the interfaces it implements, directly or through its supertypes. A type is a subclass of its
+        # interfaces, so their shapes judge its instances as well as its own shape does.
+        self.interfaces = {}
+
+    def add_interface(self, targetclass, interfaceclass):
+        """Record that `targetclass` implements `interfaceclass`, so that the members of the interface are
+        looked up in the interface's shape."""
+        known = self.interfaces.setdefault(URIRef(targetclass), [])
+        if URIRef(interfaceclass) not in known:
+            known.append(URIRef(interfaceclass))
+
+    def shape_classes(self, targetclass):
+        """The classes whose shapes hold the members of `targetclass`: the class itself (its shape holds the
+        members of its supertypes too), then the interfaces it implements."""
+        if targetclass is None:
+            return [None]
+        return [URIRef(targetclass)] + self.interfaces.get(URIRef(targetclass), [])
 
     def create_shacl_type(self, targetclass):
         name = self.get_typename(targetclass) + 'Shape'
@@ -550,6 +567,23 @@ class Shacl:
 
     def get_modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
         """Modelling rule and path of the member `name` in the shape of `target_class`, or in `shape`
+        when given (a declaration shape, which has no target class). A member of an interface the class
+        implements is found in the interface's shape; the class's own shape is asked first.
+
+        See _modelling_rule_and_path for how a member is matched."""
+        if shape is not None:
+            return self._modelling_rule_and_path(name, target_class, attributeclass, prefix, shape, bridge)
+        first = None
+        for shape_class in self.shape_classes(target_class):
+            found = self._modelling_rule_and_path(name, shape_class, attributeclass, prefix, None, bridge)
+            if found[2] is not None:
+                return found
+            if first is None:
+                first = found
+        return first
+
+    def _modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
+        """Modelling rule and path of the member `name` in the shape of `target_class`, or in `shape`
         when given (a declaration shape, which has no target class).
 
         A BrowseName is a QualifiedName: its namespace is part of it. `bridge` is the member's own semantic
@@ -723,19 +757,19 @@ or placeholders or both. Will try to guess the right value, but this can go wron
         return result
 
     def _get_property(self, targetclass, propertypath):
-        result = None
-        try:
-            # First find the right nodeshape
-            shape = next(self.shaclg.subjects(SH.targetClass, targetclass))
-            properties = self.shaclg.objects(shape, SH.property)
-            for property in properties:
-                path = next(self.shaclg.objects(property, SH.path))
+        """The property shape of `propertypath` in the shape of `targetclass`, or in the shape of an
+        interface the class implements."""
+        for shape_class in self.shape_classes(targetclass):
+            try:
+                # First find the right nodeshape
+                shape = next(self.shaclg.subjects(SH.targetClass, shape_class))
+            except StopIteration:
+                continue
+            for property in self.shaclg.objects(shape, SH.property):
+                path = next(self.shaclg.objects(property, SH.path), None)
                 if str(path) == str(propertypath):
-                    result = property
-                    break
-        except Exception:
-            pass
-        return result
+                    return property
+        return None
 
     def is_placeholder(self, targetclass, attributename, shape=None):
         """Whether the member `attributename` is a placeholder in the shape of `targetclass`, or in
@@ -752,8 +786,12 @@ or placeholders or both. Will try to guess the right value, but this can go wron
             return False
 
     def type_has_rules(self, targetclass):
-        """Whether the shape of `targetclass` holds at least one property (rule)."""
-        return any(True for shape in self.shaclg.subjects(SH.targetClass, URIRef(targetclass))
+        """Whether the shape of `targetclass`, or of an interface it implements, holds at least one property
+        (rule)."""
+        if targetclass is None:
+            return False
+        return any(True for shape_class in self.shape_classes(targetclass)
+                   for shape in self.shaclg.subjects(SH.targetClass, shape_class)
                    for _ in self.shaclg.objects(shape, SH.property))
 
     def is_generic_placeholder(self, shape, propertypath):

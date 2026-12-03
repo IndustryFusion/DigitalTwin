@@ -99,6 +99,12 @@ class Entity:
         self.e.add((type, RDF.type, OWL.NamedIndividual))
         self.e.add((type, RDFS.subClassOf, self.opcuans['BaseObjectType']))
 
+    def add_subclass_of(self, subclass, superclass):
+        """subclass rdfs:subClassOf superclass, both as classes."""
+        for cls in (subclass, superclass):
+            self.e.add((cls, RDF.type, OWL.Class))
+        self.e.add((subclass, RDFS.subClassOf, superclass))
+
     def add_subclasses_recursive(self, g, type):
         bindings = {'c': type}
         result = g.query("""

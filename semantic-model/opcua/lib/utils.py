@@ -944,8 +944,26 @@ class RdfUtils:
             print(f"Warning: Could not find nodeclass of class node {node}. This should not happen")
             return None, None
 
+    def _interface_chain(self, g, node, interface_node):
+        """The interface `interface_node` added to `node` and its supertypes up to BaseInterfaceType
+        (exclusive), as [(URIRef type, URIRef typenode)]. Empty, with a warning, when the interface is not a
+        subtype of BaseInterfaceType."""
+        chain = []
+        curnode = interface_node
+        curtype = next(g.objects(curnode, UARDF['definesType']), None)
+        while curtype != self.opcuans['BaseInterfaceType'] and curtype is not None:
+            if curtype == self.opcuans['BaseObjectType']:
+                warnmsg = f"Interface added to {node} is not subtype of BaseInterfaceType."
+                print_warning('interface_not_subtype_of_interfacetype', warnmsg)
+                return []
+            chain.append((curtype, curnode))
+            curtype = next(g.objects(curtype, RDFS.subClassOf), None)
+            curnode = next(g.subjects(UARDF['definesType'], curtype), None)
+        return chain
+
     def get_interfaces(self, g, node):
-        """Get all interfaces with their corresponding typenodes
+        """Get all interfaces with their corresponding typenodes: every interface added to `node` by
+           HasInterface, each followed by its supertypes up to BaseInterfaceType.
 
            Cannot be done with a query since the order matters
         Args:
@@ -955,25 +973,34 @@ class RdfUtils:
         Returns:
             : [(URIRef type, URIRef node)]: type, node (instance declaration/type), type
         """
-        interface_node = next(g.objects(node, self.opcuans['HasInterface']), None)
-        if interface_node is None:
-            return []
-
         supertypes = []
-        curtype = None
-        curnode = interface_node
-        curtype = next(g.objects(curnode, UARDF['definesType']), None)
-        while curtype != self.opcuans['BaseInterfaceType'] and curtype is not None:
-            if curtype == self.opcuans['BaseObjectType']:
-                warnmsg = f"Interface added to {node} is not subtype of BaseInterfaceType."
-                print_warning('interface_not_subtype_of_interfacetype', warnmsg)
-                break
-            supertypes.append((curtype, curnode))
-            curtype = next(g.objects(curtype, RDFS.subClassOf), None)
-            curnode = next(g.subjects(UARDF['definesType'], curtype), None)
+        for interface_node in sorted(g.objects(node, self.opcuans['HasInterface']), key=str):
+            supertypes += self._interface_chain(g, node, interface_node)
         return supertypes
 
-    def get_all_supertypes_and_interfaces(self, g, instancetype, node):
+    def get_type_interfaces(self, g, node):
+        """The interfaces a type node implements (HasInterface), as their classes. Only interfaces which are
+        subtypes of BaseInterfaceType count, the others are reported as by get_interfaces.
+
+        A type is a subclass of every interface it implements: the members of an interface are validated by
+        the interface's own shape, which applies through rdfs:subClassOf, instead of being copied into the
+        shape of the type.
+
+        Args:
+            g (Graph): Graph which contains the type and interface nodes
+            node (URIRef): typenode
+
+        Returns:
+            [(URIRef interfacetype, URIRef interfacenode)]
+        """
+        interfaces = []
+        for interface_node in sorted(g.objects(node, self.opcuans['HasInterface']), key=str):
+            chain = self._interface_chain(g, node, interface_node)
+            if chain:
+                interfaces.append(chain[0])
+        return interfaces
+
+    def get_all_supertypes_and_interfaces(self, g, instancetype, node, type_interfaces=True):
         """Find the supertypes and interfaces to build the Fully Inherited Instance Declaration Hierarchy
 
            This can not be implemented by a sparql query since the order of the results is important
@@ -981,6 +1008,8 @@ class RdfUtils:
             g (Graph): Graph containing the type and interface hierarchy
             instancetype (URIRef): The type to create the list of supertypes/interfaces
             node (URIRef): type node or instance declaration
+            type_interfaces (bool): Whether the interfaces of the types are part of the hierarchy. The
+                interfaces an instance declaration adds are always part of it.
 
         Returns:
             [(URIRef type, URIRef node)]: type, node (instance declaration/type)
@@ -1000,13 +1029,31 @@ class RdfUtils:
 
         while curtype != self.opcuans['BaseObjectType'] and curtype is not None:
             supertypes.append((curtype, curnode))
-            interfaces = self.get_interfaces(g, curnode)
-            supertypes += interfaces
+            if type_interfaces:
+                supertypes += self.get_interfaces(g, curnode)
             curtype = next(g.objects(curtype, RDFS.subClassOf), None)
             if curtype is None:
                 continue
             curnode = next(g.subjects(UARDF['definesType'], curtype), None)
         return supertypes
+
+    def get_interface_subclasses(self, g):
+        """(type, interface) for every type which implements an interface: the type is a subclass of it.
+
+        Args:
+            g (Graph): Graph containing the types and interfaces
+
+        Returns:
+            [(URIRef type, URIRef interfacetype)], sorted
+        """
+        result = set()
+        for typenode, _, _ in g.triples((None, self.opcuans['HasInterface'], None)):
+            typeclass = next(g.objects(typenode, UARDF['definesType']), None)
+            if typeclass is None:
+                continue  # an instance declaration or an instance: its interfaces are additions
+            for interfacetype, _ in self.get_type_interfaces(g, typenode):
+                result.add((typeclass, interfacetype))
+        return sorted(result, key=lambda pair: (str(pair[0]), str(pair[1])))
 
     def get_modelling_rule(self, graph, node, shacl_rule, instancetype):
         use_generic_placeholder = False
