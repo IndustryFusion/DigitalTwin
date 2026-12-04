@@ -27,7 +27,7 @@ subtype and an organized object: pyshacl reports the instances conformant on mai
 adds (the Machinery building blocks' folder to its state machines) are declared nowhere in the ontology, and nothing
 reports such a gap.
 
-A prototype of D1 and D2 was run on a large OPC UA demo package whose instances use Machinery state machines that
+A prototype of D1 and D2 was run on a large model whose instances use types that
 had no shape. With the prototype every type of its instances has a node shape, every attribute is declared with a
 covering domain, only the shapes of the previously missing types were added, `instances.jsonld` is identical, and
 pyshacl still reports the instances conformant.
@@ -129,7 +129,7 @@ failing would break existing models. Rejected; a failing mode can follow later i
 ## Risks / Trade-offs
 
 - **More shapes, more Flink statements** for models whose instances use such types. Bounded by the types the
-  instances use; on the demo package only the shapes of the previously missing types were added.
+  instances use; on that model only the shapes of the previously missing types were added.
 - **New violations in existing models**: a type that was never validated may now report violations. That is the
   purpose.
 - **Multiple `rdfs:domain`s are an intersection in OWL.** The type pass already declares an attribute with one domain
