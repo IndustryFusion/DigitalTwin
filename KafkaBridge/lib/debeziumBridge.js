@@ -18,6 +18,8 @@ const Logger = require('./logger.js');
 const utils = require('./utils.js');
 const _ = require('underscore');
 
+const UNIT_CODE = 'https://uri.etsi.org/ngsi-ld/unitCode';
+
 module.exports = function DebeziumBridge (conf) {
   const config = conf;
   const logger = new Logger(config);
@@ -116,6 +118,42 @@ module.exports = function DebeziumBridge (conf) {
       return;
     }
 
+    // The unitCode of an attribute is also emitted as a sub-attribute row under
+    // it, named by the unitCode IRI, so that the validation can check it: a
+    // live update carries the attribute's id only and replaces the attribute
+    // row, while this row keeps its own key and therefore the model's unit.
+    // It gets the id scheme of every other sub-attribute (parent\key\datasetId,
+    // hashed below), so diffAttributes updates and tombstones it like them.
+    // It takes NO observedAt from the broker: NGSI-LD gives unitCode no
+    // observation time, the attribute's observedAt is the last live merge's
+    // and would rank an old unit above a later model update after a
+    // re-snapshot, and modifiedAt changes with every merge. carryObservedAt
+    // stamps it when it is emitted, so the latest emitted unit wins.
+    const unitCodeOf = (refObj) => {
+      const unitCode = refObj[UNIT_CODE];
+      if (!Array.isArray(unitCode) || unitCode.length === 0 ||
+          unitCode[0] === null || typeof unitCode[0] !== 'object') {
+        return undefined;
+      }
+      return unitCode[0]['@value'];
+    };
+    const unitCodeRow = (refObj, parentId) => {
+      const unitCode = unitCodeOf(refObj);
+      if (unitCode === undefined) {
+        return null;
+      }
+      return {
+        id: parentId + '\\' + UNIT_CODE + '\\@none',
+        parentId,
+        entityId: baEntity.id,
+        name: UNIT_CODE,
+        type: 'https://uri.etsi.org/ngsi-ld/Property',
+        datasetId: '@none',
+        attributeValue: unitCode,
+        nodeType: '@value'
+      };
+    };
+
     const parseAttributes = (obj, parentId = null) => {
       const parsedAttributes = [];
       Object.keys(obj).forEach((key) => {
@@ -142,8 +180,8 @@ module.exports = function DebeziumBridge (conf) {
           } else {
             attribute.datasetId = '@none';
           }
-          if ('https://uri.etsi.org/ngsi-ld/unitCode' in refObj) {
-            attribute.unitCode = refObj['https://uri.etsi.org/ngsi-ld/unitCode'][0]['@value'];
+          if (unitCodeOf(refObj) !== undefined) {
+            attribute.unitCode = unitCodeOf(refObj);
           }
 
           if ('https://uri.etsi.org/ngsi-ld/observedAt' in refObj) {
@@ -262,6 +300,10 @@ module.exports = function DebeziumBridge (conf) {
           attribute.id = refIdLocal;
           if (typeof subProperties === 'object' && Object.keys(subProperties).length > 0) {
             parsedAttributes.push(...parseAttributes(subProperties, refIdLocal));
+          }
+          const unitRow = unitCodeRow(refObj, refIdLocal);
+          if (unitRow !== null) {
+            parsedAttributes.push(unitRow);
           }
           if (attribute.attributeValue !== undefined) {
             // Only push attribute if it has a value
