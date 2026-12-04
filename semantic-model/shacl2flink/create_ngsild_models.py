@@ -192,6 +192,34 @@ def get_entity_id_and_parentId(node, name, target_datasetId, g):
     return id, entityId, parentId
 
 
+UNIT_CODE = str(NGSILD) + 'unitCode'
+
+
+def unit_code_row(attribute_id, entity_id, unit_code, observed_at):
+    """The unitCode sub-attribute row under an attribute, as the bridge emits it.
+
+    The Debezium bridge carries an attribute's unitCode also as a sub-attribute
+    row named by the unitCode IRI, a Property with the code as its value, node
+    type @value, no value type and datasetId @none (shacl2flink/unit-codes);
+    the unit rules are checked on it. Its id and parentId are built as for any
+    other sub-attribute here: the attribute's id is the parent, the row's own
+    id is parent\\name\\datasetId.
+
+    The bridge gives the row no observation time from the broker; it stamps it
+    when it emits it, so the latest emitted unit wins. The model's attribute
+    instances are emitted in observedAt order, so the instance's observedAt
+    stands in for that time here: of two instances of one attribute with
+    different units, the later one's unit wins, as on the platform.
+
+    `attribute_id` is the attribute's id unquoted, `unit_code` and
+    `observed_at` are SQL literals.
+    """
+    return ("('" + attribute_id + "\\" + UNIT_CODE + "\\@none', '" + attribute_id + "', '" + entity_id +
+            "', '" + UNIT_CODE + "', '@value', CAST(NULL AS STRING), 'https://uri.etsi.org/ngsi-ld/Property', " +
+            unit_code + ", '@none', CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS BOOLEAN), "
+            "CAST(NULL AS BOOLEAN), " + observed_at + ", CURRENT_TIMESTAMP)")
+
+
 def add_untargeted_entities(model, tables):
     """Add an entity row for each entity of the model not in tables yet.
 
@@ -286,6 +314,8 @@ def main(shaclfile, knowledgefile, modelfile, output_folder='output'):
                 ", " + unitCode +
                 ", CAST(NULL AS STRING), CAST(NULL AS BOOLEAN), CAST(NULL AS BOOLEAN), " + observed_at +
                 ", CURRENT_TIMESTAMP)")
+            if unitCode != 'NULL':
+                attribute_rows.append(unit_code_row(id, entityId.toPython(), unitCode, observed_at))
         if attribute_rows:
             print(f'INSERT INTO `{configs.attributes_table_name}` VALUES',
                   file=sqlitef)

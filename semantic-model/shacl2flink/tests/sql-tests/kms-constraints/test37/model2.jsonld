@@ -1,0 +1,20 @@
+[
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:live-update",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": [
+      {"type": "Property", "value": 294.65, "unitCode": "KEL", "observedAt": "2026-01-02T09:00:00.000Z"},
+      {"type": "Property", "value": 295.15, "observedAt": "2026-01-02T09:00:05.000Z"}
+    ]
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:live-update-celsius",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": [
+      {"type": "Property", "value": 21.5, "unitCode": "CEL", "observedAt": "2026-01-02T09:00:00.000Z"},
+      {"type": "Property", "value": 22.5, "observedAt": "2026-01-02T09:00:05.000Z"}
+    ]
+  }
+]

@@ -1262,6 +1262,63 @@ deployment. It was raised from 1 to 2 because the OPC UA generator emits
 > semantics stopped there. Two of the OPC UA generator's outputs were
 > uncompilable for want of one more join.
 
+## Units (`ngsi-ld:unitCode`)
+
+The unit of an attribute is its NGSI-LD `unitCode`, a UN/CEFACT common code
+such as `"KEL"` (kelvin). A shape requires it with a nested property shape on
+the attribute's property shape, the form the OPC UA tools and SemForge write:
+
+```turtle
+sh:property [ sh:path pumps:hasMotorTemperature ;
+    sh:property [ sh:path ngsi-ld:hasValue ; sh:datatype xsd:double ] ,
+                [ sh:path ngsi-ld:unitCode ; sh:in ( "KEL" ) ; sh:minCount 1 ] ] .
+```
+
+**The validation reads the `unitCode` sub-attribute.** For every attribute
+with a `unitCode`, the Debezium bridge emits, beside the attribute row, a
+sub-attribute row under it: named `https://uri.etsi.org/ngsi-ld/unitCode`, a
+Property with the code as its value, node type `@value`, no value type and
+datasetId `@none`. Its id is built like that of every other sub-attribute, so
+a changed code updates it, and a removed `unitCode`, a deleted attribute or a
+deleted entity tombstones it. It takes no observation time from the broker
+(neither the attribute's `observedAt`, which is that of the last live merge,
+nor `modifiedAt`); the bridge stamps it when it emits it, so the latest
+emitted unit wins. The SQLite batch run (`create_ngsild_models.py`) inserts
+the same row.
+
+The unit rule is compiled as a constraint on that row, per attribute instance
+(datasetId):
+
+| data | alert |
+|---|---|
+| no `unitCode` row under a live attribute instance | `CountConstraintComponent(attr[i] ==> ngsi-ld:unitCode)` |
+| a code outside `sh:in` | `InConstraintComponent(attr[i] ==> ngsi-ld:unitCode[0])` |
+
+Both name `unitCode`, as a SHACL processor does for the JSON-LD; an attribute
+without a unit rule is not checked for a unit. A missing attribute is its own
+count violation, not a unit one. `tests/sql-tests/kms-constraints/test37` is
+the end-to-end case, and `tests/pyshacl-compare` agrees with it.
+
+**Live updates keep the unit.** A live value (MQTT bridge, Core Services, a
+rule) carries the attribute's id and no `parentId`, so it replaces the
+attribute row and never touches the `unitCode` sub-attribute row under it. The
+broker keeps the attribute's `unitCode` through the Batch Merge of live values
+as well, so a re-snapshot after an empty validation state brings the same row
+back. `tests/pyshacl-compare` mirrors this: when it collapses the updates of
+an attribute instance, the kept one inherits the last `unitCode` before it.
+
+**The `unitCode` column is not used by validation.** The attributes table
+still has a `unitCode` column, filled by the bridge on the attribute row from
+the broker, for the readers that store it with the attribute's history (the
+TimescaleDB writer). Live rows leave it empty, and rule outputs set it to
+NULL, so it is no statement about the unit; no check reads it.
+
+**Unit codes come only through the NGSI-LD model.** Devices and rules do not
+create a `unitCode`: Core Services writes back top-level rows only
+(`parentId IS NULL`), so a `unitCode` sub-attribute row that a rule produced
+would never reach the broker, and the broker's `unitCode` stays as the model
+gave it.
+
 ## Logical constraint components
 
 `sh:and`, `sh:or`, `sh:not` and `sh:xone` are supported both **on a property
@@ -1490,7 +1547,8 @@ This matters beyond tidiness. Every rewrite was an opportunity to change
 meaning silently, and each of the connective bugs above was introduced by one.
 It also means an alert now refers to a shape that appears in your file.
 
-**One rewrite remains: `sh:node` resolution.** It differs from normalisation in
+**Two rewrites remain: `sh:node` resolution, and the value shape of a unit
+rule (below).** It differs from normalisation in
 what it is allowed to do. Normalisation redistributed constraints across a
 connective and had to reason about whether the result meant the same thing —
 which for three of the four operators it did not. Resolving `sh:node` moves
@@ -1498,6 +1556,18 @@ nothing: it replaces a reference with what the reference points at, and refuses
 every case where the copy would have to be merged with something already there.
 The claim that it changes no meaning is checked rather than argued —
 `test16` compiles to byte-identical SQL to the inline `test15`.
+
+**A unit rule is given a value shape.** `[ sh:path ngsi-ld:unitCode ; sh:in
+(...) ; sh:minCount 1 ]` under an attribute has no value shape of its own,
+because `unitCode` is a literal member in NGSI-LD; in the data it is a
+sub-attribute row (see *Units*). The compiler moves what the rule says about
+the code (`sh:in`, `sh:hasValue`, `sh:datatype`, `sh:pattern`, ...) into a
+value shape `[ sh:path ngsi-ld:hasValue ; ... ]` beneath it and keeps the
+counts, severity and message where they are. That is what the rule means for
+the row, and it moves nothing between shapes that a SHACL processor would
+read differently; `test37` checks the verdicts against pySHACL on the
+unchanged shapes. Like `sh:node` resolution, it rewrites only the graph the
+compiler reads.
 
 ### Construct
 TBD

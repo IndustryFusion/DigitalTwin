@@ -57,6 +57,7 @@ VALUE_PATHS = {NGSILD + p for p in
 TRANSPARENT_EDGES = VALUE_PATHS | {str(RDF.first), str(RDF.rest)}
 OBSERVED_AT = URIRef(NGSILD + 'observedAt')
 DATASET_ID = URIRef(NGSILD + 'datasetId')
+UNIT_CODE = URIRef(NGSILD + 'unitCode')
 # min/max are one CountConstraintComponent here, two components in SHACL.
 COMPONENT_ALIASES = {'MinCountConstraintComponent': 'CountConstraintComponent',
                      'MaxCountConstraintComponent': 'CountConstraintComponent'}
@@ -157,6 +158,15 @@ def collapse_updates(data):
 
     Only instances carrying observedAt are collapsed. Repeated values without
     one are not a sequence of updates and are left alone.
+
+    The unitCode is carried over, as the broker's merge carries it: a live
+    update sends type, datasetId, observedAt and value only, and the broker
+    keeps the attribute's unitCode from the model. So the kept instance gets
+    the last unitCode of the instances before it when it has none of its own
+    (shacl2flink/unit-codes). Without that, every "model with a unit, then a
+    live value" would look to pyshacl like an attribute that lost its unit,
+    while the stream -- whose unitCode sub-attribute row live updates never
+    touch -- rightly reports nothing.
     """
     groups = {}
     for subject, predicate, obj in data:
@@ -172,6 +182,12 @@ def collapse_updates(data):
         if len(instances) < 2:
             continue
         instances.sort()
+        latest = instances[-1][1]
+        if data.value(latest, UNIT_CODE) is None:
+            units = [data.value(node, UNIT_CODE) for _, node in instances[:-1]]
+            units = [unit for unit in units if unit is not None]
+            if units:
+                data.add((latest, UNIT_CODE, units[-1]))
         for _, node in instances[:-1]:
             data.remove((subject, predicate, node))
             drop_subtree(data, node)
