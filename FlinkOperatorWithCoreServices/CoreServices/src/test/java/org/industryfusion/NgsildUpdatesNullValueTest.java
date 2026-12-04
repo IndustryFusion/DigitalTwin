@@ -64,7 +64,7 @@ public class NgsildUpdatesNullValueTest {
     }
 
     /** The statement's SELECT over the given records: entity id -> the entities JSON of its record. */
-    private static Map<String, String> updates(final List<Row> records) throws Exception {
+    static Map<String, String> updates(final List<Row> records) throws Exception {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
         env.setParallelism(1);
         StreamTableEnvironment tEnv = StreamTableEnvironment.create(env);
