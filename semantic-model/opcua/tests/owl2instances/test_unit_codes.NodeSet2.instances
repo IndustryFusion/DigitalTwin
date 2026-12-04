@@ -1,0 +1,239 @@
+[
+    {
+        "type": "test:AlphaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjEwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasAngle": {
+            "type": "Property",
+            "value": {
+                "@value": 90.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "DD"
+        },
+        "test:hasLevel": {
+            "type": "Property",
+            "value": {
+                "@value": 1.5,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasCount": {
+            "type": "Property",
+            "value": {
+                "@value": 3.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "C62"
+        },
+        "test:hasTemperature": {
+            "type": "Property",
+            "value": {
+                "@value": 20.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "CEL"
+        }
+    },
+    {
+        "type": "test:AlphaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjIwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasLevel": {
+            "type": "Property",
+            "value": {
+                "@value": 1.5,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasCount": {
+            "type": "Property",
+            "value": {
+                "@value": 3.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "C62"
+        },
+        "test:hasTemperature": {
+            "type": "Property",
+            "value": {
+                "@value": 20.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasAngle": {
+            "type": "Property",
+            "value": {
+                "@value": 90.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "DD"
+        }
+    },
+    {
+        "type": "test:BetaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjMwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasWide": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasNegative": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasPressure": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasUnknown": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasFlow": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasZero": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        }
+    },
+    {
+        "type": "test:GammaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjQwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasAngle": {
+            "type": "Property",
+            "value": {
+                "@value": 45.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "DD"
+        },
+        "test:hasLevel": {
+            "type": "Property",
+            "value": {
+                "@value": 2.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasCount": {
+            "type": "Property",
+            "value": {
+                "@value": 1.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "C62"
+        },
+        "test:hasTemperature": {
+            "type": "Property",
+            "value": {
+                "@value": 300.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "KEL"
+        }
+    },
+    {
+        "type": "test:AlphaType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasLevel": {
+            "type": "Property",
+            "value": {
+                "@value": 1.5,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            }
+        },
+        "test:hasCount": {
+            "type": "Property",
+            "value": {
+                "@value": 3.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "C62"
+        },
+        "test:hasTemperature": {
+            "type": "Property",
+            "value": {
+                "@value": 293.15,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "KEL"
+        },
+        "test:hasAngle": {
+            "type": "Property",
+            "value": {
+                "@value": 90.0,
+                "@type": "http://www.w3.org/2001/XMLSchema#double"
+            },
+            "unitCode": "DD"
+        }
+    },
+    {
+        "type": "test:RootType",
+        "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MzAwMQ",
+        "@context": [
+            "http://localhost:8099/context.jsonld"
+        ],
+        "test:hasAlphaCelsius": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjEwMQ"
+            }
+        ],
+        "test:hasAlphaOther": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjIwMQ"
+            }
+        ],
+        "test:hasBeta": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjMwMQ"
+            }
+        ],
+        "test:hasGamma": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjQwMQ"
+            }
+        ],
+        "test:hasAlphaKelvin": [
+            {
+                "type": "Relationship",
+                "object": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAwMQ"
+            }
+        ]
+    }
+]

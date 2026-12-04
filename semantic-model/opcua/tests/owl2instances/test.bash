@@ -69,6 +69,7 @@ TESTNODESETS=(
     test_enum_array_default.NodeSet2,${TESTURI}AlphaType
     test_folder_redeclaration.NodeSet2,${TESTURI}AlphaType,,,,FOLDER_INCONSISTENCY
     test_interface_outside_hierarchy.NodeSet2,${TESTURI}AlphaType,,,,INTERFACE_NOT_SUBTYPE_OF_INTERFACETYPE
+    test_unit_codes.NodeSet2,${TESTURI}RootType,,,,"NO_UNIT_CODE:3;INSTANCE_UNIT_WITHOUT_CODE:1"
     )
 CLEANGRAPH=cleangraph.py
 TYPEURI=http://example.org/MinimalNodeset
@@ -129,22 +130,30 @@ function startstop_context_server() {
 }
 
 function checkqueries() {
+    # checkqueries <description> <nodeset> [<suffix> <graph> [<further files>...]]: every ASK query
+    # <nodeset>.<suffix>[0-9]* must be true on <graph> (default: the entities, with suffix "query")
     echo "$1"
-    
+    suffix=${3:-query}
+    graph=${4:-${ENTITIES_FILE}}
+    additions=()
+    for addition in "${@:5}"; do
+        additions+=(-a "$addition")
+    done
+
     # Correctly capture the list of query files into an array
     queries=()
     while IFS= read -r -d '' file; do
         queries+=("$file")
-    done < <(find . -maxdepth 1 -name "$2.query[0-9]*" -print0)
+    done < <(find . -maxdepth 1 -name "$2.${suffix}[0-9]*" -print0)
 
     # Check if the array is empty
     if [ ${#queries[@]} -eq 0 ]; then
-        echo "Skipping advanced sparql tests: No queries found matching pattern $2.query[0-9]*"
+        echo "Skipping advanced sparql tests: No queries found matching pattern $2.${suffix}[0-9]*"
         return
     fi
     for query in "${queries[@]}"; do
-        echo "Executing query for entities $ENTITIES_FILE and query $query"
-        result=$(python3 "${SPARQLQUERY}" "${ENTITIES_FILE}" "$query")
+        echo "Executing query for ${graph} and query $query"
+        result=$(python3 "${SPARQLQUERY}" "${graph}" "$query" "${additions[@]}")
         
         if [ "$result" != "True" ]; then
             echo "Wrong result of query: ${result}."
@@ -153,6 +162,26 @@ function checkqueries() {
     done
     
     echo "Done"
+}
+
+function checkwarnings() {
+    # checkwarnings <warnings>: a ;-separated list of warning labels, each LABEL (at least once) or LABEL:N
+    # (exactly N times)
+    IFS=';' read -r -a WARNINGS_ARR <<< "$1"
+    for entry in "${WARNINGS_ARR[@]}"; do
+        label=${entry%%:*}
+        found=$(grep -c "${label}:" output.log || true)
+        if [ "$entry" != "$label" ]; then
+            if [ "$found" != "${entry##*:}" ]; then
+                echo "WARNING $label found $found times, expected ${entry##*:}. Exiting with error."
+                exit 1
+            fi
+        elif [ "$found" = "0" ]; then
+            echo "No WARNING $label found in the output. Exiting with error."
+            exit 1
+        fi
+        echo "Success: Warning $entry found!"
+    done
 }
 
 if [ ! "$DEBUG" = "true" ]; then
@@ -244,12 +273,7 @@ for tuple in "${TESTNODESETS[@]}"; do IFS=","
         python3 ${OWL2INSTANCES} -t ${instancetype} -n ${THETESTURI} ${NODESET2OWL_RESULT} ${TESTID[@]} -xc ${LOCAL_CONTEXT} ${OPTIONS_ARR[@]} 2>&1 | tee output.log
     fi
     if [ ! -z "$warning" ]; then
-        if ! grep -q $warning output.log; then
-            echo "No WARNING $warning found in the output. Exiting with error."
-            exit 1
-        else
-            echo "Success: Warning including $warning found!"
-        fi
+        checkwarnings "$warning"
     fi
     mydiff "Compare SHACL" "${SHACL}" "${nodeset}.shacl" "ttl"
     # The minimal SHACL is gone (#990): no min_shacl.ttl next to shacl.ttl
@@ -259,6 +283,15 @@ for tuple in "${TESTNODESETS[@]}"; do IFS=","
     fi
     mydiff "Compare instances" "${nodeset}.instances" "${INSTANCES}" "json-ld"
     checkqueries "Check basic entities structure" ${nodeset}
+    checkqueries "Check the shapes" ${nodeset} shaclquery ${SHACL}
+    LOCAL_IMPORTS=()
+    for import in "${IMPORTS[@]}"; do
+        if [ -f "$import" ]; then
+            LOCAL_IMPORTS+=("$import")
+        fi
+    done
+    checkqueries "Check the knowledge graph of the nodeset" ${nodeset} knowledgequery ${NODESET2OWL_RESULT} \
+        "${LOCAL_IMPORTS[@]}"
     ask "Check that the entities import the uardf ontology" ${ENTITIES_FILE} entities_import_uardf.query
     echo SHACL test
     echo ----------
@@ -335,3 +368,43 @@ if grep -n 'ns11' ${CONTEXT_FILE} ${SHACL}; then
 fi
 rm -f machinery-ns11.ttl
 echo "Success: one prefix for Machinery (machinery) in the context, no ns11 in the context or shacl.ttl"
+
+echo "==> a subtype which redeclares a variable with another unit stops the build (gh-1276)"
+echo -----------------------------------------------------------------------------------
+python3 ${NODESET2OWL} test_unit_code_redeclaration.NodeSet2.xml -i ${BASE_ONTOLOGY} ${CORE_ONTOLOGY} \
+    -v http://example.com/v0.1/UA/ -p test --serverUri ${SERVER_URI} -o ${NODESET2OWL_RESULT} || exit 1
+startstop_context_server "Starting context server" true
+rm -f ${SHACL} ${INSTANCES}
+if python3 ${OWL2INSTANCES} -t ${TESTURI}SubType -n ${TESTURI} ${NODESET2OWL_RESULT} -xc ${LOCAL_CONTEXT} > output.log 2>&1; then
+    echo "owl2instances accepted a subtype which changes the unit. Exiting with error."
+    exit 1
+fi
+startstop_context_server "Stopping context server" false
+if ! grep '^Error: ' output.log | grep 'SubType' | grep 'Temperature' | grep 'KEL' | grep -q 'CEL'; then
+    echo "The error does not name SubType, Temperature, KEL and CEL:"
+    tail -5 output.log
+    exit 1
+fi
+if [ -e ${SHACL} ] || [ -e ${INSTANCES} ]; then
+    echo "owl2instances wrote shapes or instances despite the error. Exiting with error."
+    exit 1
+fi
+echo "Success: $(grep '^Error: ' output.log)"
+
+echo "==> --no-properties: no unitCode and no unit rule in the pump example (gh-1276)"
+echo -------------------------------------------------------------------------------
+python3 ${NODESET2OWL} test_pumps_instanceexample.xml -i ${BASE_ONTOLOGY} ${CORE_ONTOLOGY} ${DEVICES_ONTOLOGY} \
+    ${MACHINERY_ONTOLOGY} ${PUMPS_ONTOLOGY} -n http://yourorganisation.org/InstanceExample/ \
+    -v http://example.com/v0.1/UA/ -p test --serverUri ${SERVER_URI} -o ${NODESET2OWL_RESULT} || exit 1
+startstop_context_server "Starting context server" true
+if ! python3 ${OWL2INSTANCES} -t http://opcfoundation.org/UA/Pumps/PumpType -n ${TESTURI} ${NODESET2OWL_RESULT} \
+        -xc ${LOCAL_CONTEXT} --no-properties > output.log 2>&1; then
+    tail -5 output.log
+    exit 1
+fi
+startstop_context_server "Stopping context server" false
+if grep -n 'unitCode\|hasEngineeringUnits' ${SHACL} ${INSTANCES} ${ENTITIES_FILE}; then
+    echo "--no-properties gave a unit. Exiting with error."
+    exit 1
+fi
+echo "Success: no unitCode, no unit rule and no opcua:hasEngineeringUnits with --no-properties"

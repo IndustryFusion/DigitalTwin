@@ -1,0 +1,33 @@
+@prefix ngsi-ld: <https://uri.etsi.org/ngsi-ld/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+[] a sh:ValidationReport ;
+    sh:conforms false ;
+    sh:result [ a sh:ValidationResult ;
+            sh:focusNode [ a ngsi-ld:Property ;
+                    ngsi-ld:hasValue 2e+01 ] ;
+            sh:resultMessage "Less than 1 values on [ <https://uri.etsi.org/ngsi-ld/hasValue> Literal(\"20.0\", datatype=xsd:double) ; rdf:type <https://uri.etsi.org/ngsi-ld/Property> ]->ngsi-ld:unitCode" ;
+            sh:resultPath ngsi-ld:unitCode ;
+            sh:resultSeverity sh:Violation ;
+            sh:sourceConstraintComponent sh:MinCountConstraintComponent ;
+            sh:sourceShape _:nff71991611f945178db1a956594237c9b33 ],
+        [ a sh:ValidationResult ;
+            sh:focusNode [ a ngsi-ld:Property ;
+                    ngsi-ld:hasValue 2e+01 ;
+                    ngsi-ld:unitCode "CEL" ] ;
+            sh:resultMessage "Value Literal(\"CEL\") not in list ['Literal(\"KEL\")']" ;
+            sh:resultPath ngsi-ld:unitCode ;
+            sh:resultSeverity sh:Violation ;
+            sh:sourceConstraintComponent sh:InConstraintComponent ;
+            sh:sourceShape _:nff71991611f945178db1a956594237c9b33 ;
+            sh:value "CEL" ] .
+
+_:N625fc53c152840478fda392b39791620 rdf:first "KEL" ;
+    rdf:rest () .
+
+_:nff71991611f945178db1a956594237c9b33 sh:in _:N625fc53c152840478fda392b39791620 ;
+    sh:minCount 1 ;
+    sh:path ngsi-ld:unitCode .
+

@@ -815,6 +815,71 @@ or placeholders or both. Will try to guess the right value, but this can go wron
                 break
         return result is not None
 
+    def add_unit_code(self, property, code):
+        """Require the UN/CEFACT common code `code` as the ngsi-ld:unitCode of the attribute that the property shape
+        `property` constrains, in the form the SemForge SDK writes unit rules:
+        [ sh:path ngsi-ld:unitCode ; sh:in ( "<code>" ) ; sh:minCount 1 ]."""
+        unit = utils.new_bnode()
+        self.shaclg.add((property, SH.property, unit))
+        self.shaclg.add((unit, SH.path, self.ngsildns['unitCode']))
+        self.shaclg.add((unit, SH.minCount, Literal(1)))
+        codes = utils.new_bnode()
+        Collection(self.shaclg, codes, [Literal(code)])
+        self.shaclg.add((unit, SH['in'], codes))
+        return unit
+
+    def get_unit_code_of_property(self, property):
+        """The ngsi-ld:unitCode the property shape `property` requires, or None."""
+        if property is None:
+            return None
+        for unit in self.shaclg.objects(property, SH.property):
+            if (unit, SH.path, self.ngsildns['unitCode']) not in self.shaclg:
+                continue
+            for codes in self.shaclg.objects(unit, SH['in']):
+                for code in Collection(self.shaclg, codes):
+                    return str(code)
+        return None
+
+    def get_unit_code(self, targetclass, propertypath, shape=None):
+        """The unitCode required for the attribute `propertypath` by its nearest declaration with a unit: in `shape`
+        when given (a declaration shape), else in the shape of `targetclass` and then of its superclasses."""
+        if shape is not None:
+            code = self.get_unit_code_of_property(self.get_property_from_shape(shape, propertypath))
+            if code is not None:
+                return code
+        if targetclass is None:
+            return None
+        for shape_class in self.shape_classes(targetclass):
+            code = self._declared_unit_code(shape_class, propertypath)
+            if code is not None:
+                return code
+        return None
+
+    def _declared_unit_code(self, targetclass, propertypath):
+        """The unitCode the shape of `targetclass` itself requires for `propertypath`, or None."""
+        shape = self.get_shape(targetclass)
+        if shape is None:
+            return None
+        return self.get_unit_code_of_property(self.get_property_from_shape(shape, propertypath))
+
+    def find_unit_conflicts(self):
+        """The declarations which redeclare a variable with another unit than the nearest declaration of the same
+        variable with a unit in the superclasses: a list of (class, path, own code, inherited code)."""
+        conflicts = []
+        for shape, targetclass in sorted(self.shaclg.subject_objects(SH.targetClass)):
+            for property in sorted(self.shaclg.objects(shape, SH.property), key=str):
+                code = self.get_unit_code_of_property(property)
+                if code is None:
+                    continue
+                path = next(self.shaclg.objects(property, SH.path), None)
+                for superclass in self.shape_classes(targetclass)[1:]:
+                    inherited = self._declared_unit_code(superclass, path)
+                    if inherited is not None:
+                        if inherited != code:
+                            conflicts.append((targetclass, path, code, inherited))
+                        break
+        return conflicts
+
     def get_targetclass(self, shapenode):
         return next(self.shaclg.objects(shapenode, SH.targetClass), None)
 
