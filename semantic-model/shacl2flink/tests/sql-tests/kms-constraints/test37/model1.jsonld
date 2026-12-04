@@ -1,0 +1,37 @@
+[
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:kelvin",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": {"type": "Property", "value": 294.65, "unitCode": "KEL"},
+    "iffBaseEntities:hasSpeed": {"type": "Property", "value": 12.5}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:celsius",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": {"type": "Property", "value": 21.5, "unitCode": "CEL"},
+    "iffBaseEntities:hasSpeed": {"type": "Property", "value": 12.5, "unitCode": "RPM"}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:no-unit",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": {"type": "Property", "value": 294.65}
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:two-datasets",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasMotorTemperature": [
+      {"type": "Property", "value": 294.65, "unitCode": "KEL", "datasetId": "urn:t37:ds:inlet"},
+      {"type": "Property", "value": 296.15, "datasetId": "urn:t37:ds:outlet"}
+    ]
+  },
+  {
+    "@context": "https://industryfusion.github.io/contexts/tests/context2.jsonld",
+    "id": "urn:t37:no-temperature",
+    "type": "iffBaseEntities:Pump",
+    "iffBaseEntities:hasSpeed": {"type": "Property", "value": 12.5, "unitCode": "KEL"}
+  }
+]

@@ -2588,6 +2588,64 @@ def expand_node_shapes(g):
             remove_shape(g, shape)
 
 
+UNIT_CODE = URIRef(str(NGSILD) + 'unitCode')
+
+# What a unit rule says about the unit's VALUE, as opposed to how many units
+# there are (sh:minCount, sh:maxCount) or how its violations are reported
+# (sh:severity, sh:message). These move to the value shape of the unitCode
+# sub-attribute.
+UNIT_CODE_VALUE_PARAMETERS = (
+    SH['in'], SH.hasValue, SH.datatype, SH.nodeKind, SH['class'], SH.pattern,
+    SH.flags, SH.minLength, SH.maxLength, SH.minInclusive, SH.maxInclusive,
+    SH.minExclusive, SH.maxExclusive, SH['or'], SH['and'], SH.xone, SH['not'])
+
+
+def unit_code_value_shapes(g):
+    """
+    Give every unit rule the value shape of a sub-attribute.
+
+    A unit rule is a nested property shape on ngsi-ld:unitCode inside an
+    attribute's property shape -- `[ sh:path ngsi-ld:unitCode ; sh:in ( "KEL" )
+    ; sh:minCount 1 ]`, the form the OPC UA tools and SemForge write. In
+    NGSI-LD the unitCode is a literal member of the attribute, so the rule has
+    no value shape (ngsi-ld:hasValue) of its own, and the extractor, which
+    reaches every constraint through a value shape, silently skipped it.
+
+    In the data, the Debezium bridge and the SQLite oracle carry the unit as a
+    sub-attribute row under the attribute, named ngsi-ld:unitCode, with the
+    code as its value (shacl2flink/unit-codes). So the rule is rewritten into
+    what it means for that row: the counts and the severity stay on the
+    sub-attribute shape, and what it says about the code moves to a value
+    shape `[ sh:path ngsi-ld:hasValue ; ... ]` beneath it. From there on it is
+    an ordinary sub-attribute constraint: a missing unit row is a count
+    violation per live attribute instance, a code outside sh:in an In
+    violation, and both are named after `unitCode`, as a SHACL processor
+    names them on the JSON-LD.
+
+    Only the graph the compiler reads is rewritten; the shapes the package
+    ships, and that pySHACL validates, are unchanged. A unitCode shape that
+    already has a value shape of its own is left as it is.
+    """
+    rewritten = []
+    for shape in sorted(set(g.subjects(SH.path, UNIT_CODE)), key=str):
+        # Only under an attribute's property shape: a unitCode on the entity
+        # itself is no unit of an attribute.
+        if not any(g.value(parent, SH.path) is not None
+                   for parent in g.subjects(SH.property, shape)):
+            continue
+        if list(g.objects(shape, SH.property)):
+            continue
+        value_shape = BNode()
+        g.add((shape, SH.property, value_shape))
+        g.add((value_shape, SH.path, URIRef(str(NGSILD) + 'hasValue')))
+        for parameter in UNIT_CODE_VALUE_PARAMETERS:
+            for value in list(g.objects(shape, parameter)):
+                g.remove((shape, parameter, value))
+                g.add((value_shape, parameter, value))
+        rewritten.append(shape)
+    return rewritten
+
+
 def inverse_relationship_predicate(g, path):
     """
     The predicate of a canonical NGSI-LD inverse path, or None.
@@ -2900,6 +2958,8 @@ def translate(shaclefile, knowledgefile, prefixes):
     # Resolve sh:node before anything reads the shapes, so the extractor only
     # ever sees inlined constraints.
     expand_node_shapes(g)
+    # A unit rule becomes a constraint on the unitCode sub-attribute row.
+    unit_code_value_shapes(g)
     tables = [alerts_bulk_table_object, configs.attributes_table_obj_name,
               configs.rdf_table_obj_name]
     views = [configs.attributes_view_obj_name]

@@ -1,0 +1,4 @@
+'urn:t37:celsius','InConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasMotorTemperature[0] ==> https://uri.etsi.org/ngsi-ld/unitCode[0])','warning'
+'urn:t37:no-temperature','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasMotorTemperature)','warning'
+'urn:t37:no-unit','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasMotorTemperature[0] ==> https://uri.etsi.org/ngsi-ld/unitCode)','warning'
+'urn:t37:two-datasets','CountConstraintComponent(https://industryfusion.github.io/contexts/example/v0/base_entities/hasMotorTemperature[urn:t37:ds:outlet] ==> https://uri.etsi.org/ngsi-ld/unitCode)','warning'
