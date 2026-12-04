@@ -24,6 +24,7 @@
  */
 
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const search = require('./search');
 const { noPackageMessage } = require('./locate');
@@ -205,7 +206,7 @@ class CookedTreeProvider {
       // lying about what the shape contains.
       item.tooltip = raw.detail || 'raw only — edit in the .ttl file';
     }
-    return search.decorate(item, raw);
+    return readonly.mark(search.decorate(item, raw), raw, node.key || raw.label);
   }
 
   message(text) {
@@ -216,7 +217,7 @@ class CookedTreeProvider {
 
   async getChildren(node) {
     if (node) {
-      return (node.raw.children || []).map((child) => this.wrap(child));
+      return (node.raw.children || []).filter(readonly.visible).map((child) => this.wrap(child));
     }
     const client = this.clientHolder.client;
     if (!client) {
@@ -244,7 +245,8 @@ class CookedTreeProvider {
     this.message(search.message('constraints', result));
     this.lastError = undefined;
     this._index(result.roots || []);
-    return this.rawRoots.map((raw) => this.wrap(raw));
+    readonly.seen(this.rawRoots, this.uri);
+    return this.rawRoots.filter(readonly.visible).map((raw) => this.wrap(raw));
   }
 }
 

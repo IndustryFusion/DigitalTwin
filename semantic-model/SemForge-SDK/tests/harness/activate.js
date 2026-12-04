@@ -60,6 +60,7 @@ const stub = {
     openTextDocument: noop
   },
   window: {
+    registerFileDecorationProvider: () => ({ dispose: noop }),
     showWarningMessage: noop,
     showQuickPick: noop,
     showInputBox: noop,

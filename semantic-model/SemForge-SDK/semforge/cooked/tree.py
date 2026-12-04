@@ -470,6 +470,16 @@ def _locate(package, shape, path_chain):
             f'{shape} is not a statement in '
             + ', '.join(os.path.basename(p) for p in index.paths))
     text = index.source_of(source_path)
+    if getattr(package, 'components', None):
+        # What the package itself says about a component's shape comes first:
+        # that is what it may change (components.py).
+        from .additions import own_block
+        own_path, own = own_block(package, shape)
+        if own_path is not None:
+            own_text = index.source_of(own_path)
+            mine = find_block(property_blocks(own_text, own), path_chain)
+            if mine is not None:
+                return own_path, own_text, mine
     target = find_block(property_blocks(text, block), path_chain)
     if target is None:
         raise PackageError(
@@ -736,6 +746,9 @@ def add_constraint(package, shape, path_chain, parameter, value, layer='value'):
         raise PackageError(f'{parameter} on the attribute node would constrain the '
                            f'blank node itself and can never hold; it goes on the value')
     chain = list(path_chain)
+    added = _add_to_component_shape(package, shape, chain, parameter, value, layer)
+    if added is not None:
+        return added
     if layer == 'value':
         located = None
         # The value layer as THIS file spells its path: `ngsi-ld:hasValue` is
@@ -774,6 +787,121 @@ def add_constraint(package, shape, path_chain, parameter, value, layer='value'):
     notes = [n for n in (_bounds_note(after),
                          _list_note(package, updated, shape, chain, layer)) if n]
     return {'file': source_path, 'action': action, 'note': '; '.join(notes)}
+
+
+def _add_to_component_shape(package, shape, chain, parameter, value, layer):
+    """A constraint added to an attribute of a COMPONENT's shape: its property
+    shape is a blank node only the component can name, so the constraint goes
+    on a property shape of the package's own about the same shape IRI --
+    `<shape> sh:property [ sh:path <attribute> ; ... ]` in its own shapes
+    file. Both hold, as SHACL conjoins them. None when the shape is the
+    package's own, or the package already wrote a property shape for the
+    attribute (then that one is edited as usual)."""
+    from .additions import ensure_own_statement, is_components, own_block
+
+    if not is_components(package, shape):
+        return None
+    own_path, own = own_block(package, shape)
+    if own_path is not None and find_block(
+            property_blocks(package.index('shapes').source_of(own_path), own), chain[:1]):
+        return None
+    if len(chain) != 1:
+        raise PackageError("a constraint on a sub-attribute of a component's shape is "
+                           'added in the .ttl: the editor adds it on an attribute')
+    from ..package.loader import load
+    from .choices import attribute_terms
+    from .typepage import _resolve_token
+
+    ensure_own_statement(package, shape)
+    kept = {'knowledge': (package.files('knowledge'), package.knowledge)}
+    package = load(package.path, reuse=kept)
+    own_path, own = own_block(package, shape)
+    text = package.index('shapes').source_of(own_path)
+    iri = str(_resolve_token(package, chain[0]))
+    # Written as the component writes it -- the editor addresses a property
+    # shape by its path as written -- with the prefixes that takes.
+    attribute = chain[0]
+    if layer == 'value':
+        _, theirs_text, theirs = _locate_in_component(package, shape, chain)
+        slot = next((c.path for c in theirs.children if c.path in VALUE_PATHS), None) \
+            if theirs is not None else None
+        if slot is None:
+            kind = next((a.kind for a in attribute_terms(package) if a.iri == iri), '')
+            slot = 'ngsild:hasObject' if kind == 'Relationship' else 'ngsild:hasValue'
+        tokens = [attribute, slot]
+    else:
+        tokens = [attribute]
+    head = _prefixes_for(package, text, tokens)
+    rendered = _parameter_value(package, head + text, parameter, value)
+    if layer == 'value':
+        group = (f'[ sh:path {attribute} ;\n        sh:property [ sh:path {slot} ; '
+                 f'{parameter} {rendered} ] ]')
+    else:
+        group = f'[ sh:path {attribute} ; {parameter} {rendered} ]'
+    text, own = head + text, _shifted(own, len(head))
+    end = own.end - 1
+    while end > own.start and text[end] != '.':
+        end -= 1
+    at = end
+    while at > own.start and text[at - 1].isspace():
+        at -= 1
+    updated = text[:at] + f' ;\n    sh:property {group}' + text[at:]
+    _write_verified(own_path, updated)
+    return {'file': own_path, 'action': 'added',
+            'note': f"added on {local(shape)} in your own shapes: the component's is read-only"}
+
+
+def component_carries(package, shape, chain, parameter, layer='value'):
+    """Does a component's property shape for this attribute already carry
+    `parameter` (on the attribute node, or on its value)? Then a constraint
+    "added" there is a different value for it: an override, as a second
+    property shape would only be conjoined with the component's."""
+    if len(chain) != 1 or not getattr(package, 'components', None):
+        return False
+    source, _ = package.index('shapes').block_for(shape)
+    if not source or package.component_of(source) is None:
+        return False
+    _, _, theirs = _locate_in_component(package, shape, chain)
+    if theirs is None:
+        return False
+    name = parameter if ':' in parameter else f'sh:{parameter}'
+    if layer == 'attribute':
+        return theirs.parameter(name) is not None
+    return any(child.parameter(name) is not None for child in theirs.children
+               if child.path in VALUE_PATHS)
+
+
+def _locate_in_component(package, shape, chain):
+    """(path, text, property block) of the component's own statement."""
+    index = package.index('shapes')
+    path, block = index.block_for(shape)
+    if path is None:
+        return None, '', None
+    source = index.source_of(path)
+    return path, source, find_block(property_blocks(source, block), chain[:1])
+
+
+def _prefixes_for(package, text, tokens):
+    """@prefix lines `text` lacks for these prefixed names, from the shapes'."""
+    import re as _re
+
+    known = {p: str(n) for p, n in package.shapes.namespaces()}
+    known.setdefault('ngsild', 'https://uri.etsi.org/ngsi-ld/')
+    head = ''
+    for token in tokens:
+        if token.startswith('<') or ':' not in token:
+            continue
+        prefix = token.split(':', 1)[0]
+        if prefix in known and not _re.search(rf'^@prefix\s+{_re.escape(prefix)}:', text, _re.M) \
+                and f'@prefix {prefix}:' not in head:
+            head += f'@prefix {prefix}: <{known[prefix]}> .\n'
+    return head
+
+
+def _shifted(block, by):
+    """`block` (a statement span) moved by `by` characters."""
+    from dataclasses import replace
+    return replace(block, start=block.start + by, end=block.end + by)
 
 
 def _list_note(package, text, shape, chain, layer):

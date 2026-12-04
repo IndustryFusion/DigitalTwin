@@ -82,6 +82,8 @@ class ExampleNode:
     datasets: list = field(default_factory=list)  # every datasetId of the attribute
     position: int = -1         # an entity's place in its file
     digest: str = ''           # of the file's content an entity was read from
+    component: str = ''        # the component an entity belongs to: read-only
+    origin: str = ''           # the component a read-only row comes from
 
     @property
     def is_series(self):
@@ -489,13 +491,76 @@ def _model_roots(package, notes=None, verdicts=None):
     roots = []
     documents = package.files('model')
     for document in documents:
+        component = package.component_of(document) if getattr(package, 'components', None) \
+            else None
+        if component is not None:
+            node = ExampleNode(
+                kind='example', label=f'{component.name} {component.version}',
+                detail=f'component, read-only · {os.path.basename(document)}',
+                origin=component.name)
+            entities = _entity_nodes(document, report, editable=False, notes=notes)
+            for entity in entities:
+                entity.component = component.name
+            node.children.extend(entities)
+            roots.append(node)
+            continue
         label = os.path.relpath(document, package.path) if len(documents) > 1 \
             else os.path.basename(document)
         node = ExampleNode(kind='example', label=label,
                            detail='the model as shipped')
         node.children.extend(_entity_nodes(document, report, notes=notes))
         roots.append(node)
+    if getattr(package, 'components', None):
+        _compose(roots)
     return roots
+
+
+def _compose(roots):
+    """An entity a package extends -- one of the same id in its own model as
+    a component's -- is shown COMPOSED wherever it appears: under the
+    component and under the package's own model, the component's attributes
+    read-only (`origin`: the component), the package's own editable, each
+    still pointing at the file it is written in. In RDF they are one entity;
+    several components may contribute to it."""
+    import copy
+
+    theirs, ours = {}, {}
+    for root in roots:
+        for entity in root.children:
+            if entity.kind == 'entity':
+                (theirs if entity.component else ours).setdefault(entity.entity, []).append(entity)
+    for nodes in theirs.values():
+        for node in nodes:
+            _mark(node, node.component)
+    for key, own_nodes in ours.items():
+        if key not in theirs:
+            continue
+        base = [c for n in theirs[key] for c in n.children if c.kind != 'type']
+        added = [c for n in own_nodes for c in n.children if c.kind != 'type']
+        names = ', '.join(sorted({n.component for n in theirs[key]}))
+        for node in own_nodes:
+            kinds = [c for c in node.children if c.kind == 'type']
+            mine = [c for c in node.children if c.kind != 'type']
+            node.children[:] = kinds + copy.deepcopy(base) + mine
+            node.detail = (node.detail + ' · ' if node.detail else '') + f'extends {names}'
+        for node in theirs[key]:
+            node.children.extend(copy.deepcopy(added))
+            node.origin = ''                  # composed: no longer only theirs
+            node.detail = (node.detail + ' · ' if node.detail else '') + \
+                'extended by this package'
+            severe = next((n for n in own_nodes if n.severity), None)
+            if severe is not None:
+                node.severity = severe.severity
+                node.messages = list(node.messages) + list(severe.messages)
+    return roots
+
+
+def _mark(node, origin):
+    """`node` and everything beneath it: read-only, from `origin`."""
+    node.origin = origin
+    node.editable = False
+    for child in node.children:
+        _mark(child, origin)
 
 
 def _stamp_file(node, path):
@@ -767,6 +832,35 @@ def _target_file(package, file=None):
     raise PackageError(f'no such example file: {file}')
 
 
+def _writable_file(package, file=None):
+    """`_target_file`, for a write: a component's file is read-only
+    (package/components.py), whatever the editor offered."""
+    source = _target_file(package, file)
+    component = package.component_of(source) if getattr(package, 'components', None) \
+        else None
+    if component is not None:
+        raise PackageError(
+            f'this belongs to the component {component.name}, which is read-only: '
+            f'its entities, attributes and values cannot be changed or removed. '
+            f'Add to them instead (Add attribute… on the entity writes into your '
+            f'own model), or replace a constraint with an override. Nothing written.')
+    return source
+
+
+def _component_entity(package, entity_id):
+    """(component, entity as written) when a component's model defines
+    `entity_id`, else (None, None)."""
+    for document in package.files('model'):
+        component = package.component_of(document) if getattr(package, 'components', None) \
+            else None
+        if component is None:
+            continue
+        found = _entity(_entities(document), entity_id)
+        if found is not None:
+            return component, found
+    return None, None
+
+
 NGSILD_MEMBERS = {'type', 'value', 'object', 'valueList', 'json', 'vocab', 'observedAt',
                   'datasetId', 'unitCode', 'createdAt', 'modifiedAt', 'lang'}
 
@@ -808,7 +902,7 @@ def _entity(document, entity_id):
 def _replace(package, entity_id, path, file, change):
     """Replace one value in an example by `change(old, entity, key)`. Returns
     (path, old, new). Nothing is written when `change` raises."""
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     with open(source, encoding='utf-8') as handle:
         text = handle.read()
     document = json.loads(text, object_pairs_hook=OrderedDict)
@@ -1016,7 +1110,7 @@ def add_observation(package, entity_id, attribute_path, dataset_id=None,
     a Property whose new instance arrives as a Relationship is not a new
     observation of the same attribute, it is a different attribute.
     """
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     with open(source, encoding='utf-8') as handle:
         text = handle.read()
     document = json.loads(text, object_pairs_hook=OrderedDict)
@@ -1170,7 +1264,7 @@ def add_instance(package, entity_id, attribute_path, dataset_id, file=None):
     if problem:
         raise PackageError(problem)
     dataset_id = str(dataset_id).strip()
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     text, document, entities = _read_document(source)
     holder, key, instances = _instances_at(entities, entity_id, attribute_path)
     groups = _group_by_dataset(instances)
@@ -1203,7 +1297,7 @@ def set_dataset_id(package, entity_id, attribute_path, old, new, file=None, inde
         problem = dataset_id_problem(new, package)
         if problem:
             raise PackageError(problem)
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     text, document, entities = _read_document(source)
     holder, key, instances = _instances_at(entities, entity_id, attribute_path)
     groups = _group_by_dataset(instances)
@@ -1241,7 +1335,7 @@ def set_observed_at(package, entity_id, attribute_path, index, stamp, file=None)
     """Give one instance -- `index` in the attribute's array -- its observedAt,
     or with no stamp take it away (it then counts as now, as on the platform).
     A stamp another instance of its datasetId already says is refused."""
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     text, document, entities = _read_document(source)
     holder, key, instances = _instances_at(entities, entity_id, attribute_path)
     index = int(index or 0)
@@ -1264,7 +1358,7 @@ def sort_observations(package, entity_id, attribute_path, dataset_id=None, file=
     other instance where it is."""
     from ..ngsild.timestamps import key as moment
 
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     text, document, entities = _read_document(source)
     holder, key, instances = _instances_at(entities, entity_id, attribute_path)
     members = _group_by_dataset(instances).get(str(dataset_id or '') or DEFAULT_DATASET)
@@ -1291,7 +1385,7 @@ def remove_value(package, entity_id, path, file=None, dataset=None):
 
     Returns {'file', 'removed'}: where, and what in words.
     """
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     with open(source, encoding='utf-8') as handle:
         text = handle.read()
     document = json.loads(text, object_pairs_hook=OrderedDict)
@@ -1420,6 +1514,10 @@ def add_attribute(package, entity_id, name, kind=None, value=None,
             f'carries it) and a range (Property or Relationship).')
 
     source = _target_file(package, file)
+    if getattr(package, 'components', None) and package.component_of(source) is not None:
+        # A component's entity is read-only; adding to it is RDF's union:
+        # the attribute goes on an entity of the same id in the own model.
+        source = _own_fragment(package, entity_id, name, under, metadata)
     with open(source, encoding='utf-8') as handle:
         text = handle.read()
     document = json.loads(text, object_pairs_hook=OrderedDict)
@@ -1497,6 +1595,48 @@ def add_attribute(package, entity_id, name, kind=None, value=None,
     return source, kind
 
 
+def _own_fragment(package, entity_id, name, under, metadata):
+    """The own model file, holding an entity `entity_id` to add `name` to:
+    the component's entity is extended there, never written."""
+    component, original = _component_entity(package, entity_id)
+    if original is None:
+        raise PackageError(f'no entity {entity_id} in the components')
+    if under:
+        # A sub-attribute hangs off an attribute instance: in another document
+        # that would be a second instance of the component's attribute.
+        head = next((step for step in under if isinstance(step, str)), '')
+        own = _entity(_entities(package.sources['model']), entity_id) or {}
+        if head not in own:
+            raise PackageError(
+                f'{head} of {entity_id} belongs to the component {component.name}, '
+                f'which is read-only: a sub-attribute can only be added to an '
+                f'attribute your package adds. Nothing written.')
+        return package.sources['model']
+    dataset_id = str((metadata or {}).get('datasetId') or '').strip()
+    if name in original and not (metadata or {}).get('observedAt'):
+        instances = original[name] if isinstance(original[name], list) else [original[name]]
+        if (dataset_id or DEFAULT_DATASET) in _group_by_dataset(instances):
+            which = f'datasetId {dataset_id}' if dataset_id else 'a default instance'
+            raise PackageError(
+                f'{entity_id} already has {name} with {which} in the component '
+                f'{component.name}; add another instance under a datasetId of its own')
+    source = package.sources['model']
+    with open(source, encoding='utf-8') as handle:
+        text = handle.read()
+    document = json.loads(text, object_pairs_hook=OrderedDict) if text.strip() else []
+    if not isinstance(document, list):
+        document = [document]
+    if _entity(document, entity_id) is None:
+        fragment = OrderedDict()
+        if original.get('@context') is not None:
+            fragment['@context'] = original['@context']
+        fragment['id'] = entity_id
+        fragment['type'] = original.get('type') or original.get('@type')
+        document.append(fragment)
+        _write(source, document, text)
+    return source
+
+
 def add_entity(package, identifier, entity_type, file=None, context=None):
     """Append a legal NGSI-LD entity to an example file.
 
@@ -1519,6 +1659,8 @@ def add_entity(package, identifier, entity_type, file=None, context=None):
                 f'Known: {", ".join(sorted(t.term for t in known))}')
 
     source = _target_file(package, file)
+    if getattr(package, 'components', None) and package.component_of(source) is not None:
+        source = package.sources['model']        # a new entity is the package's own
     with open(source, encoding='utf-8') as handle:
         text = handle.read()
     document = json.loads(text, object_pairs_hook=OrderedDict)

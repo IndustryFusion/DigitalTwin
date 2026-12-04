@@ -700,6 +700,48 @@
         "title": "Reveal in graph view",
         "icon": "$(type-hierarchy)",
         "category": "SemForge"
+      },
+      {
+        "command": "semforge.addComponent",
+        "title": "Add component…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.updateComponent",
+        "title": "Update component…",
+        "icon": "$(sync)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeComponent",
+        "title": "Remove component",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeOverride",
+        "title": "Remove override",
+        "icon": "$(discard)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.assemblePackage",
+        "title": "Assemble into one package…",
+        "icon": "$(archive)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.hideComponents",
+        "title": "Hide components",
+        "icon": "$(filter)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.showComponents",
+        "title": "Show components",
+        "icon": "$(filter-filled)",
+        "category": "SemForge"
       }
     ],
     "viewsContainers": {
@@ -926,6 +968,46 @@
           "command": "semforge.bookmarks",
           "when": "view == semforgeModel",
           "group": "1_pages@1"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeModel && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeModel && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeConstraints && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeConstraints && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeShapes && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeShapes && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeKnowledge && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeKnowledge && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
         }
       ],
       "view/item/context": [
@@ -991,12 +1073,12 @@
         },
         {
           "command": "semforge.addAttribute",
-          "when": "view == semforgeModel && viewItem == entity",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
           "group": "2_row@6"
         },
         {
           "command": "semforge.addAttribute",
-          "when": "view == semforgeModel && viewItem == entity && config.semforge.trees.detail == full",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/ && config.semforge.trees.detail == full",
           "group": "inline"
         },
         {
@@ -1221,7 +1303,7 @@
         },
         {
           "command": "semforge.openTypePage",
-          "when": "view == semforgeModel && viewItem == entity",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
           "group": "1_add@2"
         },
         {
@@ -1246,7 +1328,7 @@
         },
         {
           "command": "semforge.revealRowInGraph",
-          "when": "view == semforgeModel && viewItem =~ /^(entity|violation)$/",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity|violation)$/",
           "group": "navigation@1"
         },
         {
@@ -1401,7 +1483,7 @@
         },
         {
           "command": "semforge.pin",
-          "when": "view == semforgeModel && viewItem =~ /^(entity|example|violation)$/",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity|example|violation)$/",
           "group": "0_open@6"
         },
         {
@@ -1421,18 +1503,48 @@
         },
         {
           "command": "semforge.copyEntity",
-          "when": "view == semforgeModel && viewItem == entity",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
           "group": "2_edit@1"
         },
         {
           "command": "semforge.copySubtree",
-          "when": "view == semforgeModel && viewItem == entity",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
           "group": "2_edit@2"
         },
         {
           "command": "semforge.pasteEntity",
           "when": "view == semforgeModel && viewItem =~ /^(example|entity|include|type|exampleEditable|exampleDataset|exampleSeries|attributeReadOnly)$/ && semforge.canPaste",
           "group": "2_edit@3"
+        },
+        {
+          "command": "semforge.addComponent",
+          "when": "view == semforgeProject && viewItem == components",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.assemblePackage",
+          "when": "view == semforgeProject && viewItem == components",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.updateComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.updateComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "1_row@1"
+        },
+        {
+          "command": "semforge.removeComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "semforge.removeOverride",
+          "when": "view == semforgeProject && viewItem == override",
+          "group": "inline"
         }
       ],
       "semforge.project": [
@@ -1451,6 +1563,14 @@
         {
           "command": "semforge.deleteProject",
           "group": "8_danger@1"
+        },
+        {
+          "command": "semforge.addComponent",
+          "group": "2_components@1"
+        },
+        {
+          "command": "semforge.assemblePackage",
+          "group": "2_components@2"
         }
       ],
       "explorer/context": [
@@ -1790,8 +1910,8 @@
         "key": "ctrl+alt+b",
         "mac": "cmd+alt+b",
         "when": "focusedView =~ /^semforge/ || activeWebviewPanelId =~ /^semforge/"
-        },
-        {
+      },
+      {
         "command": "semforge.copyEntity",
         "key": "ctrl+c",
         "mac": "cmd+c",

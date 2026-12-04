@@ -1013,9 +1013,15 @@ async function addConstraint(bench, clientHolder, packageUri, shape, label) {
   for (const command of REFRESH_VIEWS) {
     vscode.commands.executeCommand(command);
   }
-  await bench.show(packageUri, shape, { index: made.index });
+  // On a component's shape the constraint lands on a shape of the package's
+  // own (the component is read-only): the server says which.
+  await bench.show(packageUri, made.shape || shape, { index: made.index });
   vscode.window.showInformationMessage(
-    'SemForge: a SPARQL constraint that fires on nothing yet — write its condition, Apply ' +
+    (made.shape && made.shape !== shape
+      ? `SemForge: ${label} belongs to a component, which is read-only; the constraint is on ` +
+        `your own shape ${made.shape.split(/[/#:]/).pop()}, selecting the same. `
+      : 'SemForge: ') +
+    'A SPARQL constraint that fires on nothing yet — write its condition, Apply ' +
       'to see what it finds, Save when it says what you mean.');
   return made;
 }

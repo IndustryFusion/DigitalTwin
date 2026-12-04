@@ -32,7 +32,23 @@ from pygls.lsp.server import LanguageServer
 from .. import __version__
 
 
-server = LanguageServer('semforge', __version__)
+# One worker for the views below: they are pure Python, so views run side
+# by side only take the interpreter from each other and from the request
+# thread -- a page answered slower than with none. One at a time, off the
+# request thread, a page waits for at most the view the worker is computing.
+server = LanguageServer('semforge', __version__, max_workers=1)
+
+
+# The views computed over the whole package: on the OPC UA pumps the Shapes
+# view takes ~10 s. Served on the request thread, every request after one --
+# the Main page, a click on a row -- waited for it. In a worker thread they no
+# longer hold the others up; they read only (a loaded package is frozen, its
+# load is locked), and the package history is recorded on the request thread
+# alone (session.before_request).
+# Only the slow ones: the trees a click reveals a row in (model, project,
+# entity types, attributes) stay on the request thread, in order with the
+# clicks, as a worker queued behind Shapes made a reveal wait for it.
+THREADED = frozenset({'semforge/knowledge', 'semforge/shapes', 'semforge/health'})
 
 
 def _outside_changes_first(feature):
@@ -53,12 +69,54 @@ def _outside_changes_first(feature):
             @functools.wraps(handler)
             def handled(ls, params):
                 from .session import before_request
+                from .validation import remember_loop
+                remember_loop()               # a no-op in a worker thread
                 before_request(params)
-                return handler(ls, params)
+                return _composed(_component_refusal(handler(ls, params)), params)
+            if name in THREADED:
+                from pygls.constants import ATTR_EXECUTE_IN_THREAD
+                setattr(handled, ATTR_EXECUTE_IN_THREAD, True)
             register(handled)
             return handler
         return decorate
     return registering
+
+
+def _composed(result, params):
+    """Every row a component wrote marked as its (editor/composed.py), for a
+    package with components; nothing is touched for any other."""
+    if not isinstance(result, (dict, list)):
+        return result
+    try:
+        from ..package.prefixes import _component_roots
+        from . import session
+        from .analysis import package_root
+        from .composed import mark
+
+        uri = field(params, 'uri', '')
+        root = package_root(uri_to_path(uri)) if uri else None
+        if root is None or session.wrote() or not _component_roots(root):
+            # An edit's answer holds no rows; marking it would load the
+            # package it just wrote again before the answer is sent.
+            return result
+        return mark(result, session.package_for(root))
+    except Exception:                              # noqa: BLE001 -- marking never fails a request
+        import logging
+        logging.getLogger(__name__).warning('marking components failed', exc_info=True)
+        return result
+
+
+def _component_refusal(result):
+    """A write that hit a component's read-only file says why, in words
+    (package/components.py), rather than as `[Errno 13] Permission denied`."""
+    if isinstance(result, dict) and result.get('ok') is False:
+        error = str(result.get('error') or '')
+        marker = os.sep + os.path.join('.semforge', 'components') + os.sep
+        if 'Permission denied' in error and marker in error:
+            from ..package.components import refusal
+            path = error.split("'")[1] if "'" in error else error
+            result = dict(result, error=refusal(path))
+    return result
 
 
 server.feature = _outside_changes_first(server.feature)
@@ -119,3 +177,12 @@ def holder_index(package, shape, params):
         raise PackageError('this shape has no SPARQL query')
     return pick(found, field(params, 'holder'), field(params, 'query'),
                 field(params, 'kind'))['index']
+
+
+@server.feature('initialize')
+def _initialize(ls, params):
+    """The loop the requests run on, known before the first view answers from
+    a worker thread (THREADED): the verdicts' notification is sent on it.
+    `initialize` is the one request every client sends first."""
+    from .validation import remember_loop
+    remember_loop()

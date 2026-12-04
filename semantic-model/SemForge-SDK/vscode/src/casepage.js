@@ -27,6 +27,7 @@
 
 const crypto = require('crypto');
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const { showLocation, revealContext, revealButton } = require('./reveal');
 const { escape, verdictNote, showLoading, BUSY_SCRIPT, BUSY_CSS } = require('./typepage');
@@ -105,7 +106,9 @@ function attributeRows(rows, file, depth, at, type, chain) {
     const path = points || (row.children || []).length ? ` data-path="${escape(names.join('.'))}"` : '';
     const address = here !== undefined ? ` data-at="${here}"` : '';
     return `<div class="attr${depth ? ` depth${Math.min(depth, 4)}` : ''}` +
-      `${row.superseded ? ' superseded' : ''}${row.violations.length ? ' violates' : ''}"` +
+      `${row.superseded ? ' superseded' : ''}${row.violations.length ? ' violates' : ''}` +
+      `${row.origin ? ' readonly' : ''}"` +
+      `${row.origin ? ` title="Read-only: from the component ${escape(row.origin)}"` : ''}` +
       `${rel}${path}${address} data-name="${escape(row.name)}">` +
       `<span class="name">${attributeName(row.display || row.name, type,
         names, row.term)}</span>` +
@@ -161,7 +164,8 @@ function card(entity, focused, at) {
       `data-file="${escape(entity.file || '')}" data-position="${entity.position}" data-id="${escape(entity.id)}" ` +
       `title="Remove ${escape(entity.id)} from this file">Remove…</button>` : '';
   const names = (entity.attributes || []).map((row) => row.name).join('|');
-  return `<div class="card${bad ? ' bad' : ''}${focused ? ' focus" id="focus' : ''}"` +
+  return `<div class="card${bad ? ' bad' : ''}${entity.origin ? ' readonly' : ''}` +
+    `${focused ? ' focus" id="focus' : ''}"` +
     ` data-card="${at === undefined ? '' : at}" data-id="${escape(entity.id || '')}"` +
     // What the filter reads. Not data-type: that is what a click opens the
     // type page for, and the whole card carrying it made a click anywhere on
@@ -171,6 +175,9 @@ function card(entity, focused, at) {
     `${entity.id ? revealButton(entity.id) : ''}` +
     `${entity.type ? ` <a tabindex="0" role="link" class="dim" data-type="${escape(entity.type)}"` +
       ` title="Open the ${escape(entity.type)} page">· ${escape(entity.type)}</a>` : ''}` +
+    `${entity.origin ? ` <span class="dim">· ${escape(entity.origin)}, read-only</span>` : ''}` +
+    `${entity.extends ? ` <span class="dim">· extends ${escape(entity.extends)}</span>` : ''}` +
+    `${entity.extendedBy ? ' <span class="dim">· extended by this package</span>' : ''}` +
     `<span class="acts">${add}</span></div>` +
     `${entity.error ? `<div class="problem">${escape(entity.error)}</div>` : ''}` +
     `${entity.violations.map(problem).join('')}` +
@@ -446,7 +453,10 @@ function renderCasePage(page, options) {
   .vlist a { color: var(--vscode-errorForeground, #f14c4c); }
   .attr.violates > .name { color: var(--vscode-errorForeground, #f14c4c); }
   .attr.violates > .name::before { content: '✗ '; }
+  .readonly { opacity: .55; }
+  body.hide-components .readonly { display: none; }
 ${BUSY_CSS}</style></head><body data-page="${escape(page.file || page.case || '')}"` +
+    `${options && options.hideComponents ? ' class="hide-components"' : ''}` +
     `${options && options.only ? ' data-only="1"' : ''}` +
     `${options && options.reveal ? ` data-openreveal="${escape(options.reveal)}"` : ''}` +
     `${options && options.asked ? ` data-asked="${options.asked}"` : ''}` +
@@ -1423,7 +1433,8 @@ class CasePages {
     this.panel.webview.html = renderCasePage(page,
       { nonce: crypto.randomBytes(16).toString('base64'), focus: this.current.focus,
         attribute: this.current.attribute, only: this.current.only,
-        reveal: this.current.reveal, asked: this.current.asked });
+        reveal: this.current.reveal, asked: this.current.asked,
+        hideComponents: readonly.state.hidden });
     if (this.current.focus && !this.panel.webview.html.includes('id="focus"')) {
       this.trace(`no card on the page is ${this.current.focus}`);
     }
@@ -1620,6 +1631,32 @@ class CasePages {
     const { file, card, row } = this.locate(at);
     const packageUri = this.current.packageUri;
     const run = (name, raw) => vscode.commands.executeCommand(name, { raw, packageUri });
+    // A component's entity is read-only (semforge/package/components.py): it
+    // is added to and looked at, never changed or removed.
+    // A row a component wrote is read-only, on its card and on the package's
+    // own card that composes it; what the package wrote is edited as usual.
+    const component = row && row.origin ? row.origin
+      : card && card.node && card.node.component && !row ? card.node.component : '';
+    if (component && ['edit', 'valueType', 'stamp', 'removeEntity'].includes(command)) {
+      vscode.window.showInformationMessage(`SemForge: ${card.id} belongs to the component ` +
+        `${component}, which is read-only. Add attribute… adds to it in your own model.`);
+      return;
+    }
+    if (component && command === 'rowMenu' && row) {
+      const items = [];
+      if (row.node) {
+        items.push({ label: '$(symbol-ruler) Show its rule', description: 'on the type page',
+          run: () => run('semforge.goToShape', row.node) });
+      }
+      items.push({ label: '$(go-to-file) Open in .jsonld', description: `${component}, read-only`,
+        run: () => showLocation(`${row.file || card.file}:${row.line || 1}`, true) });
+      const picked = await vscode.window.showQuickPick(items,
+        { title: `${row.name} on ${card.id} — ${component}, read-only` });
+      if (picked) {
+        await picked.run();
+      }
+      return;
+    }
     if (command === 'addEntity' && file) {
       await run('semforge.addEntity', { kind: 'example', file: file.path });
     } else if (command === 'addAttribute' && card && card.node) {
@@ -1702,7 +1739,7 @@ class CasePages {
           run: () => run('semforge.goToShapeSource', row.node) });
       }
       items.push({ label: '$(go-to-file) Open in .jsonld',
-        run: () => showLocation(`${card ? card.file : file.path}:${row.line || 1}`, true) });
+        run: () => showLocation(`${row.file || (card ? card.file : file.path)}:${row.line || 1}`, true) });
       // Taking it out: just this instance -- its datasetId -- when the row
       // is one of several, and the whole attribute only when asked for by
       // name. A removal that took every instance of hasHeight when one was
@@ -1852,6 +1889,8 @@ function register(context, clientHolder, session) {
   const pages = new CasePages(clientHolder);
   open = pages;
   context.subscriptions.push(
+    // Hide / Show components: the open page drawn again.
+    readonly.onDidChange(() => pages.panel && pages.current && pages.render()),
     vscode.commands.registerCommand('semforge.openCasePage', async (node, options) => {
       const client = clientHolder.client;
       const packageUri = (node && node.packageUri) || session.uri;

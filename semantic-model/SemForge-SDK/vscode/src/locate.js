@@ -272,6 +272,13 @@ function packageDirectory(uri) {
   }
   const file = uri.startsWith('file://') ? uri.slice('file://'.length) : uri;
   let here = path.dirname(decodeURIComponent(file));
+  // An extracted component (.semforge/components/<name>-<digest>/) belongs to
+  // the package above it: opening one of its files must not move the views.
+  const marker = path.sep + path.join('.semforge', 'components') + path.sep;
+  const at = (here + path.sep).indexOf(marker);
+  if (at >= 0) {
+    here = here.slice(0, at);
+  }
   for (;;) {
     if (isPackage(here)) {
       return here;

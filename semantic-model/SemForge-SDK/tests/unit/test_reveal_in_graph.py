@@ -533,7 +533,8 @@ def test_the_menus(tmp_path):
     assert [e for e in menus['webview/context'] if e['command'] == 'semforge.revealInGraph'] == [
         {'command': 'semforge.revealInGraph', 'when': "webviewSection == 'semforgeEntity'", 'group': '1_reveal@1'}]
     rows = [e['when'] for e in menus['view/item/context'] if e['command'] == 'semforge.revealRowInGraph']
-    assert rows == ['view == semforgeModel && viewItem =~ /^(entity|violation)$/',
+    # componentEntity: a component's entity, read-only, revealed all the same.
+    assert rows == ['view == semforgeModel && viewItem =~ /^(entity|componentEntity|violation)$/',
                     'view == semforgeKnowledge && viewItem =~ /^(usage|instance)$/']
 
 

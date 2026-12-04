@@ -31,6 +31,7 @@
 
 const crypto = require('crypto');
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const { showLocation, contextAttribute, revealContext, revealButton, REVEAL_CSS } = require('./reveal');
 const { pickValue } = require('./attribute');
@@ -157,8 +158,9 @@ function attributeRows(attributes, focused, options) {
         head = `<tr class="group"><td colspan="7">${from.html}</td></tr>`;
       }
     }
+    // A row a component wrote (editor/composed.py): read-only, dimmed.
     const classes = [row.inherited ? 'inh' : '', row.violations.length ? 'flag' : '',
-      index === focused ? 'focus' : ''].filter(Boolean).join(' ');
+      index === focused ? 'focus' : '', row.origin ? 'readonly' : ''].filter(Boolean).join(' ');
     // A class, not a style attribute: the page's CSP admits only its own
     // nonce'd stylesheet, so an inline style would be silently dropped.
     const indent = row.depth ? ` class="depth${Math.min(row.depth, 4)}"` : '';
@@ -168,7 +170,9 @@ function attributeRows(attributes, focused, options) {
     // The table says what holds; a click on the row opens the attribute
     // editor beside the page (attributepanel.js) -- one place to change it.
     return head + `<tr class="${classes} pick" data-action="attribute" data-row="${index}"` +
-      ` title="${escape(`${row.term || row.label} — click to edit`)}"${index === focused ? ' id="focus"' : ''}>` +
+      ` title="${escape(row.origin ? `${row.term || row.label} — read-only, from the component ` +
+        `${row.origin}: click to add to it or to replace a constraint`
+        : `${row.term || row.label} — click to edit`)}"${index === focused ? ' id="focus"' : ''}>` +
       `<td${indent}>${breakable(row.label)}` +
       `${row.violations.length ? ` <a tabindex="0" role="link" class="violates" data-model="" title="${escape(
         `Violated in the main-model by:\n${row.violations.join('\n')}\n\nClick: open the main-model`)}">✗ ${row.violations.length}</a>`
@@ -465,7 +469,9 @@ function renderTypePage(page, options) {
   details.fold > summary { cursor: pointer; font-size: 0.78em; font-weight: 600; letter-spacing: .08em;
                            text-transform: uppercase; color: var(--vscode-descriptionForeground); }
   details.fold .rule { grid-template-columns: auto 1fr auto; }
-${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}>
+  tr.readonly, .readonly { opacity: .55; }
+  body.hide-components tr.readonly { display: none; }
+${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
 <div class="crumbs">${crumbs}<b>${escape(page.label)}</b> · <span class="mono">${escape(page.term)}</span>${
   subtypes.length ? ` <span class="sep">·</span> subtypes: ${subtypes.map((name) =>
     `<a tabindex="0" role="link" data-type="${escape(name)}">${escape(name)}</a>`).join(', ')}` : ''}</div>
@@ -707,7 +713,7 @@ class TypePages {
     this.panel.title = `Entity type: ${page.label}`;
     this.panel.webview.html = renderTypePage(page,
       { nonce: crypto.randomBytes(16).toString('base64'), focus: this.current.focus,
-        packageUri: this.current.packageUri });
+        packageUri: this.current.packageUri, hideComponents: readonly.state.hidden });
   }
 
   /**
@@ -1470,6 +1476,7 @@ async function pickType(client, packageUri) {
 function register(context, clientHolder, session) {
   const pages = new TypePages(clientHolder, session);
   context.subscriptions.push(
+    readonly.onDidChange(() => pages.panel && pages.current && pages.render()),
     vscode.commands.registerCommand('semforge.openTypePage', async (node, options) => {
       const client = clientHolder.client;
       const packageUri = (node && node.packageUri) || session.uri;

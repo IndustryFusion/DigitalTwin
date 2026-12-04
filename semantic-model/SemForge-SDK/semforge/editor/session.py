@@ -118,6 +118,7 @@ def _record_outside(root):
 def before_request(params):
     """Before a request reads or writes a package: what changed outside
     SemForge is committed first (protocol.py registers this)."""
+    _this_request.wrote = False
     try:
         uri = field(params, 'uri', '') or ''
         root = package_root(uri_to_path(uri)) if uri else None
@@ -341,11 +342,22 @@ def _watch_renames(root, package):
                 _pending_renames[root].append(pair)
 
 
+# Whether the request being served wrote: its answer is not marked
+# (protocol._composed), which would load the package again before it is sent.
+_this_request = threading.local()
+
+
+def wrote():
+    """Did the request on this thread write the package (call forget)?"""
+    return getattr(_this_request, 'wrote', False)
+
+
 def forget(root, renames=False, title='SemForge edit'):
     """The package's files changed: read it again on the next request. With
     `renames`, also what its shapes were -- a write that moves shapes is not
     a rename typed into the file. `title`: what the commit of the change says
     (package/history.py); a caller that wrote nothing says so."""
+    _this_request.wrote = True
     _packages.pop(root, None)
     _record(root, title)
     _recorded[root] = _history_stamp(root)

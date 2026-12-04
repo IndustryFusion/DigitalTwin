@@ -80,8 +80,63 @@ def _relative(package, path):
 
 
 def build_project(package):
-    """The project card: identity, settings, contents."""
-    return [_identity(package), _settings(package), _contents(package)]
+    """The project card: identity, settings, components, contents."""
+    return [_identity(package), _settings(package)] + _components(package) + \
+        [_contents(package)]
+
+
+def _components(package):
+    """The components the package is built on, and what it overrides of them
+    (package/components.py). Nothing for a package without any."""
+    if not package.components:
+        return []
+    root = os.path.abspath(package.path)
+    manifest = config.path_for(root)
+    declared_at = config.locate(root, 'components')
+    rows = []
+    for component in package.components:
+        files = sum(len(package.files(role)) - len([p for p in package.files(role)
+                                                    if package.component_of(p) is None])
+                    for role in ('knowledge', 'shapes', 'model'))
+        rows.append(ProjectNode(
+            kind='component', label=component.name, value=component.version,
+            key=component.name,
+            detail=f'read-only · {component.digest[:19]}… · {component.source} · '
+                   f'{files} file(s). Replace it with `semforge component update '
+                   f'{component.name} <archive>`.',
+            defined_at=_at(manifest, declared_at)))
+    node = ProjectNode(kind='components', label='Components', value=str(len(rows)),
+                       detail='packages this one is built on: vendored, pinned by '
+                              'digest, never written',
+                       defined_at=_at(manifest, declared_at))
+    node.children = rows
+    groups = [node]
+    if package.overrides:
+        at = config.locate(root, 'overrides')
+        children = []
+        for applied in package.overrides:
+            if applied.matched:
+                detail = 'replaces ' + (', '.join(map(str, applied.before)) or '—')
+                severity = ''
+            else:
+                detail = 'matches nothing in the components — remove it or point it ' \
+                         'at what replaced the constraint'
+                severity = 'error'
+            if applied.override.reason:
+                detail += f' · {applied.override.reason}'
+            children.append(ProjectNode(
+                kind='override', label=applied.override.describe(), detail=detail,
+                key=str(applied.override.index),
+                severity=severity, defined_at=_at(manifest, at)))
+        group = ProjectNode(
+            kind='overrides', label='Overrides', value=str(len(children)),
+            detail='component constraints this package replaces, removes or '
+                   'switches off (`semforge override`)',
+            severity='error' if any(c.severity for c in children) else '',
+            defined_at=_at(manifest, at))
+        group.children = children
+        groups.append(group)
+    return groups
 
 
 def _identity(package):

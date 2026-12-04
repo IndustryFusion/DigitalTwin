@@ -28,6 +28,7 @@
  */
 
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const search = require('./search');
 const { noPackageMessage } = require('./locate');
@@ -78,7 +79,7 @@ class ShapesTreeProvider {
       raw.severity ? 'error' : '');
     item.tooltip = [raw.term || raw.label, raw.detail, raw.definedAt]
       .filter(Boolean).join('\n');
-    return search.decorate(item, raw);
+    return readonly.mark(search.decorate(item, raw), raw, raw.iri || raw.label);
   }
 
   async getChildren(node) {
@@ -117,7 +118,8 @@ class ShapesTreeProvider {
     }[this.verdictState];
     this.message(search.message('shapes', result,
       roots.length || search.current() ? counting : 'This package declares no shapes.'));
-    return roots.map((raw) => new ShapeNode(raw, this.uri));
+    readonly.seen(roots, this.uri);
+    return roots.filter(readonly.visible).map((raw) => new ShapeNode(raw, this.uri));
   }
 }
 

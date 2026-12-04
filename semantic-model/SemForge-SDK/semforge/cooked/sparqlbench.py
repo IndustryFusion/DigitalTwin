@@ -111,24 +111,35 @@ VALUE_KEYS = ('sh:select', 'sh:construct', 'sh:message', 'sh:severity')
 
 
 def _bodies(package, shape):
-    """([(kind, holder)], text, path) -- a shape's SPARQL holders, in file order."""
+    """[(kind, holder, text, path)] -- a shape's SPARQL holders: a component's
+    first, then the package's own, each in file order. A component's stay
+    listed once the package adds to its shape; they are read-only (a write
+    into a component is refused)."""
     from ..rdfio.blocks import _match_bracket
 
     index = package.index('shapes')
     path, block = index.block_for(URIRef(shape))
     if path is None:
         raise PackageError(f'{shape} is not a shape written in this package')
-    text = index.source_of(path)
-    found = []
-    for kind, (predicate, _) in KINDS.items():
-        pattern = rf'(?<![\w:]){re.escape(predicate)}\s*\['
-        for match in re.finditer(pattern, text[block.start:block.end]):
-            start = block.start + match.end() - 1
-            end = _match_bracket(text, start, block.end)
-            found.append((start, kind, _Holder(text, start, end, VALUE_KEYS)))
-    found.sort(key=lambda item: item[0])
-    return [(kind, holder) for _, kind, holder in found
-            if holder.parameter(KINDS[kind][1])], text, path
+    places = [(path, block)]
+    if getattr(package, 'components', None):
+        paths = sorted(index.files_for(str(shape)),
+                       key=lambda where: package.component_of(where) is None)
+        places = [(where, index.indexes[where].block_for(str(shape))) for where in paths]
+    out = []
+    for path, block in places:
+        text = index.source_of(path)
+        found = []
+        for kind, (predicate, _) in KINDS.items():
+            pattern = rf'(?<![\w:]){re.escape(predicate)}\s*\['
+            for match in re.finditer(pattern, text[block.start:block.end]):
+                start = block.start + match.end() - 1
+                end = _match_bracket(text, start, block.end)
+                found.append((start, kind, _Holder(text, start, end, VALUE_KEYS)))
+        found.sort(key=lambda item: item[0])
+        out.extend((kind, holder, text, path) for _, kind, holder in found
+                   if holder.parameter(KINDS[kind][1]))
+    return out
 
 
 def _messages(text, holder):
@@ -191,9 +202,8 @@ def _severity_label(package, text, token):
 
 def holders(package, shape):
     """Every SPARQL query on a shape, in the order the file writes them."""
-    bodies, text, path = _bodies(package, shape)
     out = []
-    for position, (kind, group) in enumerate(bodies):
+    for position, (kind, group, text, path) in enumerate(_bodies(package, shape)):
         start, _, raw = group.parameter(KINDS[kind][1])
         message = group.parameter('sh:message')
         written = _messages(text, group)
@@ -512,11 +522,11 @@ def save_query(package, shape, index, query, expected):
     from .tree import _write_verified
     from ..rdfio.blocks import set_parameter
 
-    bodies, text, path = _bodies(package, shape)
+    bodies = _bodies(package, shape)
     index = int(index)
     if not 0 <= index < len(bodies):
         raise PackageError('no such SPARQL query on this shape')
-    kind, group = bodies[index]
+    kind, group, text, path = bodies[index]
     key = KINDS[kind][1]
     current = _literal(group.parameter(key)[2])
     if current != expected:
@@ -573,11 +583,11 @@ def save_message(package, shape, index, message, expected, query=None):
     from .constrain import _remove_line
     from .tree import _write_verified
 
-    bodies, text, path = _bodies(package, shape)
+    bodies = _bodies(package, shape)
     index = int(index)
     if not 0 <= index < len(bodies):
         raise PackageError('no such SPARQL query on this shape')
-    kind, group = bodies[index]
+    kind, group, text, path = bodies[index]
     if kind != 'constraint':
         raise PackageError('a SPARQL rule derives data and violates nothing: it has no message')
     stale = ('in the file since the workbench opened it; reopen the workbench to see the '
@@ -668,6 +678,14 @@ def add_constraint(package, shape, message):
     path, block = index.block_for(URIRef(shape))
     if path is None:
         raise PackageError(f'{shape} is not a shape written in this package')
+    if getattr(package, 'components', None) and package.component_of(path) is not None:
+        # A component is read-only, its shape an IRI: the rule is said about
+        # that IRI in the package's own file -- RDF's union (components.py).
+        from .additions import ensure_own_statement, own_block
+        ensure_own_statement(package, shape)
+        package = _reloaded(package)
+        index = package.index('shapes')
+        path, block = own_block(package, shape)
     text = index.source_of(path)
     statement = text[block.start:block.end].rstrip()
     if not statement.endswith('.'):
@@ -693,13 +711,24 @@ def add_constraint(package, shape, message):
     _write_verified(path, updated)
     written = Graph().parse(data=updated, format='turtle')
     count = len(list(written.objects(URIRef(shape), SH.sparql)))
-    if count != len(list(package.shapes.objects(URIRef(shape), SH.sparql))) + 1:
+    # This file before and after: the shape's other files (a component's) may
+    # hold SPARQL of their own.
+    before = len(list(Graph().parse(data=text, format='turtle').objects(URIRef(shape), SH.sparql)))
+    if count != before + 1:
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
         raise PackageError('the constraint did not land on the shape; the file is unchanged')
-    from ..package import load
-    return {'file': path, 'index': len(holders(load(package.path), shape)) - 1,
+    return {'file': path, 'index': len(holders(_reloaded(package), shape)) - 1,
             'line': text.count('\n', 0, cut) + 2}
+
+
+def _reloaded(package):
+    """`package` read again after a write to its shapes: the knowledge -- the
+    OPC UA pumps' is 217,582 triples -- is the same graph and is kept."""
+    from ..package.loader import load
+
+    return load(package.path, reuse={'knowledge': (package.files('knowledge'),
+                                                   package.knowledge)})
 
 
 # --- removing ---------------------------------------------------------------------------
@@ -775,8 +804,7 @@ def remove_holder(package, shape, index, expected, drop_asserts=False):
     from .tree import _write_verified
 
     plan = removal_plan(package, shape, index)
-    bodies, text, path = _bodies(package, shape)
-    kind, group = bodies[int(index)]
+    kind, group, text, path = _bodies(package, shape)[int(index)]
     if plan['holder']['query'] != expected:
         raise PackageError('the query changed in the file since the workbench opened it; '
                            'reopen it to see the file\'s version')

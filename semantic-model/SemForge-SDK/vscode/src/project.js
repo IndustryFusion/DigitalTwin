@@ -109,7 +109,8 @@ class ProjectTreeProvider {
       // page shows and edits them, and the main column has the entities to
       // make room for). Decided by the server, not by a label.
       children.length
-        ? (raw.kind === 'group' && !raw.folded) || raw.kind === 'project'
+        ? (raw.kind === 'group' && !raw.folded) || raw.kind === 'project' ||
+          raw.kind === 'components' || raw.kind === 'overrides'
           ? vscode.TreeItemCollapsibleState.Expanded
           : vscode.TreeItemCollapsibleState.Collapsed
         : vscode.TreeItemCollapsibleState.None
@@ -132,6 +133,11 @@ class ProjectTreeProvider {
     }
     if (raw.kind === 'group' || raw.kind === 'project') {
       item.iconPath = icon('project', tone);
+    } else if (raw.kind === 'components' || raw.kind === 'component') {
+      // A kind icon, as everywhere: that it is read-only is what its row says.
+      item.iconPath = icon('project', tone);
+    } else if (raw.kind === 'overrides' || raw.kind === 'override') {
+      item.iconPath = icon('symbol-constant', raw.severity ? 'error' : '');
     } else if (raw.kind === 'cache') {
       item.iconPath = icon('database', tone);
     } else if (raw.kind === 'namespaces' || raw.kind === 'namespaceEntry') {

@@ -25,6 +25,7 @@
  */
 
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const search = require('./search');
 const { noPackageMessage } = require('./locate');
@@ -176,12 +177,12 @@ class KnowledgeTreeProvider {
     if (lines.length) {
       item.tooltip = lines.join('\n');
     }
-    return search.decorate(item, raw);
+    return readonly.mark(search.decorate(item, raw), raw, node.key || raw.iri || raw.label);
   }
 
   async getChildren(node) {
     if (node) {
-      return (node.raw.children || []).map((child, position) => {
+      return (node.raw.children || []).filter(readonly.visible).map((child, position) => {
         const key = keyOf(child, node.key, position);
         this.parents.set(key, node);
         return this.wrap(child, key);
@@ -215,7 +216,8 @@ class KnowledgeTreeProvider {
     }
     this.view.message = search.message('knowledge', result);
     this.parents = new Map();
-    return (result.roots || []).map((raw, position) =>
+    readonly.seen(result.roots || [], this.uri);
+    return (result.roots || []).filter(readonly.visible).map((raw, position) =>
       this.wrap(raw, keyOf(raw, '', position)));
   }
 }

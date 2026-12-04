@@ -649,6 +649,71 @@ def remove_attribute_feature(ls, params):
         return {'ok': False, 'error': str(exc)}
 
 
+def _as_override(package, shape, chain, parameter, value, remove):
+    """A constraint of a COMPONENT is never edited: the edit is declared as
+    an override in kms.yaml instead (package/components.py). None when the
+    shape is the package's own."""
+    if not package.components:
+        return None
+    source, _ = package.index('shapes').block_for(shape)
+    if not source or package.component_of(source) is None:
+        return None
+    # A constraint the package itself added to the component's shape is its
+    # own: edited, not overridden.
+    from ..cooked.tree import find_block, property_blocks
+    from ..cooked.additions import own_block
+    own_path, own = own_block(package, shape)
+    if own_path is not None:
+        mine = find_block(property_blocks(package.index('shapes').source_of(own_path), own),
+                          list(chain))
+        name = parameter if ':' in parameter else f'sh:{parameter}'
+        if mine is not None and mine.parameter(name) is not None:
+            return None
+    from rdflib import URIRef
+
+    from ..package.component_ops import add_override
+
+    def name(term):
+        text = str(term)
+        if text.startswith(('http://', 'https://', 'urn:')):
+            curie = package.shapes.namespace_manager.normalizeUri(URIRef(text))
+            return curie if not curie.startswith('<') else text
+        return text
+
+    path = [name(step) for step in chain]
+    applied = add_override(package.path, name(shape),
+                           path[0] if len(path) == 1 else path,
+                           parameter if ':' in parameter else f'sh:{parameter}',
+                           None if remove else _scalar(value, parameter), remove_=remove,
+                           reason='replaced in the editor')
+    component = package.component_of(source)
+    return {'ok': True, 'file': os.path.join(package.path, 'kms.yaml'),
+            'override': applied.override.describe(),
+            'message': f'{component.name} is read-only: declared as an override in '
+                       f'kms.yaml ({applied.override.describe()}, was '
+                       f'{", ".join(map(str, applied.before)) or "-"})'}
+
+
+# The parameters whose value is a number; any other keeps the text typed
+# (sh:pattern "123", sh:hasValue "007").
+NUMERIC = {'minInclusive', 'maxInclusive', 'minExclusive', 'maxExclusive', 'minCount',
+           'maxCount', 'minLength', 'maxLength'}
+
+
+def _scalar(value, parameter=''):
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    text = str(value)
+    if str(parameter).rpartition(':')[2] not in NUMERIC:
+        return text
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return text
+
+
 @server.feature('semforge/setConstraint')
 def set_constraint(ls, params):
     """Apply one cooked edit, then re-analyse so diagnostics follow it."""
@@ -662,6 +727,17 @@ def set_constraint(ls, params):
         shape = field(params, 'shape')
         chain = list(field(params, 'path') or [])
         parameter = field(params, 'parameter')
+        from ..cooked.tree import component_carries
+        if field(params, 'add') and not field(params, 'remove') and component_carries(
+                package, shape, chain, parameter, field(params, 'layer', 'value') or 'value'):
+            # The component already says this constraint: another value for it
+            # is an override, not a second property shape (SHACL conjoins them).
+            replaced = _as_override(package, shape, chain, parameter, field(params, 'value'),
+                                    False)
+            if replaced is not None:
+                session.forget(root)
+                validation.publish(ls, path_to_uri(package.sources['shapes']))
+                return replaced
         if field(params, 'add'):
             # Add a constraint the attribute does not carry yet (or replace one
             # it does), on the attribute node or on its value.
@@ -676,6 +752,12 @@ def set_constraint(ls, params):
             session.forget(root)
             validation.publish(ls, path_to_uri(done['file']))
             return dict(done, ok=True)
+        replaced = _as_override(package, shape, chain, parameter,
+                                field(params, 'value'), bool(field(params, 'remove')))
+        if replaced is not None:
+            session.forget(root)
+            validation.publish(ls, path_to_uri(package.sources['shapes']))
+            return replaced
         if field(params, 'remove'):
             path, changed = remove_constraint(package, shape, chain, parameter)
         else:
@@ -1353,3 +1435,100 @@ def override(ls, params):
         return {'ok': True, 'effect': effect, 'file': path, 'how': how}
     except Exception as exc:                       # noqa: BLE001
         return {'ok': False, 'effect': effect, 'error': str(exc)}
+
+
+# -- components (package/components.py) ------------------------------------------
+
+def _component_write(params, write):
+    """Run `write(root)` for the package `params` names, then drop what is
+    loaded of it: its components or overrides changed."""
+    root = package_root(uri_to_path(field(params, 'uri', '')))
+    if root is None:
+        return {'ok': False, 'error': 'not a SemForge package'}
+    try:
+        done = write(root)
+    except Exception as exc:                       # noqa: BLE001
+        return {'ok': False, 'error': str(exc)}
+    session.forget(root)
+    return dict(done, ok=True, root=root)
+
+
+@server.feature('semforge/addComponent')
+def add_component_feature(ls, params):
+    """Vendor a .kms.zip -- or a package directory, packed first -- as a component."""
+    from ..package.component_ops import add
+
+    def write(root):
+        component, made = add(root, str(field(params, 'source', '')))
+        return {'name': component.name, 'version': component.version,
+                'digest': component.digest, 'source': component.source, 'made': made}
+    return _component_write(params, write)
+
+
+@server.feature('semforge/updateComponent')
+def update_component_feature(ls, params):
+    """Replace a component by a newer patch or minor version, checked first:
+    nothing is replaced while something of the package breaks, unless `force`."""
+    from ..diff.model import format_changes
+    from ..package.component_ops import switch, update
+
+    def write(root):
+        name, source = str(field(params, 'name', '')), str(field(params, 'source', ''))
+        if field(params, 'switch'):
+            report = switch(root, name, source, force=bool(field(params, 'force')),
+                            check_only=bool(field(params, 'check')))
+        else:
+            report = update(root, name, source, force=bool(field(params, 'force')),
+                            check_only=bool(field(params, 'check')),
+                            downgrade=bool(field(params, 'downgrade')))
+        return {'name': report.name, 'old': report.old_version, 'new': report.new_version,
+                'step': report.step, 'refused': report.refused, 'applied': report.applied,
+                'offer': report.offer,
+                'unchanged': report.step == 'identical',
+                'changes': list(format_changes(report.changes, report.shapes))
+                if report.shapes is not None else [],
+                'stale': report.stale, 'dangling': report.dangling,
+                'brokenRules': report.broken_rules, 'brokenEntities': report.broken_entities,
+                'regressions': report.regressions, 'version': list(report.version)}
+    return _component_write(params, write)
+
+
+@server.feature('semforge/removeComponent')
+def remove_component_feature(ls, params):
+    """Remove a component and its vendored archive."""
+    from ..package.component_ops import remove
+
+    def write(root):
+        found = remove(root, str(field(params, 'name', '')))
+        return {'name': found.name, 'version': found.version}
+    return _component_write(params, write)
+
+
+@server.feature('semforge/removeOverride')
+def remove_override_feature(ls, params):
+    """Drop one override: the component's constraint applies again."""
+    from ..package.component_ops import remove_override
+
+    def write(root):
+        gone = remove_override(root, int(field(params, 'index', -1)))
+        return {'override': gone.describe()}
+    return _component_write(params, write)
+
+
+@server.feature('semforge/assemble')
+def assemble_feature(ls, params):
+    """The package and its components as one: a directory and its .kms.zip."""
+    from ..package.assemble import assemble_and_pack
+
+    root = package_root(uri_to_path(field(params, 'uri', '')))
+    if root is None:
+        return {'ok': False, 'error': 'not a SemForge package'}
+    try:
+        assembled, packed = assemble_and_pack(root, str(field(params, 'parent', '')),
+                                              bool(field(params, 'inlineContext')))
+    except Exception as exc:                       # noqa: BLE001
+        return {'ok': False, 'error': str(exc)}
+    return {'ok': True, 'folder': assembled.path, 'archive': packed.path,
+            'digest': packed.digest, 'name': assembled.name, 'version': assembled.version,
+            'components': [f'{n} {v}' for n, v, _ in assembled.sources],
+            'overrides': [a.override.describe() for a in assembled.overrides]}

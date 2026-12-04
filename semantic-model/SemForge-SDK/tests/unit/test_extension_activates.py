@@ -40,6 +40,10 @@ HARNESS = os.path.join(SDK, 'tests', 'harness', 'activate.js')
 EXTENSION = os.path.join(SDK, 'vscode', 'src', 'extension.js')
 
 EXPECTED = {
+    # Components: add, update, remove, an override, assemble.
+    'semforge.addComponent', 'semforge.updateComponent', 'semforge.removeComponent',
+    'semforge.removeOverride', 'semforge.assemblePackage',
+    'semforge.hideComponents', 'semforge.showComponents',
     'semforge.showDetails', 'semforge.hideDetails', 'semforge.about.project',
     'semforge.about.model', 'semforge.about.constraints', 'semforge.about.shapes',
     'semforge.about.knowledge',
@@ -357,7 +361,7 @@ def test_the_project_actions_live_in_one_submenu():
     items = contributes['menus']['semforge.project']
     assert [entry['command'] for entry in items] == [
         'semforge.newProject', 'semforge.initPackage', 'semforge.doctor',
-        'semforge.deleteProject']
+        'semforge.deleteProject', 'semforge.addComponent', 'semforge.assemblePackage']
     # The one that cannot be undone sits in its own group, at the bottom,
     # away from the one above it.
     danger = next(entry for entry in items

@@ -181,10 +181,10 @@ def set_severity(package, shape, path=None, holder=None, severity=None):
         text = handle.read()
     if holder is not None:
         from .sparqlbench import _bodies
-        bodies, text, path_file = _bodies(package, shape)
+        bodies = _bodies(package, shape)
         if not 0 <= int(holder) < len(bodies):
             raise PackageError(f'{local(str(shape))} has no SPARQL query {holder}')
-        kind, group = bodies[int(holder)]
+        kind, group, text, path_file = bodies[int(holder)]
         if kind != 'constraint':
             raise PackageError('a SPARQL rule derives data; it has no severity')
     elif path:

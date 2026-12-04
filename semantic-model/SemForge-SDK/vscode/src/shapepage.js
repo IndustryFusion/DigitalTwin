@@ -34,6 +34,7 @@
 
 const crypto = require('crypto');
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const { showLocation, contextAttribute, revealContext, revealButton } = require('./reveal');
 const { escape, attributeRows: typeRows, EDITS, verdictNote, showLoading, BUSY_SCRIPT,
@@ -305,7 +306,9 @@ function renderShapePage(page, options) {
   td.acts button { padding: 0 8px; }
   td.depth1 { padding-left: 30px; } td.depth2 { padding-left: 48px; }
   td.depth3 { padding-left: 66px; } td.depth4 { padding-left: 84px; }
-${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}>
+  tr.readonly, .readonly { opacity: .55; }
+  body.hide-components tr.readonly { display: none; }
+${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
 <div class="crumbs">Shapes › <span class="mono">${escape(page.name)}</span></div>
 <div class="head"><h1>SHACL shape: ${escape(page.label)}</h1>
   <div class="acts">${primary}<button data-action="pageMenu" title="Open in .ttl, the type page, + Target, Rename…, Merge into…, Delete…, Refresh">⋯</button></div></div>
@@ -428,7 +431,8 @@ class ShapePages {
     this.page = page;
     this.panel.title = `SHACL shape: ${page.label}`;
     this.panel.webview.html = renderShapePage(page,
-      { nonce: crypto.randomBytes(16).toString('base64'), packageUri: this.current.packageUri });
+      { nonce: crypto.randomBytes(16).toString('base64'), packageUri: this.current.packageUri,
+        hideComponents: readonly.state.hidden });
   }
 
   /**
@@ -756,6 +760,7 @@ async function pickShape(client, packageUri) {
 function register(context, clientHolder, session) {
   const pages = new ShapePages(clientHolder);
   context.subscriptions.push(
+    readonly.onDidChange(() => pages.panel && pages.current && pages.render()),
     vscode.commands.registerCommand('semforge.openShapePage', async (node, options) => {
       const client = clientHolder.client;
       const packageUri = (node && node.packageUri) || session.uri;

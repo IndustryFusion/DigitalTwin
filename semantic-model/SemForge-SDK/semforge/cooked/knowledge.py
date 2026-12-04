@@ -928,7 +928,8 @@ def add_entity_type(package, name, parent):
 
     It lands in the file that declares its parent, which is where a reader will
     look for it, and it takes its parent's namespace: a subclass of
-    `base_entities:Machine` belongs in base_entities.
+    `base_entities:Machine` belongs in base_entities. A parent a component
+    declares is read-only: the subclass lands in the package's own knowledge.
     """
     from .choices import entity_types
 
@@ -953,13 +954,18 @@ def add_entity_type(package, name, parent):
             f'{parent} is not an entity type in this package. '
             f'Known: {", ".join(entry.term for entry in known)}')
 
+    index = package.index('knowledge')
+    path = index.file_for(URIRef(chosen.iri)) or package.sources['knowledge']
     namespace = _namespace_of(chosen.iri)
+    if package.component_of(path) is not None:
+        # A subclass of a component's class is the package's own statement
+        # (semforge-sdk/components-editor): never written into the component,
+        # and named in the package's namespace, not the component's.
+        path = package.sources['knowledge']
+        namespace = _own_namespace(package)
     iri = URIRef(namespace + local_name)
     if (iri, None, None) in package.knowledge:
         raise PackageError(f'{local_name} is already declared')
-
-    index = package.index('knowledge')
-    path = index.file_for(URIRef(chosen.iri)) or package.sources['knowledge']
     with open(path, encoding='utf-8') as handle:
         text = handle.read()
 
@@ -978,6 +984,25 @@ def add_entity_type(package, name, parent):
     return {'iri': str(iri), 'term': model_term(package, iri),
             'label': local_name, 'parent': chosen.term,
             'file': path, 'line': line}
+
+
+def _own_namespace(package):
+    """The namespace of the package's own entity types: its own root's, else
+    the `...Entities` namespace kms.yaml names (as `semforge init` writes it)."""
+    from ..package.config import read as read_config
+    from .choices import entity_roots
+
+    index = package.index('knowledge')
+    for root in entity_roots(package):
+        where = index.file_for(URIRef(root))
+        if where and package.component_of(where) is None:
+            return _namespace_of(root)
+    namespaces = (read_config(package.path) or {}).get('namespaces') or {}
+    found = [str(value) for name, value in namespaces.items() if str(name).endswith('Entities')]
+    if len(found) == 1:
+        return found[0]
+    raise PackageError("a new type beneath a component's class is named in the package's own "
+                       'namespace: name it in kms.yaml (namespaces: <name>Entities: <IRI>)')
 
 
 def _namespace_of(iri):

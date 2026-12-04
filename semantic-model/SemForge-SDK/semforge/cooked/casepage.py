@@ -270,7 +270,12 @@ def _attach(rows, holder):
     attributes = [c for c in holder.get('children', []) if c.get('kind') == 'attribute']
     seen = {}
     for row in rows:
-        node = next((a for a in attributes
+        # A row the package added to a component's entity is joined to the
+        # tree row of the file it is written in (components: _compose).
+        written = row.get('file') or holder.get('file')
+        pool = [a for a in attributes if not written or not a.get('file')
+                or os.path.abspath(a['file']) == os.path.abspath(written)] or attributes
+        node = next((a for a in pool
                      if [s for s in a.get('attributePath', []) if isinstance(s, str)][-1:]
                      == [row['term']]), None)
         if node is None:
@@ -371,12 +376,63 @@ def _model_files(package, report):
         files.append({'role': 'model', 'path': os.path.abspath(path),
                       'relative': os.path.relpath(path, package.path), 'sharedBy': [],
                       'cards': _cards(path, 'model', [], violations)})
+    if getattr(package, 'components', None):
+        _compose_cards(package, files)
     # What is about an attribute the entity does not carry: on its card.
     for card in (c for f in files for c in f['cards']):
         for (resource, attribute) in list(violations):
             if resource == card['id']:
                 card['violations'].extend(violations.pop((resource, attribute)))
     return files
+
+
+def _compose_cards(package, files):
+    """Cards composed as the Model tree composes entities (examples._compose):
+    an entity the package extends shows on its component's card AND on the
+    package's own, the component's rows read-only (`origin`), the package's
+    editable, each row keeping the file and line it is written at. A card only
+    a component writes is read-only as a whole."""
+    import copy
+
+    theirs, ours = {}, {}
+    for file in files:
+        component = package.component_of(file['path'])
+        for card in file['cards']:
+            if component is not None:
+                card['origin'] = component.name
+                for row in card['attributes']:
+                    _origin(row, component.name, card['file'])
+                theirs.setdefault(card['id'], []).append(card)
+            else:
+                ours.setdefault(card['id'], []).append(card)
+    for key, own_cards in ours.items():
+        if key not in theirs:
+            continue
+        base = [row for card in theirs[key] for row in card['attributes']]
+        added = []
+        for card in own_cards:
+            for row in card['attributes']:
+                row['file'] = card['file']
+                row['added'] = True
+            added.extend(card['attributes'])
+        names = ', '.join(sorted({card['origin'] for card in theirs[key]}))
+        for card in own_cards:
+            card['attributes'] = copy.deepcopy(base) + card['attributes']
+            card['extends'] = names
+        for card in theirs[key]:
+            card['attributes'] = card['attributes'] + copy.deepcopy(added)
+            card['origin'] = ''               # composed: no longer only theirs
+            # `extended`, too: the marking on the way out (editor/composed.py)
+            # takes a card without either for the component's, from its file.
+            card['extended'] = names
+            card['extendedBy'] = True
+
+
+def _origin(row, origin, file):
+    row['origin'] = origin
+    row['file'] = file
+    for child in row.get('children') or []:
+        _origin(child, origin, file)
 
 
 def located_violations(package, report):

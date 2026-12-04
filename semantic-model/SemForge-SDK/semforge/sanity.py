@@ -466,13 +466,16 @@ def _message_checks(package):
         if not wrong:
             continue
         try:
-            bodies, text, path = _bodies(package, shape)
+            bodies = _bodies(package, shape)
         except Exception:                          # noqa: BLE001 -- not written in this package
             continue
+        index = package.index('shapes')
+        first = index.block_for(shape)[0]
         for query, message, problem in wrong:
-            at = None
-            for kind, body in bodies:
+            at, text, path = None, index.source_of(first), first
+            for kind, body, text_of, path_of in bodies:
                 if kind == 'constraint' and _literal(body.parameter('sh:select')[2]) == query:
+                    text, path = text_of, path_of
                     at = next((start for start, _, token in _messages(text, body)
                                if token and _literal(token) == message),
                               body.parameter('sh:select')[0] if not message else None)

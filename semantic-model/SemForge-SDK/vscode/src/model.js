@@ -27,6 +27,7 @@
 
 const path = require('path');
 const vscode = require('vscode');
+const readonly = require('./readonly');
 
 const { Clipboard } = require('./clipboard');
 const { askDatasetId } = require('./datasetid');
@@ -397,6 +398,10 @@ class ModelTreeProvider {
       .includes(raw.kind);
     if (raw.kind === 'group' && raw.label === 'Tests') {
       item.contextValue = 'testsGroup';      // New suite… / New test case… on it
+    } else if (raw.kind === 'entity' && raw.component) {
+      // A component's entity is read-only: added to (Add attribute…), copied,
+      // looked at -- never edited or removed.
+      item.contextValue = 'componentEntity';
     } else if (!raw.editable) {
       item.contextValue = holdsValue
         ? 'attributeReadOnly'
@@ -501,12 +506,12 @@ class ModelTreeProvider {
     // surprising thing for a single click to do -- and it replaced the one
     // thing a click should do, which is show you the row in the file. Editing
     // is the inline pencil and the context menu.
-    return search.decorate(item, raw);
+    return readonly.mark(search.decorate(item, raw), raw, node.key);
   }
 
   async getChildren(node) {
     if (node) {
-      return (node.raw.children || []).map((child, position) => {
+      return (node.raw.children || []).filter(readonly.visible).map((child, position) => {
         const key = keyOf(child, node.key, position);
         this.parents.set(key, node);
         return this.wrap(child, key);
@@ -548,7 +553,8 @@ class ModelTreeProvider {
     // knowledge view asks for an entity by id, and that entity usually sits
     // inside a suite nobody has opened yet.
     this.rawRoots = result.roots || [];
-    return this.rawRoots.map((raw, position) =>
+    readonly.seen(this.rawRoots, this.uri);
+    return this.rawRoots.filter(readonly.visible).map((raw, position) =>
       this.wrap(raw, keyOf(raw, '', position)));
   }
 }

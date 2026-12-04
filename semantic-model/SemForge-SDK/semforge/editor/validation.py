@@ -174,11 +174,23 @@ def verdicts_for(root):
         pass
     found = service().get(root)
     # Verdicts from the disk cache bring no notification: the first time a
-    # page asks for them, the Problems panel gets them too.
+    # page asks for them, the Problems panel gets them too. Thread-safe: the
+    # views that ask run in worker threads (protocol.THREADED).
     if found[1].state == 'ready' and root not in _offered and _loop is not None:
         _offered.add(root)
-        _loop.call_soon(_republish, root)
+        _loop.call_soon_threadsafe(_republish, root)
     return found
+
+
+def remember_loop():
+    """Keep the event loop the requests run on, from a request that runs on
+    it: a view answered in a worker thread cannot find it, and the worker's
+    notification that the verdicts are in needs it."""
+    global _loop
+    try:
+        _loop = asyncio.get_running_loop()
+    except RuntimeError:
+        pass
 
 
 def verdict_page(root, key, build):

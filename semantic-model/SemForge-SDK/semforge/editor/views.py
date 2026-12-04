@@ -135,6 +135,8 @@ def _serialise_example(node):
         'datasets': list(node.datasets),
         'attributePath': list(node.attribute_path), 'file': node.file,
         'entityType': node.entity_type,
+        'component': getattr(node, 'component', ''),
+        'origin': getattr(node, 'origin', ''),
         # Which cases include this file. The row is editable either way; this is
         # what lets the edit say how far it reaches before making it.
         'sharedBy': list(node.shared_by),

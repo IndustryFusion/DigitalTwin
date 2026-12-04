@@ -364,6 +364,10 @@ function activate(context) {
   deleteProject.register(context, clientHolder, session, refreshAll);
   // Rescan and delete the per-package cache of what the views show.
   projectCache.register(context, clientHolder, session, refreshAll);
+  // Components: add, update, remove; assemble into one package.
+  require('./components').register(context, clientHolder, session, refreshAll);
+  // What components contribute: dimmed, or hidden (Hide components).
+  require('./readonly').register(context, refreshAll);
   // One page per entity type, in the editor area: read there, find in the trees.
   const typeViews = typePages.register(context, clientHolder, session);
   // One page per vocabulary class: its values, their uses, and their care.

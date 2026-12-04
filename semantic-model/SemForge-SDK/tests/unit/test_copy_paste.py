@@ -1378,7 +1378,9 @@ def test_the_menus_and_the_keys():
     assert keys['semforge.copySubtree'] == ('ctrl+shift+c', 'cmd+shift+c', when)
     assert keys['semforge.pasteEntity'] == ('ctrl+v', 'cmd+v', when)
     rows = {m['command']: m['when'] for m in contributes['menus']['view/item/context']}
-    assert rows['semforge.copyEntity'] == rows['semforge.copySubtree'] == 'view == semforgeModel && viewItem == entity'
+    # A component's entity (componentEntity) is read-only, and copied all the same.
+    assert rows['semforge.copyEntity'] == rows['semforge.copySubtree'] == \
+        'view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/'
     assert rows['semforge.pasteEntity'].endswith('&& semforge.canPaste')
     for kind in ('example', 'entity', 'include', 'type', 'exampleEditable', 'exampleDataset', 'exampleSeries',
                  'attributeReadOnly'):

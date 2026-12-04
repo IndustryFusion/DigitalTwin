@@ -242,9 +242,9 @@ def remove_entity(package, entity_id, file=None, position=None, digest=None, che
     assert something on it, and all that use the file; and, when the file could
     not be read as a graph (its context is not to be had), why.
     """
-    from .examples import _target_file
+    from .examples import _writable_file
 
-    source = os.path.abspath(_target_file(package, file))
+    source = os.path.abspath(_writable_file(package, file))
     uses, model = _allowed(package, source)
     documents, text = _read(source)
     name = os.path.basename(source)
@@ -309,9 +309,9 @@ def remove_subtree(package, entity_id, file=None, digest=None, check=False, plan
     `pointing` the entities they are taken from; `unread`, when a context
     could not be had, why -- ids under it are compared as written.
     """
-    from .examples import _target_file, copy_entities
+    from .examples import _writable_file, copy_entities
 
-    source = os.path.abspath(_target_file(package, file))
+    source = os.path.abspath(_writable_file(package, file))
     uses, model = _allowed(package, source)
     documents, text = _read(source)
     name = os.path.basename(source)

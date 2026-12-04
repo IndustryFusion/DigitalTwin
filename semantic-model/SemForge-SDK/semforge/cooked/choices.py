@@ -149,6 +149,49 @@ def entity_root(package):
     return max(ancestors, key=lambda c: len(_descendants(package.knowledge, c)))
 
 
+def entity_roots(package):
+    """Every root of the entity hierarchy: the package's, then each
+    component's -- a component brings its own entity types (the OPC UA
+    package's descend from none of a new package's). Each is the root its
+    package declares, else the common ancestor of the classes its OWN shapes
+    target that no root before it covers. The package's own comes first."""
+    components = getattr(package, 'components', None) or []
+    if not components:
+        first = entity_root(package)
+        return [first] if first is not None else []
+    from ..validate.shapes import class_targets, node_shapes
+
+    index = package.index('shapes')
+    targets = {}                                  # component name or None -> classes
+    for shape in node_shapes(package.shapes):
+        path, _ = index.block_for(shape)
+        component = package.component_of(path) if path else None
+        targets.setdefault(component.name if component is not None else None, set()).update(
+            class_targets(package.shapes, shape))
+    roots = []
+    for name, declared in [(None, declared_entity_root(package.path))] + \
+            [(c.name, declared_entity_root(c.root)) for c in components]:
+        if declared is None:
+            covered = set()
+            for root in roots:
+                covered |= _descendants(package.knowledge, root)
+            declared = _common_ancestor(package.knowledge, targets.get(name, set()) - covered)
+        if declared is not None and declared not in roots:
+            roots.append(declared)
+    return roots
+
+
+def _common_ancestor(graph, targets):
+    """The most specific class above every one of `targets`, or None."""
+    ancestors = None
+    for target in targets:
+        chain = _ancestors(graph, target)
+        ancestors = chain if ancestors is None else (ancestors & chain)
+    if not ancestors:
+        return None
+    return max(ancestors, key=lambda c: len(_descendants(graph, c)))
+
+
 def _ancestors(graph, cls):
     found = {cls}
     pending = [cls]
@@ -201,14 +244,16 @@ def classify_classes(package):
             if isinstance(node, URIRef) and str(node) not in EXCLUDED:
                 declared.add(node)
 
-    root = entity_root(package)
-    if root is None:
+    roots = entity_roots(package)
+    if not roots:
         return [], sorted(declared, key=str), None
 
-    entities = _descendants(package.knowledge, root) & declared
-    entities.add(root)
+    entities = set()
+    for root in roots:
+        entities |= _descendants(package.knowledge, root) & declared
+        entities.add(root)
     knowledge = declared - entities
-    return sorted(entities, key=str), sorted(knowledge, key=str), root
+    return sorted(entities, key=str), sorted(knowledge, key=str), roots[0]
 
 
 @dataclass(frozen=True)
@@ -269,6 +314,7 @@ def _entity_types(package):
     entities, _, root = classify_classes(package)
     if root is None:
         return (), None
+    roots = set(entity_roots(package))
 
     by_target = {}
     for shape in node_shapes(package.shapes):
@@ -293,7 +339,7 @@ def _entity_types(package):
             parent=model_term(package, parents[0]) if parents else '',
             shape=term_for(package.shapes, judging[0]) if judging else '',
             instances=len(set(package.model.subjects(RDF.type, cls))),
-            is_root=(cls == root)))
+            is_root=(cls == root or (not parents and cls in roots))))
     found.sort(key=lambda entry: entry.label)
     return tuple(found), str(root)
 

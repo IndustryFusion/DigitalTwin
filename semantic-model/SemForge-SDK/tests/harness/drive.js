@@ -174,6 +174,7 @@ const stub = {
         } }))
   },
   window: {
+    registerFileDecorationProvider: () => ({ dispose: noop }),
     // The provider is kept aside, not on the view: `seen` is printed as JSON.
     createTreeView: (id, options) => (providers[id] = (options || {}).treeDataProvider,
                                       seen.views[id] = {
@@ -417,6 +418,7 @@ const stub = {
   TextEditorRevealType: { InCenter: 2 }, SymbolKind: { Class: 4 },
   StatusBarAlignment: { Left: 1, Right: 2 },
   MarkupKind: { Markdown: 'markdown' },
+  FileDecoration: class { constructor(b, t, c) { this.badge = b; this.tooltip = t; this.color = c; } },
   Uri: {
     file: (p) => ({ scheme: 'file', path: p, fsPath: p, toString: () => 'file://' + p }),
     from: (parts) => ({ scheme: parts.scheme, path: parts.path || '', query: parts.query || '',

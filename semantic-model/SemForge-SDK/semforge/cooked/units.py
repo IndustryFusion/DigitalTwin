@@ -288,13 +288,13 @@ def set_unit_code(package, entity_id, attribute_path, dataset_id, code, file=Non
     """Set (or, with no code, remove) the unitCode of one instance -- every
     observation of its datasetId, since they are one instance."""
     from .examples import (DEFAULT_DATASET, _group_by_dataset, _instances_at,
-                           _read_document, _target_file, _write)
+                           _read_document, _writable_file, _write)
 
     code = str(code or '').strip()
     if code and find_unit(package, code) is None:
         raise PackageError(f'{code}: not a unit this package knows -- add it as one '
                            f'of its own first (New unit…)')
-    source = _target_file(package, file)
+    source = _writable_file(package, file)
     text, document, entities = _read_document(source)
     holder, key, instances = _instances_at(entities, entity_id, attribute_path)
     groups = _group_by_dataset(instances)
