@@ -19,7 +19,7 @@ LINTER := python3 -m flake8
 PIP := pip
 HELM_DIR := ../../helm/charts/shacl
 NAMESPACE := iff
-TOLINT := nodeset2owl.py owl2instances.py owl2kms.py lib/kms_package.py nodeset-dump.py validate.py start_fuseki.py extractIffBindings.py owl2vt.py virtual_type_stats.py check_consistency.py lib/nodesetparser.py lib/utils.py lib/shacl.py lib/entity.py lib/jsonld.py lib/bindings.py lib/owlbuilder.py
+TOLINT := tests/kms-packages/check_pumps_units.py nodeset2owl.py owl2instances.py owl2kms.py lib/kms_package.py nodeset-dump.py validate.py start_fuseki.py extractIffBindings.py owl2vt.py virtual_type_stats.py check_consistency.py lib/nodesetparser.py lib/utils.py lib/shacl.py lib/entity.py lib/jsonld.py lib/bindings.py lib/owlbuilder.py
 PYTEST := python3 -m pytest
 
 
@@ -52,9 +52,11 @@ kms-packages:
 # members (Activity, UtilityName of the prognoses), which the shapes rightly report.
 KMS_VALIDATED := opcua-pumps opcua-simple
 
-# OPC UA Properties are followed (openspec gh-1136-properties-by-default): an analog variable of the pump package
-# carries its EngineeringUnits in its shape, and entities.ttl declares no sub-attribute.
-PROPERTIES_CHECK := tests/kms-packages/pumps-engineering-units.query
+# OPC UA Properties are followed (openspec gh-1136-properties-by-default), and the EngineeringUnits of a variable
+# are its attribute's unitCode (openspec gh-1276-opcua-unit-code): the pump package requires unitCode "KEL" on the
+# analog variable pumps:hasMotorTemperature, its model carries it, the Property pumps:hasKindOfQuantity is a
+# sub-attribute, and neither the shapes nor the instances nor the entities mention opcua:hasEngineeringUnits.
+UNITS_CHECK := tests/kms-packages/check_pumps_units.py
 
 kms-packages-check:
 	for entry in $(KMS_EXAMPLES); do \
@@ -63,12 +65,7 @@ kms-packages-check:
 	for package in $(KMS_VALIDATED); do \
 		$(SEMFORGE) validate "$(KMS_OUT)/$$package" || exit 1; \
 	done
-	$(PYTHON) tests/owl2instances/query.py "$(KMS_OUT)/opcua-pumps/shacl.ttl" $(PROPERTIES_CHECK) | grep -qx True || \
-		{ echo "opcua-pumps: no opcua:hasEngineeringUnits on pumps:hasMotorTemperature, see $(PROPERTIES_CHECK)" >&2; \
-		exit 1; }
-	! grep -q 'hasEngineeringUnits' "$(KMS_OUT)/opcua-pumps/knowledge/entities.ttl" || \
-		{ echo "opcua-pumps: entities.ttl declares the sub-attribute opcua:hasEngineeringUnits, only the shapes do" >&2; \
-		exit 1; }
+	$(PYTHON) $(UNITS_CHECK) "$(KMS_OUT)/opcua-pumps"
 
 test:
 	${PYTEST} tests --cov=lib . --cov-fail-under=80
