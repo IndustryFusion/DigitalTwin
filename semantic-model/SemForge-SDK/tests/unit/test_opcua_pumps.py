@@ -171,3 +171,55 @@ def test_on_the_whole_package_new_test_takes_seconds_not_ten(tmp_path):
     _rows(package, MEASURED[0])                    # the page the click comes from
     _timed(package, MEASURED[0], 'warm up')
     assert _timed(package, MEASURED[0], 'timed') < 3.0
+
+
+# --- the unit of an analog variable (openspec gh-1276-opcua-unit-code) ----------------
+
+UNIT_CODE = 'https://uri.etsi.org/ngsi-ld/unitCode'
+MOTOR_TEMPERATURE = PUMP + 'hasMotorTemperature'
+GENERATED = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'kms',
+                                         'opcua-pumps'))
+
+
+def _motor_temperature(package):
+    return next(r for r in _rows(package, PUMP + 'DriveMeasurementsType')
+                if r['label'] == 'hasMotorTemperature')
+
+
+def test_the_unit_rule_as_the_opcua_tools_write_it(tmp_path):
+    """owl2instances writes the unit of pumps:hasMotorTemperature as the
+    nested [ sh:path ngsi-ld:unitCode ; sh:in ( "KEL" ) ; sh:minCount 1 ],
+    serialized by rdflib: SemForge lists KEL as its unit, a required one."""
+    from rdflib import BNode, Graph, Literal, URIRef
+    from rdflib.collection import Collection
+    from rdflib.namespace import SH
+
+    from semforge.package import load
+
+    package = _copy(tmp_path)
+    shapes_file = package.sources['shapes']
+    shapes = Graph().parse(shapes_file, format='turtle')
+    shape = next(shapes.subjects(SH.targetClass, URIRef(PUMP + 'DriveMeasurementsType')))
+    variable = next(p for p in shapes.objects(shape, SH.property)
+                    if (p, SH.path, URIRef(MOTOR_TEMPERATURE)) in shapes)
+    unit, codes = BNode(), BNode()
+    shapes.add((variable, SH.property, unit))
+    shapes.add((unit, SH.path, URIRef(UNIT_CODE)))
+    shapes.add((unit, SH.minCount, Literal(1)))
+    Collection(shapes, codes, [Literal('KEL')])
+    shapes.add((unit, SH['in'], codes))
+    shapes.serialize(shapes_file, format='turtle')
+
+    row = _motor_temperature(load(str(tmp_path / 'opcua-pumps')))
+    assert (row['units'], row['unitRequired']) == (['KEL'], True)
+
+
+@pytest.mark.skipif(not os.environ.get('SEMFORGE_OPCUA_KMS') and not os.path.isdir(GENERATED),
+                    reason='no generated opcua-pumps package: make kms-packages in semantic-model/opcua, '
+                           'or SEMFORGE_OPCUA_KMS naming one')
+def test_the_generated_package_lists_kel_as_the_unit_of_the_motor_temperature():
+    from semforge.package import load
+
+    package = load(os.environ.get('SEMFORGE_OPCUA_KMS') or GENERATED)
+    row = _motor_temperature(package)
+    assert (row['units'], row['unitRequired']) == (['KEL'], True)
