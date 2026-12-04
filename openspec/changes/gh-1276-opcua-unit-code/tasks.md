@@ -41,7 +41,7 @@
   - the model re-written with `CEL` and an older observation time raises one `In` violation;
   - a `unitCode` removed in the broker raises the count violation;
   - an attribute delete and an entity delete, each re-created without a unit and observed after the delete, raise the count violation;
-  - loading a model with `KEL` raises no alert (the alert topic is watched from before the load);
+  - loading a model with `KEL` settles without an open unit alert;
   - two datasetIds are kept apart;
   - after the validation state is emptied and the broker re-snapshots, the unit row and the violations are the same.
 - [ ] 3.7 Run `make test-pyshacl-compare` and `make test-opcua-shapes` with the regenerated packages. Verified by 0 missed / 0 extra and all shapes compiling.

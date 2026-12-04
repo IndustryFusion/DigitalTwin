@@ -505,3 +505,22 @@ WHERE {
 }
 GROUP BY $this
 """ ] .
+
+# ------------------------------------------------------------- unitCode
+# The unit rule of an attribute, in the form the OPC UA tools and SemForge
+# write it for a variable whose EngineeringUnits are a UN/CEFACT unit (#1276):
+# the NGSI-LD unitCode of hasE2ETemperature is required, from the allowed
+# codes (KEL: kelvin). It is checked on the unitCode sub-attribute row the
+# debezium bridge emits under the attribute (shacl2flink/unit-codes): no row
+# is a count violation, another code an In violation, one per attribute
+# instance. The attribute itself has no count, so an entity without it raises
+# nothing. test-shacl-flink-unitcode asserts on it.
+:E2EUnitMachineShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EUnitMachine ;
+    sh:property [ sh:path iffBaseEntities:hasE2ETemperature ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ,
+                [ sh:path ngsild:unitCode ;
+                    sh:in ( "KEL" ) ;
+                    sh:minCount 1 ] ] .

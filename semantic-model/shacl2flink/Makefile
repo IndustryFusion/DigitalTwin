@@ -322,6 +322,10 @@ test-full-flink-deployment:
 # "deleting an entity closes its alert", which is the property operators
 # depend on.
 #
+# test-shacl-flink-unitcode checks the unit rule of an attribute (#1276)
+# through Scorpio, live values in iff.ngsild.attributes and Alerta, and again
+# after its own `make shacl-resync REPLACE=fresh`.
+#
 # test-shacl-flink-resync runs last: it runs `make shacl-resync` without and
 # with REPLACE=fresh against the same deployment and checks the alerts after
 # each, and leaves the deployment for the teardown.
@@ -346,7 +350,7 @@ endif
 		if [ $$rc -eq 0 ]; then \
 			ln -fs ../../../../test/bats/lib tests/bats/lib || echo 'Bats framework not installed'; \
 			( cd tests/bats && bats test-shacl-flink-ladder test-shacl-flink-shared-joins test-shacl-flink-e2e test-shacl-flink-scorpio-e2e \
-				test-shacl-flink-resync ) || rc=1; \
+				test-shacl-flink-unitcode test-shacl-flink-resync ) || rc=1; \
 			echo "the platform watchdog with the validation deployed"; \
 			VALIDATION_DEPLOYED=true bats $(CURDIR)/../../test/bats/test-jobs/platform-watchdog.bats || rc=1; \
 			rm -f tests/bats/lib; \
