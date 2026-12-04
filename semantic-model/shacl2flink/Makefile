@@ -1,6 +1,21 @@
 # The KMS package to build from: kms/default links to the one used when none
 # is named (openspec gh-939-kms-package). `make KMS=../kms/<name>` picks another.
 KMS ?= ../kms/default
+# A package with components (format 2) is built from its assembled form: the
+# SemForge SDK resolves its components and overrides into a plain package
+# (assemble_kms.sh, again only when the package changed), and KMS names that.
+# Only such a package needs the SDK (`make setup` installs it).
+SEMFORGE ?= semforge
+# Where KMS came from, before the assembled form replaces it: shacl-resync
+# refuses a KMS given on the command line.
+KMS_ORIGIN := $(origin KMS)
+ifeq ($(shell grep -qs '^components:' $(KMS)/kms.yaml && echo yes),yes)
+KMS_PACKAGE := $(KMS)
+override KMS := $(shell bash ./assemble_kms.sh '$(KMS_PACKAGE)' '$(SEMFORGE)')
+ifeq ($(KMS),)
+$(error $(KMS_PACKAGE) has components and could not be assembled; is the SemForge SDK installed (make setup)?)
+endif
+endif
 SHACL:= $(KMS)/shacl.ttl
 KNOWLEDGE := $(KMS)/knowledge.ttl
 MODEL := $(KMS)/model-instance.jsonld
@@ -115,6 +130,9 @@ lint: requirements-dev.txt
 
 setup: requirements.txt setup-dev
 	$(PIP) install -r requirements.txt
+	# The SemForge SDK, for packages with components (assemble_kms.sh). It pins
+	# the same RDF stack as requirements.txt.
+	$(PIP) install -e ../SemForge-SDK
 	echo ".headers on" > ~/.sqliterc
 	echo ".mode column" >> ~/.sqliterc
 	echo ".load /usr/lib/sqlite3/pcre2.so" >> ~/.sqliterc
@@ -165,6 +183,12 @@ test-sqlite-update:
 test-kms:
 	@echo Test different kms setups
 	cd tests/sql-tests && bash tests.sh
+
+# A package with components builds from its assembled form: one built on
+# kms/example, with an override and a rule of its own (tests/components).
+test-components:
+	@echo Test a package with components
+	bash tests/components/test.sh
 
 
 # Compile every shape the OPC UA generator emits. The kms-constraints fixtures
@@ -242,8 +266,8 @@ RESTORE_FROM ?=
 # The resync works on the deployed package. A KMS= on its command line would
 # suggest it switches to that package, which it doesn't: it refuses (#1195).
 shacl-resync:
-	@if [ "$(origin KMS)" = "command line" ]; then \
-		echo "shacl-resync works on the deployed package and takes no KMS. To deploy another package: make flink-deploy KMS=$(KMS)" >&2; \
+	@if [ "$(KMS_ORIGIN)" = "command line" ]; then \
+		echo "shacl-resync works on the deployed package and takes no KMS. To deploy another package: make flink-deploy KMS=$(or $(KMS_PACKAGE),$(KMS))" >&2; \
 		exit 2; \
 	fi
 	NAMESPACE=$(NAMESPACE) REPLACE=$(REPLACE) RESTORE_FROM=$(RESTORE_FROM) ./shacl_resync.sh
@@ -424,4 +448,4 @@ fuseki-undeploy-kms:
 clean:
 	@rm -rf $(OUTPUTDIR) merged-kms
 
-.PHONY: clean restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare
+.PHONY: clean restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
