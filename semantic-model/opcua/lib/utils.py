@@ -47,7 +47,9 @@ WARNSTR = {
     'non_reached_nodes': "NON_REACHED_NODES",
     'ambiguous path match': "AMBIGUOUS_PATH_MATCH",
     'interface_not_subtype_of_interfacetype': "INTERFACE_NOT_SUBTYPE_OF_INTERFACETYPE",
-    'deep_declaration_additions': "DEEP_DECLARATION_ADDITIONS"
+    'deep_declaration_additions': "DEEP_DECLARATION_ADDITIONS",
+    'no_unit_code': "NO_UNIT_CODE",
+    'instance_unit_without_code': "INSTANCE_UNIT_WITHOUT_CODE"
 }
 
 NULL_IRI = URIRef('urn:ngsi-ld:null')
@@ -195,6 +197,142 @@ def is_iri(iri):
     # Accepts only if the string starts with 'urn:', 'http://', or 'https://'
     iri_str = str(iri)
     return iri_str.startswith("urn:") or iri_str.startswith("http://") or iri_str.startswith("https://")
+
+
+# The unit codes of OPC UA EngineeringUnits (openspec gh-1276-opcua-unit-code). OPC 10000-8 maps the UN/CEFACT
+# common code into EUInformation.UnitId, one ASCII character per byte, most significant first.
+UNECE_UNITS_NAMESPACE = 'http://www.opcfoundation.org/UA/units/un/cefact'
+UNIT_OTHER_NAMESPACE = 'another namespace'
+UNIT_NO_UNIT_ID = 'no unit id'
+UNIT_INVALID_UNIT_ID = 'invalid unit id'
+# UN/CEFACT Recommendation 20: a common code has two or three characters
+UNIT_CODE_PATTERN = re.compile(r'[A-Z0-9]{2,3}')
+
+
+def decode_unece_unit_id(unit_id):
+    """Decode an EUInformation.UnitId into its UN/CEFACT common code (e.g. 4932940 = 0x4B454C = "KEL").
+
+    Returns:
+        (code, None) for a valid code; (None, UNIT_NO_UNIT_ID) for no unit id (none, or -1, which OPC UA defines
+        as "no unit id available"); (None, UNIT_INVALID_UNIT_ID) for any other value: zero, other negatives, more
+        than three bytes, or characters outside [A-Z0-9].
+    """
+    if unit_id is None:
+        return None, UNIT_NO_UNIT_ID
+    if isinstance(unit_id, bool):
+        return None, UNIT_INVALID_UNIT_ID
+    if isinstance(unit_id, str) and re.fullmatch(r'-?[0-9]+', unit_id.strip()):
+        unit_id = int(unit_id)
+    if not isinstance(unit_id, int):
+        return None, UNIT_INVALID_UNIT_ID
+    if unit_id == -1:
+        return None, UNIT_NO_UNIT_ID
+    if unit_id <= 0 or unit_id > 0xFFFFFF:
+        return None, UNIT_INVALID_UNIT_ID
+    code = ''.join(chr(byte) for byte in unit_id.to_bytes(3, 'big').lstrip(b'\x00'))
+    if not UNIT_CODE_PATTERN.fullmatch(code):
+        return None, UNIT_INVALID_UNIT_ID
+    return code, None
+
+
+def _strip_json_prefixes(value):
+    """EUInformation as nodeset2owl writes it has keys like "xsd:Body"; drop the prefixes."""
+    if isinstance(value, dict):
+        return {key.split(':')[-1]: _strip_json_prefixes(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [_strip_json_prefixes(val) for val in value]
+    return value
+
+
+def unit_code_from_euinformation(value):
+    """The UN/CEFACT common code of an EUInformation: the structure, the ExtensionObject holding it, or its JSON.
+
+    Returns:
+        (code, None, None) for a UN/CEFACT unit with a valid UnitId, (None, kind, detail) for a unit without a code,
+        where kind is UNIT_OTHER_NAMESPACE, UNIT_NO_UNIT_ID or UNIT_INVALID_UNIT_ID, and (None, None, None) when
+        there is no value: no unit at all.
+    """
+    if value is None:
+        return None, None, None
+    if isinstance(value, (str, Literal)):
+        try:
+            value = json.loads(str(value))
+        except ValueError:
+            return None, UNIT_INVALID_UNIT_ID, 'the value is no EUInformation'
+    value = _strip_json_prefixes(value)
+    if not isinstance(value, dict):
+        return None, UNIT_INVALID_UNIT_ID, 'the value is no EUInformation'
+    euinformation = value
+    if 'Body' in value:
+        euinformation = value['Body']
+        if isinstance(euinformation, dict):
+            euinformation = euinformation.get('EUInformation', euinformation)
+    elif 'EUInformation' in value:
+        euinformation = value['EUInformation']
+    if not isinstance(euinformation, dict):
+        return None, UNIT_INVALID_UNIT_ID, 'the value is no EUInformation'
+    if not euinformation:
+        return None, None, None  # an empty structure, the default of a value: no unit
+    namespace = euinformation.get('NamespaceUri')
+    if namespace is None or str(namespace).rstrip('/') != UNECE_UNITS_NAMESPACE:
+        return None, UNIT_OTHER_NAMESPACE, f'the unit namespace {namespace} is not UN/CEFACT'
+    unit_id = euinformation.get('UnitId')
+    code, kind = decode_unece_unit_id(unit_id)
+    if code is None:
+        return None, kind, f'the UnitId {unit_id} encodes no UN/CEFACT common code'
+    return code, None, None
+
+
+def get_unit_code(g, varnode, opcuans, basens):
+    """The unit of the variable `varnode`: its EngineeringUnits Property, decoded as unit_code_from_euinformation
+    does. (None, None, None) if the variable has no EngineeringUnits, or none with a value."""
+    for eunode in g.objects(varnode, opcuans['hasEngineeringUnits']):
+        value = next(g.objects(eunode, basens['hasValue']), None)
+        if value is not None:
+            return unit_code_from_euinformation(value)
+    return None, None, None
+
+
+class UnitCodeReporter:
+    """Reports the units which give no unitCode: once per kind (another namespace, no unit id, invalid unit id),
+    and every instance whose own unit has no code where its type requires one."""
+
+    def __init__(self):
+        self.reported = set()
+
+    def no_code(self, kind, node, detail):
+        """Warn once per kind that a unit gives no unitCode."""
+        if kind is None or kind in self.reported:
+            return
+        self.reported.add(kind)
+        print_warning('no_unit_code', f"The EngineeringUnits of {node} give no NGSI-LD unitCode ({kind}: {detail}). "
+                      f"Further units without a code for this reason ({kind}) are not reported.")
+
+    def instance_unit(self, own, required, instance, variable):
+        """The unitCode of an instance's variable.
+
+        Args:
+            own: (code, kind, detail) of the variable's own EngineeringUnits (get_unit_code)
+            required: the code the nearest declaration of the variable requires, or None
+            instance: id of the instance (entity), for the warning
+            variable: name of the variable (attribute), for the warning
+
+        Returns:
+            The own code if the variable has a unit of its own, else the required one. An own unit without a code
+            gives None: it is never replaced by the type's, so validation reports it.
+        """
+        code, kind, detail = own
+        if code is not None:
+            return code
+        if kind is None:
+            return required
+        if required is not None:
+            print_warning('instance_unit_without_code', f"{instance}: the variable {variable} has a unit without a "
+                          f"UN/CEFACT code ({kind}: {detail}), but its type requires the unit {required}. It gets "
+                          "no unitCode, and validation reports it.")
+        else:
+            self.no_code(kind, variable, detail)
+        return None
 
 
 def print_warning(dictid, message):

@@ -282,30 +282,11 @@
                 "type": "Property",
                 "value": "temperature"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4932940,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "K"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "kelvin"
-                            }
-                        }
-                    }
-                }
-            },
             "opcua:hasDefinition": {
                 "type": "Property",
                 "value": ""
-            }
+            },
+            "unitCode": "KEL"
         },
         "pumps:hasMotorVoltage": {
             "type": "Property",
@@ -321,30 +302,11 @@
                 "type": "Property",
                 "value": ""
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5655636,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "V"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "volt"
-                            }
-                        }
-                    }
-                }
-            },
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "voltage"
-            }
+            },
+            "unitCode": "VLT"
         },
         "pumps:hasEnergyConsumption": {
             "type": "Property",
@@ -356,26 +318,6 @@
                 "type": "JsonProperty",
                 "json": {}
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4869973,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "J"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "joule"
-                            }
-                        }
-                    }
-                }
-            },
             "opcua:hasDefinition": {
                 "type": "Property",
                 "value": ""
@@ -383,7 +325,8 @@
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "energy"
-            }
+            },
+            "unitCode": "JOU"
         },
         "pumps:hasFrequency": {
             "type": "Property",
@@ -399,56 +342,17 @@
                 "type": "JsonProperty",
                 "json": {}
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4740186,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "Hz"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "hertz"
-                            }
-                        }
-                    }
-                }
-            },
             "opcua:hasDefinition": {
                 "type": "Property",
                 "value": ""
-            }
+            },
+            "unitCode": "HTZ"
         },
         "pumps:hasDriverPowerInput": {
             "type": "Property",
             "value": {
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
-            },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5723220,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "W"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "watt"
-                            }
-                        }
-                    }
-                }
             },
             "opcua:hasDefinition": {
                 "type": "Property",
@@ -461,7 +365,8 @@
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "power"
-            }
+            },
+            "unitCode": "WTT"
         },
         "pumps:hasMotorCurrent": {
             "type": "Property",
@@ -473,26 +378,6 @@
                 "type": "Property",
                 "value": "electric current"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4279632,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "A"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "ampere"
-                            }
-                        }
-                    }
-                }
-            },
             "opcua:hasDefinition": {
                 "type": "Property",
                 "value": ""
@@ -500,7 +385,8 @@
             "opcua:hasEURange": {
                 "type": "JsonProperty",
                 "json": {}
-            }
+            },
+            "unitCode": "AMP"
         }
     },
     {
@@ -554,26 +440,7 @@
                 "@value": 56.67,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4405559,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "s⁻¹"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "reciprocal second"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "C97"
         },
         "pumps:hasPumpClass": {
             "type": "Property",
@@ -587,26 +454,7 @@
                 "@value": 278.15,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4932940,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "K"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "kelvin"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "KEL"
         },
         "pumps:hasMaximumPumpPowerInput": {
             "type": "Property",
@@ -614,26 +462,7 @@
                 "@value": 85.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5723220,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "W"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "watt"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "WTT"
         },
         "pumps:hasMaximumAllowableAmbientTemperature": {
             "type": "Property",
@@ -641,26 +470,7 @@
                 "@value": 343.15,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4932940,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "K"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "kelvin"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "KEL"
         },
         "pumps:hasOfferedControlModes": {
             "type": "JsonProperty",
@@ -682,26 +492,7 @@
                 "@value": 80.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 20529,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "%"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "percent"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "P1"
         },
         "pumps:hasMaximumAllowableHead": {
             "type": "Property",
@@ -709,26 +500,7 @@
                 "@value": 6.3,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5067858,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "m"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "metre"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "MTR"
         },
         "pumps:hasMinimumAllowableContinuousSpeed": {
             "type": "Property",
@@ -736,26 +508,7 @@
                 "@value": 23.33,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4405559,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "s⁻¹"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "reciprocal second"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "C97"
         },
         "pumps:hasControllable": {
             "type": "Property",
@@ -977,26 +730,7 @@
                 "type": "JsonProperty",
                 "json": {}
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4740434,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "h"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "hour"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "HUR"
         },
         "pumps:hasActiveMaintenanceTime": {
             "type": "Property",
@@ -1012,26 +746,7 @@
                 "type": "JsonProperty",
                 "json": {}
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4740434,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "h"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "hour"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "HUR"
         }
     },
     {
@@ -1071,40 +786,17 @@
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5067595,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "m/s²"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "metre per second squared"
-                            }
-                        }
-                    }
-                }
-            },
             "opcua:hasEURange": {
                 "type": "JsonProperty",
                 "json": {}
-            }
+            },
+            "unitCode": "MSK"
         },
         "pumps:hasOverallVibrationAccelerationPerG0_P": {
             "type": "Property",
             "value": {
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
-            },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {}
             },
             "opcua:hasEURange": {
                 "type": "JsonProperty",
@@ -1121,26 +813,7 @@
                 "type": "JsonProperty",
                 "json": {}
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5067595,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "m/s²"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "metre per second squared"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "MSK"
         }
     },
     {
@@ -1155,30 +828,11 @@
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5723220,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "W"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "watt"
-                            }
-                        }
-                    }
-                }
-            },
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "mechanical power"
-            }
+            },
+            "unitCode": "WTT"
         },
         "pumps:hasNumberOfStarts": {
             "type": "Property",
@@ -1186,10 +840,6 @@
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "rational number"
-            },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {}
             }
         },
         "pumps:hasFluidTemperature": {
@@ -1202,26 +852,7 @@
                 "type": "Property",
                 "value": "temperature"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4932940,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "K"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "kelvin"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "KEL"
         },
         "pumps:hasDifferentialPressure": {
             "type": "Property",
@@ -1233,26 +864,7 @@
                 "type": "Property",
                 "value": "pressure"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 5259596,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "Pa"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "pascal"
-                            }
-                        }
-                    }
-                }
-            }
+            "unitCode": "PAL"
         },
         "pumps:hasSpeed": {
             "type": "Property",
@@ -1260,30 +872,11 @@
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
             },
-            "opcua:hasEngineeringUnits": {
-                "type": "JsonProperty",
-                "json": {
-                    "xsd:TypeId": {
-                        "xsd:Identifier": "i=888"
-                    },
-                    "xsd:Body": {
-                        "xsd:EUInformation": {
-                            "xsd:NamespaceUri": "http://www.opcfoundation.org/UA/units/un/cefact",
-                            "xsd:UnitId": 4405559,
-                            "xsd:DisplayName": {
-                                "xsd:Text": "s⁻¹"
-                            },
-                            "xsd:Description": {
-                                "xsd:Text": "reciprocal second"
-                            }
-                        }
-                    }
-                }
-            },
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "frequency"
-            }
+            },
+            "unitCode": "C97"
         },
         "pumps:has%3CVibration%3E": [
             {

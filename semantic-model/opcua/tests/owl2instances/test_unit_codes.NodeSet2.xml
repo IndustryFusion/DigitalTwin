@@ -1,0 +1,713 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+Copyright (c) 2026 IndustryFusion Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<!--
+EngineeringUnits become the NGSI-LD unitCode of an attribute (openspec gh-1276-opcua-unit-code).
+- AlphaType declares Temperature in kelvin (KEL), Angle in degree (DD), Count in "one" (C62) and Level without
+  a unit: its shape requires unitCode KEL, DD and C62, and nothing for Level.
+- BetaType declares units without a UN/CEFACT code: two of another namespace (Pressure, Flow), the invalid
+  UnitIds 0, -5 and 1263421772 (four bytes), and -1 ("no unit id available"). No unitCode, no rule, and
+  one NO_UNIT_CODE warning per kind of reason: three in all.
+- GammaType, a subtype of AlphaType, redeclares Temperature in kelvin, the same unit: the build passes.
+- AlphaKelvin's Temperature has no unit of its own: it takes KEL from the type and conforms.
+- AlphaCelsius's Temperature is in degree Celsius (CEL): it keeps CEL, one In violation.
+- AlphaOther's Temperature has a unit of another namespace: no unitCode, one INSTANCE_UNIT_WITHOUT_CODE
+  warning, one MinCount violation.
+- Every Angle has its own unit DD; Count and Level have none: Count takes C62, Level has no unitCode.
+RootType holds them all, so that one root instance (-t RootType) extracts them.
+-->
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd" xmlns:xsd="http://www.w3.org/2001/XMLSchema" LastModified="2026-12-04T00:00:00Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <Models>
+    <Model ModelUri="http://my.test/" XmlSchemaUri="http://opcfoundation.org/UA/2008/02/Types.xsd" Version="1.05.03" PublicationDate="2026-12-04T00:00:00Z" ModelVersion="1.5.3" />
+  </Models>
+  <NamespaceUris>
+    <Uri>http://my.test/</Uri>
+  </NamespaceUris>
+  <Aliases>
+    <Alias Alias="Double">i=11</Alias>
+    <Alias Alias="EUInformation">i=887</Alias>
+    <Alias Alias="HasComponent">i=47</Alias>
+    <Alias Alias="HasProperty">i=46</Alias>
+    <Alias Alias="HasSubtype">i=45</Alias>
+    <Alias Alias="HasTypeDefinition">i=40</Alias>
+    <Alias Alias="HasModellingRule">i=37</Alias>
+  </Aliases>
+  <UAObjectType NodeId="ns=1;i=1001" BrowseName="1:AlphaType">
+    <DisplayName>AlphaType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1101</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1103</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1105</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1107</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1101" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1102</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1102" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1101">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>4932940</uax:UnitId>
+            <uax:DisplayName><uax:Text>K</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1103" BrowseName="1:Angle" DataType="Double" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Angle</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1104</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1104" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1103">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>17476</uax:UnitId>
+            <uax:DisplayName><uax:Text>°</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1105" BrowseName="1:Count" DataType="Double" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Count</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1106</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1106" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1105">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>4404786</uax:UnitId>
+            <uax:DisplayName><uax:Text>1</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1107" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=1001">
+    <DisplayName>Level</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1002" BrowseName="1:BetaType">
+    <DisplayName>BetaType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1201</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1203</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1205</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1207</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1209</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1211</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1201" BrowseName="1:Pressure" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Pressure</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1202</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1202" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1201">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://my.test/units</uax:NamespaceUri>
+            <uax:UnitId>42</uax:UnitId>
+            <uax:DisplayName><uax:Text>myunit</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1203" BrowseName="1:Flow" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Flow</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1204</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1204" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1203">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://my.test/units</uax:NamespaceUri>
+            <uax:UnitId>43</uax:UnitId>
+            <uax:DisplayName><uax:Text>myflow</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1205" BrowseName="1:Zero" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Zero</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1206</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1206" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1205">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>0</uax:UnitId>
+            <uax:DisplayName><uax:Text>zero</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1207" BrowseName="1:Negative" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Negative</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1208</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1208" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1207">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>-5</uax:UnitId>
+            <uax:DisplayName><uax:Text>negative</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1209" BrowseName="1:Wide" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Wide</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1210</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1210" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1209">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>1263421772</uax:UnitId>
+            <uax:DisplayName><uax:Text>four bytes</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1211" BrowseName="1:Unknown" DataType="Double" ParentNodeId="ns=1;i=1002">
+    <DisplayName>Unknown</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1212</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1212" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1211">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>-1</uax:UnitId>
+            <uax:DisplayName><uax:Text>none</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1003" BrowseName="1:GammaType">
+    <DisplayName>GammaType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1301</Reference>
+    </References>
+  </UAObjectType>
+  <UAVariable NodeId="ns=1;i=1301" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=1003">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1302</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1302" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=1301">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>4932940</uax:UnitId>
+            <uax:DisplayName><uax:Text>K</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAObjectType NodeId="ns=1;i=1004" BrowseName="1:RootType">
+    <DisplayName>RootType</DisplayName>
+    <References>
+      <Reference ReferenceType="HasSubtype" IsForward="false">i=58</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1401</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1402</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1403</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1404</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=1405</Reference>
+    </References>
+  </UAObjectType>
+  <UAObject NodeId="ns=1;i=1401" BrowseName="1:AlphaKelvin" ParentNodeId="ns=1;i=1004">
+    <DisplayName>AlphaKelvin</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=1402" BrowseName="1:AlphaCelsius" ParentNodeId="ns=1;i=1004">
+    <DisplayName>AlphaCelsius</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=1403" BrowseName="1:AlphaOther" ParentNodeId="ns=1;i=1004">
+    <DisplayName>AlphaOther</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=1404" BrowseName="1:Beta" ParentNodeId="ns=1;i=1004">
+    <DisplayName>Beta</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1002</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=1405" BrowseName="1:Gamma" ParentNodeId="ns=1;i=1004">
+    <DisplayName>Gamma</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1003</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+    </References>
+  </UAObject>
+  <!-- Instances -->
+  <UAObject NodeId="ns=1;i=3001" BrowseName="1:Root">
+    <DisplayName>Root</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1004</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2101</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2201</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2301</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2401</Reference>
+    </References>
+  </UAObject>
+  <UAObject NodeId="ns=1;i=2001" BrowseName="1:AlphaKelvin" ParentNodeId="ns=1;i=3001">
+    <DisplayName>AlphaKelvin</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2011</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2013</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2015</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2017</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=2011" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=2001">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>293.15</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2013" BrowseName="1:Angle" DataType="Double" ParentNodeId="ns=1;i=2001">
+    <DisplayName>Angle</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2014</Reference>
+    </References>
+    <Value><uax:Double>90.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2014" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=2013">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>17476</uax:UnitId>
+            <uax:DisplayName><uax:Text>°</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2015" BrowseName="1:Count" DataType="Double" ParentNodeId="ns=1;i=2001">
+    <DisplayName>Count</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>3.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2017" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=2001">
+    <DisplayName>Level</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.5</uax:Double></Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=2101" BrowseName="1:AlphaCelsius" ParentNodeId="ns=1;i=3001">
+    <DisplayName>AlphaCelsius</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2111</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2113</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2115</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2117</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=2111" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=2101">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2112</Reference>
+    </References>
+    <Value><uax:Double>20.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2112" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=2111">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>4408652</uax:UnitId>
+            <uax:DisplayName><uax:Text>°C</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2113" BrowseName="1:Angle" DataType="Double" ParentNodeId="ns=1;i=2101">
+    <DisplayName>Angle</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2114</Reference>
+    </References>
+    <Value><uax:Double>90.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2114" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=2113">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>17476</uax:UnitId>
+            <uax:DisplayName><uax:Text>°</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2115" BrowseName="1:Count" DataType="Double" ParentNodeId="ns=1;i=2101">
+    <DisplayName>Count</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>3.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2117" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=2101">
+    <DisplayName>Level</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.5</uax:Double></Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=2201" BrowseName="1:AlphaOther" ParentNodeId="ns=1;i=3001">
+    <DisplayName>AlphaOther</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2211</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2213</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2215</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2217</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=2211" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=2201">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2212</Reference>
+    </References>
+    <Value><uax:Double>20.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2212" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=2211">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://my.test/units</uax:NamespaceUri>
+            <uax:UnitId>44</uax:UnitId>
+            <uax:DisplayName><uax:Text>mytemperature</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2213" BrowseName="1:Angle" DataType="Double" ParentNodeId="ns=1;i=2201">
+    <DisplayName>Angle</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2214</Reference>
+    </References>
+    <Value><uax:Double>90.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2214" BrowseName="EngineeringUnits" DataType="EUInformation" ParentNodeId="ns=1;i=2213">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>17476</uax:UnitId>
+            <uax:DisplayName><uax:Text>°</uax:Text></uax:DisplayName>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2215" BrowseName="1:Count" DataType="Double" ParentNodeId="ns=1;i=2201">
+    <DisplayName>Count</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>3.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2217" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=2201">
+    <DisplayName>Level</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.5</uax:Double></Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=2301" BrowseName="1:Beta" ParentNodeId="ns=1;i=3001">
+    <DisplayName>Beta</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1002</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2310</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2312</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2314</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2316</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2318</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2320</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=2310" BrowseName="1:Pressure" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Pressure</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2312" BrowseName="1:Flow" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Flow</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2314" BrowseName="1:Zero" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Zero</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2316" BrowseName="1:Negative" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Negative</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2318" BrowseName="1:Wide" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Wide</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2320" BrowseName="1:Unknown" DataType="Double" ParentNodeId="ns=1;i=2301">
+    <DisplayName>Unknown</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAObject NodeId="ns=1;i=2401" BrowseName="1:Gamma" ParentNodeId="ns=1;i=3001">
+    <DisplayName>Gamma</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">ns=1;i=1003</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2410</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2412</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2414</Reference>
+      <Reference ReferenceType="HasComponent">ns=1;i=2416</Reference>
+    </References>
+  </UAObject>
+  <UAVariable NodeId="ns=1;i=2410" BrowseName="1:Temperature" DataType="Double" ParentNodeId="ns=1;i=2401">
+    <DisplayName>Temperature</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>300.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2412" BrowseName="1:Angle" DataType="Double" ParentNodeId="ns=1;i=2401">
+    <DisplayName>Angle</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>45.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2414" BrowseName="1:Count" DataType="Double" ParentNodeId="ns=1;i=2401">
+    <DisplayName>Count</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>1.0</uax:Double></Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2416" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=2401">
+    <DisplayName>Level</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+    </References>
+    <Value><uax:Double>2.0</uax:Double></Value>
+  </UAVariable>
+</UANodeSet>

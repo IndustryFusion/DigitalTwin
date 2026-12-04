@@ -2,7 +2,9 @@
 <!--
 Members which an instance declaration adds beyond the type of the declared child.
 - AlphaType/Link is a LinkType (which defines Status); its declaration adds the mandatory variable Level,
-  the optional variable Note, the optional placeholder Item<no> of ItemType and the object Inner. They are
+  an AnalogItemType whose type defines the property EURange and whose declaration gives the EngineeringUnits
+  metre (MTR): hasLevel is constrained with its hasEURange and requires the unitCode MTR, which the instance's
+  Level, without a unit of its own, takes from the declaration. It further adds the optional variable Note, the optional placeholder Item<no> of ItemType and the object Inner. They are
   validated through hasLink, in addition to LinkType's own constraints. Item<no> has a fixed name part:
   a child named Item... is an instance whatever its type, so a wrong type is reported; Inner is not taken in.
 - Inner's declaration adds Deep: two relationships away from AlphaType, so it is reported, not validated.
@@ -14,7 +16,7 @@ Members which an instance declaration adds beyond the type of the declared child
   so it gives no rule, Params gets no declaration shape and the parameter Speed is not checked.
 The instance conforms.
 -->
-<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" LastModified="2024-07-15T00:00:00Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+<UANodeSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:uax="http://opcfoundation.org/UA/2008/02/Types.xsd" xmlns:xsd="http://www.w3.org/2001/XMLSchema" LastModified="2024-07-15T00:00:00Z" xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
   <Models>
     <Model ModelUri="http://my.test/" XmlSchemaUri="http://opcfoundation.org/UA/2008/02/Types.xsd" Version="1.05.03" PublicationDate="2024-07-29T00:00:00Z" ModelVersion="1.5.3" />
   </Models>
@@ -95,9 +97,30 @@ The instance conforms.
   <UAVariable NodeId="ns=1;i=1111" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=1101">
     <DisplayName>Level</DisplayName>
     <References>
-      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=2368</Reference>
+      <Reference ReferenceType="HasModellingRule">i=78</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=1115</Reference>
+    </References>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=1115" BrowseName="EngineeringUnits" DataType="i=887" ParentNodeId="ns=1;i=1111">
+    <DisplayName>EngineeringUnits</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
       <Reference ReferenceType="HasModellingRule">i=78</Reference>
     </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=888</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:EUInformation>
+            <uax:NamespaceUri>http://www.opcfoundation.org/UA/units/un/cefact</uax:NamespaceUri>
+            <uax:UnitId>5067858</uax:UnitId>
+            <uax:DisplayName><uax:Text>m</uax:Text></uax:DisplayName>
+            <uax:Description><uax:Text>metre</uax:Text></uax:Description>
+          </uax:EUInformation>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
   </UAVariable>
   <UAVariable NodeId="ns=1;i=1112" BrowseName="1:Note" DataType="String" ParentNodeId="ns=1;i=1101">
     <DisplayName>Note</DisplayName>
@@ -241,9 +264,27 @@ The instance conforms.
   <UAVariable NodeId="ns=1;i=2012" BrowseName="1:Level" DataType="Double" ParentNodeId="ns=1;i=2002">
     <DisplayName>Level</DisplayName>
     <References>
-      <Reference ReferenceType="HasTypeDefinition">i=63</Reference>
+      <Reference ReferenceType="HasTypeDefinition">i=2368</Reference>
+      <Reference ReferenceType="HasProperty">ns=1;i=2017</Reference>
     </References>
     <Value>5.0</Value>
+  </UAVariable>
+  <UAVariable NodeId="ns=1;i=2017" BrowseName="EURange" DataType="i=884" ParentNodeId="ns=1;i=2012">
+    <DisplayName>EURange</DisplayName>
+    <References>
+      <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+    </References>
+    <Value>
+      <uax:ExtensionObject>
+        <uax:TypeId><uax:Identifier>i=886</uax:Identifier></uax:TypeId>
+        <uax:Body>
+          <uax:Range>
+            <uax:Low>0</uax:Low>
+            <uax:High>10</uax:High>
+          </uax:Range>
+        </uax:Body>
+      </uax:ExtensionObject>
+    </Value>
   </UAVariable>
   <UAObject NodeId="ns=1;i=2013" BrowseName="1:Item1" ParentNodeId="ns=1;i=2002">
     <DisplayName>Item1</DisplayName>

@@ -369,7 +369,8 @@ options:
                         List of Warnings which are to be suppressed.
   --no-properties       Do not follow OPC UA Properties (HasProperty). By default they are followed: they become
                         attributes of the entities, or sub-attributes of the variable they belong to, e.g.
-                        EngineeringUnits.
+                        EURange. The EngineeringUnits of a variable become the unitCode of its attribute; this
+                        option leaves them out too.
   -p, --properties      No effect, kept for compatibility: OPC UA Properties are followed by default.
   -vrs, --value-rank-subshapes
                         Add ValueRank subshapes (instead of nest the whole expression).
@@ -389,24 +390,72 @@ OPC UA Properties (`HasProperty`) are followed by default:
   these are the nameplate of the pump's identification, e.g. `devices:hasManufacturer`,
   `devices:hasSerialNumber`, `machinery:hasYearOfConstruction`.
 - A Property of a variable becomes a sub-attribute of the variable's attribute, e.g.
-  `opcua:hasEngineeringUnits` and `opcua:hasEURange` under `pumps:hasMotorTemperature`.
+  `pumps:hasKindOfQuantity` and `opcua:hasEURange` under `pumps:hasMotorTemperature`.
   It is constrained in `shacl.ttl` and filled in the instances with the value of the
   nodeset; it gets no binding of its own.
+- The `EngineeringUnits` Property of a variable is the exception: it becomes the NGSI-LD
+  `unitCode` of the variable's attribute, see [Units](#units).
 
-`--no-properties` leaves them all out. `-p/--properties` is still accepted for existing
-scripts and changes nothing.
+`--no-properties` leaves them all out, the units included. `-p/--properties` is still
+accepted for existing scripts and changes nothing.
 
 The shapes are the contract for sub-attributes. `entities.ttl` declares the attributes
 of the entity types (`rdfs:domain`), but never a sub-attribute such as
-`opcua:hasEngineeringUnits`. Which sub-attributes a variable may carry is the nested
+`pumps:hasKindOfQuantity`. Which sub-attributes a variable may carry is the nested
 `sh:property` of the variable's property shape in `shacl.ttl`:
 
 ```turtle
 shacl:DriveMeasurementsTypeShape sh:property [
     sh:path pumps:hasMotorTemperature ;
-    sh:property [ sh:path opcua:hasEngineeringUnits ; ... ] ;
+    sh:property [ sh:path pumps:hasKindOfQuantity ; ... ] ;
     ... ] .
 ```
+
+### Units
+
+The unit of an analog variable is its `EngineeringUnits` Property, an `EUInformation`.
+When it is a UN/CEFACT unit (`NamespaceUri` `http://www.opcfoundation.org/UA/units/un/cefact`),
+its `UnitId` encodes the UN/CEFACT common code, one ASCII character per byte (OPC 10000-8):
+`4932940` = `0x4B454C` = `"KEL"` (kelvin). A valid code has two or three characters of
+`A`-`Z` and `0`-`9`.
+
+- The attribute made from the variable carries the code as its NGSI-LD `unitCode` in the
+  instances, e.g. `"unitCode": "KEL"` on `pumps:hasMotorTemperature`.
+- The shape of the type that declares the variable requires it, in the form the SemForge
+  SDK writes unit rules:
+
+  ```turtle
+  shacl:DriveMeasurementsTypeShape sh:property [
+      sh:path pumps:hasMotorTemperature ;
+      sh:property [ sh:path ngsi-ld:unitCode ; sh:in ( "KEL" ) ; sh:minCount 1 ] ;
+      ... ] .
+  ```
+
+  The rule applies to the subtypes through `rdfs:subClassOf`, like every rule of a declaring
+  type's shape. A member that an instance declaration adds gets its rule in the declaration
+  shape.
+- **Units without a code.** A unit of another namespace, a missing `UnitId` or `-1` ("no unit
+  id available") and an invalid `UnitId` (zero, another negative, four bytes, other characters)
+  give no `unitCode` and no rule. owl2instances warns once per kind (`NO_UNIT_CODE`).
+- **Inheritance.** An instance's variable without `EngineeringUnits` of its own, or without a
+  value, takes the unit of the nearest declaration of the variable that has one: in its type,
+  or else in the type's supertypes and interfaces.
+- **An instance with another unit.** An instance's own unit always wins: a different
+  UN/CEFACT unit becomes its `unitCode` (validation reports one `sh:in` violation), and an own
+  unit without a code leaves it without `unitCode` (warning `INSTANCE_UNIT_WITHOUT_CODE`, which
+  names the instance, the variable and the unit its type requires; validation reports the
+  missing `unitCode`). The type's unit never replaces the instance's.
+- **A subtype with another unit.** A subtype which redeclares a variable with another UN/CEFACT
+  unit than the nearest declaration in its supertypes is an error of the model: every instance
+  would violate one of the two rules. owl2instances stops with an error that names the subtype,
+  the variable and both codes, and writes nothing. Redeclaring the same unit is fine.
+- **The display name and description** of a unit (e.g. `K`, `kelvin`) stay in the knowledge
+  graph: the OWL of the nodeset (`nodeset2owl.py`) holds the whole `EUInformation` as the
+  value of the variable's `EngineeringUnits`.
+
+**BREAKING:** the instances and the shapes no longer carry the sub-attribute
+`opcua:hasEngineeringUnits`. A client which read it reads `unitCode` instead, or looks the
+`EUInformation` up in the knowledge graph.
 
 Every entity id is `urn:uaentity:` (or the `-i` prefix) followed by the base64url encoded
 canonical ExpandedNodeId of the node it is created from. It is derived from, but deliberately
