@@ -91,6 +91,19 @@ class Package:
     model: Graph = field(default_factory=Graph)
     sources: dict = field(default_factory=dict)    # role -> primary file
     documents: dict = field(default_factory=dict)  # role -> every file, in order
+    # Components (package/components.py): read-only packages whose documents
+    # come first in `documents`; `sources` always names the package's OWN
+    # files, which is where anything new is written.
+    components: list = field(default_factory=list)
+    overrides: list = field(default_factory=list)  # [components.Applied]
+
+    def component_of(self, path):
+        """The component a file belongs to, or None when it is the package's own."""
+        where = os.path.abspath(path)
+        for component in self.components:
+            if where.startswith(os.path.abspath(component.root) + os.sep):
+                return component
+        return None
 
     def artifact(self, role):
         return self.sources.get(role)
@@ -300,11 +313,29 @@ def load(path, reuse=None):
         raise PackageError(
             f'{path} is missing:\n' + '\n'.join(f'  - {m}' for m in missing))
 
-    package = Package(path=path, sources=sources, documents=documents)
+    from . import components as _components
+    resolved = _components.resolve(path) if _components.declares_components(path) else []
+    applied = []
+    if resolved:
+        # The overrides are applied to a copy of each component's text, and
+        # that copy is what is read (package/components.py: effective).
+        applied = _components.effective(path, resolved, _components.declared(path)[1])
+    for component in reversed(resolved):
+        for role, names in DEFAULTS.items():
+            documents[role] = _documents_for(component.root, role, names) + documents[role]
+
+    package = Package(path=path, sources=sources, documents=documents,
+                      components=resolved)
     from ..ngsild.vocabulary import for_package
 
+    # A package with components and no vocabulary of its own uses the first
+    # component's: the generated package is what names one.
+    vocabulary_root = path
+    if resolved and not _components._descriptor(path).get('ngsild'):
+        vocabulary_root = next((c.root for c in resolved
+                                if _components._descriptor(c.root).get('ngsild')), path)
     try:
-        package.vocabulary = for_package(path)
+        package.vocabulary = for_package(vocabulary_root)
     except Exception as exc:                       # noqa: BLE001
         # The package still loads: a vocabulary that is offline, missing or
         # fails its hash is reported (ngsild-unavailable), not fatal.
@@ -319,6 +350,12 @@ def load(path, reuse=None):
             continue
         for document in documents[role]:
             parse_turtle(getattr(package, role), document, path)
+
+    if resolved:
+        package.overrides = applied
+        contexts = _components.component_contexts(resolved)
+    else:
+        contexts = {}
 
     # The model names the PUBLISHED context on disk; loading answers it from the
     # local copy. Editing the file to point at a local path would make the
@@ -339,7 +376,15 @@ def load(path, reuse=None):
     else:
         documents_to_parse = documents['model']
     for source in documents_to_parse:
-        document, swapped = resolve_model_document(path, source, config)
+        owner = package.component_of(source)
+        if owner is not None:
+            document, swapped = resolve_model_document(owner.root, source)
+        else:
+            document, swapped = resolve_model_document(path, source, config)
+        # A document may name a component's published context, directly or
+        # inside the package's own: answered from the component's local file.
+        if contexts and _components.inline_document(document, contexts):
+            swapped = True
         package.context_resolved_locally = \
             package.context_resolved_locally or swapped
         # One base for a relative id, whatever the process's directory

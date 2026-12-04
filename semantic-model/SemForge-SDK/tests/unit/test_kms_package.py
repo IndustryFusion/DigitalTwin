@@ -82,8 +82,9 @@ def test_descriptor_without_a_version(pkg):
 
 
 def test_newer_format(pkg):
-    _write(pkg, 'kms.yaml', 'name: demo\nversion: 1.0.0\nformat: 2\n')
-    assert any('format 2 is not supported' in m for m in _messages(check(pkg)))
+    # Format 2 (components) is implemented; the one after it is not.
+    _write(pkg, 'kms.yaml', 'name: demo\nversion: 1.0.0\nformat: 3\n')
+    assert any('format 3 is not supported' in m for m in _messages(check(pkg)))
 
 
 # --- Roles ---------------------------------------------------------------------

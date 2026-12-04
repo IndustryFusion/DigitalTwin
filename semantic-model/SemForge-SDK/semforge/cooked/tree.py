@@ -542,6 +542,8 @@ def _write_verified(source_path, text):
     """
     from rdflib import Graph
 
+    from ..package.components import refuse_write
+    refuse_write(source_path)
     old = None
     if os.path.exists(source_path):
         with open(source_path, encoding='utf-8') as handle:

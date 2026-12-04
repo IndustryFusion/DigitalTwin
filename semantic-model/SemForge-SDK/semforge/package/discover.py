@@ -124,6 +124,10 @@ def find(start='.'):
     directory, which is what a shell does.
     """
     for directory in ancestors(start):
+        # An extracted component (package/components.py) is part of the
+        # package above it, never a package of its own to work on.
+        if os.sep + os.path.join('.semforge', 'components') + os.sep in directory + os.sep:
+            continue
         for manifest in MANIFESTS:
             if os.path.isfile(os.path.join(directory, manifest)):
                 return directory, manifest

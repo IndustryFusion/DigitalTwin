@@ -156,6 +156,41 @@ def canonical_map(package_path):
     return found
 
 
+def _component_roots(package_path):
+    """The extracted trees of the package's components that exist (components.py).
+
+    Asked once per term named, like the tables above: read once per version
+    of kms.yaml -- 9,600 parses made the OPC UA Knowledge view 13 s slower."""
+    from .config import path_for
+
+    # Its own table: _cached keys on the file, and kms.yaml is also the key of
+    # the declared prefixes -- sharing it, each read the other's entry.
+    where = path_for(package_path)
+    try:
+        stat = os.stat(where)
+    except OSError:
+        return []
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    hit = _COMPONENT_ROOTS.get(where)
+    if hit is None or hit[0] != stamp:
+        hit = (stamp, _read_component_roots(package_path))
+        _COMPONENT_ROOTS[where] = hit
+    return [root for root in hit[1] if os.path.isdir(root)]
+
+
+_COMPONENT_ROOTS = {}
+
+
+def _read_component_roots(package_path):
+    from . import components
+
+    try:
+        declared, _, _ = components.declared(package_path)
+    except Exception:                              # noqa: BLE001
+        return []
+    return [components.cache_dir(package_path, component) for component in declared]
+
+
 def names_by_namespace(package_path):
     """{namespace: agreed name}, with the package's own declaration winning.
 
@@ -170,6 +205,13 @@ def names_by_namespace(package_path):
         by_namespace.setdefault(namespace, name)
     for name, namespace in context_prefixes(package_path).items():
         by_namespace.setdefault(namespace, name)
+    # A package's components name their own vocabularies (pumps:, opcua:):
+    # after the package's own names, so the package still decides.
+    for root in _component_roots(package_path):
+        for name, namespace in declared_prefixes(root).items():
+            by_namespace.setdefault(namespace, name)
+        for name, namespace in context_prefixes(root).items():
+            by_namespace.setdefault(namespace, name)
     # Last, so anything the package or its context says about one of these
     # wins -- and so a package never has to say anything about them at all.
     for name, namespace in STANDARD.items():

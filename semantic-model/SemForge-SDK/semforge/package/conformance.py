@@ -37,7 +37,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2       # 2 = format 1 plus components (package/components.py)
 DESCRIPTOR = 'kms.yaml'
 LEGACY_DESCRIPTOR = 'semforge.yaml'      # read by the SDK, not by the format
 SUMS = 'SHA256SUMS'
@@ -325,6 +325,57 @@ def _descriptor(report, root):
     return data
 
 
+def _check_components(report, root, data, parse):
+    """What the contract requires of a package with components: format 2,
+    each one vendored inside the root and the package its pin names, and
+    every override matching something. The vendored archives are members."""
+    from . import components as comp
+
+    if not data.get('components') and not data.get('overrides'):
+        return set()
+    at = report.descriptor or DESCRIPTOR
+    if data.get('format') != comp.FORMAT:
+        report.fail(at, f'components need format {comp.FORMAT}, not '
+                    f'{data.get("format")!r}')
+    declared, overrides, problems = comp.declared(root, data)
+    for problem in problems:
+        report.fail(at, problem)
+    found = set()
+    for component in declared:
+        if report.name and component.name == report.name:
+            report.fail(at, f'component {component.name} has the name of the package '
+                        f'itself; a component needs a name of its own')
+        normal = _inside(root, component.source)
+        if normal is None:
+            report.fail(at, f'component {component.name}: {component.source!r} leaves '
+                        f'the package root; a component is vendored inside it')
+            continue
+        if not normal.endswith('.kms.zip'):
+            report.fail(normal, f'component {component.name} must be a .kms.zip')
+            continue
+        found.add(normal)
+        if not parse:
+            continue
+        try:
+            comp.extract(root, component)
+        except Exception as exc:                   # noqa: BLE001
+            report.fail(normal, str(exc))
+    if parse and overrides and len(found) == len(declared):
+        _check_overrides(report, root, declared, overrides)
+    return found
+
+
+def _check_overrides(report, root, declared, overrides):
+    from . import components as comp
+
+    if any(not c.root for c in declared):
+        return
+    for result in comp.unmatched(comp.effective(root, declared, overrides)):
+        report.fail(report.descriptor or DESCRIPTOR,
+                    f'override {result.override.describe()} matches nothing in '
+                    f'the components\' shapes')
+
+
 def _declared_paths(data):
     """(setting, value) for every path-valued setting the descriptor holds."""
     found = []
@@ -439,6 +490,8 @@ def check(root, parse=True):
     for name in DOCUMENTATION:
         if os.path.isfile(os.path.join(root, name)):
             members.add(name)
+
+    members.update(_check_components(report, root, data, parse))
 
     # Everything else is left out -- reported, so nothing is lost silently.
     # A directory none of whose files is a member is reported once.

@@ -527,7 +527,9 @@ def _run_tests(root):
         if entry.severity == 'error':
             run.failing.append(f'{entry.term}: {entry.message}')
 
-    constraints = known_constraints(package)
+    # With components, the package's own constraints (package/component_ops.py).
+    from .component_ops import own_constraints
+    constraints = own_constraints(package, known_constraints(package))
     covered, _ = asserted_coverage(paired, constraints)
     run.constraints = sorted(constraints)
     run.covered = sorted(covered)

@@ -89,6 +89,57 @@ local one, so a term is usable as soon as it is agreed and no build needs the
 network; `export` points the model back at the published url and refuses to
 write if the model uses a term that url does not declare.
 
+### Components
+
+A package can be built on other packages, its **components**: a generated OPC
+UA package as the base, the package's own rules on top, and the base replaced
+by a newer version without touching those rules
+(`semforge/package/components.py`).
+
+```bash
+semforge component add opcua-pumps-0.1.0.kms.zip --to plant   # vendored, pinned by digest
+#  -> plant/kms.yaml (format: 2, components:), plant/components/…kms.zip,
+#     empty own knowledge.ttl, shacl.ttl, model-instance.jsonld
+#     (a package directory is packed on the way in)
+semforge override shacl:DriveMeasurementsTypeShape --path pumps:hasMotorTemperature \
+    --constraint sh:minCount --value 1 --in plant            # replace a component constraint
+semforge override … --remove | --deactivate                  # drop it, or switch off a shape
+semforge component list plant                                # components, overrides, what they replace
+semforge test --with-components plant                        # + the components' examples, report-only
+semforge component update opcua-pumps opcua-pumps-0.2.0.kms.zip --in plant [--check]
+#  -> a newer patch or minor version, checked first (see below)
+semforge component switch opcua-pumps opcua-pumps-1.0.0.kms.zip --in plant   # another major
+semforge assemble plant -o plant-0.1.0 --pack [--context inline]  # one plain format-1 package
+make -C ../shacl2flink build KMS=$PWD/plant                  # assembles it itself (context inline)
+```
+
+- Everything of a component is included — knowledge, shapes, model, examples —
+  and none of it is written. It is extracted, verified, to
+  `.semforge/components/`, read-only; an edit there is refused, naming the
+  component.
+- Adding to a component (a constraint, a rule, a subclass, an entity) is the
+  package's own files; the union is what the package says.
+- **Replacing** one of its constraints is an override in `kms.yaml`, named by
+  node shape, path (an attribute, or a chain such as
+  `[pumps:hasMotorTemperature, ngsi-ld:hasValue]`) and constraint. It is
+  applied to a copy of the component's text, so everything read from the
+  files and the assembled package show the replaced value. One that matches
+  nothing fails `semforge verify`.
+- **Updating** takes a newer patch or minor version of the same package only.
+  The same version with other content is refused, an older one is taken only
+  with `--downgrade`, and another major version is a new model: a package has
+  one major of a model at a time, and `switch` moves to another deliberately.
+  Before anything is replaced, the package's own layer is checked against the
+  new version — overrides, references, the IRIs its SPARQL rules name, the
+  entities it extends — and anything that breaks refuses the replacement with
+  a report, unless `--force`.
+- Coverage (and `publish`) count the package's own constraints; the
+  component's are tested where the component is published.
+- shacl2flink's `make build` assembles a package with components itself, the
+  context inline unless `kms.yaml` says `assemble: {context: published}`.
+
+Not yet: nested components, a component fetched by URL.
+
 ## VS Code
 
 `vscode/` holds the extension. See [vscode/README.md](./vscode/README.md) for

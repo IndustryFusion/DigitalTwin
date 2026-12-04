@@ -239,6 +239,10 @@ def compose(package, example):
                 f'{example.path}: cannot find {relative}')
         _inside_the_package(package, example, relative, path)
         document, _ = resolve_model_document(package.path, path, config)
+        if getattr(package, 'components', None):
+            # A case may name a component's context: answered from its file.
+            from ..package.components import component_contexts, inline_document
+            inline_document(document, component_contexts(package.components))
         from ..rdfio.relative import BASE, for_rdflib
         from ..package.loader import hoist_context
         graph.parse(data=json.dumps(hoist_context(for_rdflib(document, path))), format='json-ld',

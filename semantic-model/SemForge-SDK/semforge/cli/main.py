@@ -273,8 +273,10 @@ def _examples_and_reports(package, expectations):
     if not expectations.examples:
         # No declared cases: the model documents ARE the examples, one each.
         report = validate_package(package)
+        # A component's model is the component's scratchpad, not this one's.
         return [(Example(path=os.path.relpath(document, package.path)), report)
-                for document in package.files('model')]
+                for document in package.files('model')
+                if package.component_of(document) is None]
 
     from ..expect.store import compose
 
@@ -710,7 +712,9 @@ def where_command(path):
 @click.option('--fail-on', type=click.Choice(['no-firing-example',
                                               'no-conforming-example']),
               help='treat that coverage status as a failure')
-def test(path, want_coverage, fail_on):
+@click.option('--with-components', is_flag=True,
+              help='also run the components\' examples on this package (report-only)')
+def test(path, want_coverage, fail_on, with_components):
     """Run a package's examples against its declared expectations."""
     try:
         package = load(path)
@@ -771,13 +775,18 @@ def test(path, want_coverage, fail_on):
             click.echo(f'        {failure}')
 
     if want_coverage:
+        # A package with components: its own constraints (component_ops.own_constraints).
+        from ..package.component_ops import own_constraints
+        own = own_constraints(package, known_constraints(package)) \
+            if package.components else None
+        entries = [e for e in coverage(paired) if own is None or e.constraint in own]
         click.echo('\nCoverage')
-        for entry in coverage(paired):
+        for entry in entries:
             marker = {'two-sided': '  ok  ', 'no-firing-example': '  !!  ',
                       'no-conforming-example': '  ..  '}[entry.status]
             click.echo(f'{marker}{entry.constraint}  [{entry.status}]')
         if fail_on:
-            offenders = [e for e in coverage(paired) if e.status == fail_on]
+            offenders = [e for e in entries if e.status == fail_on]
             if offenders:
                 click.echo(f'\n{len(offenders)} constraint(s) are {fail_on}', err=True)
                 failed += len(offenders)
@@ -799,6 +808,10 @@ def test(path, want_coverage, fail_on):
         _coverage_summary(path, package, expectations, paired, coverage(paired),
                           passed=not (failed or broken or invisible))
 
+    if with_components:
+        from .components import report_component_examples
+        report_component_examples(package)
+
     sys.exit(1 if failed or broken or invisible else 0)
 
 
@@ -810,9 +823,10 @@ def _coverage_summary(path, package, expectations, paired, entries, passed):
     Both are shown, reconciled, so nobody reads one as the other.
     """
     from ..package.conformance import check
+    from ..package.component_ops import own_constraints
     from ..package.releases import asserted_coverage
 
-    constraints = known_constraints(package)
+    constraints = own_constraints(package, known_constraints(package))
     declared = paired if expectations.examples else []   # the scratchpad is no test
     covered, unasserted = asserted_coverage(declared, constraints)
     evaluated = {entry.constraint for entry in entries} & constraints

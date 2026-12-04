@@ -17,5 +17,6 @@
 """The CLI. A thin shell over Core -- it holds no semantics of its own."""
 
 from .main import cli
+from . import components  # noqa: F401,E402 -- registers its commands
 
 __all__ = ['cli']
