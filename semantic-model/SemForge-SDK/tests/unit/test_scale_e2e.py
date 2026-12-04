@@ -19,8 +19,8 @@
 
 The editor is started as VS Code starts it, on a generated package of the
 shape the OPC UA packages have: hundreds of entity types and thousands of
-entities sharing one @context. The flow is the one that took 10 to 20 s in the
-OPC UA demo package: the type picker, adding a shape, the SHACL Shapes view,
+entities sharing one @context. The flow is the one that was slow in a large
+OPC UA model package: the type picker, adding a shape, the SHACL Shapes view,
 the requests after the edit.
 
 The budgets lie well above what the fixed editor needs and well below what
@@ -82,7 +82,7 @@ def large(tmp_path_factory):
 
 
 def test_the_type_picker_answers_at_once_on_hundreds_of_types(large):
-    """New shape -> what does it check? -> a class: 20 s on the OPC UA demo."""
+    """New shape -> what does it check? -> a class, on hundreds of types."""
     answer, seconds = large.ask('semforge/entityTypes', {})
     print(f'entityTypes {seconds:.2f} s')
     generated = [t for t in answer['types'] if t['iri'].startswith(ENTITIES + 'GenType')]

@@ -251,8 +251,8 @@ def hoist_context(document):
     with that context once -- the same triples.
 
     NGSI-LD writes the context into every entity, and rdflib processes it again
-    for each one: 10.4 s for the 9,330 entities of a replicated OPC UA demo package,
-    1.7 s with the context said once. Anything else is returned unchanged --
+    for each one, which dominates the load time of a large OPC UA model package;
+    saying the context once makes it several times faster. Anything else is returned unchanged --
     also a context that uses @propagate, whose scope moving from the entity
     to the document would change what it applies to.
     """
@@ -332,7 +332,7 @@ def load(path, reuse=None):
     kept = (reuse or {}).get('model')
     if kept is not None and list(kept[0]) == list(documents['model']):
         # The model's documents and the context are untouched (the caller
-        # checked): an edit to a shape must not re-parse 9,330 entities.
+        # checked): an edit to a shape must not re-parse thousands of entities.
         package.model = kept[1]
         package.context_resolved_locally = kept[2]
         documents_to_parse = []

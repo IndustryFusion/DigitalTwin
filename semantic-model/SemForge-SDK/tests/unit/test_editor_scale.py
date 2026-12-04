@@ -87,7 +87,7 @@ def _rewrite(path, change=lambda text: text + '\n'):
 
 def test_the_type_picker_classifies_the_knowledge_once(large, monkeypatch):
     """`own_shape()` looked every type up by computing all entity types again:
-    458 classifications of the knowledge for one picker on the OPC UA demo."""
+    one classification of the knowledge per type for one picker."""
     from semforge.cooked import choices
     from semforge.editor import views
 
@@ -204,7 +204,7 @@ def test_the_kept_superclasses_follow_an_edit_of_the_knowledge(large):
 
 def test_finding_property_shapes_scans_each_shape_once(large, monkeypatch):
     """The Knowledge view asks for every attribute; each question walked every
-    node shape and parsed its text again (~800 x 86 on the OPC UA demo)."""
+    node shape and parsed its text again (attributes x node shapes)."""
     from semforge.cooked import shapelink
     from semforge.validate.shapes import node_shapes
 
@@ -254,7 +254,7 @@ def test_the_knowledge_view_parses_the_examples_once(root):
 
 def test_the_knowledge_view_scans_the_example_files_once(root, monkeypatch):
     """Where each entity and attribute is written: located once per version of
-    the files (3.6 s per request on 9,330 entities), not per request."""
+    the files, not per request."""
     from semforge.cooked import jsonloc, knowledge
 
     package = load(root)

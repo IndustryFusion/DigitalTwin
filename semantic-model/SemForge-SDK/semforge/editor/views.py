@@ -807,7 +807,7 @@ def shapes_feature(ls, params):
         return {'roots': [], 'error': 'not a SemForge package'}
     try:
         # Violation counts from the background verdicts, never a validation
-        # here: on 9,330 entities that was 20 s after every edit. Current
+        # here: on thousands of entities that took seconds after every edit. Current
         # verdicts are cached like any view; while a run is going, the last
         # ones are shown (`verdicts.stale`), uncached, as the pages show them;
         # with none yet, the rows come without counts. The `semforge/verdicts`

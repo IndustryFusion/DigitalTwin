@@ -179,7 +179,7 @@ def _scan_examples(package):
     so one location is not enough.
 
     Kept with the loaded model per version of the files: locating every value
-    of a 9,330-entity model took 3.6 s, on every request of the view.
+    of a model with thousands of entities took seconds, on every request of the view.
     """
     from ..rdfio.frozen import derived
 
@@ -252,7 +252,7 @@ def _data_graph(package):
     from ..rdfio.frozen import derived
 
     # The model is loaded already: parsing it again was the whole cost of the
-    # Knowledge view on a large model (7 s at 9,330 entities). Only the
+    # Knowledge view on a large model. Only the
     # example files are parsed, once per version of them.
     model_files = {os.path.abspath(path) for path in package.files('model')}
     files = [path for path in example_files(package)

@@ -19,9 +19,8 @@
 The kms corpus without its examples, grown by `types` entity types under
 Machine -- each with an attribute of its own and a node shape that constrains
 it -- and `entities` entities, every one of them carrying the same @context as
-NGSI-LD writes it. The OPC UA demo package that showed the problem has 457
-types, 86 node shapes and 311 entities; the editor must stay usable at
-thousands.
+NGSI-LD writes it, as in a large OPC UA model package; the editor must stay
+usable at thousands.
 """
 
 import json
