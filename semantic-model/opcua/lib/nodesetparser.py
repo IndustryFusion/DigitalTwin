@@ -15,15 +15,37 @@
 #
 
 from rdflib import Graph, Namespace, Literal, URIRef, BNode
-from rdflib.namespace import OWL, RDF, RDFS
+from rdflib.namespace import OWL, RDF, RDFS, DCTERMS, XSD
 import xml.etree.ElementTree as ET
 import hashlib
 import urllib
 import lib.utils as utils
 from lib.utils import RdfUtils
 import json
+import math
 import re
 import sys
+
+
+def drop_non_finite(value):
+    """Return value without the fields and items whose number is NaN or +-Infinity.
+
+    OPC UA writes an unknown limit as NaN; JSON (RFC 8259) has no token for it, so the field is
+    left out instead (an absent bound is an open side of a range).
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: drop_non_finite(v) for k, v in value.items()
+                if not (isinstance(v, float) and not math.isfinite(v))}
+    if isinstance(value, list):
+        return [drop_non_finite(v) for v in value if not (isinstance(v, float) and not math.isfinite(v))]
+    return value
+
+
+def finite_json_dumps(value):
+    """Standard JSON of a structure value: non-finite numbers are dropped, and any left over fail."""
+    return json.dumps(drop_non_finite(value), allow_nan=False)
 
 
 attribute_prefix = utils.ATTRIBUTE_PREFIX
@@ -185,8 +207,15 @@ class NodesetParser:
         # treating RequiredModel as required-coverage would demand ttls that aren't actually
         # dereferenced and currently aren't (and shouldn't need to be) passed via -i.
         self.required_models = {}
+        # Version and PublicationDate of each <Model>, by normalized ModelUri; the one of the
+        # ontology itself is recorded in the header (owl:versionInfo, dcterms:issued).
+        self.model_versions = {}
         if models is not None:
             for model in models.findall('opcua:Model', self.xml_ns):
+                model_uri = model.get('ModelUri')
+                if model_uri is not None:
+                    self.model_versions[str(utils.normalize_namespaceuri(model_uri))] = \
+                        (model.get('Version'), model.get('PublicationDate'))
                 for required_model in model.findall('opcua:RequiredModel', self.xml_ns):
                     required_uri = required_model.get('ModelUri')
                     if required_uri is None:
@@ -433,7 +462,11 @@ Please set it explictly.")
         self.g.add((self.ontology_name, RDF.type, OWL.Ontology))
         if self.versionIRI is not None:
             self.g.add((self.ontology_name, OWL.versionIRI, self.versionIRI))
-        self.g.add((self.ontology_name, OWL.versionInfo, Literal(0.1)))
+        version, publication_date = self.model_versions.get(str(self.ontology_name), (None, None))
+        if version:
+            self.g.add((self.ontology_name, OWL.versionInfo, Literal(version)))
+        if publication_date:
+            self.g.add((self.ontology_name, DCTERMS.issued, Literal(publication_date, datatype=XSD.dateTime)))
         for ontology in self.imported_ontologies:
             self.g.add((self.ontology_name, OWL.imports, utils.file_path_to_uri(ontology)))
 
@@ -711,7 +744,7 @@ Did you forget to import it?")
                         if "xsd:" in k:
                             json_obj[k] = v
                     if len(json_obj.keys()) > 0:
-                        result = Literal(json.dumps(json_obj), datatype=RDF.JSON)
+                        result = Literal(finite_json_dumps(json_obj), datatype=RDF.JSON)
                         return Literal(result)
         result = None
         value = node.find('opcua:Value', xml_ns)
@@ -729,7 +762,7 @@ Did you forget to import it?")
                     # create an RDF list of Python objects (literals or JSON-serialized)
                     created_list = utils.create_list(
                         self.g,
-                        [Literal(json.dumps(elem)) if isinstance(elem, dict) else elem for elem in items],
+                        [Literal(finite_json_dumps(elem)) if isinstance(elem, dict) else elem for elem in items],
                         None
                     )
                     self.g.add((classiri, self.rdf_ns['base']['hasValueList'], created_list))

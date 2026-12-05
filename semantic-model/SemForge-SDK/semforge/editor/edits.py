@@ -1489,6 +1489,7 @@ def update_component_feature(ls, params):
                 if report.shapes is not None else [],
                 'stale': report.stale, 'dangling': report.dangling,
                 'brokenRules': report.broken_rules, 'brokenEntities': report.broken_entities,
+                'addedRules': report.added_rules, 'removedRules': report.removed_rules,
                 'regressions': report.regressions, 'version': list(report.version)}
     return _component_write(params, write)
 
