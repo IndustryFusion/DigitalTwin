@@ -119,6 +119,15 @@ def _report_update(report, name, check_only):
             click.echo(f'  {line}')
     else:
         click.echo('\nno change in its shapes')
+    if report.added_rules:
+        click.echo(f'\n{len(report.added_rules)} rule(s) added -- the update may raise '
+                   f'alerts of them')
+        for line in report.added_rules:
+            click.echo(f'  +   {line}')
+    if report.removed_rules:
+        click.echo(f'\n{len(report.removed_rules)} rule(s) removed')
+        for line in report.removed_rules:
+            click.echo(f'  -   {line}')
     for title, lines in (('override(s) to review', report.stale),
                          ('reference(s) the new version no longer declares', report.dangling),
                          ('SPARQL rule(s) naming what it no longer declares',
