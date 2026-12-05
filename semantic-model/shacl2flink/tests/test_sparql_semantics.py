@@ -298,6 +298,31 @@ SAME = {
     'a text of the knowledge in a blank node': '$this ex:text [ ngsild:hasValue ?t ] . ex:on ex:words [ ex:w ?t ]',
     'path in the knowledge': '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:follows/ex:label "off"',
     'inverse path': '$this ex:state [ ngsild:hasValue ?s ] . ?s ^ex:follows ex:on',
+    # another name for an entity is the entity (#1143)
+    'another name of an entity': '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) FILTER(?q = <urn:p:1>)',
+    'another name, compared with an IRI':
+        '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) FILTER(?q != <urn:p:1>)',
+    'another name, read on': '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . '
+        '?q ex:weight [ ngsild:hasValue ?w ] . FILTER(?w > 5)',
+    'another name, as a target': '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . '
+        '?m ex:spare [ ngsild:hasObject ?q ] . FILTER(?m != $this)',
+    'another name, of an entity by its IRI': '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . '
+        '<urn:m:5> ex:spare [ ngsild:hasObject ?q ]',
+    # an attribute read again after the OPTIONAL that reads it, sharing nothing but the entity (#1143)
+    'read again after an optional': '$this ex:spare [ ngsild:hasObject ?p ] . OPTIONAL { $this ex:speed '
+        '[ ngsild:hasValue ?v ] . FILTER(?v > 100) } $this ex:speed [ ngsild:observedAt ?t ]',
+    'read again after an optional first': 'OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 100) } '
+        '$this ex:speed [ ngsild:observedAt ?t ]',
+    'read again after an optional that finds nothing': '$this ex:spare [ ngsild:hasObject ?p ] . '
+        'OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] . $this ex:nothing [ ngsild:hasValue ?n ] } '
+        '$this ex:speed [ ngsild:observedAt ?t ]',
+    # an entity named by its IRI inside an OPTIONAL (#1143)
+    'an entity by its IRI in an optional': '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:hasPart '
+        '[ ngsild:hasObject <urn:p:2> ] . <urn:p:2> ex:weight [ ngsild:hasValue ?w ] } FILTER(bound(?w))',
+    'an entity by its IRI in a group': '$this ex:limit [ ngsild:hasValue ?l ] . { $this ex:hasPart '
+        '[ ngsild:hasObject <urn:p:2> ] . <urn:p:2> ex:weight [ ngsild:hasValue ?w ] }',
+    'another name in the group that binds it': '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:hasPart '
+        '[ ngsild:hasObject ?p ] . BIND(?p AS ?q) ?q ex:weight [ ngsild:hasValue ?w ] } FILTER(bound(?w) && ?w > 5)',
 }
 
 REFUSED = {
@@ -338,13 +363,6 @@ REFUSED = {
     'a number of the knowledge in exists': (
         '$this ex:limit [ ngsild:hasValue ?v ] . FILTER EXISTS { ?s ex:maximum ?v }',
         'literal of the knowledge'),
-    'another name of an entity': (
-        '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) FILTER(?q = <urn:p:1>)',
-        'another name for an entity'),
-    'another name, read on': (
-        '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . '
-        '?q ex:weight [ ngsild:hasValue ?w ] . FILTER(?w > 5)',
-        'another name for an entity'),
     'the knowledge first, in exists': (
         '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:word ?m . '
         'FILTER EXISTS { $this ex:text [ ngsild:hasValue ?m ] }',
@@ -366,30 +384,12 @@ REFUSED = {
         'literal of the knowledge'),
     'a constant in a blank node of the knowledge': (
         '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:follows [ ex:label "off" ]', '?s ex:follows [ ex:label "off" ]'),
-    'another name, as a target': (
-        '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . ?m ex:spare [ ngsild:hasObject ?q ] . '
-        'FILTER(?m != $this)', 'another name for an entity'),
     'another name, in an optional': (
         '$this ex:hasPart [ ngsild:hasObject ?p ] . OPTIONAL { BIND(?p AS ?q) } '
-        '?q ex:weight [ ngsild:hasValue ?w ] . FILTER(?w > 5)', 'another name for an entity'),
-    'another name, of an entity by its IRI': (
-        '$this ex:hasPart [ ngsild:hasObject ?p ] . BIND(?p AS ?q) . <urn:m:5> ex:spare [ ngsild:hasObject ?q ]',
-        'another name for an entity'),
-    'read again after an optional first': (
-        'OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 100) } $this ex:speed [ ngsild:observedAt ?t ]',
-        'read again'),
-    'read again after an optional that finds nothing': (
-        '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] . '
-        '$this ex:nothing [ ngsild:hasValue ?n ] } $this ex:speed [ ngsild:observedAt ?t ]', 'read again'),
+        '?q ex:weight [ ngsild:hasValue ?w ] . FILTER(?w > 5)', 'which the group does not bind'),
     'a loose blank node': ('$this ex:hasPart [ ngsild:hasObject ?p ] . [] ex:spare ?p', 'blank node'),
     'a blank node with a constant': (
         '$this ex:hasPart [ ngsild:hasObject ?p ] . [] ex:follows ex:off', '[ ex:follows ex:off ]'),
-    'read again after an optional': (
-        '$this ex:spare [ ngsild:hasObject ?p ] . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] . '
-        'FILTER(?v > 100) } $this ex:speed [ ngsild:observedAt ?t ]', 'read again'),
-    'an entity by its IRI in an optional': (
-        '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:hasPart [ ngsild:hasObject <urn:p:2> ] . '
-        '<urn:p:2> ex:weight [ ngsild:hasValue ?w ] } FILTER(bound(?w))', 'IRI'),
     'instance of two': ('$this ex:speed ?a . $this ex:limit ?a . ?a ngsild:hasValue ?v', 'two attributes'),
     'function': ('$this ex:text [ ngsild:hasValue ?v ] . FILTER(regex(?v, "a"))', 'regex'),
     'unbound': ('$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?nobody > 5)', '?nobody'),
@@ -415,6 +415,20 @@ REFUSED = {
                                    'BIND(CONCAT("x", "2024-01-01"^^xsd:date) AS ?t)', 'STR("2024-01-01"^^xsd:date)'),
     'concat of a time': ('$this ex:speed [ ngsild:hasValue ?v ; ngsild:observedAt ?o ] . '
                          'BIND(CONCAT("x", ?o) AS ?t)', 'STR(?o)'),
+    # SPARQL evaluates a BIND in a group over that group alone: what only the outside binds is unbound there
+    'a value, another name in an optional': (
+        '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] BIND(?l AS ?k) } '
+        'FILTER(bound(?k))', 'which the group does not bind'),
+    'a value, computed in an optional': (
+        '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] '
+        'BIND(?l + 1 AS ?k) } FILTER(bound(?k) && ?k > 9)', 'which the group does not bind'),
+    'a value, another name alone in an optional': (
+        '$this ex:limit [ ngsild:hasValue ?l ] . OPTIONAL { BIND(?l AS ?k) } FILTER(bound(?k))',
+        'which the group does not bind'),
+    # an unbound variable of the OPTIONAL is compatible with any value: a join Flink cannot key
+    'read again, sharing a variable': (
+        '$this ex:spare [ ngsild:hasObject ?p ] . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ; '
+        'ngsild:observedAt ?t ] . FILTER(?v > 100) } $this ex:speed [ ngsild:observedAt ?t ]', 'shares ?t'),
 }
 
 

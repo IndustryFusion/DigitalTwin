@@ -37,6 +37,6 @@ A query `ladder` does not support SHALL stop the build with a message naming the
 - **WHEN** a KMS with a `UNION` in a SPARQL constraint is built with `SPARQL_ENGINE=ladder`
 - **THEN** the build exits with a non-zero status, and the message names the shape and `UNION`
 
-#### Scenario: Another name for an entity the group does not bind
-- **WHEN** a KMS with a SPARQL constraint whose `OPTIONAL` holds `BIND(?p AS ?q)` with `?p` an entity that the `OPTIONAL` does not bind is built with `SPARQL_ENGINE=ladder`
+#### Scenario: A BIND of what the group does not bind
+- **WHEN** a KMS with a SPARQL constraint whose `OPTIONAL` holds a `BIND` naming a variable that the `OPTIONAL` does not bind, `BIND(?p AS ?q)` with `?p` an entity or `BIND(?l AS ?k)` with `?l` a value, is built with `SPARQL_ENGINE=ladder`
 - **THEN** the build exits with a non-zero status, and the message names the shape and the `BIND`

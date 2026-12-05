@@ -585,6 +585,15 @@ def attribute_name_condition(ctx, local_ctx, p, attribute_tablename):
     return f"{attribute_tablename}.name IS NOT NULL"
 
 
+def read_again(ctx, table):
+    """The table of an attribute read: a table of its own when the attribute was
+    first read in an OPTIONAL before, which may have found nothing (#1143)."""
+    rereads = ctx.setdefault('rereads', {})
+    if table in ctx.get('optional_tables', ()) and table not in rereads:
+        rereads[table] = f'{table}AGAIN{len(rereads)}'
+    return rereads.get(table, table)
+
+
 def process_ngsild_spo(ctx, local_ctx, s, p, o):
     """Processes triple which relates to NGSI-LD objects
 
@@ -636,12 +645,13 @@ Consider to use a variable and FILTER.')
     if isinstance(p, Variable):
         # `?this ?attribute [ ngsild:hasValue ?v ]`: any attribute, its name is
         # what the variable is.
-        attribute_tablename = f'{subject_varname.upper()}ANY{utils.create_varname(p).upper()}ATTRIBUTETABLE{subquery}'
+        attribute_tablename = read_again(
+            ctx, f'{subject_varname.upper()}ANY{utils.create_varname(p).upper()}ATTRIBUTETABLE{subquery}')
         name_condition = attribute_name_condition(ctx, local_ctx, p, attribute_tablename)
         attribute_name = None
     else:
         attribute_sqltable = utils.camelcase_to_snake_case(utils.strip_class(p))
-        attribute_tablename = f'{subject_varname.upper()}{attribute_sqltable.upper()}TABLE{subquery}'
+        attribute_tablename = read_again(ctx, f'{subject_varname.upper()}{attribute_sqltable.upper()}TABLE{subquery}')
         name_condition = f"{attribute_tablename}.name = '{p}'"
         attribute_name = str(p)
     if ngsildtype[0] == ngsild['hasValue']:
@@ -785,7 +795,14 @@ property {ngsildtype[0]}")
             local_ctx['where'] = merge_where_expression(
                 local_ctx['where'],
                 f"`{attribute_tablename}`.`observedAt` = {local_ctx['bounds'][utils.create_varname(ngsildvar[0])]}")
-        if attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables']:
+        if attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables'] and \
+                attribute_tablename in ctx.get('rereads', {}).values() and subject_varname in local_ctx['bounds']:
+            # the time of an attribute an OPTIONAL read before: read again from the entity (#1143)
+            local_ctx['bgp_sql_expression'].append({
+                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name),
+                'join_condition': f"{name_condition} and {subject_tablename}.id = {attribute_tablename}.entityId and \
+IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename}.parentId IS NULL"})
+        elif attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables']:
             raise utils.SparqlValidationFailed("observedAt attributes can currently only be retrieved in \
 conjunction with the respective hasValue/hasObject attribues/relationships. \
 E.g. ?entity <p> [ngsild:hasValue ?var] . ?entity <p> [ngsild:observedAt ?varTs].")

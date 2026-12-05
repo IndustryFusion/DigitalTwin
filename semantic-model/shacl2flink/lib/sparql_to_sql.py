@@ -29,6 +29,7 @@ import lib.utils as utils
 import lib.bgp_translation_utils as bgp_translation_utils
 import lib.configs as configs
 import lib.horizon as horizon
+import lib.sparql_scope as sparql_scope
 
 
 sh = Namespace("http://www.w3.org/ns/shacl#")
@@ -76,6 +77,9 @@ def translate_sparql(shaclfile, knowledgefile, sparql_query, target_class, lg, h
         parsed_query = translateQuery(parseQuery(sparql_query))
     except Exception as e:
         raise utils.SparqlValidationFailed(f'The query does not parse: {e}')
+    unbound = sparql_scope.unbound_in_bind(parsed_query.algebra, sparql_query)
+    if unbound:
+        raise utils.SparqlValidationFailed(unbound)
     ctx = translate_query(parsed_query, target_class, sparql_query, horizon_ms)
     terms.clear()
     computed = ctx.get('computed') or ()
@@ -631,8 +635,11 @@ def translate_extend(ctx, extend):
     expression = translate(ctx, extend.expr)
     if isinstance(extend.expr, Variable):
         if extend.expr in ctx['entity_variables']:
-            raise utils.SparqlValidationFailed(f'?{extend.expr} is an entity, and another name for an entity \
-(BIND) is not supported. Use ?{extend.expr} itself.')
+            # another name for an entity is the entity: its patterns read the entity's tables, its comparisons
+            # its id (#1143). What its group does not bind is refused before (lib/sparql_scope.py).
+            aliases = ctx.get('aliases', {})
+            ctx['aliases'] = {**aliases, extend.var: aliases.get(extend.expr, extend.expr)}
+            ctx['entity_variables'] = {**ctx['entity_variables'], extend.var: True}
         # another name for the same value: what it is, it is under this name, too
         for kinds in ('property_variables', 'time_variables'):
             if extend.expr in ctx[kinds]:
@@ -928,22 +935,49 @@ def copy_context(ctx):
 
 def grouped(expression, condition):
     """A join as the right side of another one: in parentheses, where nothing
-    of the left side can be seen. What an inner condition says about the left
-    side's entity it says about the first table's, which is the same one
-    (`condition`, the outer ON)."""
+    of the left side can be seen. Returns it with the outer ON.
+
+    What an inner condition says about the left side's entity it says about
+    the first table's, which is the same one (`condition`, the outer ON). When
+    the outer ON says nothing about it -- the first table is that of an entity
+    named by its IRI (#1143) -- an attribute's link to an entity of the left
+    side (its entity, or its target) moves from the inner ON to the outer one:
+    for the inner joins of the group that is the same condition, and the outer
+    join stays one on the entity."""
     if ' JOIN ' not in expression:
-        return expression
+        return expression, condition
     own = set(re.findall(r'\b(?:rdf|\w+_view|REPLACE_ATTRIBUTES\w+) AS (\w+)', expression))
     for entity, attribute in re.findall(r'(\w+)\.`?id`? = (\w+)\.entityId', condition) + \
             [(e, a) for a, e in re.findall(r'(\w+)\.entityId = (\w+)\.`?id`?', condition)]:
         if attribute in own and entity not in own:
             expression = re.sub(rf'`?\b{entity}\b`?\.`?id\b`?', f'{attribute}.entityId', expression)
+    for attribute, column, entity in re.findall(r'\band `?(\w+)`?\.`?(entityId|attributeValue)`? = `?(\w+)`?\.`?id\b`?',
+                                                expression):
+        if attribute in own and entity not in own:
+            link = re.search(rf' and `?{attribute}`?\.`?{column}`? = `?{entity}`?\.`?id\b`?', expression).group(0)
+            expression = expression.replace(link, '', 1)
+            condition = f'{condition}{link}'
     without_text = re.sub(r"'[^']*'", '', expression)
     if set(re.findall(r'`?\b([A-Za-z_]\w*)\b`?\.`?(?:\w+)', without_text)) - own:
         raise utils.WrongSparqlStructure('An OPTIONAL or a group whose patterns are connected with each other only \
-through something outside of it, or that names an entity by its IRI, is not supported. Write an OPTIONAL for each, \
-or connect them.')
-    return f'({expression})'
+through something outside of it is not supported. Write an OPTIONAL for each, or connect them.')
+    return f'({expression})', condition
+
+
+def shared_with_optional(ctx, sql):
+    """An attribute read again after an OPTIONAL that read it, meeting the OPTIONAL
+    on a variable: where the OPTIONAL found nothing, SPARQL joins with any value,
+    and an equi-join cannot say so (#1143)."""
+    if not any(re.search(rf'\b{table}\b', sql) for table in ctx.get('rereads', {}).values()):
+        return
+    optional = [table for table in ctx.get('optional_tables', ()) if re.search(rf'\b{table}\b', sql)]
+    if optional:
+        shared = ' and '.join(sorted(
+            f'?{name}' for name, column in ctx['bounds'].items()
+            if column in sql and any(re.search(rf'\b{table}\b', column) for table in optional)))
+        raise utils.WrongSparqlStructure(f'An attribute read again after an OPTIONAL shares {shared or "a variable"} \
+with the OPTIONAL, which may have found nothing for it. Read it before the OPTIONAL, or only in it, or use another \
+variable and compare in a FILTER with bound().')
 
 
 def translate_join(ctx, join):
@@ -958,10 +992,11 @@ def translate_join(ctx, join):
     if where2 == '':
         raise utils.WrongSparqlStructure('Could not join. Emtpy join condition not allowed \
 for left joins.')
+    shared_with_optional(ctx, f'{expr2} {where2}')
     if expr2 != '' and expr1 != '':
-        join['target_sql'] = f' {expr1} JOIN {grouped(expr2, where2)}'
+        right, on = grouped(expr2, where2)
+        join['target_sql'] = f' {expr1} JOIN {right} ON {on}'
         where = where1
-        join['target_sql'] = join['target_sql'] + f' ON {where2}'
     elif expr2 == '':
         # the right side adds conditions on what the left side reads -- not
         # on what an OPTIONAL there may not have found
@@ -1019,9 +1054,9 @@ for left joins.')
     if expr2 != '' and expr1 != '':  # case 1
         ctx['optional_tables'] = ctx.get('optional_tables', set()) | set(
             re.findall(r'\bAS (\w+)', expr2))
-        join['target_sql'] = f' {expr1} LEFT JOIN {grouped(expr2, where2)}'
+        right, on = grouped(expr2, where2)
+        join['target_sql'] = f' {expr1} LEFT JOIN {right} ON {on}'
         join['where'] = where1
-        join['target_sql'] = join['target_sql'] + f' ON {where2}'
     elif expr2 == '' and expr1 != '':  # case 2
         join['target_sql'] = expr1
         if where1:
@@ -1243,8 +1278,9 @@ def translate_BGP(ctx, bgp):
     h = Graph()
     filtered_triples = []
     triples = []
+    aliases = ctx.get('aliases', {})
     for s, p, o in bgp.triples:
-        triples.append((s, p, o))
+        triples.append((aliases.get(s, s), p, aliases.get(o, o)))
     triples, constants, targets, entities = bgp_translation_utils.normalise_attributes(triples)
     bgp_translation_utils.register_attributes(ctx, triples)
     ctx['targets'] = {**ctx.get('targets', {}), **{variable: constants.pop(variable) for variable in targets}}

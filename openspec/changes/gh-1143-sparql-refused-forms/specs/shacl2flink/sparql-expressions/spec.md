@@ -99,7 +99,7 @@ An expression that uses something that is not supported SHALL NOT be compiled, a
 - **THEN** it is not compiled, and the reason names it
 
 #### Scenario: Forms that would answer otherwise
-- **WHEN** a query uses one variable for a value of an attribute and a literal of the knowledge outside a blank node, holds a constant inside a blank node of the knowledge, reads an attribute again after an `OPTIONAL` that reads it while sharing a variable other than the entity with that `OPTIONAL`, or gives an entity another name with `BIND` inside an `OPTIONAL` or a group that does not bind that entity
+- **WHEN** a query uses one variable for a value of an attribute and a literal of the knowledge outside a blank node, holds a constant inside a blank node of the knowledge, reads an attribute again after an `OPTIONAL` that reads it while sharing a variable other than the entity with that `OPTIONAL`, or holds a `BIND` inside an `OPTIONAL` or a group whose expression names a variable that the group does not bind before it, an entity or a value
 - **THEN** it is not compiled, and the reason names it
 
 #### Scenario: Loose ends

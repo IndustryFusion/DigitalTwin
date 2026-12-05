@@ -12,12 +12,12 @@ The ladder does not refuse them, and for one it answers wrongly today. A `BIND(?
 ## What Changes
 
 - **An entity under another name:** `BIND(?p AS ?q)` with `?p` an entity, and `?q` read on (an attribute of `?q`, `?q` as a target, `?q` compared), compiles in classic and answers what SPARQL answers.
-- **A `BIND` of an entity inside a group that does not bind it:** the ladder refuses it by name, as classic does, instead of answering wrongly.
+- **A `BIND` inside a group that does not bind what it names:** both engines refuse it by name instead of answering wrongly. For an entity the ladder answered wrongly; for a value (`OPTIONAL { … BIND(?l AS ?k) }` with `?l` bound outside), found while implementing, both engines did.
 - **A re-read after an `OPTIONAL`:** an attribute read again after an `OPTIONAL` that reads it compiles in classic, when the two reads share no variable but the entity. The re-read is a pattern of its own, joined like any other.
 - **A certain entity in a group:** an entity named by its IRI inside an `OPTIONAL` or a group compiles in classic, and its attribute is that entity's attribute.
 - **Still refused by name, in both engines,** with a reason that says why:
   - an attribute read again after an `OPTIONAL` that shares a variable other than the entity with it;
-  - a `BIND` of an entity inside an `OPTIONAL` or a group that does not bind the entity it names.
+  - a `BIND` inside an `OPTIONAL` or a group whose expression names a variable that the group does not bind before it, an entity or a value.
 - **Tests:** the cases the classic test suite refuses today become compiled cases, with rdflib as the oracle, and the ladder runs them too. The documentation of SPARQL expressions lists the forms anew.
 
 ## Capabilities
@@ -33,7 +33,7 @@ None.
   - "What is not supported is refused by name" keeps only the forms that stay refused.
 - `shacl2flink/sparql-compilation`:
   - "The methods report the same" gains a scenario saying that both methods give the same verdicts for these forms.
-  - "The ladder fails loud" gains a scenario for a `BIND` of an entity inside a group that does not bind it.
+  - "The ladder fails loud" gains a scenario for a `BIND` inside a group that does not bind what it names.
 
 ## Out of Scope
 

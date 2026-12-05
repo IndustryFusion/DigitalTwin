@@ -39,13 +39,21 @@ No second entity table is created.
 - *Alternative: a second entity table joined on id equality.* It gives the same answer with one more join per alias on Flink, for nothing.
 - *Alternative: rewrite the query and substitute `?p` for `?q` before compiling.* The rewrite has to respect `BIND`'s scope as well, so it is no simpler, and the reason in a refusal would then name a variable the author did not write.
 
-### D2: An entity `BIND` inside a group that does not bind the entity is refused in both engines
-SPARQL leaves `?q` unbound there. A later pattern on `?q` then matches any entity, which is almost never what an author means, and it would need a cross product to compile.
-- **Classic:** it refuses the form today, with a reason saying why.
-- **Ladder:** it gets the same refusal, before it builds its tree. The check walks the query's groups and asks whether the group that holds the `BIND` binds the expression's entity variable.
-- *Alternative: scope the ladder's environment per group and compile the unbound case.* That is correct SPARQL, but nobody asked for it, and it widens the ladder's join of a group that names an unbound variable. If it is needed later, it can come with its own tests.
-
-A `BIND` of a value (not an entity) inside a group is out of this change.
+### D2: A BIND inside a group that does not bind what it names is refused in both engines
+SPARQL evaluates `Extend(P, ?q, expr)` over the solutions of `P` alone: a variable of `expr` that the group does not
+bind before the `BIND` is unbound there, and so is `?q`, whether `expr` names an entity or a value.
+- **One rule, one place:** `lib/sparql_scope.py` walks the query's algebra and refuses an `Extend` whose expression
+  names a variable its input cannot bind. `$this` counts as bound (SHACL binds it before the query runs), and a
+  pattern inside `EXISTS` is not looked into (the outer bindings are substituted into it).
+- **Classic:** it raises the refusal before it translates the query; the reason names the `BIND` as written and the
+  variable.
+- **Ladder:** it raises the same refusal before it builds its tree, naming the shape. The message does not suggest
+  `SPARQL_ENGINE=classic`, which refuses it too.
+- **Why a value too:** the open question of the proposal, probed against rdflib: `$this ex:limit [ ngsild:hasValue ?l ]
+  . OPTIONAL { $this ex:speed [ ngsild:hasValue ?v ] BIND(?l AS ?k) } FILTER(bound(?k))` finds nothing in SPARQL, and
+  five entities in both engines; `BIND(?l + 1 AS ?k)` likewise. Both engines read the outer `?l`.
+- *Alternative: scope the engines' variables per group and compile the unbound case.* That is correct SPARQL, but an
+  unbound name is almost never what an author means, and it widens the joins of both engines.
 
 ### D3: A re-read after an OPTIONAL gets a table of its own (classic)
 A read of an attribute after an `OPTIONAL` that reads the same attribute of the same subject gets a fresh alias (a suffix, as the subqueries of `EXISTS` already get) and is inner-joined as a new pattern.
@@ -77,4 +85,5 @@ None. Queries that were refused now compile; nothing that compiled before change
 
 ## Open Questions
 
-- Does a `BIND` of a *value* inside a group that does not bind the expression's variable answer correctly in both engines today? It is outside this change. Probe it during implementation, and if either engine answers wrongly, file it as a follow-up issue together with form 2.
+- Answered while implementing: a `BIND` of a *value* inside a group that does not bind the expression's variable
+  answered wrongly in both engines. It is refused with the entity case (D2), as decided for #1143.

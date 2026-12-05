@@ -1033,6 +1033,14 @@ The target class of a SPARQL constraint or rule is the class and its subclasses
 in the knowledge, as for a property shape: a target class the knowledge does not
 declare is validated all the same, and a rule on it writes its attributes.
 
+Three forms answer as SPARQL does, with both methods:
+- another name for an entity, `BIND(?p AS ?q)`: `?q` is `?p`, in the patterns
+  that read it, as a target and in comparisons;
+- an attribute read again after an `OPTIONAL` that reads it, sharing nothing with
+  the `OPTIONAL` but the entity: it is read anew, whatever the `OPTIONAL` found;
+- an entity named by its IRI inside an `OPTIONAL` or a group
+  (`OPTIONAL { $this ex:hasPart [ ngsild:hasObject <urn:p:2> ] . <urn:p:2> ex:weight [ ngsild:hasValue ?w ] }`).
+
 ### Not supported
 
 These are refused by name: an attribute read without its instance (`?e ex:a ?v`,
@@ -1044,14 +1052,21 @@ nothing binds, patterns that are not connected with `$this`, and an `OPTIONAL`
 whose patterns are connected with each other only through something outside of it,
 with a `FILTER` around attributes read before it, and `[ ]` as the subject of
 a pattern that nothing points at. These are refused as well, because their
-answers would differ from SPARQL's: another name (`BIND`) for an entity, one
-variable for an attribute's value and a literal of the knowledge (the knowledge
-writes numbers otherwise than the platform; meet on an IRI, or compare in a
-`FILTER`; inside a blank node of the knowledge a value is compared with the
-knowledge's text, which finds texts but not numbers), an attribute read again after an `OPTIONAL` that reads it, an
-entity named by its IRI in an `OPTIONAL` or a group, and a constant inside a
-blank node of the knowledge (`?s ex:a [ ex:b "x" ]`; write
-`?s ex:a [ ex:b ?x ] . FILTER(?x = "x")`).
+answers would differ from SPARQL's:
+- a `BIND` in an `OPTIONAL` or a group whose expression names a variable that the
+  group does not bind before it. SPARQL evaluates a `BIND` over the patterns of
+  its group alone, so the name it gives is unbound there, whether it names an
+  entity or a value (`OPTIONAL { … BIND(?l AS ?k) }` with `?l` bound outside).
+  Bind the variable in the group, or move the `BIND` out of it;
+- one variable for an attribute's value and a literal of the knowledge (the
+  knowledge writes numbers otherwise than the platform; meet on an IRI, or compare
+  in a `FILTER`; inside a blank node of the knowledge a value is compared with the
+  knowledge's text, which finds texts but not numbers);
+- an attribute read again after an `OPTIONAL` that reads it, when the two reads
+  share a variable other than the entity (where the `OPTIONAL` found nothing,
+  SPARQL would join with any value);
+- a constant inside a blank node of the knowledge (`?s ex:a [ ex:b "x" ]`; write
+  `?s ex:a [ ex:b ?x ] . FILTER(?x = "x")`).
 
 ## NGSI-LD value paths
 

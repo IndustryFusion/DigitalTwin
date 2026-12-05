@@ -42,6 +42,7 @@ from lib.bgp_translation_utils import ngsild
 from lib.shacl_construct_to_sql import sparql_get_all_rule_nodes
 from lib.shacl_sparql_to_sql import sparql_get_all_sparql_nodes, sparql_get_all_subclasses
 import lib.sparql_to_sql as sparql_to_sql
+import lib.sparql_scope as sparql_scope
 
 SEP = '\x01'
 RDF_TYPE = str(RDF.type)
@@ -543,6 +544,16 @@ def failing_for(shape, text, err):
                             f'SPARQL_ENGINE=classic. The query:\n{query}')
 
 
+def scoped(shape, text, algebra):
+    """The algebra of the query, unless a BIND in it reads what its group does not bind: refused as by the
+    classic method, which answers it no better (lib/sparql_scope.py)."""
+    unbound = sparql_scope.unbound_in_bind(algebra, text)
+    if unbound:
+        query = re.sub(r'^\s*PREFIX.*$', '', text, flags=re.M | re.I).strip()
+        raise utils.UnsupportedShape(f'{unbound} Change the query of {shape}. The query:\n{query}')
+    return algebra
+
+
 def constraint_rules(g, prefixes, relationships):
     rules = []
     for num, row in enumerate(utils.in_stable_order(g.query(sparql_get_all_sparql_nodes, initNs=prefixes))):
@@ -552,7 +563,7 @@ def constraint_rules(g, prefixes, relationships):
             # an invalid ifa:horizon on the shape stops the build, as for a rule (construct_rules)
             horizon_ms = horizon.of_rule(g, None, row.nodeshape)
             query = Query(relationships)
-            tree = query.finish(query.tree(parse(text)))
+            tree = query.finish(query.tree(scoped(row.nodeshape, text, parse(text))))
             if query.group is not None:
                 raise UnsupportedQuery('GROUP BY in a constraint')
             rule = Rule(name, query, tree, horizon_ms)
@@ -596,7 +607,7 @@ def construct_rules(g, relationships):
         name = f'C{num}'
         text = row.construct.toPython()
         try:
-            algebra = parse(text)
+            algebra = scoped(row.nodeshape, text, parse(text))
             query = Query(relationships)
             tree = query.tree(algebra)
             if tree is None:

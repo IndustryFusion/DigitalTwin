@@ -56,6 +56,7 @@ LADDER_REFUSED = {
     'any relationship': 'the predicate',
     'any relationship, on': 'the predicate',
     'any value in concat': 'the predicate',
+    'another name in the group that binds it': 'the variable ?p where nothing binds it',
     'backwards, then on': 'the predicate Path(',
     'cast': 'the function <http://www.w3.org/2001/XMLSchema#double>',
     'cast against a variable': 'the function <http://www.w3.org/2001/XMLSchema#double>',
@@ -78,6 +79,8 @@ LADDER_REFUSED = {
     'optional with a filter': 'a FILTER inside OPTIONAL',
     'path': 'the predicate Path(',
     'path in the knowledge': 'the predicate Path(',
+    'read again after an optional': 'a FILTER inside OPTIONAL',
+    'read again after an optional first': 'a FILTER inside OPTIONAL',
     'the same attribute of another': 'the predicate',
     'three steps': 'the predicate Path(',
     'two attributes, one value': 'the predicate',
@@ -235,3 +238,16 @@ def test_a_rule_on_a_target_class_the_knowledge_does_not_declare(platform):
     (_, written), ladder = check(platform, 'robot rule', 'construct', query, 'Robot')
     assert ladder is not None
     assert sorted(entity for entity, _ in written) == semantics.ROBOTS
+
+
+@pytest.mark.parametrize('name', sorted(name for name, (_, said) in semantics.REFUSED.items()
+                                        if said == 'which the group does not bind'))
+def test_a_bind_of_what_only_the_outside_binds_is_refused(platform, name):
+    """Scenario "A BIND of what the group does not bind": SPARQL leaves the name unbound in the
+    group, and the ladder says so by name rather than answering with the outer value (#1143)."""
+    shacl, knowledgefile = shape_file(platform, name, 'sparql', select(semantics.REFUSED[name][0], text=False))
+    with pytest.raises(utils.UnsupportedShape) as refusal:
+        sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile), SH_PREFIXES)
+    said = str(refusal.value)
+    assert 'which the group does not bind' in said and 'BIND(' in said
+    assert EX + 'Checked' in said and 'SPARQL_ENGINE=classic' not in said
