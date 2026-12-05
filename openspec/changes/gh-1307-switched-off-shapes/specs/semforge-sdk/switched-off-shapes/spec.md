@@ -119,4 +119,4 @@ still be listed among the attribute's contributions, marked.
 
 #### Scenario: A switched-off minimum count
 - **WHEN** one shape requires `ex:hasFilter` with `sh:minCount 1`, and that property shape is switched off, and no other shape requires it
-- **THEN** the type page shows `ex:hasFilter` as optional, with the switched-off contribution marked
+- **THEN** the type page no longer shows `ex:hasFilter` as required, and lists the switched-off contribution, marked
