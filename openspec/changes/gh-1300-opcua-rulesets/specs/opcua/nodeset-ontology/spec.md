@@ -1,0 +1,26 @@
+## Purpose
+Defines what `nodeset2owl.py` records in the ontology of a nodeset about the nodeset's model, and the form in which it writes the values of structures.
+
+## ADDED Requirements
+
+### Requirement: The ontology records the version of its model
+The ontology `nodeset2owl.py` writes for a nodeset SHALL carry the model's `Version` from the nodeset's `<Model>` element as `owl:versionInfo`, and its `PublicationDate` as `dcterms:issued` with the datatype `xsd:dateTime`. A nodeset whose model declares no version SHALL give an ontology without `owl:versionInfo`, and one without a publication date an ontology without `dcterms:issued`. No fixed version SHALL be written.
+
+#### Scenario: Core nodeset
+- **WHEN** the core nodeset of UA-Nodeset 1.05.03 is translated
+- **THEN** its ontology `http://opcfoundation.org/UA/` carries `owl:versionInfo "1.05.03"` and the nodeset's publication date as `dcterms:issued`
+
+#### Scenario: No version declared
+- **WHEN** a nodeset whose `<Model>` has neither `Version` nor `PublicationDate` is translated
+- **THEN** its ontology has neither `owl:versionInfo` nor `dcterms:issued`
+
+### Requirement: Structure values are standard JSON
+The JSON that `nodeset2owl.py` writes for the value of a structure SHALL be standard JSON (RFC 8259). A field whose value is a non-finite number (NaN, positive or negative infinity) SHALL be left out of the JSON; the other fields of the structure SHALL be kept.
+
+#### Scenario: Unknown limit of a range
+- **WHEN** a nodeset gives a `Range` value with `Low` NaN and `High` 400
+- **THEN** the JSON of the value holds `xsd:High` 400.0 and no `xsd:Low`, and a strict JSON parser reads it
+
+#### Scenario: Both limits infinite
+- **WHEN** a `Range` value has `Low` -INF and `High` INF
+- **THEN** the JSON holds the `xsd:Range` without `xsd:Low` and `xsd:High`
