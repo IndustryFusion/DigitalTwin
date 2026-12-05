@@ -357,3 +357,20 @@ def test_the_ladder_refuses_by_name(where, said):
     with pytest.raises(sparql_ladder.UnsupportedQuery) as refused:
         sparql_ladder.compile_rules(utils.transitive_closure(graph), graph, {'sh': rdflib.SH, 'rdfs': rdflib.RDFS})
     assert said in str(refused.value) and 'SPARQL_ENGINE=classic' in str(refused.value)
+
+
+def test_the_eurange_alerts_belong_to_the_shacl_validator():
+    """A deployment of a changed package closes the open alerts of service
+    "SHACL Validator" (shacl-resync REPLACE=package) before the re-snapshot
+    raises what is still violated: the alerts of the rule set's rules are
+    among them, so a rule switched off leaves no alert open."""
+    import importlib
+
+    shacl_sparql_to_sql = importlib.reload(importlib.import_module('lib.shacl_sparql_to_sql'))
+    core = os.path.join(os.path.dirname(__file__), '..', '..', 'opcua', 'rulesets', 'core')
+    sqlite, (flink, _, _) = shacl_sparql_to_sql.translate(
+        os.path.join(core, 'shacl', 'eurange.ttl'), os.path.join(core, 'knowledge', 'uarules-core.ttl'), {})
+    alerts = [s for s in sqlite.split(';') if 'alerts_bulk' in s and 'EURange' in s]
+    assert alerts and all("'[SHACL Validator]' AS service" in s for s in alerts)
+    flink_text = '\n'.join(map(str, flink))
+    assert 'EURange' in flink_text and "ARRAY ['SHACL Validator'] AS service" in flink_text
