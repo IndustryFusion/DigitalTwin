@@ -129,16 +129,24 @@ A removal SHALL write the whole file or leave it as it was, and SHALL keep a lin
 - **WHEN** a removal names a file that is no model file, test case or included file of the package
 - **THEN** it is refused, and the file is as it was
 
-### Requirement: Remove with subtree is offered on entity rows
-An entity's row in Entities & Test Cases SHALL offer Remove with subtree… directly below Remove entity…, as Copy with subtree sits below Copy entity, in a test case's own file, in a file that cases include, and in the main model. It SHALL NOT be offered on other rows, and it SHALL NOT be in the command palette.
+### Requirement: Remove with subtree is offered on entity rows and reference rows
+An entity's row in Entities & Test Cases SHALL offer Remove with subtree… directly below Remove entity…, in a test case's own file, in a file that cases include, and in the main model. A reference row SHALL offer it too: the row of a Relationship's instance, of one of its `datasetId`s, or of a Relationship attribute with one instance; there it removes the entity the row points at. It SHALL NOT be offered on other rows, nor in the command palette.
 
 #### Scenario: From a row
 - **WHEN** the user chooses Remove with subtree… on an entity's row and confirms
 - **THEN** the entity and its subtree are gone from the file it is written in, and the view no longer shows them there
 
 #### Scenario: Not an entity
-- **WHEN** the rows of an entity's type or attributes are right-clicked, or the command palette is searched
+- **WHEN** the rows of an entity's type, of a Property, or of a Relationship attribute with several instances are right-clicked, or the command palette is searched
 - **THEN** Remove with subtree… is not offered
+
+#### Scenario: From a reference row
+- **WHEN** the user chooses Remove with subtree… on the row of one `datasetId` of a Relationship with several instances and confirms
+- **THEN** the entity it points at and that entity's subtree are gone, that one instance is gone from the parent, and the other instances and their entities stay
+
+#### Scenario: From the case page
+- **WHEN** the user chooses "Remove what … points at, with its subtree" in the row menu of a Relationship's row on a case page and confirms
+- **THEN** the same is removed as from that reference row in Entities & Test Cases
 
 ### Requirement: The subtree is the one Copy with subtree copies
 Remove with subtree… SHALL remove, from the file of the row, the entity and every entity of its subtree written in that file: its children, theirs, and so on, as Copy with subtree takes them. A member of the subtree written in another file SHALL stay there. A member other than the entity itself that an entity outside the subtree points at SHALL stay, and so SHALL what is reached from the entity only through one that stays. An entity without children in the file SHALL be removed alone.
@@ -210,3 +218,14 @@ Remove with subtree… SHALL be refused as Remove entity… is: when the file ch
 #### Scenario: Written twice
 - **WHEN** a member of the subtree is written twice in the file
 - **THEN** it is refused with a message naming it, and the file is as it was
+
+### Requirement: Removing an attribute says how many instances go
+Remove… on the row of an attribute with several instances SHALL ask whether to remove all of them, naming their number. The case page's removals SHALL say what each takes: only one reference, or all instances of the attribute.
+
+#### Scenario: Several instances
+- **WHEN** the user chooses Remove… on the row of an attribute with 15 instances
+- **THEN** the question asks whether to remove all 15 instances of it
+
+#### Scenario: Only this reference
+- **WHEN** the row menu of one instance of a Relationship is opened on a case page
+- **THEN** its removal of that instance says that only this reference goes and the entity stays
