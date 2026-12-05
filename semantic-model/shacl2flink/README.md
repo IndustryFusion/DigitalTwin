@@ -161,6 +161,24 @@ As a result, there must be a new directory `output` with the following files inc
 - **udf.yaml** - User Defined Functions (UDF) for Flink SQL
 
 
+## Shared join chain
+
+The property checks and the relationship checks each define one join chain (the entity, its constraint rows, the
+attribute at the constraint's depth and the class lookup) and evaluate every constraint kind on it: count, class,
+node kind, datatype, `sh:in`, `sh:pattern`, the bounds, the lengths, `sh:hasValue`. By default the chain is read
+once and fans out to the kinds in one aggregate, which reports the same alerts with far fewer joins (the kms
+example: 123 to 65, the e2e KMS 186 to 70). On synthetic packages of 20,000 constraints the job sustains about four
+times the attribute changes per second with RocksDB and almost three times with HashMap. `SHARED_JOINS=0`
+(`create_sql_checks_from_shacl.py --no-shared-joins`, or `SHACL2FLINK_SHARED_JOINS=0`) switches back to one branch
+per kind, as Flink planned it before. The Flink job's topology differs between the two, so switching either way
+needs a fresh start of the validation job (`make flink-undeploy` and `make flink-deploy`, which re-snapshots the
+knowledge and the entities); nothing else changes.
+
+```bash
+make build SHARED_JOINS=0
+make flink-deploy SHARED_JOINS=0
+```
+
 ## Compile SPARQL: classic or ladder (alpha)
 
 There are two methods to compile the SPARQL constraints (`sh:sparql`) and rules (`sh:rule`) of a KMS:

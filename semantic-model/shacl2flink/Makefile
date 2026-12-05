@@ -104,6 +104,7 @@ build: $(SHACL) $(KNOWLEDGE) $(MODEL)
 	$(PYTHON) create_sql_checks_from_shacl.py $(CHECKPOINTSWITCH) $(NOROCKSDBSWITCH) --sparql-engine $(SPARQL_ENGINE) \
 		$(if $(AGGREGATE_HORIZON),--aggregate-horizon $(AGGREGATE_HORIZON)) \
 		$(if $(AGGREGATE_VERSIONS),--aggregate-versions $(AGGREGATE_VERSIONS)) \
+		$(if $(filter 0 false,$(SHARED_JOINS)),--no-shared-joins) \
 		$(SHACL) $(KNOWLEDGE)
 
 # Which SPARQL expressions of the package cannot be compiled, and why, without a build.
@@ -344,7 +345,7 @@ endif
 	$(MAKE) flink-deploy $(E2E_KMS_VARS); rc=$$?; \
 		if [ $$rc -eq 0 ]; then \
 			ln -fs ../../../../test/bats/lib tests/bats/lib || echo 'Bats framework not installed'; \
-			( cd tests/bats && bats test-shacl-flink-ladder test-shacl-flink-e2e test-shacl-flink-scorpio-e2e \
+			( cd tests/bats && bats test-shacl-flink-ladder test-shacl-flink-shared-joins test-shacl-flink-e2e test-shacl-flink-scorpio-e2e \
 				test-shacl-flink-resync ) || rc=1; \
 			echo "the platform watchdog with the validation deployed"; \
 			VALIDATION_DEPLOYED=true bats $(CURDIR)/../../test/bats/test-jobs/platform-watchdog.bats || rc=1; \

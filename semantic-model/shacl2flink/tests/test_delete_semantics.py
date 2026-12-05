@@ -205,11 +205,15 @@ def test_counted_expressions_exclude_deleted_entities():
     one row in tsdb. The duplicate was in the accumulator, not in the data.
 
     So every SUM/COUNT that counts attribute rows has to exclude deleted
-    entities in the counted expression itself.
+    entities in the counted expression itself. A shared join chain
+    (lib/shared_joins.py) counts the column `citem`, so there the counted
+    expression is the one that fills it.
     """
     for name, sql in _generated_checks().items():
         counted = re.findall(r'(?:SUM|COUNT)\s*\(\s*(?:DISTINCT\s+)?CASE\s+WHEN(.*?)THEN',
                              sql, re.IGNORECASE | re.DOTALL)
+        counted += re.findall(r'CASE\s+WHEN\s+K\.kind\s*=\s*0\s+THEN\s+CASE\s+WHEN(.*?)THEN',
+                              sql, re.IGNORECASE | re.DOTALL)
         assert counted, f'{name}: no counted CASE expression found to check'
         for cond in counted:
             # Only the ones that count attributes; other CASEs may exist.
