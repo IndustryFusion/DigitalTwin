@@ -180,6 +180,7 @@ data:
     # watchdog never latches an inconsistency or reports a refresh as late.
     # A state emptied without a checkpoint still needs one complete refresh,
     # and that is still reported as rebuilding.
+    # A long gap in its runs still makes it observe anew (GAP_LIMIT below).
     NO_TTL=""
     if [ -n "$SQLSETTINGS" ] && [ -z "$TTL_RAW" ]; then
       NO_TTL=true
@@ -252,8 +253,15 @@ data:
       [ -z "$(sget observing_since)" ] && sset observing_since "$NOW"
       # Without a run, or without knowledge, for longer than a quarter of the
       # TTL, a Connect pod and its log may have come and gone unseen; a
-      # shorter span is like a skipped run.
-      GAP_LIMIT="${RUN_GAP:-$(( TTL_SECONDS / 4 ))}"
+      # shorter span is like a skipped run. Without a state TTL nothing
+      # expires, but a refresh can still pass unseen: the limit is a quarter
+      # of the helm value flink.ttl then.
+      if [ -n "$NO_TTL" ]; then
+        GAP_BASE=$(parse_duration "$FALLBACK_TTL") || exit 1
+      else
+        GAP_BASE=$TTL_SECONDS
+      fi
+      GAP_LIMIT="${RUN_GAP:-$(( GAP_BASE / 4 ))}"
       if [ -n "$LAST_RUN" ] && [ $(( NOW - LAST_RUN )) -gt "$GAP_LIMIT" ]; then
         echo "no run since $(fmt "$LAST_RUN"): the refreshes in between are unknown, observing anew"
         observe_anew

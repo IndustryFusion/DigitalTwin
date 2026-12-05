@@ -743,6 +743,59 @@ teardown() {
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
+@test "without a state ttl a gap longer than a quarter of the helm ttl observes anew" {
+    # flink.ttl 3600 s: the limit is 900 s. The state was emptied and a refresh
+    # came while the watchdog did not run, in a Connect pod gone since.
+    export MOCK_NO_TTL=1
+    unset RUN_GAP
+    failover $(( B + 300 ))
+    export WATCHDOG_NOW=$(( B + 400 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
+    : > "${WORK}/connect.log"
+    export WATCHDOG_NOW=$(( B + 1400 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"no run since 2026-11-19T15:00:00Z: the refreshes in between are unknown, observing anew"* ]]
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: no refresh seen yet"* ]]
+    [[ "${output}" != *"rebuilding since"* ]]
+    run ! grep -q '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}"
+}
+
+@test "without a state ttl a gap within a quarter of the helm ttl is like a skipped run" {
+    export MOCK_NO_TTL=1
+    unset RUN_GAP
+    failover $(( B + 300 ))
+    WATCHDOG_NOW=$(( B + 400 )) bash "${WORK}/watchdog.sh" >/dev/null
+    : > "${WORK}/connect.log"
+    export WATCHDOG_NOW=$(( B + 1200 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" != *"observing anew"* ]]
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
+}
+
+@test "without a state ttl Flink answering again after a quarter of the helm ttl observes anew" {
+    export MOCK_NO_TTL=1
+    unset RUN_GAP
+    WATCHDOG_NOW=$(( B + 200 )) bash "${WORK}/watchdog.sh" >/dev/null
+    mv "${WORK}/flink/job.json" "${WORK}/flink/job.off"
+    for t in 500 800 1100 1400; do WATCHDOG_NOW=$(( B + t )) bash "${WORK}/watchdog.sh" >/dev/null; done
+    mv "${WORK}/flink/job.off" "${WORK}/flink/job.json"
+    export WATCHDOG_NOW=$(( B + 1500 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"could not be read since 2026-11-19T15:01:40Z: observing anew"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
+}
+
+@test "without a state ttl a refresh still in the log is consistent after a long gap" {
+    export MOCK_NO_TTL=1
+    unset RUN_GAP
+    bash "${WORK}/watchdog.sh" >/dev/null
+    export WATCHDOG_NOW=$(( B + 100000 ))
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"observing anew"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
+}
+
 @test "without a state ttl the connector and Connect pod alerts quote no ttl and name the restarter's trigger" {
     export MOCK_NO_TTL=1
     export CONNECT_RECHECK_S=0
