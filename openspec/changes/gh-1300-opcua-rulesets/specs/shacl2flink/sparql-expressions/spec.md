@@ -49,15 +49,22 @@ An expression SHALL read the payload of a `JsonProperty` attribute or sub-attrib
 - **THEN** the result is unbound
 
 ### Requirement: The text of a number read from JSON
-`STR` of a result of `ifn:jsonNumber` SHALL be the same text in pySHACL, SQLite and Flink: for a number whose magnitude is 0, or at least 0.001 and below 10 000 000, the decimal form with at least one digit after the point and no exponent (`400` and `4e2` give `400.0`, `0.5` gives `0.5`, `-2` gives `-2.0`); for other magnitudes, a decimal form with one digit before the point and an exponent written `E` (`1e8` gives `1.0E8`).
+`STR` of a result of `ifn:jsonNumber` with at most 15 significant digits SHALL be the same text in pySHACL, SQLite and Flink: for a number whose magnitude is 0, or at least 0.001 and below 10 000 000, the decimal form with at least one digit after the point and no exponent (`400` and `4e2` give `400.0`, `0.5` gives `0.5`, `-2` gives `-2.0`); for other magnitudes, a decimal form with one digit before the point and an exponent written `E` (`1e8` gives `1.0E8`, `1e-4` gives `1.0E-4`).
 
 #### Scenario: An integer, a decimal and an exponent
 - **WHEN** the bound read is the JSON `400`, `400.0`, or `4e2`
 - **THEN** `STR` of the result is `400.0` in each engine
 
 #### Scenario: A large number
-- **WHEN** the bound read is `1e8`
-- **THEN** `STR` of the result is `1.0E8` in each engine
+- **WHEN** the bound read is `1e8`, or `1e-4`
+- **THEN** `STR` of the result is `1.0E8`, or `1.0E-4`, in each engine
+
+### Requirement: Numbers with more digits
+For a result of `ifn:jsonNumber` with more than 15 significant digits, the texts MAY differ between engines; the verdicts of comparisons with it SHALL NOT.
+
+#### Scenario: Seventeen digits
+- **WHEN** the bound read is `0.30000000000000004` and the value is 0.3
+- **THEN** each engine judges the value below the bound
 
 ### Requirement: The JSON function is the same everywhere
 The keys of `ifn:jsonNumber` SHALL be constant strings. The function SHALL give the same results in SQLite, in Flink, and in pySHACL where the platform's tools register it.
