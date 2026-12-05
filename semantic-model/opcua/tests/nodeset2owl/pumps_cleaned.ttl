@@ -1,4 +1,5 @@
 @prefix base: <https://industryfusion.github.io/contexts/ontology/v0/base/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix devices: <http://opcfoundation.org/UA/DI/> .
 @prefix machinery: <http://opcfoundation.org/UA/Machinery/> .
 @prefix opcua: <http://opcfoundation.org/UA/> .
@@ -19,8 +20,9 @@ devices:hasOperational a owl:ObjectProperty ;
     rdfs:subPropertyOf uardf:semanticBridgeReferenceType .
 
 pumps: a owl:Ontology ;
+    dcterms:issued "2021-04-19T00:00:00+00:00"^^xsd:dateTime ;
     owl:versionIRI <http://example.com/v0.1/Pumps/> ;
-    owl:versionInfo 1e-01 .
+    owl:versionInfo "1.0.0" .
 
 pumps:ARCNET a pumps:FieldbusEnum,
         pumps:OfferedFieldbusesOptionSet,
