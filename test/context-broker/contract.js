@@ -146,7 +146,7 @@ function deviation (d, target, stillThere, observed, seen) {
   return `neither the standard's behaviour nor ${d.id}: ${observed}`;
 }
 const DEV = {
-  A1: { id: 'A1', kind: 'accepted', name: 'a merge of a typed value or language-tagged string fails with 22023', issue: '#967, CIM 009 3.1', workaround: 'the updates bridge writes such entities through /attrs (KafkaBridge/lib/ngsildUpdates.js)', patch: 'the fork patch for IndustryFusion/ScorpioBroker#8' },
+  A1: { id: 'A1', kind: 'accepted', name: 'a merge of a typed value, a language-tagged string or an IRI value fails with 22023', issue: '#967, CIM 009 3.1', workaround: 'none; the updates bridge merges every update and relies on the patch (#1274)', patch: 'the fork patch for IndustryFusion/ScorpioBroker#8' },
   A2: { id: 'A2', kind: 'accepted', name: 'a batch merge with datasetId @none answers 404', issue: 'CIM 009 4.5.5', workaround: 'the updates bridge removes @none before merging (KafkaBridge/lib/ngsildUpdates.js)', patch: 'the fork patch for IndustryFusion/ScorpioBroker#11' },
   A3: { id: 'A3', kind: 'accepted', name: 'a batch merge of one entity with a null value answers 404, not 207, and a fully refused batch leaves success out', issue: 'CIM 009 6.31.3.1, 5.2.16', workaround: 'none needed once Core Services writes no null values (P2)', patch: 'the fork patch for IndustryFusion/ScorpioBroker#12' },
   A4: { id: 'A4', kind: 'accepted', name: 'a notification to an MQTT endpoint without receiverInfo is lost', issue: 'CIM 009 5.2.15', workaround: 'none; a subscriber would have to give receiverInfo', patch: 'the fork patch "Notify over MQTT without receiverInfo"' },
@@ -354,6 +354,23 @@ async function main () {
     const a = one((await get(e)).json, X + 'a');
     return (a.value === 2 && a.unitCode === 'CEL' && one(a, X + 'sub') && one(a, X + 'sub').value === 'kept') || `read back ${JSON.stringify(a)}`;
   });
+  await check("Merge keeps what it doesn't name", 'Sub-attributes kept beside an IRI value', async () => {
+    // The updates bridge merges such an entity like any other (#1274); before, it replaced its attributes
+    const e = id('keep-iri');
+    await create({
+      id: e,
+      type: T,
+      [X + 'a']: { type: 'Property', value: 1, unitCode: 'CEL', [X + 'sub']: { type: 'Property', value: 'kept' } },
+      [X + 's']: { type: 'Property', value: { '@id': 'urn:ctx:state:old' } }
+    });
+    const r = await batchMerge([{ id: e, [X + 'a']: [{ type: PROP, value: 2 }], [X + 's']: [{ type: PROP, value: { '@id': 'urn:ctx:state:new' } }] }]);
+    if (r.status !== 204) return `batch merge answered ${r.status} ${r.text}`;
+    const g = (await get(e)).json;
+    const a = one(g, X + 'a');
+    const s = one(g, X + 's');
+    return (a && a.value === 2 && a.unitCode === 'CEL' && one(a, X + 'sub') && one(a, X + 'sub').value === 'kept' &&
+      s && iriOf(s.value) === 'urn:ctx:state:new') || `read back ${JSON.stringify(g)}`;
+  });
   await check("Merge keeps what it doesn't name", 'New attribute', async () => {
     const e = id('newattr');
     await create({ id: e, type: T, [X + 'a']: { type: 'Property', value: 1 } });
@@ -371,10 +388,11 @@ async function main () {
     return (g[X + 'r'] === undefined && one(g, X + 'a').value === 1) || `read back ${JSON.stringify(g)}`;
   });
 
-  // Typed and language-tagged values (CIM 009 3.1)
+  // Typed and language-tagged values (CIM 009 3.1), and IRI values as the platform writes them (#1274)
   const valueObjects = {
     [X + 'd']: { '@value': 82, '@type': DOUBLE },
-    [X + 't']: { '@value': 'Pumpe', '@language': 'de' }
+    [X + 't']: { '@value': 'Pumpe', '@language': 'de' },
+    [X + 'i']: { '@id': 'urn:ctx:value:new' }
   };
   function valueObjectsBack (g) {
     const wrong = [];
@@ -382,6 +400,8 @@ async function main () {
     if (valueOf(d) !== 82 || typeOf(d) !== DOUBLE) wrong.push(`declared ${JSON.stringify(d)}`);
     const t = one(g, X + 't') && one(g, X + 't').value;
     if (!t || t['@value'] !== 'Pumpe' || t['@language'] !== 'de') wrong.push(`tagged ${JSON.stringify(t)}`);
+    const i = one(g, X + 'i') && one(g, X + 'i').value;
+    if (iriOf(i) !== 'urn:ctx:value:new') wrong.push(`IRI ${JSON.stringify(i)}`);
     return wrong;
   }
   async function entityWithValueObjects (name) {
@@ -390,7 +410,8 @@ async function main () {
       id: e,
       type: T,
       [X + 'd']: { type: 'Property', value: { '@value': 1.5, '@type': DOUBLE } },
-      [X + 't']: { type: 'Property', value: { '@value': 'Kreisel', '@language': 'de' } }
+      [X + 't']: { type: 'Property', value: { '@value': 'Kreisel', '@language': 'de' } },
+      [X + 'i']: { type: 'Property', value: { '@id': 'urn:ctx:value:old' } }
     });
     if (r.status !== 201) throw new Error(`create answered ${r.status} ${r.text}`);
     return e;
