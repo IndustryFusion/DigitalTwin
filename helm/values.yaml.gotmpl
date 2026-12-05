@@ -238,7 +238,8 @@ kafka:
     # Measured on the OPC UA pumps knowledge (219,500 triples): every rdf
     # snapshot died with OutOfMemoryError after ~75k records, the task stayed
     # FAILED until the next restart, and the knowledge was never fully
-    # re-snapshotted -- which the ttl/2 refresh of the Flink state relies on.
+    # re-snapshotted -- which a job that emptied its state relies on to
+    # validate what exists.
     #
     # Off-cluster, same image, same heap, real table (live heap after GC):
     #   defaults                          OOM after ~76k records, 125 MB

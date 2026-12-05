@@ -18,7 +18,7 @@
 # Kafka Connect, so that Debezium publishes them again, only once the deployed
 # validation job reads them. The job reads entities and attributes from the
 # latest offset; what is published before its readers hold their partitions is
-# never validated, until the next regular re-snapshot (#1114).
+# never validated, until the next re-snapshot (#1114).
 #
 # 1. An entity created while no validation is deployed raises its alert after
 #    the first deployment, which runs the job without RocksDB. That is what
@@ -41,9 +41,13 @@
 # 4. The same package twice over the running validation: the job is kept,
 #    each row read once, the counts not doubled, and writing the fingerprint
 #    doesn't restart the job.
-# 5. No kept fingerprint: replaced.
-# 6. An interrupted replacement is replaced again by the next deploy.
-# 7. A deploy with no validation running closes what a previous one left open.
+# 5. A re-snapshot of the unchanged knowledge and entities (Kafka Connect
+#    restarted, no deploy) changes nothing downstream: the job reads every
+#    re-sent knowledge row and keeps running, writes no constraint trigger,
+#    and no SHACL alert is sent again (#1152).
+# 6. No kept fingerprint: replaced.
+# 7. An interrupted replacement is replaced again by the next deploy.
+# 8. A deploy with no validation running closes what a previous one left open.
 #
 # Driven by `make test-flink-e2e` before the other suites, which then run
 # against the deployment of tests/e2e-kms that this suite leaves behind. The
@@ -69,7 +73,7 @@ OPERATOR=beamservices-operator
 STATEMENTSET=shacl-validation
 
 # An alert appears seconds after the job has read the entity; the limit is far
-# above that and far below the regular re-snapshot (every half state TTL).
+# above that.
 TIMEOUT=${TIMEOUT:-300}
 POLL=5
 # How long the operator is held back once the new statementset is applied.
@@ -362,6 +366,76 @@ rdf_last() {
         | awk -F'\t' -v s="$1" -v p="$2" 'index($1, s) && index($1, p) { last = $2 } END { print last }'
 }
 
+# ---------------------------------------------------------------- #1152: a re-snapshot of the unchanged knowledge
+
+TRIGGER_TOPIC=iff.ngsild.flink.constraint_trigger_table
+SHACL_SERVICE="SHACL Validator"
+# How long nothing may change after the job has read the re-snapshot: well
+# above the seconds a verdict takes on an idle cluster.
+QUIET=${QUIET:-60}
+
+end_offsets() {  # end_offsets <topic>: "<partition> <end offset>" lines, sorted
+    k exec my-cluster-nodes-0 -- sh -c "KAFKA_HEAP_OPTS='-Xmx192M' bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic $1 --time -1 2>/dev/null" </dev/null \
+        | awk -F: '{ print $(NF-1), $NF }' | sort -n
+}
+
+records_of() {  # records_of <topic>: the sum of its end offsets
+    end_offsets "$1" | awk '{ sum += $2 } END { print sum + 0 }'
+}
+
+# read_offsets <job> <topic>: "<partition> <offset>" of the last record the
+# job's reader of the topic has read, one line per partition it read
+read_offsets() {
+    local vertex metric ids
+    ids=${2//./_}
+    for vertex in $(flink_get "/jobs/$1" | jq -r '.vertices[].id'); do
+        for metric in $(flink_get "/jobs/$1/vertices/${vertex}/metrics" \
+            | jq -r --arg t "${ids}" '.[].id | select(test("KafkaSourceReader\\.topic\\." + $t + "\\.partition\\.[0-9]+\\.currentOffset$"))'); do
+            printf '%s %s\n' "$(sed -E 's/.*\.partition\.([0-9]+)\.currentOffset$/\1/' <<<"${metric}")" \
+                "$(flink_get "/jobs/$1/vertices/${vertex}/metrics?get=${metric}" | jq -r '.[0].value | tonumber | floor')"
+        done
+    done | sort -n
+}
+
+# has_read <job> <topic>: the job has read every partition of the topic up
+# to its last record
+has_read() {
+    local p end read
+    while read -r p end; do
+        [ "${end}" -gt 0 ] || continue
+        read=$(read_offsets "$1" "$2" | awk -v p="${p}" '$1 == p { print $2 }')
+        if [ -z "${read}" ] || [ "${read}" -lt $(( end - 1 )) ]; then
+            return 1
+        fi
+    done < <(end_offsets "$2")
+}
+
+# shacl_alerts: every alert of the validation that is not closed, with what
+# changes when it is sent again (its last receive and duplicate count)
+shacl_alerts() {
+    curl -s -m 30 -G -H "Authorization: Key ${ALERTA_KEY}" \
+        --data-urlencode "service=${SHACL_SERVICE}" \
+        -d status=open -d status=ack -d status=shelved -d status=expired -d status=unknown -d page-size=1000 \
+        "${ALERTA_URL}/alerts" \
+        | jq -r '.alerts[]? | [.resource, .event, .status, .severity, .duplicateCount, .lastReceiveId] | @tsv' | sort
+}
+
+# wait_quiet <file>: wait until the trigger topic and the SHACL alerts have
+# not changed for QUIET seconds, then keep them in <file>
+wait_quiet() {
+    local waited=0 now
+    { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "$1"
+    while [ "${waited}" -lt "${TIMEOUT}" ]; do
+        sleep "${QUIET}"
+        waited=$(( waited + QUIET ))
+        now=$({ records_of "${TRIGGER_TOPIC}"; shacl_alerts; })
+        [ "${now}" = "$(cat "$1")" ] && return 0
+        printf '%s\n' "${now}" > "$1"
+    done
+    progress "the trigger topic or the SHACL alerts still changed after ${TIMEOUT}s"
+    return 1
+}
+
 open_text() {  # open_text <resource> <event substring>: the texts of its open alerts
     curl -s -m 30 -H "Authorization: Key ${ALERTA_KEY}" \
         "${ALERTA_URL}/alerts?resource=$1&status=open&status=ack&status=shelved&status=expired&status=unknown" \
@@ -514,6 +588,49 @@ assert_closed() {  # assert_closed <resource> <event>
     assert_open_text "${LINKED_THREE}" "${COUNT_CONSTRAINT}" "Found 3 relationships instead of [1, 1]!"
     # Writing the fingerprint did not make the operator restart the job.
     [ "$(job_of)" = "${job}" ]
+}
+
+@test "a re-snapshot of the unchanged knowledge changes no constraint trigger and no alert" {
+    local job restarted rdf_rows rdf_before waited=0
+    job=$(job_of)
+    [ -n "${job}" ]
+    # What the validation has settled on after the deploys before.
+    wait_quiet "${BATS_FILE_TMPDIR}/quiet.before"
+    progress "settled: $(head -1 "${BATS_FILE_TMPDIR}/quiet.before") trigger records, $(( $(wc -l < "${BATS_FILE_TMPDIR}/quiet.before") - 1 )) open SHACL alerts"
+    # The tests before leave open alerts (the three-cartridge machine's count
+    # among them): without one, the comparison below would prove nothing.
+    grep -qF "${LINKED_THREE}" "${BATS_FILE_TMPDIR}/quiet.before" \
+        || { progress "no open SHACL alert of ${LINKED_THREE} to compare"; false; }
+    rdf_rows=$(pg_count rdf)
+    [ "${rdf_rows}" -gt 0 ]
+    rdf_before=$(records_of iff.rdf)
+    # A re-snapshot as the restarter or a restart of the pods causes it: the
+    # rdf connector snapshots always, so every knowledge row is sent again,
+    # and the entity connector sends the entities again.
+    restarted=$(date -u +%s)
+    k delete pod -l app.kubernetes.io/instance=kafka-connect --wait=false >/dev/null
+    until [ "$(records_of iff.rdf)" -ge $(( rdf_before + rdf_rows )) ]; do
+        [ "${waited}" -lt "${TIMEOUT}" ] || { progress "iff.rdf grew by $(( $(records_of iff.rdf) - rdf_before )) of ${rdf_rows} rows within ${TIMEOUT}s"; false; }
+        sleep "${POLL}"
+        waited=$(( waited + POLL ))
+    done
+    [ "$(connect_created)" -ge "${restarted}" ]
+    progress "Kafka Connect restarted; the ${rdf_rows} knowledge rows were sent again"
+    waited=0
+    until has_read "${job}" iff.rdf && has_read "${job}" iff.ngsild.entities; do
+        [ "${waited}" -lt "${TIMEOUT}" ] || { progress "the job ${job} did not read the re-snapshot within ${TIMEOUT}s"; false; }
+        sleep "${POLL}"
+        waited=$(( waited + POLL ))
+    done
+    progress "the job ${job} read the re-sent knowledge and entities"
+    # Nothing changed downstream: no trigger written, no alert sent again,
+    # and the job kept running.
+    sleep "${QUIET}"
+    { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "${BATS_FILE_TMPDIR}/quiet.after"
+    diff "${BATS_FILE_TMPDIR}/quiet.before" "${BATS_FILE_TMPDIR}/quiet.after" \
+        || { progress "the re-snapshot changed the trigger topic or the SHACL alerts"; false; }
+    [ "$(job_of)" = "${job}" ]
+    [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = "RUNNING" ]
 }
 
 @test "a validation without a kept fingerprint is replaced" {

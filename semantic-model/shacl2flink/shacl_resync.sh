@@ -737,7 +737,7 @@ step_start() {
     # RUNNING is not yet reading: a reader resolves the latest offset of its
     # partition only when its split is assigned. A snapshot written before
     # that is skipped for good (an entity seen without its attributes raises
-    # a count that the next snapshot, ttl/2 later, would clear). A reader
+    # a count that only a later snapshot would clear). A reader
     # registers the metrics of a partition once it has its split.
     wait_until "$START_TIMEOUT" "the latest-offset sources of the new job placed" sources_placed "$(cat "${WORK}/ss_job")"
     echo "  its readers of ${LATEST_SOURCES// /, } are placed"

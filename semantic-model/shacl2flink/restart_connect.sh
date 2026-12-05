@@ -20,7 +20,8 @@
 # waits first until the deployed validation reads what is published. The job
 # reads entities and attributes from the latest offset: what is published
 # before its readers hold their partitions is never validated, until the next
-# regular re-snapshot.
+# re-snapshot (without a state TTL there is no periodic one: only when the
+# job emptied its state or a connector failed).
 #
 # It waits until
 #   the operator has taken over the deployed statementset: right after a
