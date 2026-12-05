@@ -7,6 +7,10 @@ An expression SHALL read a sub-attribute of an attribute instance as `?a <sub-at
 - **WHEN** a query says `$this ex:hasTemperature [ ngsild:hasValue ?v ; ex:hasLimit [ ngsild:hasValue ?l ] ]` and filters `?v > ?l`
 - **THEN** it finds the entities whose `hasTemperature` value exceeds its own `hasLimit`, and not those where only another attribute's `hasLimit` is lower
 
+#### Scenario: Through a path
+- **WHEN** a query says `?a ex:hasLimit/ngsild:hasValue ?l` on an attribute instance `?a`
+- **THEN** it answers what `?a ex:hasLimit [ ngsild:hasValue ?l ]` answers
+
 #### Scenario: With a variable attribute
 - **WHEN** a query says `$this ?attribute ?a . ?a ngsild:hasValue ?v . ?a ex:hasLimit ?s . ?s ngsild:hasValue ?l`
 - **THEN** it finds, for each entity, every attribute that has the sub-attribute `hasLimit`, with that attribute's name in `?attribute`
@@ -44,6 +48,17 @@ An expression SHALL read the payload of a `JsonProperty` attribute or sub-attrib
 - **WHEN** the key path ends at a missing key, at an object, or at the text `"abc"`, or `?json` is no JSON
 - **THEN** the result is unbound
 
+### Requirement: The text of a number read from JSON
+`STR` of a result of `ifn:jsonNumber` SHALL be the same text in pySHACL, SQLite and Flink: for a number whose magnitude is 0, or at least 0.001 and below 10 000 000, the decimal form with at least one digit after the point and no exponent (`400` and `4e2` give `400.0`, `0.5` gives `0.5`, `-2` gives `-2.0`); for other magnitudes, a decimal form with one digit before the point and an exponent written `E` (`1e8` gives `1.0E8`).
+
+#### Scenario: An integer, a decimal and an exponent
+- **WHEN** the bound read is the JSON `400`, `400.0`, or `4e2`
+- **THEN** `STR` of the result is `400.0` in each engine
+
+#### Scenario: A large number
+- **WHEN** the bound read is `1e8`
+- **THEN** `STR` of the result is `1.0E8` in each engine
+
 ### Requirement: The JSON function is the same everywhere
 The keys of `ifn:jsonNumber` SHALL be constant strings. The function SHALL give the same results in SQLite, in Flink, and in pySHACL where the platform's tools register it.
 
@@ -56,7 +71,7 @@ The keys of `ifn:jsonNumber` SHALL be constant strings. The function SHALL give 
 - **THEN** SQLite, Flink and pySHACL give the same verdicts
 
 ### Requirement: The text of an alert lists every violation when the message names a variable
-For a SPARQL constraint whose `sh:message` names a variable, the text of an entity's alert SHALL be the distinct messages of all its solutions, sorted as texts and joined with `; `, in SQLite and in Flink alike. For a constraint whose `sh:message` names no variable, the text SHALL be the message, as before. A solution that changes without changing its message SHALL NOT change the text.
+For a SPARQL constraint whose `sh:message` names a variable, the text of an entity's alert SHALL be the distinct messages of all its solutions, sorted as texts and joined with `; `, in SQLite and in Flink alike. For a constraint whose `sh:message` names no variable, the text SHALL be the message, as before. A solution that changes without changing its message SHALL NOT change the text. The ladder method SHALL give the same text as the classic method.
 
 #### Scenario: Two solutions
 - **GIVEN** a constraint with `sh:message "{?attribute} too high"`
@@ -67,10 +82,26 @@ For a SPARQL constraint whose `sh:message` names a variable, the text of an enti
 - **WHEN** a constraint with `sh:message "Too high"` has two solutions for an entity
 - **THEN** its alert's text is `Too high`
 
+#### Scenario: The ladder method
+- **WHEN** the constraint with two solutions above is built with the ladder method
+- **THEN** its alert's text is the one the classic method gives
+
 #### Scenario: A solution changes
 - **GIVEN** the entity with two solutions above, in the streaming job
 - **WHEN** the value behind the solution for `ex:a` changes and the solution remains
 - **THEN** the alert's text stays the same
+
+### Requirement: A deactivated shape's SPARQL is not compiled
+A node shape with `sh:deactivated true` SHALL contribute no statement for its `sh:sparql` constraints and its `sh:rule` rules, with either method, so that no alert of it is raised and no attribute constructed. A shape without `sh:deactivated`, or with `false`, SHALL be compiled as before.
+
+#### Scenario: A deactivated constraint
+- **GIVEN** a SPARQL constraint whose shape carries `sh:deactivated true`
+- **WHEN** a model that violates it is validated in SQLite and in the streaming job, with the classic and with the ladder method
+- **THEN** no alert of the shape is raised, as pySHACL reports none
+
+#### Scenario: A deactivated rule
+- **WHEN** a shape with an `sh:rule` carries `sh:deactivated true`
+- **THEN** the rule constructs no attribute
 
 ## MODIFIED Requirements
 
@@ -78,7 +109,7 @@ For a SPARQL constraint whose `sh:message` names a variable, the text of an enti
 An expression that uses something that is not supported SHALL NOT be compiled, and the reason SHALL name it.
 
 #### Scenario: An attribute read otherwise
-- **WHEN** a query reads an attribute without its instance, a variable predicate without an attribute instance, a sub-attribute of a sub-attribute, a sub-attribute without its instance, a variable predicate for a sub-attribute, another member of an instance, one instance of two attributes, or two values or two targets of one attribute of an entity outside of an `EXISTS` or `NOT EXISTS`
+- **WHEN** a query reads an attribute without its instance, a variable predicate without an attribute instance, a sub-attribute of a sub-attribute, a value of a sub-attribute without the sub-attribute's instance or a path, a variable predicate for a sub-attribute, another member of an instance, one instance of two attributes, or two values or two targets of one attribute of an entity outside of an `EXISTS` or `NOT EXISTS`
 - **THEN** it is not compiled, and the reason names it
 
 #### Scenario: Parts of SPARQL
