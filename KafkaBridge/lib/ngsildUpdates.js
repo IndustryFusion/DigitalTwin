@@ -64,40 +64,6 @@ const removeDefaultDatasetID = function (entities) {
 };
 
 /**
- * True for a value Scorpio cannot merge: an IRI ({"@id": ...}) or a value
- * object with a keyword besides @value, like a declared double
- * {"@value": 80, "@type": "xsd:double"} (contracts/typed-literals, #961) or a
- * language-tagged string. Scorpio's merge recurses into every key of a value
- * and fails on these with 22023, see #967. A bare {"@value": ...} merges.
- */
-const isUnmergeableValue = function (value) {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  if (value['@id'] !== undefined || value.id !== undefined) {
-    return true;
-  }
-  return '@value' in value && Object.keys(value).length > 1;
-};
-
-/**
- * True when any attribute of the entity carries a value which Scorpio's merge
- * rejects (see isUnmergeableValue): batchMerge answers 400/22023 and merge
- * entity 500/22023, while the per-entity attrs endpoint accepts them and
- * keeps the declared @type, so these entities must take the other route.
- */
-const needsAttrsRoute = function (entity) {
-  return Object.keys(entity).some(function (key) {
-    if (key === 'id' || key === 'type') {
-      return false;
-    }
-    const attrs = Array.isArray(entity[key]) ? entity[key] : [entity[key]];
-    return attrs.some(attr => attr !== null && typeof attr === 'object' &&
-      [].concat(attr.value, attr.valueList).some(isUnmergeableValue));
-  });
-};
-
-/**
  * The entities a batch operation refused, from the body of its answer, as
  * [{ entityId, error }], or null when the body holds no list of errors.
  * NGSI-LD reports them in a BatchOperationResult (CIM 009 clauses 5.2.16,
@@ -117,29 +83,6 @@ const batchErrors = function (body) {
       return entry;
     }
     return { entityId: entry.entityId, error: entry.error };
-  });
-};
-
-/**
- * The attributes an attrs update refused, from the body of its answer, as
- * [{ attributeName, reason }], or null when the body holds no such list.
- * NGSI-LD reports them in an UpdateResult (CIM 009 clause 5.2.18) as
- * {"updated": [...], "notUpdated": [{"attributeName": name, "reason": text}]}.
- * An entry without these members is kept as it is, so that its log names what
- * the broker said.
- */
-const notUpdated = function (body) {
-  if (body === null || typeof body !== 'object' || !Array.isArray(body.notUpdated)) {
-    return null;
-  }
-  return body.notUpdated.map(function (entry) {
-    if (entry === null || typeof entry !== 'object') {
-      return { attributeName: undefined, reason: entry };
-    }
-    if (entry.attributeName === undefined || entry.reason === undefined) {
-      return entry;
-    }
-    return { attributeName: entry.attributeName, reason: entry.reason };
   });
 };
 
@@ -306,15 +249,12 @@ module.exports = function NgsildUpdates (conf) {
           logger.error('Unhealthy entities - ignoring it:' + JSON.stringify(entities));
         } else {
           logger.debug('Updating: ' + JSON.stringify(entities));
-          // Scorpio's batchMerge cannot digest IRI values (value: {"@id": ...},
-          // what a rule writing e.g. a waste class produces) nor declared
-          // values (value: {"@value": 80, "@type": "xsd:double"}); both answer
-          // 400/22023 (#967). Those entities go through the per-entity attrs
-          // endpoint, which accepts them; the rest keeps the batch path.
-          const mergeable = entities.filter(entity => !needsAttrsRoute(entity));
-          const unmergeable = entities.filter(needsAttrsRoute);
-          if (mergeable.length > 0) {
-            result = await ngsild.batchMerge(mergeable, { headers });
+          // Every update is one batch merge, which keeps what it doesn't name:
+          // unitCode, sub-attributes and other attributes (contracts/
+          // context-broker, #1274). IRI, typed and language-tagged values merge
+          // too, with the fork's patch for IndustryFusion/ScorpioBroker#8.
+          if (entities.length > 0) {
+            result = await ngsild.batchMerge(entities, { headers });
             if (result.statusCode === 207) {
               // A 207 is a partial success: the BatchOperationResult lists
               // the refused entities under errors (CIM 009 6.31.3.1), each
@@ -328,39 +268,12 @@ module.exports = function NgsildUpdates (conf) {
                 refusedList.forEach(function (refused) {
                   logger.error('Entity cannot run merge:' + JSON.stringify(refused) + ' and status code ' + result.statusCode);
                 });
-                unreported(mergeable, result.body, refusedList).forEach(function (id) {
+                unreported(entities, result.body, refusedList).forEach(function (id) {
                   logger.error('Entity cannot run merge: ' + id + ' is not reported as merged and status code ' + result.statusCode);
                 });
               }
             } else if (result.statusCode !== 204) {
               logger.error('Entity cannot run merge:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode); // throw no error, log it and ignore it, repeating would probably not solve it
-            }
-          }
-          for (const entity of unmergeable) {
-            const attrs = {};
-            Object.keys(entity).forEach(function (key) {
-              if (key !== 'id' && key !== 'type') {
-                attrs[key] = entity[key];
-              }
-            });
-            result = await ngsild.updateProperties(
-              { id: entity.id, body: attrs, isOverwrite: true }, { headers });
-            if (result.statusCode === 207) {
-              // A 207 is a partial success (#1211): the UpdateResult lists the
-              // refused attributes under notUpdated, each with the broker's
-              // reason (CIM 009 5.2.18), as the batch path reads its errors. A
-              // 207 means something was refused, so one without the list is
-              // logged as a refusal too.
-              const refusedAttrs = notUpdated(result.body);
-              if (refusedAttrs === null || refusedAttrs.length === 0) {
-                logger.error('Entity cannot update properties: ' + entity.id + ' answered a 207 without a list of refused attributes:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode);
-              } else {
-                refusedAttrs.forEach(function (refused) {
-                  logger.error('Entity cannot update properties: ' + entity.id + ' refused ' + JSON.stringify(refused) + ' and status code ' + result.statusCode);
-                });
-              }
-            } else if (result.statusCode !== 204) {
-              logger.error('Entity cannot update properties:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode);
             }
           }
         }
