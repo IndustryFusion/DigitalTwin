@@ -180,5 +180,5 @@ An instance variable's own non-empty `EURange` wins; otherwise the nearest decla
 ## Migration Plan
 
 - Existing generated packages are rebuilt by CI with the core rule set; deployments that pick them up get the `EURange` rule. Nodesets of the repository give no `EURange` value, so no alert appears until a model carries one.
-- A consuming package that does not want the rule adds the override. Alerts the rule raised before stay open in Alerta after it is switched off, as no statement of it is left to clear them; they fade with Alerta's timeout or are closed by hand.
+- A consuming package that does not want the rule adds the override. Switching the rule off changes the package, and a deployment of the changed package closes the alerts the rule raised before: `make flink-deploy` runs `shacl-resync REPLACE=package`, which closes every open alert of service "SHACL Validator" (the rule's alerts carry it) before the re-snapshot raises what is still violated.
 - Rollback: build with `--rulesets none`.
