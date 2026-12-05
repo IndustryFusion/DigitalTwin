@@ -13,15 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# The analog variable MotorTemperature of the pump's DriveMeasurementsType carries its
-# EngineeringUnits Property as a sub-attribute (openspec gh-1136-properties-by-default).
-PREFIX sh: <http://www.w3.org/ns/shacl#>
-PREFIX opcua: <http://opcfoundation.org/UA/>
-PREFIX pumps: <http://opcfoundation.org/UA/Pumps/>
-ask where {
-  ?shape sh:targetClass pumps:DriveMeasurementsType ;
-      sh:property ?variable .
-  ?variable sh:path pumps:hasMotorTemperature ;
-      sh:property ?units .
-  ?units sh:path opcua:hasEngineeringUnits .
-}
+@prefix : <https://industryfusion.github.io/contexts/example/v0/base_entities/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+# A pump whose motor temperature is measured in kelvin, as an OPC UA type fixes it with its EngineeringUnits.
+
+:Pump a owl:Class .

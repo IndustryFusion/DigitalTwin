@@ -311,3 +311,12 @@
         owl:ObjectProperty ;
     rdfs:domain :E2EHorizonMachine ;
     rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+# The unit rule of an attribute (#1276): see E2EUnitMachineShape.
+:E2EUnitMachine a owl:Class,
+        owl:NamedIndividual .
+
+:hasE2ETemperature a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EUnitMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .

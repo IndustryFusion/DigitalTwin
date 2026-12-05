@@ -120,7 +120,22 @@
             "value": {
                 "@value": 0.0,
                 "@type": "http://www.w3.org/2001/XMLSchema#double"
-            }
+            },
+            "opcua:hasEURange": {
+                "type": "JsonProperty",
+                "json": {
+                    "xsd:TypeId": {
+                        "xsd:Identifier": "i=886"
+                    },
+                    "xsd:Body": {
+                        "xsd:Range": {
+                            "xsd:Low": 0.0,
+                            "xsd:High": 10.0
+                        }
+                    }
+                }
+            },
+            "unitCode": "MTR"
         },
         "test:hasStatus": {
             "type": "Property",

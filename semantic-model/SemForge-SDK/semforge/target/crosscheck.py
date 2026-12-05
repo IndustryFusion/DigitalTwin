@@ -84,8 +84,8 @@ TEXT_DATATYPES = (
 # The reasons a difference is expected, one per kind. The wording follows
 # shacl2flink/tests/pyshacl-compare/expected-divergences.txt, where the same
 # divergences are listed for the compiler's own fixtures.
-NOT_COMPILED = ('the compiler is known not to compile it (a unit, or outside the '
-                'shacl2flink profile)')
+NOT_COMPILED = ('the compiler is known not to compile it (outside the shacl2flink '
+                'profile)')
 BY_TEXT = ('a value is read by its text, not by its declared type: the compiled '
            'SQL reads the string "{text}" as {datatype}, which the constraint '
            'admits; to SHACL it is an xsd:string (#958, strings are judged by '
@@ -236,19 +236,18 @@ def _oracle_rows(workdir):
 
 def expected_gap(key, profile=None):
     """Whether a result only pyshacl reports is one the compiler is KNOWN not
-    to produce: an attribute's unit (hasX.unitCode -- shacl2flink compiles a
-    nested property only with a payload of its own), a constraint type
-    outside the target profile, or sh:node -- which the compiler inlines, so
-    it reports the referenced shape's constraints instead. Those are not
-    compiler bugs."""
+    to produce: a constraint type outside the target profile, or sh:node --
+    which the compiler inlines, so it reports the referenced shape's
+    constraints instead. Those are not compiler bugs. An attribute's unit
+    (hasX.unitCode) is no gap: shacl2flink compiles the unit rule
+    (openspec gh-1276-opcua-unit-code), so a difference there is a real one."""
     from .profile import builtin_profile
 
     profile = profile or builtin_profile()
-    _, attribute, component = key
+    _, _, component = key
     # The key carries the compiler's name (min/max count are one Count).
     compiled = profile.components | {ALIASES.get(c, c) for c in profile.components}
-    return str(attribute or '').endswith('.unitCode') or \
-        component == 'NodeConstraintComponent' or component not in compiled
+    return component == 'NodeConstraintComponent' or component not in compiled
 
 
 def read_by_text(result):

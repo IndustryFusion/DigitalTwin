@@ -164,7 +164,8 @@ parse nodeset instance and create ngsi-ld model')
                         help='List of Warnings which are to be suppressed.')
     parser.add_argument('--no-properties', dest='properties', help='Do not follow OPC UA Properties (HasProperty). '
                         'By default they are followed: they become attributes of the entities, or sub-attributes of '
-                        'the variable they belong to, e.g. EngineeringUnits.',
+                        'the variable they belong to, e.g. EURange. The EngineeringUnits of a variable become '
+                        'the unitCode of its attribute; this option leaves them out too.',
                         required=False, default=True, action='store_false')
     parser.add_argument('-p', '--properties', dest='properties_compat',
                         help='No effect, kept for compatibility: OPC UA Properties are followed by default.',
@@ -207,6 +208,7 @@ deep_additions = defaultdict(set)
 # refer to the same declaration node)
 declaration_shapes = {}
 empty_declarations = set()       # declarations whose additions give no rule
+unit_codes = utils.UnitCodeReporter()  # reports units without a UN/CEFACT code (openspec gh-1276-opcua-unit-code)
 
 
 def check_object_consistency(shapenode, attribute_path, classtype, suppress_warnings=False, add_entity=True):
@@ -334,9 +336,12 @@ def scan_type(node, instancetype, shape_node=None, inherited=False):
     for (curtype, curnode) in entries:
         children = rdfutils.get_all_subreferences(g, curnode, opcuans['HasChild'])
         for reference, target in children:
-            if reference not in ignored_hierarchical_references:
-                has_components = scan_type_recursive(target, curnode, instancetype, shapename,
-                                                     reference) or has_components
+            if reference in ignored_hierarchical_references:
+                continue
+            if not type_shape and is_engineering_units(curnode, target):
+                continue  # a variable's unit is its attribute's unitCode (add_unit_code_rule), no sub-attribute
+            has_components = scan_type_recursive(target, curnode, instancetype, shapename,
+                                                 reference) or has_components
         organizes = rdfutils.get_all_subreferences(g, curnode, opcuans['Organizes'])
         nonhierachical = rdfutils.get_all_subreferences(g, curnode, opcuans['NonHierarchicalReferences'])
         # Treat organizes like non-hierarchical references
@@ -584,8 +589,68 @@ a loop.")
         if shacl_node is not None:
             if shacl_rule['datatype'] != opcuans['NodeId']:
                 e.add_enum_class(g, shacl_rule['contentclass'])
+            add_unit_code_rule(o, shacl_node, classtype)
             components_found = scan_type(o, classtype, shacl_node)
     return has_components
+
+
+def is_engineering_units(variable, child):
+    """Whether `child` is the EngineeringUnits Property of the variable (or variable type) `variable`."""
+    return rdfutils.get_semantic_bridge(g, variable, child) == opcuans['hasEngineeringUnits']
+
+
+def variable_type_unit(declaration, variabletype):
+    """The unit of the nearest VariableType of `declaration` (its type or a supertype of it) whose
+    EngineeringUnits have a value: scan_type leaves those out as a sub-attribute, so the declaration takes them."""
+    try:
+        hierarchy = rdfutils.get_all_supertypes_and_interfaces(g, variabletype, declaration, type_interfaces=False)
+    except StopIteration:  # a type without a type node in the graph
+        return None, None, None
+    for _, node in hierarchy:
+        if node is None or node == declaration:
+            continue
+        unit = utils.get_unit_code(g, node, opcuans, basens)
+        if unit != (None, None, None):
+            return unit
+    return None, None, None
+
+
+def add_unit_code_rule(declaration, property_shape, variabletype=None):
+    """A declaration whose EngineeringUnits are a UN/CEFACT unit requires its common code as the attribute's
+    unitCode; without EngineeringUnits of its own, the unit of its VariableType counts. Units are Properties:
+    --no-properties leaves them out."""
+    if not parse_properties:
+        return
+    code, kind, detail = utils.get_unit_code(g, declaration, opcuans, basens)
+    if (code, kind, detail) == (None, None, None) and variabletype is not None:
+        code, kind, detail = variable_type_unit(declaration, variabletype)
+    if code is not None:
+        shaclg.add_unit_code(property_shape, code)
+    else:
+        unit_codes.no_code(kind, declaration, detail)
+
+
+def check_unit_redeclarations():
+    """A subtype which redeclares a variable with another UN/CEFACT unit than its nearest supertype declaration
+    makes every instance violate one of the two rules: stop the build."""
+    conflicts = shaclg.find_unit_conflicts()
+    for subtype, path, code, inherited in conflicts:
+        print(f"Error: {subtype} redeclares the variable {path} with the unit {code}, but its supertype declares it "
+              f"with the unit {inherited}. Every instance would violate one of the two unit rules.",
+              file=sys.stderr)
+    if conflicts:
+        sys.exit(1)
+
+
+def set_instance_unit_code(attribute, varnode, node_id, attributename, required):
+    """Give the attribute made from the instance variable `varnode` its unitCode: the variable's own unit, or
+    the unit `required` by its nearest declaration when it has none."""
+    if not parse_properties:
+        return
+    code = unit_codes.instance_unit(utils.get_unit_code(g, varnode, opcuans, basens), required, node_id,
+                                    attributename)
+    if code is not None:
+        attribute['unitCode'] = code
 
 
 def scan_type_non_hierachical(target, node, instancetype, shapename, reftype):
@@ -702,7 +767,7 @@ def scan_entity(node, instancetype, id, optional=False, declaration_shape=None):
         return None
 
 
-def scan_entity_variable(node, instancetype, id, optional=False):
+def scan_entity_variable(node, instancetype, id, optional=False, property_shape=None):
     logger.debug(f"Scanning variable entity: {node} for type {instancetype} with id {id}")
     node_id = rdfutils.generate_node_id(g, rootentity, node, id)
     # detect recursion
@@ -714,16 +779,18 @@ def scan_entity_variable(node, instancetype, id, optional=False):
     has_components = False
     children = rdfutils.get_all_subreferences(g, node, opcuans['HasComponent'])
     for reference, target in children:
-        has_components = scan_entity_recursive(node, id, attributes, node_id, target) or has_components
+        has_components = scan_entity_recursive(node, id, attributes, node_id, target,
+                                               parent_property=property_shape) or has_components
     children = rdfutils.get_all_subreferences(g, node, opcuans['HasProperty'])
     for reference, target in children:
-        if reference not in ignored_hierarchical_references:
-            has_components = scan_entity_recursive(node,
-                                                   id,
-                                                   attributes,
-                                                   node_id,
-                                                   target,
-                                                   is_property=True) or has_components
+        if reference in ignored_hierarchical_references or is_engineering_units(node, target):
+            continue  # the unit is the attribute's unitCode (set_instance_unit_code), no sub-attribute
+        has_components = scan_entity_recursive(node,
+                                               id,
+                                               attributes,
+                                               node_id,
+                                               target,
+                                               is_property=True) or has_components
     non_hierarchicals = rdfutils.get_all_subreferences(g, node, opcuans['NonHierarchicalReferences'])
     for generic_reference, target in non_hierarchicals:
         if generic_reference not in ignored_references:
@@ -732,10 +799,12 @@ def scan_entity_variable(node, instancetype, id, optional=False):
     return attributes
 
 
-def scan_entity_recursive(node, id, instance, node_id, o, type=None, is_property=False, declaration_shape=None):
+def scan_entity_recursive(node, id, instance, node_id, o, type=None, is_property=False, declaration_shape=None,
+                          parent_property=None):
     """Scan the child `o` of `node`. `declaration_shape` constrains the members that the instance
     declaration of `node` adds beyond its type; they are looked up there when the type does not
-    declare them."""
+    declare them. `parent_property` is the property shape of the variable `node` when `o` is one of its
+    variables."""
     logger.debug(f"Scanning entity recursively: {node} for type {type} with id {id}")
     has_components = False
     shacl_rule = {}
@@ -864,8 +933,18 @@ will flag this.")
                 f'{full_attribute_name}, {str(node)}'
         if not is_property:
             create_binding(node_id, o, attributename, shacl_rule)
-        attributes = scan_entity_variable(o, classtype, id, shacl_rule['optional'])
+        if parent_property is not None:
+            declared = shaclg.get_property_from_shape(parent_property, attributename)
+            required = shaclg.get_unit_code_of_property(declared)
+        else:
+            declared = shaclg._get_property(URIRef(type), attributename) if type is not None else None
+            if declared is None and declaration_shape is not None:
+                declared = shaclg.get_property_from_shape(declaration_shape, attributename)
+            required = shaclg.get_unit_code(URIRef(type) if type is not None else None, attributename,
+                                            shape=declaration_shape)
+        attributes = scan_entity_variable(o, classtype, id, shacl_rule['optional'], property_shape=declared)
         utils.merge_attributes(instance[f'{full_attribute_name}'], attributes)
+        set_instance_unit_code(instance[f'{full_attribute_name}'], o, node_id, full_attribute_name, required)
     return has_components
 
 
@@ -1050,6 +1129,7 @@ Machinery Folder was found in instance ontology.")
         logger.debug(f"Scanning type: {instancetype}")
         root = next(g.subjects(UARDF['definesType'], URIRef(str(instancetype))))
         scan_type(root, instancetype)
+    check_unit_redeclarations()
     finalize_type_shapes()
     report_deep_additions()
     if shaclname is not None:

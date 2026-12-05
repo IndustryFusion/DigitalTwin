@@ -152,14 +152,26 @@ def test_the_cross_check_keeps_counts():
 
 
 def test_what_the_compiler_does_not_compile_is_expected_not_a_divergence():
-    found = compare([], [_result('hasX.unitCode', 'InConstraintComponent'),
-                         _result('hasX', 'NodeConstraintComponent'),
+    found = compare([], [_result('hasX', 'NodeConstraintComponent'),
                          _result('hasX', 'MaxInclusiveConstraintComponent')])
     assert [(f.code, f.severity, f.message.split(' on ')[0]) for f in found] == [
         ('SF-XCHK-EXTRA', 'warning', 'pyshacl reports MaxInclusiveConstraintComponent(hasX)'),
-        ('SF-XCHK-EXPECTED', 'info', 'pyshacl reports NodeConstraintComponent(hasX)'),
-        ('SF-XCHK-EXPECTED', 'info', 'pyshacl reports InConstraintComponent(hasX.unitCode)')]
+        ('SF-XCHK-EXPECTED', 'info', 'pyshacl reports NodeConstraintComponent(hasX)')]
     assert 'expected, not a compiler bug' in found[1].message
+
+
+@pytest.mark.parametrize('component', ['InConstraintComponent', 'MinCountConstraintComponent'])
+def test_a_unit_divergence_is_no_known_gap(component):
+    """shacl2flink compiles the unit rule (openspec gh-1276-opcua-unit-code):
+    a unit only pyshacl reports is a real divergence, no longer expected."""
+    [found] = compare([], [_result('hasX.unitCode', component)])
+    assert (found.code, found.severity) == ('SF-XCHK-EXTRA', 'warning')
+    assert 'unitCode' in found.message
+
+
+def test_a_unit_both_report_agrees():
+    rows = [('urn:e:1', 'InConstraintComponent(hasX.unitCode)', 'violation')]
+    assert compare(rows, [_result('hasX.unitCode', 'InConstraintComponent')]) == []
 
 
 def test_agreement_is_silent():

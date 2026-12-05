@@ -31,9 +31,9 @@ node, where the attribute's metadata is:
         sh:property [ sh:path ngsild:hasValue ; ... ] ,
                     [ sh:path ngsild:unitCode ; sh:in ( "CEL" ) ; sh:minCount 1 ] ]
 
-pyshacl validates it; shacl2flink skips it for now (it compiles a nested
-property only with a payload of its own), like the severity labels -- part of
-the deferred alignment.
+pyshacl validates it, and shacl2flink compiles it on the attribute's
+unitCode sub-attribute row (openspec gh-1276-opcua-unit-code). The OPC UA
+tools write the same rule for an analog variable's EngineeringUnits.
 
 In the data, `unitCode` is set per instance -- every observation of one
 datasetId says the same unit, so it is set on all of them together.
