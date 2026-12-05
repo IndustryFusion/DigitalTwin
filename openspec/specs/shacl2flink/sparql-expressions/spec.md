@@ -188,6 +188,18 @@ A constraint SHALL report an entity exactly when the query, with `$this` bound t
 - **WHEN** a query compares an entity with an IRI or with another entity
 - **THEN** they are equal exactly when they are the same
 
+#### Scenario: An entity under another name
+- **WHEN** a query gives an entity another name with `BIND(?p AS ?q)` and reads an attribute of `?q`, uses `?q` as the target of a relationship, or compares `?q`
+- **THEN** it answers as if `?p` were written instead of `?q`
+
+#### Scenario: Read again after an OPTIONAL
+- **WHEN** a query reads an attribute in an `OPTIONAL` and reads it again after the `OPTIONAL`, and the two reads share no variable but the entity
+- **THEN** the second read is a pattern of its own: the entity is found when it has an instance of the attribute that matches the second read, whether the `OPTIONAL` found one or not
+
+#### Scenario: A certain entity in an OPTIONAL
+- **WHEN** a query names an entity by its IRI inside an `OPTIONAL` or a group and reads an attribute of it
+- **THEN** the attribute of that entity is read, whatever entity the rest of the query is about
+
 #### Scenario: On Flink
 - **WHEN** queries of these forms run as constraints on Flink, on entities written through the context broker
 - **THEN** the alerts are those of the entities SPARQL finds, also for a target class that the knowledge does not declare
@@ -234,7 +246,7 @@ An expression that uses something that is not supported SHALL NOT be compiled, a
 - **THEN** it is not compiled, and the reason names it
 
 #### Scenario: Forms that would answer otherwise
-- **WHEN** a query gives an entity another name with `BIND`, uses one variable for a value of an attribute and a literal of the knowledge outside a blank node, reads an attribute again after an `OPTIONAL` that reads it, names an entity by its IRI in an `OPTIONAL` or a group, or holds a constant inside a blank node of the knowledge
+- **WHEN** a query uses one variable for a value of an attribute and a literal of the knowledge outside a blank node, holds a constant inside a blank node of the knowledge, reads an attribute again after an `OPTIONAL` that reads it while sharing a variable other than the entity with that `OPTIONAL`, or holds a `BIND` inside an `OPTIONAL` or a group whose expression names a variable that the group does not bind before it, an entity or a value
 - **THEN** it is not compiled, and the reason names it
 
 #### Scenario: Loose ends

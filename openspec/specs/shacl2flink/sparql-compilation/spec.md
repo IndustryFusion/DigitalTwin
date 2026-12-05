@@ -46,6 +46,10 @@ For every query both methods support, `ladder` SHALL give the alerts (resource, 
 - **WHEN** the entity is deleted
 - **THEN** the alert turns to `ok`
 
+#### Scenario: Another name, a re-read, a certain entity
+- **WHEN** a constraint gives an entity another name with `BIND`, reads an attribute again after an `OPTIONAL` that reads it, or names an entity by its IRI inside an `OPTIONAL`
+- **THEN** both methods report the entities SPARQL finds
+
 ### Requirement: The ladder job does not grow with the queries
 With `ladder`, the number of joins and statements of the validation job SHALL depend on the query needing the most levels and on which kinds of results the KMS has, and SHALL NOT depend on the number of queries.
 
@@ -59,6 +63,10 @@ A query `ladder` does not support SHALL stop the build with a message naming the
 #### Scenario: Unsupported query
 - **WHEN** a KMS with a `UNION` in a SPARQL constraint is built with `SPARQL_ENGINE=ladder`
 - **THEN** the build exits with a non-zero status, and the message names the shape and `UNION`
+
+#### Scenario: A BIND of what the group does not bind
+- **WHEN** a KMS with a SPARQL constraint whose `OPTIONAL` holds a `BIND` naming a variable that the `OPTIONAL` does not bind, `BIND(?p AS ?q)` with `?p` an entity or `BIND(?l AS ?k)` with `?l` a value, is built with `SPARQL_ENGINE=ladder`
+- **THEN** the build exits with a non-zero status, and the message names the shape and the `BIND`
 
 ### Requirement: Values in the ladder are those of classic
 With `ladder`, a value SHALL be compared, computed and written as `classic` compiles it (`shacl2flink/sparql-expressions`, `shacl2flink/literal-datatypes`). A literal keeps its datatype: two numbers compare by value, two texts by their characters, and a text and a number are never equal and not ordered. An IRI and a literal SHALL NOT be equal.
