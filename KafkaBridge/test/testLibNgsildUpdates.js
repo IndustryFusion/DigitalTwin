@@ -606,104 +606,20 @@ describe('Test libNgsildUpdates', function () {
     batchMergeCalled.should.equal(false);
     revert();
   });
-
-  it('Should route IRI-valued properties to updateProperties, not batchMerge', async function () {
-    let batchMergeCalled = false;
-    let updatePropertiesId = null;
-    let updatePropertiesBody = null;
-    const config = {
-      ngsildUpdates: {
-        clientSecretVariable: 'CLIENT_SECRET',
-        refreshIntervalInSeconds: 200
-      },
-      keycloak: {
-        ngsildUpdatesAuthService: {
-        }
-      },
-      bridgeCommon: {
-        kafkaSyncOnAttribute: 'kafkaSyncOn'
-      }
-    };
-    const Logger = function () {
-      return logger;
-    };
-    const process = {
-      env: {
-        CLIENT_SECRET: 'client_secret'
-      }
-    };
-    const wasteclass = {
-      type: 'Property',
-      value: { '@id': 'https://example.com/WC2' }
-    };
-    const body = {
-      op: 'update',
-      entities: [{
-        id: 'urn:cartridge',
-        'https://example.com/hasWasteclass': [wasteclass]
-      }],
-      overwriteOrReplace: false
-    };
-    const Ngsild = function () {
-      return {
-        batchMerge: function (entities, { headers }) {
-          batchMergeCalled = true;
-          return new Promise(function (resolve) {
-            resolve({ statusCode: 204 });
-          });
-        },
-        updateProperties: function ({ id, body, isOverwrite }, { headers }) {
-          updatePropertiesId = id;
-          updatePropertiesBody = body;
-          return new Promise(function (resolve) {
-            resolve({ statusCode: 204 });
-          });
-        },
-        replaceEntities: function () {
-        }
-      };
-    };
-    const setInterval = function (fun, interv) {
-    };
-    const Keycloak = function () {
-      return {
-        grantManager: {
-          obtainFromClientCredentials: async function () {
-            return new Promise(function (resolve, reject) {
-              resolve({
-                access_token: {
-                  token: 'token'
-                }
-              });
-            });
-          }
-        }
-      };
-    };
-    const revert = ToTest.__set__('Logger', Logger);
-    ToTest.__set__('process', process);
-    ToTest.__set__('NgsiLd', Ngsild);
-    ToTest.__set__('setInterval', setInterval);
-    ToTest.__set__('Keycloak', Keycloak);
-    ToTest.__set__('addSyncOnAttribute', addSyncOnAttribute);
-    const ngsildUpdates = new ToTest(config);
-    await ngsildUpdates.ngsildUpdates(body);
-    batchMergeCalled.should.equal(false);
-    updatePropertiesId.should.equal('urn:cartridge');
-    updatePropertiesBody['https://example.com/hasWasteclass'][0]
-      .value['@id'].should.equal('https://example.com/WC2');
-    revert();
-  });
 });
-describe('Test libNgsildUpdates routing of JSON-LD values', function () {
-  // Scorpio's merge (merge entity and batch merge) fails with 22023 on a value
-  // which carries a JSON-LD keyword besides @value, like a declared double
-  // (#961, #967). Such entities go through the attrs endpoint, like IRI values.
+describe('Test libNgsildUpdates merges every update', function () {
+  // Every update is one batch merge, which keeps what it doesn't name, also for
+  // an entity with an IRI, a declared or a language-tagged value: the fork's
+  // patch for IndustryFusion/ScorpioBroker#8 lets the merge take them (#967).
+  // The bridge used to send such entities through /attrs, which replaced their
+  // attributes and dropped unitCode and sub-attributes (#1274).
   const DOUBLE = 'http://www.w3.org/2001/XMLSchema#double';
-  const run = async function (entities) {
-    const calls = { batchMerge: [], updateProperties: [] };
+  const run = async function (entities, answer) {
+    const calls = { batchMerge: [], updateProperties: [], errors: [] };
     const ToTest = rewire('../lib/ngsildUpdates.js');
-    ToTest.__set__('Logger', function () { return logger; });
+    ToTest.__set__('Logger', function () {
+      return { debug: function () {}, info: function () {}, warn: function () {}, error: function (message) { calls.errors.push(message); } };
+    });
     ToTest.__set__('process', { env: { CLIENT_SECRET: 'client_secret' } });
     ToTest.__set__('setInterval', function () {});
     ToTest.__set__('addSyncOnAttribute', addSyncOnAttribute);
@@ -714,7 +630,7 @@ describe('Test libNgsildUpdates routing of JSON-LD values', function () {
       return {
         batchMerge: async function (entities) {
           calls.batchMerge.push(entities);
-          return { statusCode: 204 };
+          return answer || { statusCode: 204 };
         },
         updateProperties: async function ({ id, body, isOverwrite }) {
           calls.updateProperties.push({ id, body, isOverwrite });
@@ -732,45 +648,49 @@ describe('Test libNgsildUpdates routing of JSON-LD values', function () {
     return calls;
   };
   const entity = (id, attribute) => ({ id, 'https://example.com/hasTemperature': [attribute] });
+  const mergedAlone = function (calls, id, attribute) {
+    calls.updateProperties.length.should.equal(0);
+    calls.batchMerge.length.should.equal(1);
+    calls.batchMerge[0].map(e => e.id).should.deep.equal([id]);
+    assert.deepEqual(calls.batchMerge[0][0]['https://example.com/hasTemperature'], [attribute]);
+  };
 
-  it('Should route a declared double to updateProperties, not batchMerge', async function () {
+  it('Should merge an IRI value, not send it through attrs', async function () {
+    const iri = { type: 'Property', value: { '@id': 'https://example.com/WC2' } };
+    mergedAlone(await run([entity('urn:cartridge', iri)]), 'urn:cartridge', iri);
+  });
+
+  it('Should merge a declared double', async function () {
     const declared = { type: 'Property', value: { '@value': 80, '@type': 'xsd:double' } };
-    const calls = await run([entity('urn:pump', declared)]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
-    calls.updateProperties[0].id.should.equal('urn:pump');
-    calls.updateProperties[0].isOverwrite.should.equal(true);
-    assert.deepEqual(calls.updateProperties[0].body['https://example.com/hasTemperature'], [declared]);
+    mergedAlone(await run([entity('urn:pump', declared)]), 'urn:pump', declared);
   });
 
-  it('Should route a declared double given as an attribute object, not an array', async function () {
-    const calls = await run([{ id: 'urn:pump', 'https://example.com/hasTemperature': { type: 'Property', value: { '@value': 80, '@type': DOUBLE } } }]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
+  it('Should merge a declared double given as an attribute object, not an array', async function () {
+    const declared = { type: 'Property', value: { '@value': 80, '@type': DOUBLE } };
+    const calls = await run([{ id: 'urn:pump', 'https://example.com/hasTemperature': declared }]);
+    calls.updateProperties.length.should.equal(0);
+    calls.batchMerge.length.should.equal(1);
+    assert.deepEqual(calls.batchMerge[0][0]['https://example.com/hasTemperature'], declared);
   });
 
-  it('Should route a value object with the type alias of the core context', async function () {
-    const calls = await run([entity('urn:pump', { type: 'Property', value: { '@value': 80, type: DOUBLE } })]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
+  it('Should merge a value object with the type alias of the core context', async function () {
+    const aliased = { type: 'Property', value: { '@value': 80, type: DOUBLE } };
+    mergedAlone(await run([entity('urn:pump', aliased)]), 'urn:pump', aliased);
   });
 
-  it('Should route a language-tagged value object', async function () {
-    const calls = await run([entity('urn:pump', { type: 'Property', value: { '@value': 'Pumpe', '@language': 'de' } })]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
+  it('Should merge a language-tagged value object', async function () {
+    const tagged = { type: 'Property', value: { '@value': 'Pumpe', '@language': 'de' } };
+    mergedAlone(await run([entity('urn:pump', tagged)]), 'urn:pump', tagged);
   });
 
-  it('Should route a declared value among several values of a Property', async function () {
-    const calls = await run([entity('urn:pump', { type: 'Property', value: [1, { '@value': 80, '@type': DOUBLE }] })]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
+  it('Should merge a declared value among several values of a Property', async function () {
+    const several = { type: 'Property', value: [1, { '@value': 80, '@type': DOUBLE }] };
+    mergedAlone(await run([entity('urn:pump', several)]), 'urn:pump', several);
   });
 
-  it('Should route a declared value in the valueList of a ListProperty', async function () {
-    const calls = await run([entity('urn:pump', { type: 'ListProperty', valueList: [1, { '@value': 80, '@type': DOUBLE }] })]);
-    calls.batchMerge.length.should.equal(0);
-    calls.updateProperties.length.should.equal(1);
+  it('Should merge IRIs and declared values in the valueList of a ListProperty', async function () {
+    const list = { type: 'ListProperty', valueList: [{ '@id': 'urn:x' }, { '@value': 80, '@type': DOUBLE }] };
+    mergedAlone(await run([entity('urn:pump', list)]), 'urn:pump', list);
   });
 
   it('Should keep plain values and a bare @value on batchMerge', async function () {
@@ -787,16 +707,37 @@ describe('Test libNgsildUpdates routing of JSON-LD values', function () {
     calls.batchMerge[0].map(e => e.id).should.deep.equal(['urn:a', 'urn:b', 'urn:c', 'urn:d', 'urn:e', 'urn:f']);
   });
 
-  it('Should split a batch into merged plain entities and declared ones through attrs', async function () {
-    const calls = await run([
-      entity('urn:plain', { type: 'Property', value: 42.5 }),
+  it('Should merge plain, declared and IRI entities in one batch, as they are', async function () {
+    const withUnit = { type: 'Property', value: 42.5, observedAt: '2026-12-05T10:00:00Z' };
+    const entities = [
+      entity('urn:plain', withUnit),
       entity('urn:declared', { type: 'Property', value: { '@value': 80, '@type': DOUBLE } }),
-      entity('urn:iri', { type: 'Property', value: { '@id': 'urn:x' } })
-    ]);
+      { id: 'urn:iri', 'https://example.com/hasState': [{ type: 'Property', value: { '@id': 'urn:x' } }], 'https://example.com/hasTemperature': [withUnit] }
+    ];
+    const sent = JSON.parse(JSON.stringify(entities));
+    const calls = await run(entities);
+    calls.updateProperties.length.should.equal(0);
     calls.batchMerge.length.should.equal(1);
-    calls.batchMerge[0].map(e => e.id).should.deep.equal(['urn:plain']);
-    calls.updateProperties.map(c => c.id).should.deep.equal(['urn:declared', 'urn:iri']);
-    assert.notProperty(calls.updateProperties[0].body, 'id');
+    calls.batchMerge[0].map(e => e.id).should.deep.equal(['urn:plain', 'urn:declared', 'urn:iri']);
+    // only what the update names: no unitCode or sub-attribute is added, so the broker keeps its own
+    assert.deepEqual(calls.batchMerge[0], sent);
+  });
+
+  it('Should log a refused merge of an entity with an IRI value as refused, with no attrs request', async function () {
+    const error = { type: 'https://uri.etsi.org/ngsi-ld/errors/InvalidRequest', title: 'Invalid request.', detail: '22023', status: 400 };
+    const calls = await run([entity('urn:cartridge', { type: 'Property', value: { '@id': 'https://example.com/WC2' } })],
+      { statusCode: 207, body: { success: [], errors: [{ entityId: 'urn:cartridge', error }] } });
+    calls.updateProperties.length.should.equal(0);
+    calls.errors.length.should.equal(1);
+    calls.errors[0].should.include('Entity cannot run merge');
+    calls.errors[0].should.include('urn:cartridge');
+    calls.errors[0].should.include('22023');
+  });
+
+  it('Should send no batch merge for an update without entities', async function () {
+    const calls = await run([]);
+    calls.batchMerge.length.should.equal(0);
+    calls.updateProperties.length.should.equal(0);
   });
 });
 describe('Test getFlag', function () {
@@ -951,77 +892,6 @@ describe('Test libNgsildUpdates refusals inside a 207 of a batch merge', functio
     errors.length.should.equal(1);
     errors[0].should.equal('Entity cannot run merge:' + JSON.stringify(body) + ' and status code 400');
     (await run({ statusCode: 204, body: null })).length.should.equal(0);
-  });
-});
-describe('Test libNgsildUpdates refusals inside a 207 of the attrs route', function () {
-  // An entity with an IRI or declared value goes through POST /entities/{id}/attrs.
-  // Its 207 is an UpdateResult that lists the refused attributes under
-  // notUpdated, each with a reason (CIM 009 5.2.18); each must be logged as
-  // refused, as the batch path logs its errors, so the OPC UA chain test sees
-  // it (#1211).
-  const IRI_ATTR = 'https://example.com/hasWasteclass';
-  const run = async function (answer) {
-    const errors = [];
-    const ToTest = rewire('../lib/ngsildUpdates.js');
-    ToTest.__set__('Logger', function () {
-      return { debug: function () {}, error: function (message) { errors.push(message); } };
-    });
-    ToTest.__set__('process', { env: { CLIENT_SECRET: 'client_secret' } });
-    ToTest.__set__('setInterval', function () {});
-    ToTest.__set__('addSyncOnAttribute', addSyncOnAttribute);
-    ToTest.__set__('Keycloak', function () {
-      return { grantManager: { obtainFromClientCredentials: async () => ({ access_token: { token: 'token' } }) } };
-    });
-    ToTest.__set__('NgsiLd', function () {
-      return {
-        batchMerge: async () => ({ statusCode: 204 }),
-        updateProperties: async () => answer
-      };
-    });
-    const config = {
-      ngsildUpdates: { clientSecretVariable: 'CLIENT_SECRET', refreshIntervalInSeconds: 200 },
-      keycloak: { ngsildUpdatesAuthService: {} },
-      bridgeCommon: { kafkaSyncOnAttribute: 'kafkaSyncOn' }
-    };
-    const ngsildUpdates = new ToTest(config);
-    await ngsildUpdates.ngsildUpdates({
-      op: 'update',
-      overwriteOrReplace: true,
-      entities: [{ id: 'urn:cartridge', [IRI_ATTR]: { type: 'Property', value: { '@id': 'https://example.com/WC1' } } }]
-    });
-    return errors;
-  };
-
-  it('Should log an attribute refused in a 207 with its name and the broker\'s reason', async function () {
-    const errors = await run({ statusCode: 207, body: { updated: [], notUpdated: [{ attributeName: IRI_ATTR, reason: 'value not accepted' }] } });
-    errors.length.should.equal(1);
-    errors[0].should.include('urn:cartridge');
-    errors[0].should.include(IRI_ATTR);
-    errors[0].should.include('value not accepted');
-    errors[0].should.include('status code 207');
-  });
-
-  it('Should log every refused attribute of a 207, and one not in the standard form as it is', async function () {
-    const entry = { name: 'https://example.com/other', why: 'unknown' };
-    const errors = await run({ statusCode: 207, body: { notUpdated: [{ attributeName: IRI_ATTR, reason: 'r1' }, entry] } });
-    errors.length.should.equal(2);
-    errors[1].should.include(JSON.stringify(entry));
-  });
-
-  it('Should log a 207 with an empty or missing list of refused attributes as a refusal', async function () {
-    for (const body of [{ updated: [IRI_ATTR], notUpdated: [] }, { updated: [IRI_ATTR] }, null]) {
-      const errors = await run({ statusCode: 207, body });
-      errors.length.should.equal(1);
-      errors[0].should.include('a 207 without a list of refused attributes');
-    }
-  });
-
-  it('Should log nothing for a 204, and a 400 as before', async function () {
-    (await run({ statusCode: 204, body: null })).length.should.equal(0);
-    const body = { type: 'https://uri.etsi.org/ngsi-ld/errors/BadRequestData', title: 'Bad request.' };
-    const errors = await run({ statusCode: 400, body });
-    errors.length.should.equal(1);
-    errors[0].should.equal('Entity cannot update properties:' + JSON.stringify(body) + ' and status code 400');
   });
 });
 describe('Test libNgsildUpdates upsert without overwrite', function () {
