@@ -1,0 +1,114 @@
+@prefix ex: <http://example.com/> .
+@prefix ngsild: <https://uri.etsi.org/ngsi-ld/> .
+@prefix opcua: <http://opcfoundation.org/UA/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix uarules: <https://industry-fusion.com/rulesets/core/> .
+
+# Sub-attributes, the JSON payload and ifn:jsonNumber, the alert text and
+# deactivated shapes (openspec gh-1300-opcua-rulesets), compared with pyshacl;
+# the same shapes as sql-cases/sparql-subattributes-json, without its rules.
+
+# A copy of the rule EURange of uarules-core
+# (semantic-model/opcua/rulesets/core/shacl/eurange.ttl).
+uarules:EURange a sh:NodeShape ;
+    rdfs:label "EURange" ;
+    sh:targetClass opcua:BaseObjectType ;
+    sh:severity sh:Warning ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "{?text}" ;
+        sh:severity sh:Warning ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX opcua: <http://opcfoundation.org/UA/>
+PREFIX ifn: <https://industry-fusion.com/functions/v0.9/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT $this ?text WHERE {
+    $this ?attribute ?a .
+    ?a ngsild:hasValue ?value .
+    ?a opcua:hasEURange [ ngsild:hasJSON ?j ] .
+    BIND(xsd:double(?value) AS ?v)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:Low") AS ?low)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
+    FILTER(!(BOUND(?low) && BOUND(?high) && ?low > ?high))
+    FILTER((BOUND(?low) && ?v < ?low) || (BOUND(?high) && ?v > ?high))
+    BIND(CONCAT(STR(?attribute), " not in [",
+                IF(BOUND(?low), STR(?low), "-INF"), ", ",
+                IF(BOUND(?high), STR(?high), "INF"), "]") AS ?text)
+}
+""" ] .
+
+# The value of a sub-attribute, with a variable attribute; the message names
+# a variable: the text lists every attribute ("Two solutions").
+ex:LimitShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "{?attribute} too high" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this ?attribute WHERE {
+    $this ?attribute ?a .
+    ?a ngsild:hasValue ?v .
+    ?a ex:limit [ ngsild:hasValue ?l ] .
+    FILTER(?v > ?l)
+}
+""" ] .
+
+# The same through a path, with a constant message ("Constant message").
+ex:ConstantLimitShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "Too high" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE {
+    $this ?attribute ?a .
+    ?a ngsild:hasValue ?v .
+    ?a ex:limit/ngsild:hasValue ?l .
+    FILTER(?v > ?l)
+}
+""" ] .
+
+# STR of what ifn:jsonNumber reads, for every kind of JSON value.
+ex:JsonTextShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "{?text}" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ifn: <https://industry-fusion.com/functions/v0.9/>
+SELECT $this ?text WHERE {
+    $this ?attribute [ ngsild:hasJSON ?j ] .
+    BIND(ifn:jsonNumber(?j, "a") AS ?n)
+    BIND(CONCAT(STR(?attribute), "=", IF(BOUND(?n), STR(?n), "unbound")) AS ?text)
+}
+""" ] .
+
+# Seventeen digits: 0.3 is below 0.30000000000000004 in every engine.
+ex:SeventeenDigitsShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "below the bound" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX opcua: <http://opcfoundation.org/UA/>
+PREFIX ifn: <https://industry-fusion.com/functions/v0.9/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE {
+    $this ex:precise [ ngsild:hasValue ?v ; opcua:hasEURange [ ngsild:hasJSON ?j ] ] .
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
+    FILTER(?v < ?high)
+}
+""" ] .
+
+# A deactivated constraint: violated by every machine, and no alert of it.
+ex:DeactivatedShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:deactivated true ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "never" ;
+        sh:select """
+SELECT $this WHERE { $this a ?type . }
+""" ] .

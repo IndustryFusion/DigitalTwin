@@ -306,7 +306,8 @@ REFUSED = {
                                       'anything read before them: ?a rdfs:subClassOf* ?b'),
     'plain triple': ('$this ex:speed ?v', 'ngsild:hasValue'),
     'any plain triple': ('$this ?p ?o', 'variable as predicate'),
-    'sub-attribute': ('$this ex:speed [ ngsild:hasValue ?v ; ex:trust [ ngsild:hasValue ?t ] ]', 'sub-attribute'),
+    'sub-attribute': ('$this ex:speed [ ngsild:hasValue ?v ; ex:trust [ ex:source [ ngsild:hasValue ?t ] ] ]',
+                      'sub-attribute of a sub-attribute'),
     'unit': ('$this ex:speed [ ngsild:unitCode ?u ; ngsild:hasValue ?v ]', 'unitCode'),
     'union': ('{ $this ex:speed [ ngsild:hasValue ?v ] } UNION { $this ex:limit [ ngsild:hasValue ?v ] }', 'UNION'),
     'values': ('VALUES ?v { 1 2 } $this ex:speed [ ngsild:hasValue ?v ]', 'VALUES'),
@@ -544,6 +545,8 @@ E2E_JOINS = {  # shape: (main before #1144, now)
     'E2EQuerySubclassStarShape': (2, 1), 'E2EQuerySubclassStarNotShape': (2, 0),
     'E2EQuerySubclassStarConstShape': (2, 0), 'E2EStateValueShape': (3, 2), 'E2EUndeclaredShape': (1, 0),
     'E2EReadingsOfTheLastHourShape': (1, 0),
+    # gh-1300, as main would have compiled them before #1144; the deactivated shapes are compiled by none
+    'E2EQueryListShape': (1, 0), 'E2EQueryListConstantShape': (1, 0), 'E2EEURangeShape': (1, 0),
 }
 KNOWN_CLASSES = {'E2EQuerySubclassStarNotShape', 'E2EQuerySubclassStarConstShape'}
 
@@ -554,7 +557,8 @@ def test_the_e2e_kms_joins_the_knowledge_once_less_per_sparql_shape():
     found = {}
     for shape, target, query in g.query('''PREFIX sh: <http://www.w3.org/ns/shacl#>
             SELECT ?shape ?target ?query WHERE { ?shape sh:targetClass ?target .
-            { ?shape sh:sparql [ sh:select ?query ] } UNION { ?shape sh:rule [ sh:construct ?query ] } }'''):
+            { ?shape sh:sparql [ sh:select ?query ] } UNION { ?shape sh:rule [ sh:construct ?query ] }
+            FILTER NOT EXISTS { ?shape sh:deactivated true } }'''):
         sql, _ = translate_sparql(None, None, str(query), target, g)
         found[str(shape).rsplit('/', 1)[-1]] = len(re.findall(r'\brdf AS ', utils.process_sql_dialect(sql, False)))
     assert found == {shape: now for shape, (_, now) in E2E_JOINS.items()}

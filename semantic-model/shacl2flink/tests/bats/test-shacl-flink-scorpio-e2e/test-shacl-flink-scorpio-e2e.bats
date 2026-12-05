@@ -209,6 +209,18 @@ if [ "${SPARQL_ENGINE:-classic}" = ladder ]; then
     QUERY_SHAPES=${QUERY_SHAPES/SubclassStar /}
     QUERY_CASES=("${QUERY_CASES[@]/notaclass|SubclassStar SubclassStarConst|/notaclass|SubclassStarConst|}")
 fi
+# The rule EURange (gh-1300-opcua-rulesets): a value against the JSON range of
+# its sub-attribute opcua:hasEURange, through Scorpio and the bridge.
+EURANGE_TYPE=${E2E}/E2EEURangeMachine
+EURANGE_PROP=http://opcfoundation.org/UA/hasEURange
+# The value of an attribute with the JSON range of its EURange.
+eurange_json() {
+    local prop=$1 value=$2 range=$3
+    printf '"%s/%s":{"type":"Property","value":%s,"%s":{"type":"JsonProperty","json":{"xsd:Body":{"xsd:Range":%s}}}}' \
+        "${E2E}" "${prop}" "${value}" "${EURANGE_PROP}" "${range}"
+}
+# The deactivated rule (gh-1300): E2EListMachineShape forbids what it would write.
+LIST_TYPE=${E2E}/E2EListMachine
 # The text E2EQueryMessageShape builds with CONCAT and STR (#1111): name|text.
 QUERY_MESSAGES=(
     "upper|upper \"60\" > <limit> {50}, no lower, a \"machine\" <q> / a \"machine\" <q>"
@@ -873,6 +885,49 @@ bare_event() {
     echo "# a third reading observed at ${t2}" >&3
     assert_no_alert "${TEST_HORIZON}" "${MAXINCLUSIVE_CONSTRAINT}(${READING_COUNT_PROP}" || {
         echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
+        return 1
+    }
+}
+
+@test "the EURange rule reads the JSON range of a sub-attribute and lists every attribute out of range, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions (gh-1300): a sub-attribute, its JSON
+    # payload read with ifn:jsonNumber, the text of a number, and the alert
+    # text listing every solution, sorted. The same rule gives the same
+    # verdicts in SQLite and pySHACL (sql-cases/sparql-subattributes-json,
+    # kms-constraints/test37): "Three engines".
+    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EEURangeShape (LADDER_REFUSED_E2E)"
+    local out="urn:e2e-eurange-out:${RUN_ID}" inside="urn:e2e-eurange-in:${RUN_ID}" code
+    code=$(create_entity "${out}" "${EURANGE_TYPE}" \
+        "$(eurange_json hasE2ETemperature 500 '{"xsd:Low":0.0,"xsd:High":400.0}'),$(eurange_json hasE2EPressure 12 '{"xsd:High":10}')")
+    [ "${code}" = "201" ] || { echo "# create out -> HTTP ${code}" >&3; return 1; }
+    # On the bound of its range, a text, Low above High and an empty range: no verdict.
+    code=$(create_entity "${inside}" "${EURANGE_TYPE}" \
+        "$(eurange_json hasE2ETemperature 400 '{"xsd:Low":0.0,"xsd:High":400.0}'),$(eurange_json hasE2EPressure '"high"' '{"xsd:High":10}'),$(eurange_json hasE2ELevel 5 '{"xsd:Low":10,"xsd:High":1}'),$(eurange_json hasE2EFlow 3 '{}')")
+    [ "${code}" = "201" ] || { echo "# create in -> HTTP ${code}" >&3; return 1; }
+    assert_alert "${out}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+    local text="${E2E}/hasE2EPressure not in [-INF, 10.0]; ${E2E}/hasE2ETemperature not in [0.0, 400.0]"
+    alert_texts_for "${out}" | grep -F -x -q "${SPARQL_CONSTRAINT}(E2EEURangeShape): ${text}" || {
+        echo "# no alert text \"${text}\"; open now:" >&3
+        alert_texts_for "${out}" | sed 's/^/#   /' >&3
+        return 1
+    }
+    assert_no_alert "${inside}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+}
+
+@test "a deactivated rule constructs nothing, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions, "A deactivated rule" (gh-1300), with
+    # either method: E2EDeactivatedRuleShape would write hasE2EFromRule, which
+    # E2EListMachineShape forbids. E2EQueryListConstantShape alerts on the same
+    # entity, which shows that the entity was judged.
+    local id="urn:e2e-deactivated-rule:${RUN_ID}" code
+    code=$(create_entity "${id}" "${LIST_TYPE}" "\"${E2E}/hasE2EHotA\":{\"type\":\"Property\",\"value\":150}")
+    [ "${code}" = "201" ] || { echo "# create -> HTTP ${code}" >&3; return 1; }
+    assert_alert "${id}" "${SPARQL_CONSTRAINT}(E2EQueryListConstantShape)"
+    sleep 30
+    assert_no_alert "${id}" "${COUNT_CONSTRAINT}(${E2E}/hasE2EFromRule"
+    assert_no_alert "${id}" "E2EDeactivated"
+    [ "$(property_value "${id}" "${E2E}/hasE2EFromRule")" = "none" ] || {
+        echo "# hasE2EFromRule in scorpio: $(property_value "${id}" "${E2E}/hasE2EFromRule")" >&3
         return 1
     }
 }

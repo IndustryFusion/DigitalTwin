@@ -36,6 +36,7 @@ import os
 import sys
 
 import pyshacl
+import ifn_functions
 from rdflib import BNode, Graph, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import RDF, SH
@@ -45,6 +46,9 @@ from rdflib.namespace import RDF, SH
 # would judge a plain 80.0 as the double the standard says it is not.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from lib.jsonld_numbers import read_jsonld  # noqa: E402
+
+# ifn:jsonNumber, as shacl2flink compiles it (ifn_functions)
+ifn_functions.install()
 
 NGSILD = 'https://uri.etsi.org/ngsi-ld/'
 # How the attribute's value is reached. pyshacl reports the value path itself;

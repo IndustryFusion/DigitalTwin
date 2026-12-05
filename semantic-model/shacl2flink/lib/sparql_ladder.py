@@ -32,7 +32,7 @@ import json
 import math
 import re
 from rdflib import BNode, Literal, URIRef, Variable, RDF, RDFS, XSD
-from rdflib.paths import MulPath
+from rdflib.paths import MulPath, SequencePath
 from rdflib.plugins.sparql.algebra import translateQuery
 from rdflib.plugins.sparql.parser import parseQuery
 
@@ -287,6 +287,12 @@ class Query:
         # An attribute is a blank node or a variable that holds a payload.
         holders = {s for s, p, _ in triples if str(p) in PAYLOAD}
         for s, p, o in triples:
+            # what an attribute's instance holds besides its payloads is a sub-attribute, also on a path
+            first = p.args[0] if isinstance(p, SequencePath) else p
+            if s in holders | {s for s, q, _ in triples if q == ngsild['hasJSON']} and isinstance(first, URIRef) \
+                    and not str(first).startswith(str(ngsild)) and first != RDF.type:
+                raise UnsupportedQuery(f'the sub-attribute <{first}> of an attribute')
+        for s, p, o in triples:
             if (isinstance(o, BNode) or isinstance(o, Variable) and o in holders) and isinstance(p, URIRef):
                 nodes[o] = (s, p)
         for s, p, o in triples:
@@ -295,6 +301,11 @@ class Query:
         for s, p, o in triples:
             # Anything else inside the [ ... ] of an attribute would be dropped.
             if (s in payload or s in nodes and str(p).startswith(str(ngsild))) and str(p) not in PAYLOAD:
+                if p == ngsild['hasJSON']:
+                    raise UnsupportedQuery('the JSON payload (ngsild:hasJSON) of an attribute')
+                if not str(p).startswith(str(ngsild)):
+                    # its facts are the attributes of entities only (sparql_ladder_sql.attribute_facts)
+                    raise UnsupportedQuery(f'the sub-attribute <{p}> of an attribute')
                 raise UnsupportedQuery(f'<{p}> of an attribute')
 
         # hasValue and observedAt of one attribute are one row of it

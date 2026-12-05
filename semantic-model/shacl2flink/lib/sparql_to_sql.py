@@ -383,7 +383,10 @@ def translate_function(ctx, function):
                 stringcast = True
             if cast == 'notfound':
                 raise utils.WrongSparqlStructure(f'The cast xsd:{iri[len(XSD):]}() is not supported.')
-            if not stringcast:
+            if cast in ('FLOAT', 'DOUBLE'):
+                # a text that is no number is no double, as in SPARQL: NULL, where SQLite's CAST gives 0
+                result = f'SQL_DIALECT_CAST(SQL_DIALECT_NUMBER{{SQL_DIALECT_STRIP_LITERAL{{{expression}}}}} as {cast})'
+            elif not stringcast:
                 result = f'SQL_DIALECT_CAST(SQL_DIALECT_STRIP_LITERAL{{{expression}}} as {cast})'
             else:
                 result = f'SQL_DIALECT_CAST(SQL_DIALECT_STRIP_IRI{{{expression}}} as {cast})'
@@ -403,6 +406,8 @@ def translate_function(ctx, function):
             result += translate_udf_argument(ctx, expr[i])
         utils.set_is_aggregate_var(ctx, False)
         result += ')'
+    elif iri == IFN['jsonNumber']:
+        result = translate_json_number(ctx, expr)
     elif iri in IFN:
         udf = utils.strip_class(iri)
         result = f'{udf}('
@@ -415,6 +420,36 @@ def translate_function(ctx, function):
     else:
         raise utils.WrongSparqlStructure(f'The function {iri.toPython()} is not supported.')
     return result
+
+
+def is_json_number(elem):
+    return getattr(elem, 'name', None) == 'Function' and elem.iri == IFN['jsonNumber']
+
+
+def translate_json_number(ctx, expr):
+    """ifn:jsonNumber(?json, "key1", "key2", …): the number found in the JSON payload ?json (ngsild:hasJSON) by
+    following the constant keys, as a DOUBLE, NULL where there is none (utils.json_number). No UDF: the
+    built-in JSON functions of SQLite and Flink."""
+    name = 'ifn:jsonNumber'
+    if not expr or not isinstance(expr[0], Variable) or expr[0] not in ctx.get('json_variables', ()):
+        raise utils.WrongSparqlStructure(f'{name} takes the JSON payload of an attribute as its first argument: \
+?a <attribute> [ ngsild:hasJSON ?json ] . BIND({name}(?json, "key") AS ?n).')
+    if len(expr) < 2:
+        raise utils.WrongSparqlStructure(f'{name} needs at least one key after the JSON payload.')
+    keys = []
+    for key in expr[1:]:
+        if not is_string(key) or key.language is not None:
+            raise utils.WrongSparqlStructure(f'The keys of {name} are constant strings, and '
+                                             f'{key.n3() if hasattr(key, "n3") else "an expression"} is none.')
+        if any(char in str(key) for char in '"\'\\'):
+            raise utils.WrongSparqlStructure(f'A key of {name} with a quote or a backslash is not supported: '
+                                             f'{key.n3()}.')
+        keys.append(str(key))
+    column = ctx['bounds'].get(utils.create_varname(expr[0]))
+    if column is None:
+        raise utils.SparqlValidationFailed(f'?{expr[0]} is not bound here: no pattern the compiler could \
+translate gives it a value.')
+    return utils.json_number_macro(column, keys)
 
 
 def translate_udf_argument(ctx, arg):
@@ -580,6 +615,9 @@ def lexical(ctx, elem):
                f'WHEN NOT ({condition}) THEN {lexical(ctx, elem.arg3)} END)'
     if name == 'Builtin_NOW':
         return f'SQL_DIALECT_ISO_TIMESTAMP{{{translate(ctx, elem)}}}'
+    if is_json_number(elem):
+        # as Java writes a double, in both engines (utils.double_text)
+        return f'SQL_DIALECT_DOUBLE_TEXT{{{translate(ctx, elem)}}}'
     if is_boolean(elem):
         condition = translate(ctx, elem)
         return f"(CASE WHEN {condition} THEN 'true' WHEN NOT ({condition}) THEN 'false' END)"
@@ -595,6 +633,8 @@ def lexical_of_variable(ctx, var):
         return f"(CASE WHEN {column} THEN 'true' WHEN NOT ({column}) THEN 'false' END)"
     if var in ctx.get('moments', ()):
         return f'SQL_DIALECT_ISO_TIMESTAMP{{{column}}}'
+    if var in ctx.get('doubles', ()):
+        return f'SQL_DIALECT_DOUBLE_TEXT{{{column}}}'
     if var in ctx['property_variables'] and var not in ctx.get('computed', ()):
         return column
     if var in ctx['time_variables']:
@@ -638,7 +678,7 @@ def translate_extend(ctx, extend):
             if extend.expr in ctx[kinds]:
                 ctx[kinds] = {**ctx[kinds], extend.var: ctx[kinds][extend.expr]}
                 expression = ctx['bounds'][utils.create_varname(extend.expr)]
-        for kinds in ('computed', 'texts', 'booleans', 'no_texts', 'moments'):
+        for kinds in ('computed', 'texts', 'booleans', 'no_texts', 'moments', 'doubles', 'raw_numbers'):
             if extend.expr in ctx.get(kinds, ()):
                 ctx[kinds] = ctx[kinds] | {extend.var}
         if extend.expr in ctx.get('lexicals', {}):
@@ -652,6 +692,14 @@ def translate_extend(ctx, extend):
             ctx['no_texts'] = ctx.get('no_texts', set()) | {extend.var}
         if getattr(extend.expr, 'name', None) == 'Builtin_NOW':
             ctx['moments'] = ctx.get('moments', set()) | {extend.var}
+        if getattr(extend.expr, 'name', None) == 'Function' and is_number(extend.expr) and \
+                utils.get_group_by_vars(ctx) is None:
+            # a cast to a number or ifn:jsonNumber: a number of SQL, compared as it is
+            ctx['raw_numbers'] = ctx.get('raw_numbers', set()) | {extend.var}
+        if is_json_number(extend.expr):
+            # a number: no text for CONCAT, and STR writes it as Java writes a double
+            ctx['doubles'] = ctx.get('doubles', set()) | {extend.var}
+            ctx['no_texts'] = ctx.get('no_texts', set()) | {extend.var}
         if is_text(extend.expr, ctx):
             ctx['texts'] = ctx.get('texts', set()) | {extend.var}
             # its text, kept to be read again without stripping the term
@@ -698,6 +746,9 @@ def translate_project(ctx, project):
     project['where'] = project.p['where']
     # if this is part of a construct query, ctx['PV'] is None, so do not wrap
     if ctx['PV'] is not None:
+        for var in ctx['PV']:
+            # what the query gives is a term; a JSON payload is none (a NOT EXISTS projects what it shares)
+            utils.refuse_json_payload(ctx, var)
         wrap_sql_projection(ctx, project)
 
 
@@ -1132,6 +1183,8 @@ def as_number(ctx, elem):
         column = ctx['bounds'].get(utils.create_varname(elem))
         if column is None:
             return None
+        if elem in ctx.get('raw_numbers', ()):
+            return column           # a number already: through its text, SQLite would keep 15 digits of it
         if elem in ctx.get('computed', ()):
             column = f'SQL_DIALECT_STRIP_LITERAL{{{column}}}'
         return f'SQL_DIALECT_NUMBER{{{column}}}'
@@ -1144,7 +1197,7 @@ def is_number(elem):
         return elem.datatype in NUMERIC
     name = getattr(elem, 'name', '')
     if name == 'Function':
-        return elem.iri in (XSD['integer'], XSD['float'], XSD['double'], XSD['decimal'])
+        return elem.iri in (XSD['integer'], XSD['float'], XSD['double'], XSD['decimal'], IFN['jsonNumber'])
     return name in ('AdditiveExpression', 'MultiplicativeExpression')
 
 
@@ -1208,6 +1261,10 @@ def translate_relational_expression(ctx, elem):
         return f'(CASE WHEN {left} IS NOT NULL AND {right} IS NOT NULL THEN {left} {op} {right} ' \
                f'WHEN {left} IS NULL AND {right} IS NULL ' \
                f'THEN {comparable(ctx, elem.expr)} {op} {comparable(ctx, elem.other)} END)'
+    if left is None and right is not None and is_number(elem.expr) and isinstance(elem.other, Literal):
+        return f'{comparable(ctx, elem.expr)} {op} {right}'     # e.g. xsd:double(?v) > 9: no text '9'
+    if right is None and left is not None and is_number(elem.other) and isinstance(elem.expr, Literal):
+        return f'{left} {op} {comparable(ctx, elem.other)}'
     if left is not None and not isinstance(elem.expr, Literal) and is_number(elem.other):
         return f'{left} {op} {comparable(ctx, elem.other)}'
     if right is not None and not isinstance(elem.other, Literal) and is_number(elem.expr):
@@ -1245,7 +1302,8 @@ def translate_BGP(ctx, bgp):
     triples = []
     for s, p, o in bgp.triples:
         triples.append((s, p, o))
-    triples, constants, targets, entities = bgp_translation_utils.normalise_attributes(triples)
+    triples, constants, targets, entities = bgp_translation_utils.normalise_attributes(
+        triples, ctx.setdefault('instances', {}))
     bgp_translation_utils.register_attributes(ctx, triples)
     ctx['targets'] = {**ctx.get('targets', {}), **{variable: constants.pop(variable) for variable in targets}}
     named = []
@@ -1286,9 +1344,7 @@ IFNULL({table}.`deleted`, FALSE) IS FALSE"})
             if (p.toPython() in ctx['properties'] or p.toPython() in ctx['relationships']) and isinstance(o, BNode):
                 if isinstance(s, Variable):
                     bgp_translation_utils.process_ngsild_spo(ctx, local_ctx, s, p, o)
-            elif p != bgp_translation_utils.ngsild['hasValue'] and p != \
-                    bgp_translation_utils.ngsild['hasObject'] and p != \
-                    bgp_translation_utils.ngsild['observedAt']:
+            elif p not in bgp_translation_utils.PAYLOADS and p != bgp_translation_utils.INSTANCE:
                 # must be  RDF query
                 bgp_translation_utils.process_rdf_spo(ctx, local_ctx, s, p, o)
 
