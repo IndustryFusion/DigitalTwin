@@ -280,6 +280,18 @@ versions, a shorter span than its horizon. The build names this interval for eve
 If such an attribute needs its full horizon, raise the cap: each update then re-emits more rows, and above a tenth of
 the mini-batch size the unchanged ones no longer cancel within one batch.
 
+**The state is bounded by the cap, not by the horizon.** The horizon decides which versions a window emits; the state
+keeps the newest `cap` versions of every attribute instance whatever their age: the top-N, and the join with the anchor
+holds them once more. A window therefore keeps about `instances x cap x 2` rows, where `instances` counts the attribute
+instances of its attribute, and every further (attribute, horizon) pair keeps its own. A slowly changing attribute fills
+its window up to the cap as well: with one version per hour and `PT2H`, 2 versions count and up to 100 stay in the
+state. To size it, multiply the attribute instances read by aggregates with `2 x cap` per window: 10,000 instances and
+the default cap keep about 2 million rows. If that is too much, lower `flink.aggregateVersions` (it holds for every
+window); as long as `horizon / cap` stays at most the time between two changes of an attribute, the horizon still holds
+fully (the build's warning names the interval). Bounding the state by the horizon itself needs an operator that drops a
+version once it is older than the horizon and retracts it; plain SQL has none, and an aggregate into an array with an
+`UNNEST` gives every reader its own copy of the window, which the ladder can't share.
+
 ## Test locally with SQLite
 
 ```bash
@@ -335,7 +347,8 @@ history that runs every SPARQL query with an aggregate keep their state bounded
 without a state TTL, on both backends, RocksDB and HashMap: each attribute
 instance's history is cut to its time horizon (`ifa:horizon`, default `PT24H`)
 and to at most the newest `flink.aggregateVersions` versions (the cap) before the
-joins. See [The time horizon of aggregates](#the-time-horizon-of-aggregates).
+joins. The state is bounded by the cap: about two rows per version and attribute
+instance of each window. See [The time horizon of aggregates](#the-time-horizon-of-aggregates).
 
 Kafka Connect is restarted only once the deployed job reads entities and
 attributes, which the job reads from the latest offset: after the operator has
