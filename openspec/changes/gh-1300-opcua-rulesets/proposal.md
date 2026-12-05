@@ -53,5 +53,6 @@ Three gaps block it today:
 - Rule sets for DI, Machinery, Pumps and the other companion specifications, and further rules such as `InstrumentRange` or `EUNumberRange`; each is a later change.
 - Values that are arrays (`ListProperty`).
 - One alert per attribute for SPARQL constraints; overriding a rule's severity.
+- Short names in alert texts. The `EURange` alert names attributes by their full IRI. Writing them as short names, e.g. with the package's prefixes, is a follow-up for all alert texts, not only those of rule sets.
 - Unit conversion between a value and its range.
 - SPARQL performance optimisation.

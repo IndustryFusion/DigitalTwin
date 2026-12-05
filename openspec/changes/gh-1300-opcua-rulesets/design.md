@@ -130,7 +130,7 @@ SELECT $this ?text WHERE {
 ```
 
 - A value that is no number makes the comparisons false (`A text is not compared with a number`), so it is not judged. A `ListProperty` has no `ngsild:hasValue`, so arrays are not judged.
-- The attribute is named by its IRI: the compiler has no function to shorten it, and adding one is not needed for the rule.
+- The attribute is named by its IRI: the compiler has no function to shorten it. Short names, e.g. with the package's prefixes, are a follow-up for all alert texts (proposal, Out of Scope).
 
 ### 10. Non-finite numbers leave the JSON
 
