@@ -18,9 +18,10 @@ import unittest
 import os
 from unittest.mock import patch, MagicMock
 from rdflib import Graph, URIRef, Literal, Namespace, BNode
-from lib.nodesetparser import NodesetParser
+from lib.nodesetparser import NodesetParser, finite_json_dumps
 from lib.utils import UARDF
-from rdflib.namespace import RDF, OWL, RDFS
+from rdflib.namespace import RDF, OWL, RDFS, DCTERMS, XSD
+import json
 import xml.etree.ElementTree as ET  # Import ElementTree as ET
 import tempfile
 
@@ -48,6 +49,7 @@ class TestNodesetParser(unittest.TestCase):
         }
         self.parser.ontology_name = URIRef("http://my.ontology/")
         self.parser.versionIRI = URIRef("http://version.iri/")
+        self.parser.model_versions = {}
         self.parser.opcua_ns = ['http://example.com/ns1', 'http://example.com/ns2']  # Sample opcua namespaces
         self.parser.urimap = {
             'http://example.com/ns1': 1,
@@ -420,13 +422,72 @@ class TestNodesetParser(unittest.TestCase):
         expected_triples = [
             (self.parser.ontology_name, RDF.type, OWL.Ontology),
             (self.parser.ontology_name, OWL.versionIRI, self.parser.versionIRI),
-            (self.parser.ontology_name, OWL.versionInfo, Literal(0.1)),
             (self.parser.ontology_name, OWL.imports, self.parser.imported_ontologies[0])
         ]
 
         # Check if the graph contains the expected triples
         for triple in expected_triples:
             self.assertIn(triple, self.parser.g)
+        # No model version known: no fixed version is written
+        self.assertIsNone(self.parser.g.value(self.parser.ontology_name, OWL.versionInfo))
+        self.assertIsNone(self.parser.g.value(self.parser.ontology_name, DCTERMS.issued))
+
+    def test_create_header_records_model_version(self):
+        self.parser.model_versions = {
+            'http://other.model/': ('9.9.9', '2020-01-01T00:00:00Z'),
+            str(self.parser.ontology_name): ('1.05.03', '2023-12-15T00:00:00Z'),
+        }
+        self.parser.create_header()
+        self.assertEqual(self.parser.g.value(self.parser.ontology_name, OWL.versionInfo), Literal('1.05.03'))
+        self.assertEqual(self.parser.g.value(self.parser.ontology_name, DCTERMS.issued),
+                         Literal('2023-12-15T00:00:00Z', datatype=XSD.dateTime))
+
+    def test_create_header_version_without_date(self):
+        self.parser.model_versions = {str(self.parser.ontology_name): ('1.0.0', None)}
+        self.parser.create_header()
+        self.assertEqual(self.parser.g.value(self.parser.ontology_name, OWL.versionInfo), Literal('1.0.0'))
+        self.assertIsNone(self.parser.g.value(self.parser.ontology_name, DCTERMS.issued))
+
+    def test_two_models_record_the_ontologys_one(self):
+        xml = """<?xml version="1.0" encoding="utf-8"?>
+<UANodeSet xmlns="http://opcfoundation.org/UA/2011/03/UANodeSet.xsd">
+  <NamespaceUris><Uri>http://first.model</Uri><Uri>http://second.model</Uri></NamespaceUris>
+  <Models>
+    <Model ModelUri="http://first.model" Version="1.0.0" PublicationDate="2021-01-01T00:00:00Z"/>
+    <Model ModelUri="http://second.model" Version="2.1.0" PublicationDate="2022-02-02T00:00:00Z"/>
+  </Models>
+</UANodeSet>"""
+        with tempfile.NamedTemporaryFile('w', suffix='.xml', delete=False) as f:
+            f.write(xml)
+            path = f.name
+        try:
+            args = MagicMock()
+            args.namespace = 'http://second.model/'
+            args.baseOntology = 'http://example.com/baseOntology'
+            args.opcuaNamespace = 'http://example.com/opcuaNamespace'
+            args.prefix = 'ex'
+            parser = NodesetParser(args, path, None, None, MagicMock(), [])
+            parser.create_header()
+        finally:
+            os.unlink(path)
+        ontology = URIRef('http://second.model/')
+        self.assertEqual(parser.g.value(ontology, OWL.versionInfo), Literal('2.1.0'))
+        self.assertEqual(parser.g.value(ontology, DCTERMS.issued),
+                         Literal('2022-02-02T00:00:00Z', datatype=XSD.dateTime))
+
+    def test_finite_json_drops_non_finite_numbers(self):
+        value = {'xsd:Body': {'xsd:Range': {'xsd:Low': float('nan'), 'xsd:High': 400.0}}}
+        text = finite_json_dumps(value)
+        self.assertEqual(json.loads(text, parse_constant=self.fail), {'xsd:Body': {'xsd:Range': {'xsd:High': 400.0}}})
+
+    def test_finite_json_both_limits_infinite(self):
+        value = {'xsd:Range': {'xsd:Low': float('-inf'), 'xsd:High': float('inf')}}
+        self.assertEqual(json.loads(finite_json_dumps(value), parse_constant=self.fail), {'xsd:Range': {}})
+
+    def test_finite_json_nested_and_lists(self):
+        value = {'a': [1.0, float('nan'), {'b': float('inf'), 'c': 2}], 'd': 'NaN'}
+        self.assertEqual(json.loads(finite_json_dumps(value), parse_constant=self.fail),
+                         {'a': [1.0, {'c': 2}], 'd': 'NaN'})
 
     def test_create_prefixes(self):
         xml_node = None  # No XML node to simulate

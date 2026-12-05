@@ -1,4 +1,5 @@
 @prefix base: <https://industryfusion.github.io/contexts/ontology/v0/base/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix opcua: <http://opcfoundation.org/UA/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -7,8 +8,9 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 opcua: a owl:Ontology ;
+    dcterms:issued "2023-12-15T00:00:00+00:00"^^xsd:dateTime ;
     owl:versionIRI <http://example.com/v0.1/UA/> ;
-    owl:versionInfo 1e-01 .
+    owl:versionInfo "1.05.03" .
 
 opcua:AbsoluteValue a opcua:ExceptionDeviationFormat,
         owl:NamedIndividual ;

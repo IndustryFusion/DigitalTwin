@@ -1,4 +1,5 @@
 @prefix base: <https://industryfusion.github.io/contexts/ontology/v0/base/> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
 @prefix devices: <http://opcfoundation.org/UA/DI/> .
 @prefix opcua: <http://opcfoundation.org/UA/> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -8,8 +9,9 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 devices: a owl:Ontology ;
+    dcterms:issued "2022-11-03T00:00:00+00:00"^^xsd:dateTime ;
     owl:versionIRI <http://example.com/v0.1/DI/> ;
-    owl:versionInfo 1e-01 .
+    owl:versionInfo "1.04.0" .
 
 devices:CHECK_FUNCTION a devices:DeviceHealthEnumeration,
         owl:NamedIndividual ;
