@@ -51,12 +51,13 @@ def _sources():
 
 def emitted_components():
     """Every constraint type the compiler names in an alert: literal names,
-    and the ones its SQL templates build (minmaxname= / validationname=)."""
+    and the ones its SQL templates build (minmaxname / validationname, as a
+    keyword or as a parameter of a constraint kind)."""
     names = set()
     for text in _sources().values():
         names |= set(re.findall(r'\b([A-Z][A-Za-z]+ConstraintComponent)\b', text))
         names |= {f'{n}ConstraintComponent'
-                  for n in re.findall(r'(?:minmaxname|validationname)="([A-Za-z]+)"', text)}
+                  for n in re.findall(r'''(?:minmaxname|validationname)(?:=|'\s*:\s*)["']([A-Za-z]+)["']''', text)}
     return names - INTERNAL
 
 

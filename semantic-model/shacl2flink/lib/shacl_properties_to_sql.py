@@ -11,9 +11,17 @@ from lib.utils import get_full_path_of_shacl_property, NGSILD, UnsupportedShape
 import lib.configs as configs
 import lib.utils as utils
 import lib.shape_rows as shape_rows
+import lib.shared_joins as shared_joins
 
 
 MAX_SUBPROPERTY_DEPTH = utils.MAX_SUBPROPERTY_DEPTH
+# Read the join chain of the property and the relationship statement once for all constraint kinds instead of
+# once per kind (lib/shared_joins.py). On by default; create_sql_checks_from_shacl.py --no-shared-joins or
+# SHACL2FLINK_SHARED_JOINS=0 switch back to one branch per kind.
+SHARED_JOINS = os.environ.get('SHACL2FLINK_SHARED_JOINS', '1') not in ('0', 'false')
+# How many statements of the last translate() read their join chain once; the build writes it for the deploy test,
+# which compares it with the running job's plan.
+SHARED_STATEMENTS = 0
 # Join aliases for the attribute chain, outermost first. B and E are what the
 # first two levels have always been called, so a two-level model's generated
 # SQL keeps the same shape.
@@ -481,18 +489,29 @@ sql_check_relationship_property_class = """
             NOT edeleted AND NOT IFNULL(adeleted, false) AND link IS NOT NULL
             AND (entity IS NULL OR (entity <> propertyClass AND foundClass IS NULL))
             {% endset %}
-            SELECT this AS resource,
-                'ClassConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+            {#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'ClassConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for relationship ' || `propertyPath` || ' failed for '|| this || '. Relationship not linked to existing entity of type ' ||  `propertyClass` || '.'
+{%- endset %}{#
+#}{% set where -%}
+    A1.propertyClass IS NOT NULL and `index` IS NOT NULL and {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+                {{ event }} AS event,
                 `constraint_id` as constraint_id,
                 true as triggered,
                 `severity` AS severity,
-                'Model validation for relationship ' || `propertyPath` || ' failed for '|| this || '. Relationship not linked to existing entity of type ' ||  `propertyClass` || '.'
+                {{ text }}
                     as `text`
                 {%- if sqlite %}
                 ,CURRENT_TIMESTAMP
                 {%- endif %}
     , `instance` AS `instance`
-            FROM A1 WHERE A1.propertyClass IS NOT NULL and `index` IS NOT NULL and {{ constraint_cond }}
+            FROM A1 WHERE {{ where }}
 """  # noqa: E501
 
 # A count of zero means two different things and the count alone cannot tell
@@ -539,24 +558,38 @@ sql_check_relationship_property_class = """
 # state TTL; the views are live-only, so a deleted entity's rows are retracted
 # and its groups empty instead of accumulating.
 sql_check_relationship_property_count = """
-            {% set constraint_cond %}
+            {# What is counted, and how; a shared join chain (lib/shared_joins.py) counts a column of its own. -#}
+            {% set counted_case %}CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END{% endset %}{#
+#}{% set relationship_count %}SUM({{ counted_column or counted_case }}){% endset %}{#
+#}{% set constraint_cond %}
             (MAX(CASE WHEN edeleted THEN 1 ELSE 0 END) = 0 AND
-            (SUM(CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END) > SQL_DIALECT_CAST(`maxCount` AS INTEGER)
-                                            OR SUM(CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END) < SQL_DIALECT_CAST(`minCount` AS INTEGER)))
+            ({{ relationship_count }} > SQL_DIALECT_CAST(`maxCount` AS INTEGER)
+                                            OR {{ relationship_count }} < SQL_DIALECT_CAST(`minCount` AS INTEGER)))
             {% endset %}
-            SELECT this AS resource,
-                'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')' AS event,
+            {#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for relationship ' || `propertyPath` || ' failed for ' || this || '. Found ' ||
+                            SQL_DIALECT_CAST({{ relationship_count }} AS STRING) || ' relationships instead of [' || IFNULL(`minCount`, '0') || ', ' || IFNULL(`maxCount`, '*') || ']!'
+{%- endset %}{#
+#}{% set where -%}
+    `minCount` is NOT NULL or `maxCount` is NOT NULL
+{%- endset %}{#
+#}SELECT this AS resource,
+                {{ event }} AS event,
                 `constraint_id` as constraint_id,
                 true as triggered,
                 `severity` AS severity,
-               'Model validation for relationship ' || `propertyPath` || ' failed for ' || this || '. Found ' ||
-                            SQL_DIALECT_CAST(SUM(CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) AND link IS NOT NULL THEN 1 ELSE 0 END) AS STRING) || ' relationships instead of [' || IFNULL(`minCount`, '0') || ', ' || IFNULL(`maxCount`, '*') || ']!'
+               {{ text }}
                     as `text`
                 {%- if sqlite %}
                 ,CURRENT_TIMESTAMP
                 {%- endif %}
     , `parentInstance` AS `instance`
-            FROM A1 WHERE `minCount` is NOT NULL or `maxCount` is NOT NULL
+            FROM A1 WHERE {{ where }}
             GROUP BY this, propertyPath, maxCount, minCount, severity, constraint_id, parentPath, parentInstance
             HAVING {{ constraint_cond }}
 """  # noqa: E501
@@ -631,18 +664,29 @@ sql_check_relationship_nodeType = """
             {% set constraint_cond %}
             NOT edeleted AND NOT IFNULL(`adeleted`, false) AND (nodeType <> '{{ property_nodetype }}'  OR link <> attributeType)
             {% endset %}
-            SELECT this AS resource,
-                'NodeKindConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+            {#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'NodeKindConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for relationship ' || `propertyPath` || ' failed for ' || this || '. Either NodeType '|| {{ node_type }} || ' is not an IRI or type is not a Relationship.'
+{%- endset %}{#
+#}{% set where -%}
+    `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+                {{ event }} AS event,
                 `constraint_id` as constraint_id,
                 true as triggered,
                 `severity` AS severity,
-                'Model validation for relationship ' || `propertyPath` || ' failed for ' || this || '. Either NodeType '|| {{ node_type }} || ' is not an IRI or type is not a Relationship.'
+                {{ text }}
                     as `text`
                 {%- if sqlite %}
                 ,CURRENT_TIMESTAMP
                 {%- endif %}
     , `instance` AS `instance`
-            FROM A1 WHERE `index` IS NOT NULL AND {{ constraint_cond }}
+            FROM A1 WHERE {{ where }}
 """  # noqa: E501
 
 # The propertyNodetype of a row that holds only the datatypes of a value shape
@@ -751,25 +795,38 @@ WITH {{ focus_ctes }}{{ class_member_ctes }}A1 AS (SELECT A.id as this,
 # absorb: one attribute matched by several sub-property joins still counts
 # once.
 sql_check_property_count = """
-{%- set instance_count %}COUNT(DISTINCT CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) and attr_typ IS NOT NULL THEN `index` ELSE NULL END){% endset %}
+{#- What is counted, and how; a shared join chain (lib/shared_joins.py) counts a column of its own. -#}
+{%- set counted_case %}CASE WHEN NOT edeleted AND NOT COALESCE(adeleted, FALSE) and attr_typ IS NOT NULL THEN `index` ELSE NULL END{% endset %}{#
+#}{% set instance_count %}COUNT(DISTINCT {{ counted_column or counted_case }}){% endset %}
 {% set constraint_cond%}
     (MAX(CASE WHEN edeleted THEN 1 ELSE 0 END) = 0 AND
     ({{ instance_count }} > SQL_DIALECT_CAST(`maxCount` AS INTEGER)
                                     OR {{ instance_count }} < SQL_DIALECT_CAST(`minCount` AS INTEGER)))
 {% endset %}
-SELECT this AS resource,
-    'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'CountConstraintComponent(' || `parentPath` || `propertyPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Found ' ||
+                            SQL_DIALECT_CAST({{ instance_count }} AS STRING) || ' properties instead of [' || IFNULL(`minCount`, '0') || ', ' || IFNULL(`maxCount`, '*') || ']!'
+{%- endset %}{#
+#}{% set where -%}
+    `minCount` is NOT NULL or `maxCount` is NOT NULL
+{%- endset %}{#
+#}SELECT this AS resource,
+    {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-   'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Found ' ||
-                            SQL_DIALECT_CAST({{ instance_count }} AS STRING) || ' properties instead of [' || IFNULL(`minCount`, '0') || ', ' || IFNULL(`maxCount`, '*') || ']!'
+   {{ text }}
         as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `parentInstance` AS `instance`
-FROM A1  WHERE `minCount` is NOT NULL or `maxCount` is NOT NULL
+FROM A1  WHERE {{ where }}
 GROUP BY this, typ, propertyPath, minCount, maxCount, severity, constraint_id, parentPath, parentInstance
 HAVING {{ constraint_cond }}
 """  # noqa: E501
@@ -779,18 +836,29 @@ sql_check_property_iri_class = """
 NOT edeleted AND attr_typ IS NOT NULL AND NOT IFNULL(adeleted, false) AND (val is NULL OR foundVal is NULL)
 {% endset %}
 
-SELECT this AS resource,
-    'ClassConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'ClassConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Invalid value ' || IFNULL(val, 'NULL')  || ' not type of ' || `propertyClass` || '.'
+{%- endset %}{#
+#}{% set where -%}
+    propertyNodetype = '@id' and propertyClass IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+    {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Invalid value ' || IFNULL(val, 'NULL')  || ' not type of ' || `propertyClass` || '.'
+    {{ text }}
         as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1  WHERE propertyNodetype = '@id' and propertyClass IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+FROM A1  WHERE {{ where }}
 """  # noqa: E501
 
 sql_check_property_nodeType = """
@@ -801,13 +869,24 @@ sql_check_property_nodeType = """
 NOT edeleted AND NOT IFNULL(adeleted, false)
   AND ({{ node_type }} <> `propertyNodetype` OR attr_typ <> attributeType)
 {% endset %}
-SELECT this AS resource,
-    'NodeKindConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'NodeKindConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Node is not ' ||
+            'of nodetype "' || {{ node_type }} || '" or not of attribute type "' || attributeType || '"'
+{%- endset %}{#
+#}{% set where -%}
+    `propertyNodetype` <> 'null' and `propertyNodetype` <> '@datatype' and `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+    {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Node is not ' ||
-            'of nodetype "' || {{ node_type }} || '" or not of attribute type "' || attributeType || '"'
+    {{ text }}
         as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
@@ -820,7 +899,7 @@ SELECT this AS resource,
 -- real nodeType against the sentinel reported every valid value as a NodeKind
 -- violation. Test against the sentinel, not against NULL.
 -- '@datatype' is no node kind either (DATATYPE_ONLY).
-FROM A1 WHERE `propertyNodetype` <> 'null' and `propertyNodetype` <> '@datatype' and `index` IS NOT NULL AND {{ constraint_cond }}
+FROM A1 WHERE {{ where }}
 """  # noqa: E501
 
 sql_check_property_minmax = """
@@ -838,57 +917,90 @@ NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND (SQL_D
 {% set constraint_cond2%}
 typ IS NOT NULL AND attr_typ IS NOT NULL AND NOT (SQL_DIALECT_CAST(val as DOUBLE) {{ operator }} SQL_DIALECT_CAST( `{{ comparison_value }}` as DOUBLE) )
 {% endset %}
-SELECT this AS resource,
- '{{minmaxname}}ConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
-    `constraint_id` as constraint_id,
-    true as triggered,
-    `severity` AS severity,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    '{{minmaxname}}ConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
     CASE WHEN {{ constraint_cond }}
         THEN 'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' not comparable with ' || `{{ comparison_value }}` || '.'
         WHEN {{ constraint_cond2}}
         THEN 'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' is not {{ operator }} ' || `{{ comparison_value }}` || '.'
-        END as `text`
+        END
+{%- endset %}{#
+#}{% set where -%}
+    `{{ comparison_value}}` IS NOT NULL and `index` IS NOT NULL AND ({{ constraint_cond }} OR {{ constraint_cond2 }})
+{%- endset %}{#
+#}SELECT this AS resource,
+ {{ event }} AS event,
+    `constraint_id` as constraint_id,
+    true as triggered,
+    `severity` AS severity,
+    {{ text }} as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1 where `{{ comparison_value}}` IS NOT NULL and `index` IS NOT NULL AND ({{ constraint_cond }} OR {{ constraint_cond2 }})
+FROM A1 where {{ where }}
 """  # noqa: E501
 
 sql_check_string_length = """
 {% set constraint_cond%}
 NOT edeleted  AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND {%- if sqlite %} LENGTH(val) {%- else  %} CHAR_LENGTH(val) {%- endif %} {{ operator }} SQL_DIALECT_CAST(`{{ comparison_value }}` AS INTEGER)
 {% endset %}
-SELECT this AS resource,
- '{{minmaxname}}ConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    '{{minmaxname}}ConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Length of ' || IFNULL(val, 'NULL') || ' is {{ operator }} ' || `{{ comparison_value }}` || '.'
+{%- endset %}{#
+#}{% set where -%}
+    `{{ comparison_value }}` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+ {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Length of ' || IFNULL(val, 'NULL') || ' is {{ operator }} ' || `{{ comparison_value }}` || '.'
+    {{ text }}
          as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1 WHERE `{{ comparison_value }}` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+FROM A1 WHERE {{ where }}
 """  # noqa: E501
 
 sql_check_literal_pattern = """
 {% set constraint_cond%}
 NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND {%- if sqlite %} NOT (val REGEXP `pattern`) {%- else  %} NOT REGEXP(val, `pattern`) {%- endif %}
 {% endset %}
-SELECT this AS resource,
- '{{validationname}}ConstraintComponent(' || `parentPath` || `printPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    '{{validationname}}ConstraintComponent(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' does not match pattern ' || `pattern`
+{%- endset %}{#
+#}{% set where -%}
+    `pattern` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+ {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' does not match pattern ' || `pattern`
+    {{ text }}
          as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1 WHERE `pattern` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+FROM A1 WHERE {{ where }}
 """  # noqa: E501
 
 # sh:in: `ins` lists the members as "lexical"^^datatype (shape_rows.in_token).
@@ -909,18 +1021,29 @@ sql_check_literal_in = """
 NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND NOT INSTR(',' || `ins` || ',',
     ',"' || replace(replace(val, '\\', '\\\\'), '"', '\\\"') || '"^^' || COALESCE(`valueType` || ',', '')) > 0
 {% endset %}
-SELECT this AS resource,
- '{{constraintname}}(' || `parentPath` || `printPath` || ')' AS event,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    '{{constraintname}}(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' is not allowed.'
+{%- endset %}{#
+#}{% set where -%}
+    `ins` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this AS resource,
+ {{ event }} AS event,
     `constraint_id` as constraint_id,
     true as triggered,
     `severity` AS severity,
-    'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' is not allowed.'
+    {{ text }}
         as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1 where `ins` IS NOT NULL and `index` IS NOT NULL AND {{ constraint_cond }}
+FROM A1 where {{ where }}
 """  # noqa: E501
 
 # Element datatypes for a list, matched against the serialised array. Both
@@ -1062,11 +1185,12 @@ NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND
         ELSE false -- we do not check other propertyNodetypes
         END
 {% endset %}
-SELECT this AS resource,
- '{{constraintname}}(' || `parentPath` || `printPath` || ')' AS event,
-    `constraint_id` as constraint_id,
-    true as triggered,
-    `severity` AS severity,
+{#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    '{{constraintname}}(' || `parentPath` || `printPath` || ')'
+{%- endset %}{#
+#}{% set text -%}
     'Datatype check failed: ' || CASE WHEN IFNULL(`valueType`, '') = 'NOT_A_LITERAL' THEN
         'value="' || COALESCE(`val`, 'NULL') || '" is no literal, expected datatypes="' || COALESCE(`datatypes`, 'NULL') || '"!'
         WHEN `propertyNodetype` IN ('@value', 'DATATYPE_ONLY') THEN
@@ -1080,12 +1204,22 @@ SELECT this AS resource,
                                             || `propertyNodetype`
                                             || '".'
         END
+{%- endset %}{#
+#}{% set where -%}
+    `index` IS NOT NULL AND `propertyNodetype` IN ('@value', '@list', '@json', 'DATATYPE_ONLY') AND ({{ constraint_cond }})
+{%- endset %}{#
+#}SELECT this AS resource,
+ {{ event }} AS event,
+    `constraint_id` as constraint_id,
+    true as triggered,
+    `severity` AS severity,
+    {{ text }}
        as `text`
         {% if sqlite %}
         ,CURRENT_TIMESTAMP
         {% endif %}
     , `instance` AS `instance`
-FROM A1 where `index` IS NOT NULL AND `propertyNodetype` IN ('@value', '@list', '@json', 'DATATYPE_ONLY') AND ({{ constraint_cond }})
+FROM A1 where {{ where }}
 """.replace('DATATYPE_ONLY', DATATYPE_ONLY).replace('NOT_A_LITERAL', NOT_A_LITERAL)  # noqa: E501 W605
 
 
@@ -1252,15 +1386,16 @@ sql_check_literal_hasvalue = """
         ELSE `val` <> `hasValue` END
     END
 {% endset %}
-  SELECT this           AS resource,
-  'HasValueConstraintComponent('
+  {#
+    The parts a shared join chain reads (lib/shared_joins.py).
+#}{% set event -%}
+    'HasValueConstraintComponent('
     || parentPath
     || propertyPath
-    || ')'         AS event,
-  `constraint_id` as constraint_id,
-  TRUE AS triggered,
-  `severity` AS severity,
-  'Model validation for Property '
+    || ')'
+{%- endset %}{#
+#}{% set text -%}
+    'Model validation for Property '
       || propertyPath
       || ' failed for '
       || this
@@ -1269,12 +1404,22 @@ sql_check_literal_hasvalue = """
       || '" does not match required "'
       || hasValue
       || '".'
+{%- endset %}{#
+#}{% set where -%}
+    hasValue IS NOT NULL AND `index` IS NOT NULL AND {{ constraint_cond }}
+{%- endset %}{#
+#}SELECT this           AS resource,
+  {{ event }}         AS event,
+  `constraint_id` as constraint_id,
+  TRUE AS triggered,
+  `severity` AS severity,
+  {{ text }}
     AS text
   {% if sqlite %}, CURRENT_TIMESTAMP{% endif %}
     , `instance` AS `instance`
 FROM A1
 
-WHERE hasValue IS NOT NULL AND `index` IS NOT NULL AND {{ constraint_cond }}
+WHERE {{ where }}
 """
 sql_check_literal_hasvalue = sql_check_literal_hasvalue.replace(
     'NUMERIC_XSD_TYPES', ', '.join(f"'{name}'" for name in NUMERIC_XSD_TYPES)).replace(
@@ -1671,68 +1816,48 @@ def node_focus(focus):
     return {'focus_ctes': ctes, 'focus_view': 'node_focus'}
 
 
+def kinds_statement(base, kinds, render):
+    """
+    A base statement (its join chain A1) and the constraint kinds that read it, for SQLite and for Flink.
+
+    `kinds` lists (template, parameters, is_count) in the order of the classic UNION ALL branches; the parameters
+    may be a function of the dialect. Classic: one branch per kind. With SHARED_JOINS: one consumer of A1 for all
+    kinds (lib/shared_joins.py), built from the parts each kind's template names.
+    """
+    result = []
+    for sqlite in (True, False):
+        head = Template(base).render(sqlite=sqlite, **render)
+        kinds_of_dialect = [(template, params(sqlite) if callable(params) else params, count)
+                            for template, params, count in kinds]
+        if SHARED_JOINS:
+            parts = [shared_joins.Kind(Template(template).make_module(
+                dict(params, sqlite=sqlite, counted_column='citem' if count else None)), count)
+                for template, params, count in kinds_of_dialect]
+            sql = shared_joins.shared_statement(
+                head, next(kind for kind in parts if kind.count), [kind for kind in parts if not kind.count],
+                sqlite)
+        else:
+            sql = head + "\nUNION ALL".join(
+                Template(template).render(sqlite=sqlite, **params) for template, params, _ in kinds_of_dialect)
+        result.append(utils.process_sql_dialect(sql + ";", sqlite))
+    return result[0], result[1]
+
+
+RELATIONSHIP_KINDS = (
+    (sql_check_relationship_property_class, {}, False),
+    (sql_check_relationship_property_count, {}, True),
+    (sql_check_relationship_nodeType, {'property_nodetype': '@id'}, False),
+)
+
+
 def create_relationship_sql(focus=False):
     levels = attribute_level_context(filter_deleted=True)
     levels.update(node_focus(focus))
-    sql_command_yaml = Template(sql_check_relationship_base).render(
+    return kinds_statement(sql_check_relationship_base, RELATIONSHIP_KINDS, dict(
         alerts_bulk_table=constraint_trigger_table_name,
         constraint_table=constraint_table_name,
         target_class="entities",
-        rdf_table_name=configs.rdf_table_name,
-        sqlite=False, **levels)
-    sql_command_sqlite = Template(sql_check_relationship_base).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        constraint_table=constraint_table_name,
-        target_class="entities",
-        rdf_table_name=configs.rdf_table_name,
-        sqlite=True, **levels)
-    sql_command_yaml += \
-        Template(sql_check_relationship_property_class).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            constraint_table=constraint_table_name,
-            target_class="entities",
-            sqlite=False)
-    sql_command_sqlite += \
-        Template(sql_check_relationship_property_class).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            constraint_table=constraint_table_name,
-            target_class="entities",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += \
-        Template(sql_check_relationship_property_count).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            constraint_table=constraint_table_name,
-            target_class="entities",
-            sqlite=False)
-    sql_command_sqlite += \
-        Template(sql_check_relationship_property_count).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            constraint_table=constraint_table_name,
-            target_class="entities",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_relationship_nodeType).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        constraint_table=constraint_table_name,
-        property_nodetype='@id',
-        property_nodetype_description='an IRI',
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_relationship_nodeType).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        constraint_table=constraint_table_name,
-        property_nodetype='@id',
-        property_nodetype_description='an IRI',
-        sqlite=True
-    )
-    sql_command_sqlite += ";"
-    sql_command_yaml += ";"
-    sql_command_sqlite = utils.process_sql_dialect(sql_command_sqlite, True)
-    sql_command_yaml = utils.process_sql_dialect(sql_command_yaml, False)
-    return sql_command_sqlite, sql_command_yaml
+        rdf_table_name=configs.rdf_table_name, **levels))
 
 
 def create_inverse_relationship_sql():
@@ -1763,189 +1888,38 @@ def create_relationship_node_sql(slots):
     return sql_command_sqlite, sql_command_yaml
 
 
-def create_property_sql(focus=False):
+PROPERTY_KINDS = (
+    (sql_check_property_nodeType, {}, False),
+    (sql_check_property_iri_class, {}, False),
+    (sql_check_property_minmax, {'operator': '>', 'comparison_value': 'minExclusive',
+                                 'minmaxname': 'MinExclusive'}, False),
+    (sql_check_property_minmax, {'operator': '<', 'comparison_value': 'maxExclusive',
+                                 'minmaxname': 'MaxExclusive'}, False),
+    (sql_check_property_minmax, {'operator': '<=', 'comparison_value': 'maxInclusive',
+                                 'minmaxname': 'MaxInclusive'}, False),
+    (sql_check_property_minmax, {'operator': '>=', 'comparison_value': 'minInclusive',
+                                 'minmaxname': 'MinInclusive'}, False),
+    (sql_check_literal_in, {'constraintname': 'InConstraintComponent'}, False),
+    (sql_check_literal_pattern, {'validationname': 'Pattern'}, False),
+    (sql_check_property_count, {}, True),
+    (sql_check_string_length, {'operator': '<', 'comparison_value': 'minLength', 'minmaxname': 'MinLength'}, False),
+    (sql_check_string_length, {'operator': '>', 'comparison_value': 'maxLength', 'minmaxname': 'MaxLength'}, False),
+    (sql_check_literal_datatypes, lambda sqlite: {'constraintname': 'DatatypeConstraintComponent',
+                                                  'check_list_elements': list_element_checks(sqlite)}, False),
+    (sql_check_literal_hasvalue, {}, False),
+)
 
+
+def create_property_sql(focus=False):
     levels = attribute_level_context()
     levels.update(node_focus(focus))
     levels['class_member_ctes'] = Template(sql_class_member_ctes).render(
         rdf_table_name=configs.rdf_table_name)
-    sql_command_yaml = Template(
-        sql_check_property_iri_base).render(
+    return kinds_statement(sql_check_property_iri_base, PROPERTY_KINDS, dict(
         alerts_bulk_table=constraint_trigger_table_name,
         constraint_table=constraint_table_name,
         target_class="entities",
-        rdf_table_name=configs.rdf_table_name,
-        sqlite=False, **levels
-    )
-    sql_command_sqlite = Template(sql_check_property_iri_base).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        constraint_table=constraint_table_name,
-        target_class="entities",
-        rdf_table_name=configs.rdf_table_name,
-        sqlite=True, **levels
-    )
-    sql_command_yaml += Template(
-        sql_check_property_nodeType).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_property_nodeType).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        sqlite=True
-    )
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += \
-        Template(sql_check_property_iri_class).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            sqlite=False)
-    sql_command_sqlite += \
-        Template(sql_check_property_iri_class).render(
-            alerts_bulk_table=constraint_trigger_table_name,
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_property_minmax).render(
-        operator='>',
-        comparison_value='minExclusive',
-        minmaxname="MinExclusive",
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_property_minmax).render(
-            operator='>',
-            comparison_value='minExclusive',
-            minmaxname="MinExclusive",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_property_minmax).render(
-        operator='<',
-        minmaxname="MaxExclusive",
-        comparison_value='maxExclusive',
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_property_minmax).render(
-            operator='<',
-            minmaxname="MaxExclusive",
-            comparison_value='maxExclusive',
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_property_minmax).render(
-        operator='<=',
-        comparison_value='maxInclusive',
-        minmaxname="MaxInclusive",
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_property_minmax).render(
-            operator='<=',
-            comparison_value='maxInclusive',
-            minmaxname="MaxInclusive",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_property_minmax).render(
-        operator='>=',
-        comparison_value='minInclusive',
-        minmaxname="MinInclusive",
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_property_minmax).render(
-            operator='>=',
-            comparison_value='minInclusive',
-            minmaxname="MinInclusive",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_literal_in).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        sqlite=False,
-        constraintname="InConstraintComponent"
-    )
-    sql_command_sqlite += Template(sql_check_literal_in).render(
-        alerts_bulk_table=constraint_trigger_table_name,
-        sqlite=True,
-        constraintname="InConstraintComponent"
-    )
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_literal_pattern).render(
-        validationname="Pattern",
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_literal_pattern).render(
-            validationname="Pattern",
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_property_count).render(
-        sqlite=False
-    )
-    sql_command_sqlite += \
-        Template(sql_check_property_count).render(
-            sqlite=True)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_string_length).render(
-        operator='<',
-        comparison_value="minLength",
-        minmaxname="MinLength",
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_string_length).render(
-        operator='<',
-        comparison_value="minLength",
-        minmaxname="MinLength",
-        sqlite=True
-    )
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_string_length).render(
-        operator='>',
-        comparison_value="maxLength",
-        minmaxname="MaxLength",
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_string_length).render(
-        operator='>',
-        comparison_value="maxLength",
-        minmaxname="MaxLength",
-        sqlite=True
-    )
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_literal_datatypes).render(
-        constraintname="DatatypeConstraintComponent",
-        check_list_elements=list_element_checks(False),
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_literal_datatypes).render(
-        constraintname="DatatypeConstraintComponent",
-        check_list_elements=list_element_checks(True),
-        sqlite=True
-    )
-    sql_command_sqlite = utils.process_sql_dialect(sql_command_sqlite, True)
-    sql_command_yaml = utils.process_sql_dialect(sql_command_yaml, False)
-    sql_command_yaml += "\nUNION ALL"
-    sql_command_sqlite += "\nUNION ALL"
-    sql_command_yaml += Template(sql_check_literal_hasvalue).render(
-        constraintname="DatatypeConstraintComponent",
-        sqlite=False
-    )
-    sql_command_sqlite += Template(sql_check_literal_hasvalue).render(
-        constraintname="DatatypeConstraintComponent",
-        sqlite=True
-    )
-    sql_command_sqlite += ";"
-    sql_command_yaml += ";"
-    sql_command_sqlite = utils.process_sql_dialect(sql_command_sqlite, True)
-    sql_command_yaml = utils.process_sql_dialect(sql_command_yaml, False)
-    return sql_command_sqlite, sql_command_yaml
+        rdf_table_name=configs.rdf_table_name, **levels))
 
 
 LIST_CONNECTIVES = ((SH['and'], 'AND'), (SH['or'], 'OR'), (SH.xone, 'XONE'))
@@ -3426,6 +3400,8 @@ def translate(shaclefile, knowledgefile, prefixes):
             sql_command_sqlite, sql_command_yaml = create(focus=True)
             sqlite += sql_command_sqlite
             statementsets.append(sql_command_yaml)
+    global SHARED_STATEMENTS
+    SHARED_STATEMENTS = (4 if node_rows else 2) if SHARED_JOINS else 0
     # Only when an inverse constraint exists: the check is a whole extra job
     # vertex with its own state, and a model without inverse shapes should not
     # pay for it.

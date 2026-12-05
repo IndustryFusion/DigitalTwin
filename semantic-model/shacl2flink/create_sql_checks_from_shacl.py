@@ -19,6 +19,7 @@ import sys
 import lib.utils as utils
 import lib.configs as configs
 from lib.shacl_properties_to_sql import translate as translate_properties
+import lib.shacl_properties_to_sql as properties
 from lib.shacl_sparql_to_sql import translate as translate_sparql
 from lib.shacl_construct_to_sql import translate as translate_construct
 import lib.sparql_ladder_sql as ladder_sql
@@ -54,6 +55,9 @@ query. ladder (ALPHA): all queries as data for one fixed set of joins.")
                         help="The most versions of one attribute instance an aggregate over history counts within \
 its horizon (the newest): an integer, or auto = table.exec.mini-batch.size / 10 of the job (100). Default: \
 flink.aggregateVersions of helm/common.yaml, else auto.")
+    parser.add_argument('--shared-joins', action=argparse.BooleanOptionalAction, default=None,
+                        help="Read the join chain of the property and the relationship checks once for every \
+constraint kind (the default) or, with --no-shared-joins, once per kind as before. Also SHACL2FLINK_SHARED_JOINS=0|1.")
 
     parsed_args = parser.parse_args(args)
     return parsed_args
@@ -176,6 +180,9 @@ accessible: {e}")
         print(postgres_constraints, file=postgresf)
         if ladder_rows:
             print(ladder_rows, file=postgresf)
+    # the e2e test compares it with the running job's plan
+    with open(os.path.join(output_folder, "shared-join-statements.txt"), "w") as sharedf:
+        print(properties.SHARED_STATEMENTS, file=sharedf)
     if ladder_rows:
         # the deploy test compares it with the running job's plan
         with open(os.path.join(output_folder, "sparql-ladder-joins.txt"), "w") as joinsf:
@@ -196,12 +203,19 @@ accessible: {e}")
                                             statementmap, enable_checkpointing=False, use_rocksdb=False), f)
 
 
+def apply_shared_joins(args):
+    """--shared-joins / --no-shared-joins override SHACL2FLINK_SHARED_JOINS; without either the default stays."""
+    if args.shared_joins is not None:
+        properties.SHARED_JOINS = args.shared_joins
+
+
 if __name__ == '__main__':
     args = parse_args()
     shaclfile = args.shaclfile
     knowledgefile = args.knowledgefile
     context = args.context
     maps_namespace = args.namespace
+    apply_shared_joins(args)
     try:
         if args.aggregate_horizon is not None:
             horizon.set_default(args.aggregate_horizon)
