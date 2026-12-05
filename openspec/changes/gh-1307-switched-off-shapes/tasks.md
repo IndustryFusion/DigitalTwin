@@ -5,7 +5,7 @@
 - [ ] 1.1 Read the switched-off node shapes, property shapes, SPARQL constraints and rules of a loaded package from its shapes graph, with what switched each off (override number, text and `kms.yaml` line, or file and line, own or component); verify with unit tests for an override on a shape, an override with a path, an own statement on a shape and on a property shape, a component's own statement, a SPARQL constraint switched off alone, and a package with nothing switched off
 - [ ] 1.2 Mark every response's rows with `switchedOff` on the way out, beside `origin`, for packages with and without components; verify "A component's shape switched off by an override", "A property switched off by an override", "The package's own shape", "A rule switched off", "One SPARQL constraint switched off" and "Nothing switched off" with unit tests over the Shapes view, Constraints by Type (full and summary), the shape page, the type page and the SPARQL workbench
 - [ ] 1.3 Add the Switch on request: remove the override (refusing a changed `kms.yaml`) or the own `sh:deactivated true`; refuse a component's statement; verify "Switching on a component's shape", "The override changed in the meantime", "Switching on the package's own shape" and "Switched off by the component itself" with unit tests (the rest of the file unchanged, compared triple by triple)
-- [ ] 1.4 Leave switched-off contributions out of the type page's and shape page's effective presence and value; verify "A switched-off minimum count" with a unit test
+- [ ] 1.4 Leave switched-off contributions out of the type page's effective presence and value; verify "A switched-off minimum count" with a unit test
 
 ## 2. VS Code extension
 

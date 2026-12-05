@@ -112,10 +112,10 @@ off.
 - **THEN** its row is marked as switched off by the component, and Switch on is not offered
 
 ### Requirement: A switched-off property does not count
-On the type page and the shape page, a property shape that is switched off,
-or that belongs to a switched-off node shape, SHALL NOT count towards an
-attribute's presence and value, and SHALL still be listed among the
-attribute's contributions, marked.
+On the type page, which adds up what every shape says about an attribute, a
+property shape that is switched off, or that belongs to a switched-off node
+shape, SHALL NOT count towards the attribute's presence and value, and SHALL
+still be listed among the attribute's contributions, marked.
 
 #### Scenario: A switched-off minimum count
 - **WHEN** one shape requires `ex:hasFilter` with `sh:minCount 1`, and that property shape is switched off, and no other shape requires it
