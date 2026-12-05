@@ -1,0 +1,25 @@
+[
+  {
+    "id": "urn:ex:inverted",
+    "type": "opcua:BaseObjectType",
+    "ex:hasTemperature": {
+      "type": "Property",
+      "value": 7.0,
+      "opcua:hasEURange": {
+        "type": "JsonProperty",
+        "json": {
+          "xsd:TypeId": {
+            "xsd:Identifier": "i=884"
+          },
+          "xsd:Body": {
+            "xsd:Range": {
+              "xsd:Low": 10.0,
+              "xsd:High": 5.0
+            }
+          }
+        }
+      }
+    },
+    "@context": "https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld"
+  }
+]
