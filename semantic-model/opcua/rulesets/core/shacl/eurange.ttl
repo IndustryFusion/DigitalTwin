@@ -1,0 +1,41 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix opcua: <http://opcfoundation.org/UA/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix uarules: <https://industry-fusion.com/rulesets/core/> .
+
+# OPC 10000-8, 5.3.2: EURange is the range of values a variable has in normal
+# operation. The value of an attribute lies within the EURange of its
+# sub-attribute opcua:hasEURange, both bounds included. A missing bound leaves
+# that side open; an empty range, Low above High, a value or bound that is no
+# number are not judged. No unit conversion.
+#
+# The text names each attribute out of range with its bounds, not its value,
+# so that the alert changes only when the set of violations changes.
+uarules:EURange a sh:NodeShape ;
+    rdfs:label "EURange" ;
+    dcterms:source "OPC 10000-8, 5.3.2" ;
+    sh:targetClass opcua:BaseObjectType ;
+    sh:severity sh:Warning ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "{?text}" ;
+        sh:severity sh:Warning ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX opcua: <http://opcfoundation.org/UA/>
+PREFIX ifn: <https://industry-fusion.com/functions/v0.9/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT $this ?text WHERE {
+    $this ?attribute ?a .
+    ?a ngsild:hasValue ?value .
+    ?a opcua:hasEURange [ ngsild:hasJSON ?j ] .
+    BIND(xsd:double(?value) AS ?v)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:Low") AS ?low)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
+    FILTER(!(BOUND(?low) && BOUND(?high) && ?low > ?high))
+    FILTER((BOUND(?low) && ?v < ?low) || (BOUND(?high) && ?v > ?high))
+    BIND(CONCAT(STR(?attribute), " not in [",
+                IF(BOUND(?low), STR(?low), "-INF"), ", ",
+                IF(BOUND(?high), STR(?high), "INF"), "]") AS ?text)
+}
+""" ] .
