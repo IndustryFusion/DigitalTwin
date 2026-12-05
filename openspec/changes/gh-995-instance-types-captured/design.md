@@ -62,7 +62,8 @@ attributes. The root entities are therefore determined before the shapes are wri
 A collected type needs a shape of its own only if it, or a type between it and its nearest supertype with a node
 shape, defines a member: a hierarchical child other than a Method (which never gives a rule), an `Organizes` or a
 non-hierarchical reference, or an interface. Otherwise the supertype's shape already validates its entities through
-`rdfs:subClassOf`, and a second, full shape would only report every violation twice. Types with members of their own
+`rdfs:subClassOf`, and a shape of its own would hold no rule, because a type shape holds only the type's own
+declarations (`opcua/type-shapes`). Types with members of their own
 are scanned first: they get a shape in any case, and their scans may give further types one. The types without are
 decided after them, supertypes first, so the shape that may cover such a type exists by then. If no type of the chain
 defines a member (plain `BaseObjectType` objects), there is no rule to check and the pre-pass writes no shape; the
@@ -79,8 +80,8 @@ Alternatives:
   Other members than Methods can give no rule (an object of a type without rules, a placeholder variable without a
   value constraint, a reference to a variable). Removing a scanned shape again means undoing the state of the scans,
   and the entity pass looks members up in the shape of the exact type, so a type without its shape would no longer
-  find its supertype's placeholders. Such a type keeps its shape; the cost is that violations of inherited rules may
-  be reported by both shapes. Rejected.
+  find its supertype's placeholders. Such a type keeps its shape; as a type shape holds only the type's own
+  declarations, it repeats no inherited rule. Rejected.
 - *Shapes for all types of all imported namespaces.* Simple, but bloats `shacl.ttl` and every Flink job built from it
   with types no instance uses. Rejected by the issue.
 

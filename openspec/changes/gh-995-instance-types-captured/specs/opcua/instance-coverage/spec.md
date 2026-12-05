@@ -32,7 +32,7 @@ For every object type of which the instances contain an entity, the shapes SHALL
 - **THEN** validation reports one violation per entity, for that variable
 
 ### Requirement: A type without members of its own adds no shape
-A type of the instances that adds no member, or only Methods, to its nearest supertype with a node shape SHALL be covered by that shape and SHALL NOT get a node shape of its own, and a type that with its supertypes defines no member other than Methods SHALL NOT get a node shape for being used by the instances. Any other member gives the type its own shape, also where the member gives no rule; inherited rules may then be reported by both shapes.
+A type of the instances that adds no member, or only Methods, to its nearest supertype with a node shape SHALL be covered by that shape and SHALL NOT get a node shape of its own, and a type that with its supertypes defines no member other than Methods SHALL NOT get a node shape for being used by the instances. Any other member gives the type its own shape, also where the member gives no rule; it holds only the type's own declarations (`opcua/type-shapes`).
 
 #### Scenario: Subtype without own members
 - **WHEN** a child is declared with a type that has a node shape, and the instance uses a subtype of it that defines no member
