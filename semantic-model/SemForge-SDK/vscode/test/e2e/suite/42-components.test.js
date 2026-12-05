@@ -27,23 +27,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
-const { WORKSPACE, OPCUA, semforge, request, row, rows, until, answering } = require('./helpers');
+const { WORKSPACE, OPCUA, semforge, request, row, rows, until, answering,
+  componentSlice } = require('./helpers');
 
 const NAME = 'opcua-pumps-slice';
 const ATTRIBUTE = 'http://opcfoundation.org/UA/Pumps/hasTestAttribute';
 const PORT_TYPE = 'DrivePortType';
-
-/** The pump slice as a package of its own: a name and a version, as a component needs. */
-function slice() {
-  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'semforge-slice-'));
-  fs.cpSync(OPCUA, target, { recursive: true, dereference: true,
-    filter: (source) => !source.split(path.sep).includes('.semforge') });
-  const legacy = path.join(target, 'semforge.yaml');
-  const namespaces = fs.existsSync(legacy) ? fs.readFileSync(legacy, 'utf-8') : '';
-  fs.rmSync(legacy, { force: true });
-  fs.writeFileSync(path.join(target, 'kms.yaml'), `name: ${NAME}\nversion: 1.0.0\nformat: 1\n${namespaces}`);
-  return target;
-}
 
 describe('A package built on a component', () => {
   it('shows the component read-only, adds to it in its own files, hides it, assembles', async function () {
@@ -51,7 +40,7 @@ describe('A package built on a component', () => {
     assert.ok(OPCUA, 'the OPC UA pump slice beside the kms');
     const api = await semforge();
     const provider = api.trees.model.provider || api.trees.model;
-    const source = slice();
+    const source = componentSlice(NAME);
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'semforge-assembled-'));
     const window = vscode.window;
     const open = window.showOpenDialog;

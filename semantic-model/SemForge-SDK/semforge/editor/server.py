@@ -24,7 +24,7 @@ edits.py (requests that write), over session.py (the loaded package versions)
 and validation.py (diagnostics and verdicts).
 """
 
-from . import documents, edits, views  # noqa: F401 -- their handlers register on import
+from . import documents, edits, switching, views  # noqa: F401 -- their handlers register on import
 from .protocol import server
 
 

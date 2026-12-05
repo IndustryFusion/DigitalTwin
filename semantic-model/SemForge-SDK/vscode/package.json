@@ -726,6 +726,18 @@
         "category": "SemForge"
       },
       {
+        "command": "semforge.showSwitchedOff",
+        "title": "Show what switched it off",
+        "icon": "$(go-to-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.switchOn",
+        "title": "Switch on",
+        "icon": "$(debug-start)",
+        "category": "SemForge"
+      },
+      {
         "command": "semforge.assemblePackage",
         "title": "Assemble into one package…",
         "icon": "$(archive)",
@@ -1545,6 +1557,36 @@
           "command": "semforge.removeOverride",
           "when": "view == semforgeProject && viewItem == override",
           "group": "inline"
+        },
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "view == semforgeConstraints && viewItem =~ /^(switchedOff|switchedOffCanSwitchOn)$/",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeConstraints && viewItem == switchedOffCanSwitchOn && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeConstraints && viewItem == switchedOffCanSwitchOn",
+          "group": "2_row@2"
+        },
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "view == semforgeShapes && viewItem =~ /^(switchedOff|switchedOffCanSwitchOn)$/",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeShapes && viewItem == switchedOffCanSwitchOn && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeShapes && viewItem == switchedOffCanSwitchOn",
+          "group": "2_row@2"
         }
       ],
       "semforge.project": [
@@ -1620,6 +1662,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "false"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "false"
+        },
         {
           "command": "semforge.clickPackageRow",
           "when": "false"

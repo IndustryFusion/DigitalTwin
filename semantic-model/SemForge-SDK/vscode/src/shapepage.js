@@ -35,6 +35,7 @@
 const crypto = require('crypto');
 const vscode = require('vscode');
 const readonly = require('./readonly');
+const switchedOff = require('./switchedoffhtml');
 
 const { showLocation, contextAttribute, revealContext, revealButton } = require('./reveal');
 const { escape, attributeRows: typeRows, EDITS, verdictNote, showLoading, BUSY_SCRIPT,
@@ -103,12 +104,12 @@ function provenChip(cases) {
 
 /** A SPARQL constraint or rule: what it says, how proven, its query folded. */
 function checkRows(checks, cases) {
-  return checks.map((c, i) => `<div class="check">` +
+  return checks.map((c, i) => `<div class="check${c.switchedOff ? ` ${switchedOff.rowClass(c.switchedOff)}` : ''}">` +
     `<span class="kind" title="${c.kind === 'rule' ? 'A SPARQL rule: it derives data'
       : 'A SPARQL constraint: every row it returns is a violation'}">${c.kind === 'rule'
       ? 'rule' : 'SPARQL'}</span>` +
     `<span class="what">${escape(c.message || (c.kind === 'rule'
-      ? 'Derives data' : '(no sh:message)'))}${c.message || c.kind === 'rule' || !c.query || c.messageLocked ? ''
+      ? 'Derives data' : '(no sh:message)'))}${switchedOff.badge(c.switchedOff, `data-row="${i}"`, 'check')}${c.message || c.kind === 'rule' || !c.query || c.messageLocked ? ''
       : ` <button data-action="checkMessage" data-row="${i}" title="Say what a violation means ` +
         '(sh:message), in the SPARQL workbench">+ Message</button>'}</span>` +
     `<span class="tags">${c.kind === 'constraint'
@@ -308,9 +309,9 @@ function renderShapePage(page, options) {
   td.depth3 { padding-left: 66px; } td.depth4 { padding-left: 84px; }
   tr.readonly, .readonly { opacity: .55; }
   body.hide-components tr.readonly { display: none; }
-${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
+${BUSY_CSS}${switchedOff.CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
 <div class="crumbs">Shapes › <span class="mono">${escape(page.name)}</span></div>
-<div class="head"><h1>SHACL shape: ${escape(page.label)}</h1>
+<div class="head"><h1>SHACL shape: ${escape(page.label)}${switchedOff.badge(page.switchedOff, '', 'page')}</h1>
   <div class="acts">${primary}<button data-action="pageMenu" title="Open in .ttl, the type page, + Target, Rename…, Merge into…, Delete…, Refresh">⋯</button></div></div>
 <p class="status">${status}</p>
 
@@ -500,6 +501,14 @@ class ShapePages {
       return;
     }
     const packageUri = this.current.packageUri;
+    // A switched-off badge: what switched it off, or Switch on.
+    if (await require('./switchedoff').pageAction(message, packageUri, (scope, at) => {
+      const page = this.page || {};
+      const list = scope === 'page' ? [page] : scope === 'check' ? page.checks : page.attributes;
+      return ((list || [])[scope === 'page' ? 0 : at.row] || {}).switchedOff;
+    })) {
+      return;
+    }
     if (message.command === 'attribute') {
       // A click on a row: the attribute editor beside the page.
       const row = this.page && this.page.attributes ? this.page.attributes[message.row] : undefined;

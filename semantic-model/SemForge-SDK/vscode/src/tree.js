@@ -25,6 +25,7 @@
 
 const vscode = require('vscode');
 const readonly = require('./readonly');
+const switchedoff = require('./switchedoff');
 
 const search = require('./search');
 const { noPackageMessage } = require('./locate');
@@ -154,6 +155,9 @@ class CookedTreeProvider {
 
   getTreeItem(node) {
     const raw = node.raw;
+    if (switchedoff.isMarker(raw)) {
+      return switchedoff.markerItem(raw, this.uri);
+    }
     const hasChildren = (raw.children || []).length > 0;
     // In the hierarchy a closed root hides every type; the root opens.
     const root = raw.kind === 'type' && !this.parents.get(raw) &&
@@ -206,7 +210,8 @@ class CookedTreeProvider {
       // lying about what the shape contains.
       item.tooltip = raw.detail || 'raw only — edit in the .ttl file';
     }
-    return readonly.mark(search.decorate(item, raw), raw, node.key || raw.label);
+    return switchedoff.decorate(readonly.mark(search.decorate(item, raw), raw, node.key || raw.label),
+      raw, node.key || raw.label);
   }
 
   message(text) {
@@ -244,7 +249,7 @@ class CookedTreeProvider {
     }
     this.message(search.message('constraints', result));
     this.lastError = undefined;
-    this._index(result.roots || []);
+    this._index(switchedoff.withMarkers(result.roots || []));
     readonly.seen(this.rawRoots, this.uri);
     return this.rawRoots.filter(readonly.visible).map((raw) => this.wrap(raw));
   }

@@ -32,6 +32,7 @@
 const crypto = require('crypto');
 const vscode = require('vscode');
 const readonly = require('./readonly');
+const switchedOff = require('./switchedoffhtml');
 
 const { showLocation, contextAttribute, revealContext, revealButton, REVEAL_CSS } = require('./reveal');
 const { pickValue } = require('./attribute');
@@ -159,8 +160,10 @@ function attributeRows(attributes, focused, options) {
       }
     }
     // A row a component wrote (editor/composed.py): read-only, dimmed.
+    // A switched-off property shape (switchedoffhtml.js): marked, or dimmed within one.
     const classes = [row.inherited ? 'inh' : '', row.violations.length ? 'flag' : '',
-      index === focused ? 'focus' : '', row.origin ? 'readonly' : ''].filter(Boolean).join(' ');
+      index === focused ? 'focus' : '', row.origin ? 'readonly' : '',
+      switchedOff.rowClass(row.switchedOff)].filter(Boolean).join(' ');
     // A class, not a style attribute: the page's CSP admits only its own
     // nonce'd stylesheet, so an inline style would be silently dropped.
     const indent = row.depth ? ` class="depth${Math.min(row.depth, 4)}"` : '';
@@ -173,7 +176,7 @@ function attributeRows(attributes, focused, options) {
       ` title="${escape(row.origin ? `${row.term || row.label} — read-only, from the component ` +
         `${row.origin}: click to add to it or to replace a constraint`
         : `${row.term || row.label} — click to edit`)}"${index === focused ? ' id="focus"' : ''}>` +
-      `<td${indent}>${breakable(row.label)}` +
+      `<td${indent}>${breakable(row.label)}${switchedOff.badge(row.switchedOff, `data-row="${index}"`)}` +
       `${row.violations.length ? ` <a tabindex="0" role="link" class="violates" data-model="" title="${escape(
         `Violated in the main-model by:\n${row.violations.join('\n')}\n\nClick: open the main-model`)}">✗ ${row.violations.length}</a>`
         : ''}</td>` +
@@ -222,8 +225,11 @@ function contributionRows(row, index, depth) {
       : '';
     // The shape's name goes where every row says where it is declared; the
     // attribute column stays empty -- these lines are about the same one.
-    return `<tr class="contrib pick" data-action="attribute" data-row="${index}" data-contrib="${j}">` +
+    const off = switchedOff.rowClass(c.switchedOff);
+    return `<tr class="contrib pick${off ? ` ${off}` : ''}" data-action="attribute" data-row="${index}" ` +
+      `data-contrib="${j}">` +
       `<td class="${indent}">↳ ${shapeLink(c.shapeName, c.shape)}` +
+      switchedOff.badge(c.switchedOff, `data-row="${index}" data-contrib="${j}"`) +
       `${c.inheritedFrom ? ` <span class="dim">· from ${escape(c.inheritedFrom)}</span>` : ''}` +
       `${c.condition ? ` <span class="cond">· ${escape(c.condition)}</span>` : ''}</td>` +
       '<td></td>' +
@@ -257,13 +263,14 @@ function ruleRows(rules) {
     const head = groups.size > 1 && from !== group
       ? `<div class="group">${from}</div>` : '';
     group = from;
-    return head + `<div class="rule">` +
+    return head + `<div class="rule${rule.switchedOff ? ' off' : ''}">` +
       `<span class="kind" title="${rule.kind === 'rule' ? 'A SPARQL rule: it derives data'
         : 'A SPARQL constraint: every row it returns is a violation'}">${rule.kind === 'rule'
         ? 'rule' : 'SPARQL'}</span>` +
       `<span class="what">${rule.text ? escape(rule.text)
         : `<span class="dim">(no message)</span>`} <span class="dim">·</span> ` +
-      `${shapeLink(rule.shapeName, rule.shape)}</span>` +
+      `${shapeLink(rule.shapeName, rule.shape)}` +
+      `${switchedOff.badge(rule.switchedOff, `data-row="${index}"`, 'rule', true)}</span>` +
       `<span>${rule.tested ? chip(rule.tested, TESTED_CLASS[rule.tested]) : ''}</span>` +
       `<span class="acts"><button data-bench="${escape(rule.shape)}" data-benchkind="${escape(rule.kind)}" ` +
       'title="Edit and run its query in the SPARQL workbench">Open</button>' +
@@ -471,7 +478,7 @@ function renderTypePage(page, options) {
   details.fold .rule { grid-template-columns: auto 1fr auto; }
   tr.readonly, .readonly { opacity: .55; }
   body.hide-components tr.readonly { display: none; }
-${BUSY_CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
+${BUSY_CSS}${switchedOff.CSS}</style></head><body${contextAttribute({ packageUri: (options && options.packageUri) || '' })}${options && options.hideComponents ? ' class="hide-components"' : ''}>
 <div class="crumbs">${crumbs}<b>${escape(page.label)}</b> · <span class="mono">${escape(page.term)}</span>${
   subtypes.length ? ` <span class="sep">·</span> subtypes: ${subtypes.map((name) =>
     `<a tabindex="0" role="link" data-type="${escape(name)}">${escape(name)}</a>`).join(', ')}` : ''}</div>
@@ -778,6 +785,18 @@ class TypePages {
 
   async handle(message) {
     if (!message || !this.current) {
+      return;
+    }
+    // A switched-off row's badge: what switched it off, or Switch on.
+    if (await require('./switchedoff').pageAction(message, this.current.packageUri, (scope, at) => {
+      const page = this.page || {};
+      if (scope === 'rule') {
+        return ((page.rules || [])[at.row] || {}).switchedOff;
+      }
+      const row = (page.attributes || [])[at.row] || {};
+      return (at.contrib !== undefined && row.contributions
+        ? row.contributions[at.contrib] || {} : row).switchedOff;
+    })) {
       return;
     }
     if (message.command === 'attribute') {

@@ -100,7 +100,8 @@ function icon(name, tone) {
 function rowClicks(view, provider, command, handler) {
   let last = { node: undefined, at: 0 };
   const once = async (node) => {
-    if (!node) {
+    // A switched-off row's marker beneath it opens what switched it off itself.
+    if (!node || (node.raw && node.raw.kind === 'switchedOffMarker')) {
       return;
     }
     const now = Date.now();

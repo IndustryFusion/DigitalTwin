@@ -18,6 +18,7 @@
 // rows of its trees, and a way to answer the questions it asks.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
 
@@ -315,5 +316,20 @@ function settledFirst(page, name) {
   return page;
 }
 
+/**
+ * The pump slice as a package of its own, to be added as a component: a
+ * name and a version, as a component needs. The caller removes it.
+ */
+function componentSlice(name) {
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'semforge-slice-'));
+  fs.cpSync(OPCUA, target, { recursive: true, dereference: true,
+    filter: (source) => !source.split(path.sep).includes('.semforge') });
+  const legacy = path.join(target, 'semforge.yaml');
+  const namespaces = fs.existsSync(legacy) ? fs.readFileSync(legacy, 'utf-8') : '';
+  fs.rmSync(legacy, { force: true });
+  fs.writeFileSync(path.join(target, 'kms.yaml'), `name: ${name}\nversion: 1.0.0\nformat: 1\n${namespaces}`);
+  return target;
+}
+
 module.exports = { WORKSPACE, PACKAGE_URI, OPCUA, OPCUA_URI, until, semforge, request, rows, row,
-  answering, read, restoreShapeName, pageSettled };
+  answering, read, restoreShapeName, pageSettled, componentSlice };

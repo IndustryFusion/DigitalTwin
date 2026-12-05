@@ -41,6 +41,7 @@ const vscode = require('vscode');
 const { showLocation } = require('./reveal');
 const { MESSAGE_CSS, fillPieces, messageClient, renderMessageBox } = require('./sparqlmessage');
 const { escape, LINK_CSS, LINK_SCRIPT } = require('./typepage');
+const switchedOff = require('./switchedoffhtml');
 
 const REFRESH_VIEWS = ['semforge.refreshTree', 'semforge.refreshShapes',
   'semforge.refreshModel', 'semforge.refreshKnowledge'];
@@ -75,8 +76,9 @@ function renderSparqlBench(page, options) {
   const rule = holder.kind === 'rule';
   const tabs = page.holders.length > 1
     ? `<div class="tabs">${page.holders.map((h) =>
-      `<button class="tab${h.index === holder.index ? ' on' : ''}" data-holder="${h.index}" ` +
-      `title="line ${h.line}">${escape(h.kind)} ${h.index + 1}${h.message
+      `<button class="tab${h.index === holder.index ? ' on' : ''}${h.switchedOff ? ' off' : ''}" ` +
+      `data-holder="${h.index}" title="line ${h.line}${h.switchedOff ? ' · switched off' : ''}">` +
+      `${h.switchedOff ? '⊘ ' : ''}${escape(h.kind)} ${h.index + 1}${h.message
         ? ` · ${escape(h.message.slice(0, 40))}` : ''}</button>`).join('')}</div>` : '';
   const sources = page.sources.map((s) => `<option value="${escape(s.id)}"` +
     `${s.id === page.source ? ' selected' : ''}>${escape(s.label)}` +
@@ -157,10 +159,11 @@ function renderSparqlBench(page, options) {
   kbd { font-family: var(--vscode-editor-font-family); font-size: 0.9em; padding: 0 4px;
         border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); border-radius: 3px; }
   .keys div { margin: 2px 0; }
-${MESSAGE_CSS}${LINK_CSS}</style></head><body>
+${MESSAGE_CSS}${LINK_CSS}${switchedOff.CSS}</style></head><body>
 <div class="dim crumbs">SPARQL workbench · <a tabindex="0" role="link" data-shape="1">${escape(page.shapeName)}</a></div>
 <div class="head">
-  <h1>SPARQL: ${escape(page.label)}</h1>
+  <h1>SPARQL: ${escape(page.label)}${switchedOff.badge(holder.switchedOff || page.switchedOff, '',
+    'check', true)}</h1>
   <span class="dim">${escape(holder.kind)}</span>
   ${rule ? '' : severityLabel(holder.severity, !!severity)}
   <span class="right"><span class="chip warn" id="dirty"${state.dirty ? '' : ' hidden'}
@@ -269,6 +272,12 @@ ${LINK_SCRIPT}
   document.getElementById('source').addEventListener('change', (event) =>
     vscode.postMessage({ command: 'source', source: event.target.value }));
   document.addEventListener('click', (event) => {
+    const off = event.target.closest('[data-action="checkShowSwitchedOff"],[data-action="checkSwitchOn"]');
+    if (off) {
+      event.preventDefault();
+      vscode.postMessage({ command: off.dataset.action });
+      return;
+    }
     const snap = event.target.closest('[data-load],[data-drop]');
     if (snap) {
       event.preventDefault();
@@ -697,6 +706,11 @@ class SparqlBench {
 
   async receive(message) {
     if (!message || !this.current || !this.page) {
+      return undefined;
+    }
+    // The badge of a switched-off query or shape: what switched it off, or Switch on.
+    if (await require('./switchedoff').pageAction(message, this.current.packageUri,
+      () => this.page.holder.switchedOff || this.page.switchedOff)) {
       return undefined;
     }
     const query = typeof message.query === 'string' ? message.query : this.text();

@@ -42,7 +42,7 @@ EXTENSION = os.path.join(SDK, 'vscode', 'src', 'extension.js')
 EXPECTED = {
     # Components: add, update, remove, an override, assemble.
     'semforge.addComponent', 'semforge.updateComponent', 'semforge.removeComponent',
-    'semforge.removeOverride', 'semforge.assemblePackage',
+    'semforge.removeOverride', 'semforge.showSwitchedOff', 'semforge.switchOn', 'semforge.assemblePackage',
     'semforge.hideComponents', 'semforge.showComponents',
     'semforge.showDetails', 'semforge.hideDetails', 'semforge.about.project',
     'semforge.about.model', 'semforge.about.constraints', 'semforge.about.shapes',
@@ -226,6 +226,11 @@ def test_every_menu_when_clause_names_a_context_value_that_exists():
                        ('semforgeKnowledge', 'knowledge.js')):
         with open(os.path.join(SDK, 'vscode', 'src', name)) as handle:
             sources[view] = handle.read()
+    # The row beneath a switched-off row is made by switchedoff.js for both.
+    with open(os.path.join(SDK, 'vscode', 'src', 'switchedoff.js')) as handle:
+        marker = handle.read()
+    for view in ('semforgeConstraints', 'semforgeShapes'):
+        sources[view] += marker
 
     seen = 0
     for entry in menus:

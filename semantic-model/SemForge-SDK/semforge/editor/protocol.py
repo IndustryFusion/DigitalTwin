@@ -72,7 +72,8 @@ def _outside_changes_first(feature):
                 from .validation import remember_loop
                 remember_loop()               # a no-op in a worker thread
                 before_request(params)
-                return _composed(_component_refusal(handler(ls, params)), params)
+                return _switched_off(_composed(_component_refusal(handler(ls, params)),
+                                               params), params, name)
             if name in THREADED:
                 from pygls.constants import ATTR_EXECUTE_IN_THREAD
                 setattr(handled, ATTR_EXECUTE_IN_THREAD, True)
@@ -103,6 +104,38 @@ def _composed(result, params):
     except Exception:                              # noqa: BLE001 -- marking never fails a request
         import logging
         logging.getLogger(__name__).warning('marking components failed', exc_info=True)
+        return result
+
+
+_maybe_off = {}
+
+
+def _switched_off(result, params, name=''):
+    """Every row of a switched-off shape marked so (cooked/switchedoff.py), for
+    a package with or without components; nothing is touched when no file of
+    the package says anything is switched off."""
+    if not isinstance(result, (dict, list)):
+        return result
+    try:
+        from ..cooked.switchedoff import mark, maybe
+        from . import session
+        from .analysis import package_root
+        from .cache import fingerprint
+
+        uri = field(params, 'uri', '')
+        root = package_root(uri_to_path(uri)) if uri else None
+        if root is None or session.wrote():
+            return result
+        stamp = fingerprint(root)
+        if _maybe_off.get(root, (None,))[0] != stamp:
+            _maybe_off[root] = (stamp, maybe(root))
+        if not _maybe_off[root][1]:
+            return result
+        return mark(result, session.package_for(root), name)
+    except Exception:                              # noqa: BLE001 -- marking never fails a request
+        import logging
+        logging.getLogger(__name__).warning('marking switched-off shapes failed',
+                                            exc_info=True)
         return result
 
 

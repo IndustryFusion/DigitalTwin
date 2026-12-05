@@ -29,6 +29,7 @@
 
 const vscode = require('vscode');
 const readonly = require('./readonly');
+const switchedoff = require('./switchedoff');
 
 const search = require('./search');
 const { noPackageMessage } = require('./locate');
@@ -72,6 +73,9 @@ class ShapesTreeProvider {
 
   getTreeItem(node) {
     const raw = node.raw;
+    if (switchedoff.isMarker(raw)) {
+      return switchedoff.markerItem(raw, this.uri);
+    }
     const item = new vscode.TreeItem(raw.label, vscode.TreeItemCollapsibleState.None);
     item.description = raw.detail || '';
     item.contextValue = raw.rule ? 'rule' : 'shape';
@@ -79,12 +83,15 @@ class ShapesTreeProvider {
       raw.severity ? 'error' : '');
     item.tooltip = [raw.term || raw.label, raw.detail, raw.definedAt]
       .filter(Boolean).join('\n');
-    return readonly.mark(search.decorate(item, raw), raw, raw.iri || raw.label);
+    return switchedoff.decorate(readonly.mark(search.decorate(item, raw), raw, raw.iri || raw.label),
+      raw, raw.iri || raw.label);
   }
 
   async getChildren(node) {
     if (node) {
-      return [];
+      // Only a switched-off shape has a row beneath it: what switched it off.
+      return (node.raw.children || []).filter(switchedoff.isMarker)
+        .map((raw) => new ShapeNode(raw, this.uri));
     }
     const client = this.clientHolder.client;
     if (!client) {
@@ -119,6 +126,7 @@ class ShapesTreeProvider {
     this.message(search.message('shapes', result,
       roots.length || search.current() ? counting : 'This package declares no shapes.'));
     readonly.seen(roots, this.uri);
+    switchedoff.withMarkers(roots);
     return roots.filter(readonly.visible).map((raw) => new ShapeNode(raw, this.uri));
   }
 }

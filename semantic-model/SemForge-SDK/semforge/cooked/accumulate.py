@@ -164,6 +164,23 @@ def _same_forms(rows):
     return bool(forms[0]) and all(f == forms[0] for f in forms)
 
 
+def _switched_off(package, rows):
+    """The ids of the rows whose property shape is switched off."""
+    if package is None:
+        return set()
+    from .payloads import prefixes_of
+    from .switchedoff import _expanded, read
+
+    found = read(package)
+    if not found:
+        return set()
+    table = dict(prefixes_of(package))
+    return {id(row) for row in rows
+            if row.get('shape') and found.for_row(
+                str(row['shape']), [_expanded(p, table) for p in row.get('path') or []],
+                'attribute')}
+
+
 def accumulate(rows, package=None):
     """Rows of the type page, one per (shape, attribute) -> one per attribute.
 
@@ -179,16 +196,21 @@ def accumulate(rows, package=None):
             order.append(key)
         groups[key].append(row)
 
+    off = _switched_off(package, rows)
     out = []
     for key in order:
         members = groups[key]
-        if len(members) == 1:
+        if len(members) == 1 and id(members[0]) not in off:
             out.append(members[0])
             continue
-        always = [m for m in members if not m.get('condition')]
-        basis = always or members
-        attribute, value, notes = _effective(basis)
+        # A switched-off contribution is listed, and holds nothing: validation
+        # skips it (semforge-sdk/switched-off-shapes).
+        active = [m for m in members if id(m) not in off]
+        always = [m for m in active if not m.get('condition')]
+        basis = always or active
+        attribute, value, notes = _effective(basis) if basis else ({}, {}, [])
         notes += _list_notes(package, basis, value)
+        basis = basis or members
         for member in members:
             member['noEffect'] = _no_effect(member, attribute, value) \
                 if member in always and len(always) > 1 else []
@@ -200,7 +222,8 @@ def accumulate(rows, package=None):
             'presence': presence(attribute.get('sh:minCount'), attribute.get('sh:maxCount')),
             # The forms of the value (scalar or list), when the shapes agree on
             # them, are said as each shape said them; there is nothing to add up.
-            'value': first['value'] if _same_forms(basis) and not value
+            'value': value_text(first['kind'], {}, []) if not active
+            else first['value'] if _same_forms(basis) and not value
             else value_text(first['kind'], value, [r for r in raw if r[0] == 'sh:or']),
             'verbatim': sorted({v for m in basis for v in m.get('verbatim', [])}),
             'violations': sorted({v for m in members for v in m['violations']}),

@@ -1948,6 +1948,8 @@ def test_remove_this_use_is_not_in_the_palette():
                       'semforge.deleteTestCase', 'semforge.deleteSuite',
                       'semforge.removeCaseValue', 'semforge.removeEntity', 'semforge.removeSubtree',
                       'semforge.linkSeverityClass',
+                      # Only on the switched-off row it was offered on.
+                      'semforge.showSwitchedOff', 'semforge.switchOn',
                       # A row or a card, and the keyboard in the view.
                       'semforge.copyEntity', 'semforge.copySubtree', 'semforge.pasteEntity',
                       # A click on a row of a view: the row it was clicked on.
