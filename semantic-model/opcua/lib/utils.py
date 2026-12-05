@@ -49,7 +49,8 @@ WARNSTR = {
     'interface_not_subtype_of_interfacetype': "INTERFACE_NOT_SUBTYPE_OF_INTERFACETYPE",
     'deep_declaration_additions': "DEEP_DECLARATION_ADDITIONS",
     'no_unit_code': "NO_UNIT_CODE",
-    'instance_unit_without_code': "INSTANCE_UNIT_WITHOUT_CODE"
+    'instance_unit_without_code': "INSTANCE_UNIT_WITHOUT_CODE",
+    'uncovered_instance_terms': "UNCOVERED_INSTANCE_TERMS"
 }
 
 NULL_IRI = URIRef('urn:ngsi-ld:null')

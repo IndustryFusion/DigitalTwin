@@ -1,0 +1,24 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# No shapes for types the instances do not use: the pump imports Machinery, but uses none of its state machines
+# (openspec gh-995-instance-types-captured).
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+ask where {
+  FILTER NOT EXISTS {
+    ?shape sh:targetClass ?class .
+    FILTER(STRSTARTS(STR(?class), "http://opcfoundation.org/UA/Machinery/") && CONTAINS(STR(?class), "StateMachine"))
+  }
+}
