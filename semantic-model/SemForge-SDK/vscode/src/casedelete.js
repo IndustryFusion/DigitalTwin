@@ -81,7 +81,8 @@ async function deleteCases(clientHolder, session, node, pages) {
   for (const gone of done.removed) {
     await closeTabs(gone);
   }
-  const page = pages && pages.case;
+  // The panel of the test cases; the Main page's is another, and stays.
+  const page = pages && pages.case && (pages.case.cases || pages.case);
   if (page && page.panel && page.current &&
       done.cases.some((c) => c.file === page.current.caseFile)) {
     page.panel.dispose();

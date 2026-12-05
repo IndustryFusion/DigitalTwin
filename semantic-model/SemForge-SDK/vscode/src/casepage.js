@@ -1896,8 +1896,60 @@ function entityOnPage(at) {
     packageUri: here.packageUri };
 }
 
+/**
+ * The Main page and the test case page, each with a panel of its own: one
+ * beside the other, not one instead of the other. What is asked of "the page"
+ * is answered by the one in front, else by the one shown last.
+ */
+class EntityPages {
+  constructor(clientHolder) {
+    this.clientHolder = clientHolder;
+    this.main = new CasePages(clientHolder);
+    this.cases = new CasePages(clientHolder);
+    this.shown = this.cases;
+    // Every state a CasePages keeps, read and written on the page in front.
+    for (const name of ['page', 'panel', 'current', 'landed', 'editing', 'busy', 'drawn', 'asked',
+      'removing', 'refreshPending', 'staleWhileHidden']) {
+      Object.defineProperty(this, name, {
+        get: () => this.last[name],
+        set: (value) => { this.last[name] = value; }
+      });
+    }
+  }
+
+  /** The one in front; with neither, or both said to be, the one shown last. */
+  get last() {
+    const front = (pages) => Boolean(pages.panel && pages.panel.active);
+    const other = this.shown === this.main ? this.cases : this.main;
+    return front(other) && !front(this.shown) ? other : this.shown;
+  }
+
+  show(packageUri, caseFile, ...rest) {
+    this.shown = caseFile === MODEL ? this.main : this.cases;
+    return this.shown.show(packageUri, caseFile, ...rest);
+  }
+
+  receive(message) {
+    return this.last.receive(message);
+  }
+
+  render() {
+    return this.last.render();
+  }
+
+  refresh() {
+    this.main.refresh();
+    this.cases.refresh();
+  }
+
+  verdictsArrived(notice) {
+    this.main.verdictsArrived(notice);
+    this.cases.verdictsArrived(notice);
+  }
+}
+
 function register(context, clientHolder, session) {
-  const pages = new CasePages(clientHolder);
+  const pages = new EntityPages(clientHolder);
   open = pages;
   context.subscriptions.push(
     // Hide / Show components: the open page drawn again.
@@ -1962,4 +2014,4 @@ function register(context, clientHolder, session) {
   return pages;
 }
 
-module.exports = { register, renderCasePage, CasePages, entityOnPage };
+module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage };
