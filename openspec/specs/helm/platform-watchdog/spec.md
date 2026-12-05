@@ -47,15 +47,15 @@ When the watchdog can't read the validation job, because Flink doesn't answer or
 - **THEN** `ValidationConsistency` reports the resync, and no inconsistency is raised
 
 ### Requirement: Observing anew after Flink was not readable
-After a span without the job longer than a quarter of the deployed state TTL the watchdog SHALL observe anew; a validation without a state TTL has no such span.
+After a span without the job longer than the gap limit the watchdog SHALL observe anew. The gap limit is a quarter of the deployed state TTL; when the deployed statementset sets no state TTL, it is a quarter of the helm value `flink.ttl`.
 
 #### Scenario: Flink answers again
-- **WHEN** the watchdog can read the job again after it could not for more than a quarter of the TTL
+- **WHEN** the watchdog can read the job again after it could not for more than the gap limit
 - **THEN** it observes anew from that run, and takes no gap from the time it could not read the job
 
 #### Scenario: Flink answers again without a state TTL
-- **WHEN** the deployed statementset sets no state TTL and the watchdog can read the job again after a long span
-- **THEN** it does not observe anew, and judges on as after a skipped run
+- **WHEN** the deployed statementset sets no state TTL and the watchdog can read the job again after it could not for more than a quarter of `flink.ttl`
+- **THEN** it observes anew from that run
 
 #### Scenario: One unreadable run
 - **WHEN** the watchdog could not read the job or a Connect log for a shorter span
@@ -158,7 +158,7 @@ When the deployed statementset sets a state TTL, or can't be read, and the last 
 - **THEN** the alert reports the resync
 
 ### Requirement: Findings across runs
-The watchdog SHALL keep the refreshes it saw, when the state was last emptied and an inconsistency it raised in a ConfigMap of its own, so that a gap is judged also when the Connect pods holding the log were replaced in between. It SHALL judge only what it can know: a refresh before the first run that observed the platform SHALL NOT be taken as a gap. Without a state TTL in the deployed statementset, no span between runs SHALL make it observe anew.
+The watchdog SHALL keep the refreshes it saw, when the state was last emptied and an inconsistency it raised in a ConfigMap of its own, so that a gap is judged also when the Connect pods holding the log were replaced in between. It SHALL judge only what it can know: a refresh before the first run that observed the platform SHALL NOT be taken as a gap. After a span between runs longer than the gap limit it SHALL observe anew, also when the deployed statementset sets no state TTL.
 
 #### Scenario: Installed on a running platform
 - **WHEN** the watchdog runs for the first time long after the job started
@@ -171,6 +171,18 @@ The watchdog SHALL keep the refreshes it saw, when the state was last emptied an
 #### Scenario: A gap in the watchdog's runs
 - **WHEN** the watchdog did not run for more than a quarter of the TTL of a deployed statementset that sets one
 - **THEN** it observes anew from that run, as on a first run, and takes no gap from the time it did not run
+
+#### Scenario: A gap in the watchdog's runs without a state TTL
+- **WHEN** the deployed statementset sets no state TTL, the state was emptied, and the watchdog did not run for more than a quarter of `flink.ttl` while the Connect log of a refresh in between is gone
+- **THEN** it observes anew from that run, and `ValidationConsistency` is a warning that no complete refresh was seen yet, not that the state is rebuilding; it raises no inconsistency
+
+#### Scenario: A short gap without a state TTL
+- **WHEN** the deployed statementset sets no state TTL and the watchdog did not run for less than a quarter of `flink.ttl`
+- **THEN** it judges on as after a skipped run
+
+#### Scenario: A refresh still in the log after a long gap without a state TTL
+- **WHEN** the deployed statementset sets no state TTL, the watchdog did not run for more than a quarter of `flink.ttl`, and the Connect log still holds the last complete refresh
+- **THEN** it observes anew and reports the state as consistent
 
 #### Scenario: ConfigMap not readable
 - **WHEN** the watchdog can't read its ConfigMap
