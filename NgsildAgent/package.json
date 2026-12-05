@@ -26,8 +26,11 @@
     "serialize-javascript": "7.1.4",
     "mocha": {
       "glob": "14.0.6",
-      "minimatch": "11.0.9",
+      "minimatch": "11.0.10",
       "diff": "8.0.4"
+    },
+    "glob": {
+      "minimatch": "11.0.10"
     }
   },
   "devDependencies": {
