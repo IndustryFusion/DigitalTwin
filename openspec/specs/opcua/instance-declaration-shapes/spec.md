@@ -97,9 +97,14 @@ Members added by a declaration that is reached through more than one relationshi
 - **THEN** no shape constrains `hasLevel` of the `Inner` entity
 
 #### Scenario: A property of an added variable does not count as a relationship
-- **GIVEN** a declaration of `Link` that adds a variable `Level` with a property `EngineeringUnits` defined by Level's variable type
+- **GIVEN** a declaration of `Link` that adds a variable `Level` with a property `EURange` defined by Level's variable type
 - **WHEN** the shapes are generated
-- **THEN** the node shape for `Link` constrains `hasLevel` and its `hasEngineeringUnits` as for a variable defined by a type
+- **THEN** the node shape for `Link` constrains `hasLevel` and its `hasEURange` as for a variable defined by a type
+
+#### Scenario: The unit of an added variable
+- **GIVEN** a declaration of `Link` that adds a variable `Level` whose `EngineeringUnits` are a UN/CEFACT unit
+- **WHEN** the shapes are generated
+- **THEN** the node shape for `Link` requires that unit as the `unitCode` of `hasLevel`, as for a variable defined by a type
 
 ### Requirement: Additions that are not validated are reported once per owning type
 The generator SHALL report every owning type that has additions beyond one relationship, once per type, with the number of such declarations and their browse paths. It SHALL NOT report them once per declaration.

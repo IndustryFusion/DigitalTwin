@@ -9,11 +9,15 @@ become.
 ## Requirements
 
 ### Requirement: Properties are followed by default
-`owl2instances.py` without options SHALL follow OPC UA Properties. A Property of an object SHALL become an attribute of the object's entity: constrained in the shapes, filled in the instances and bound in the bindings like a variable of the object. A Property of a variable SHALL become a sub-attribute of the variable's attribute: constrained in the shapes under the variable's property and filled in the instances with the value the nodeset gives it.
+`owl2instances.py` without options SHALL follow OPC UA Properties. A Property of an object SHALL become an attribute of its entity, constrained, filled and bound like a variable of the object. A Property of a variable SHALL become a sub-attribute of the variable's attribute, constrained under the variable's property and filled with the nodeset's value; only `EngineeringUnits` SHALL instead become the attribute's `unitCode`, as the unit codes specify.
 
 #### Scenario: The unit of an analog variable
 - **WHEN** `owl2instances.py` is run without options on the pump example
-- **THEN** the shape of `pumps:DriveMeasurementsType` constrains `opcua:hasEngineeringUnits` under `pumps:hasMotorTemperature`, and the instance's `pumps:hasMotorTemperature` carries an `opcua:hasEngineeringUnits` whose value is the unit of the nodeset
+- **THEN** the shape of `pumps:DriveMeasurementsType` requires on `pumps:hasMotorTemperature` a `unitCode` from (`"KEL"`), the instance's `pumps:hasMotorTemperature` carries `unitCode` `"KEL"`, and neither mentions `opcua:hasEngineeringUnits`
+
+#### Scenario: A Property of a variable
+- **WHEN** `owl2instances.py` is run without options on the pump example
+- **THEN** the shape of `pumps:DriveMeasurementsType` constrains `pumps:hasKindOfQuantity` under `pumps:hasMotorTemperature`, and the instance's `pumps:hasMotorTemperature` carries a `pumps:hasKindOfQuantity` whose value is `temperature`, as the nodeset gives it
 
 #### Scenario: A Property of an object
 - **WHEN** `owl2instances.py` is run without options on the pump example
@@ -46,12 +50,12 @@ With `--no-properties`, `owl2instances.py` SHALL NOT follow `HasProperty`: no Pr
 - **THEN** it describes `--no-properties`, and says of `-p/--properties` that it has no effect
 
 ### Requirement: Shapes are the contract for sub-attributes
-`entities.ttl` SHALL declare the attributes of entity types and SHALL NOT declare sub-attributes, also when Properties are followed. The documentation of the OPC UA tools SHALL say that the sub-attributes a variable may carry are declared only in the shapes, as nested property constraints of the variable's attribute, and SHALL describe the default, `--no-properties` and the no-op `-p`.
+`entities.ttl` SHALL declare the attributes of entity types and SHALL NOT declare sub-attributes, also when Properties are followed. The documentation of the OPC UA tools SHALL say that the sub-attributes a variable may carry are declared only in the shapes, as nested property constraints of the variable's attribute, that a variable's unit is its attribute's `unitCode`, and SHALL describe the default, `--no-properties` and the no-op `-p`.
 
 #### Scenario: A sub-attribute is not in the entities
 - **WHEN** `owl2instances.py` is run without options on the pump example
-- **THEN** `entities.ttl` does not mention `opcua:hasEngineeringUnits`, while `shacl.ttl` does
+- **THEN** `entities.ttl` does not mention `pumps:hasKindOfQuantity`, while `shacl.ttl` constrains it under `pumps:hasMotorTemperature`
 
 #### Scenario: A reader looks up sub-attributes
 - **WHEN** a reader looks up OPC UA Properties in the documentation of the OPC UA tools
-- **THEN** it explains what a Property of an object and of a variable become, that the shapes are where sub-attributes are declared, with an example, and how to leave Properties out
+- **THEN** it explains what a Property of an object and of a variable become, that a variable's `EngineeringUnits` become its attribute's `unitCode`, that the shapes are where sub-attributes are declared, with an example, and how to leave Properties out

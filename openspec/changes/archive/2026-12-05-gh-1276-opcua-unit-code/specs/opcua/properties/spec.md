@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Properties are followed by default
-`owl2instances.py` without options SHALL follow OPC UA Properties. A Property of an object SHALL become an attribute of the object's entity: constrained in the shapes, filled in the instances and bound in the bindings like a variable of the object. A Property of a variable SHALL become a sub-attribute of the variable's attribute: constrained in the shapes under the variable's property and filled in the instances with the value the nodeset gives it. The `EngineeringUnits` Property of a variable is the exception: it SHALL become the attribute's `unitCode` as the unit codes specify, not a sub-attribute.
+`owl2instances.py` without options SHALL follow OPC UA Properties. A Property of an object SHALL become an attribute of its entity, constrained, filled and bound like a variable of the object. A Property of a variable SHALL become a sub-attribute of the variable's attribute, constrained under the variable's property and filled with the nodeset's value; only `EngineeringUnits` SHALL instead become the attribute's `unitCode`, as the unit codes specify.
 
 #### Scenario: The unit of an analog variable
 - **WHEN** `owl2instances.py` is run without options on the pump example
