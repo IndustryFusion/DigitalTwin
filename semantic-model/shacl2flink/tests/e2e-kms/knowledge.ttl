@@ -320,3 +320,26 @@
         owl:ObjectProperty ;
     rdfs:domain :E2EUnitMachine ;
     rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+# The text of an alert, deactivated shapes and the EURange rule
+# (gh-1300-opcua-rulesets): see E2EQueryListShape and E2EEURangeShape.
+:E2EListMachine a owl:Class,
+        owl:NamedIndividual .
+
+:E2EEURangeMachine a owl:Class,
+        owl:NamedIndividual .
+
+:hasE2EHotA a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EListMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+:hasE2EHotB a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EListMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+:hasE2EFromRule a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EListMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .

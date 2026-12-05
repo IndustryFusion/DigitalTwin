@@ -30,6 +30,8 @@ where {
         ] .
         ?severity rdfs:label ?severitylabel .
     }
+    # a deactivated shape contributes nothing, as in SHACL (sh:deactivated true)
+    FILTER NOT EXISTS { ?nodeshape sh:deactivated true }
 }
 """
 
@@ -52,6 +54,19 @@ sql_check_sparql_base = """
                 {% else %}
                 ARRAY ['SHACL Validator'] AS service,
                 {% endif %}
+                {%- if listed %}
+                CASE WHEN MAX(hit) = 1
+                    THEN '{{severity}}'
+                    ELSE 'ok' END AS severity,
+                'customer'  customer,
+                CASE WHEN MAX(hit) = 1
+                {%- if sqlite %}
+                THEN group_concat(msg, '; ' ORDER BY msg)
+                {%- else %}
+                THEN ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT msg)), '; ')
+                {%- endif %}
+                ELSE 'All ok' END  as `text`
+                {%- else %}
                 CASE WHEN MAX(CASE WHEN this IS NOT NULL THEN 1 ELSE 0 END) = 1
                     THEN '{{severity}}'
                     ELSE 'ok' END AS severity,
@@ -59,13 +74,26 @@ sql_check_sparql_base = """
                 MAX(CASE WHEN this IS NOT NULL
                 THEN '{{message}}'
                 ELSE 'All ok' END)  as `text`
+                {%- endif %}
                 {%- if sqlite %}
                 ,CURRENT_TIMESTAMP
                 {%- endif %}
-
+            {% if listed %}
+            FROM (SELECT {% if sqlite %}DISTINCT {% endif %}this_left, CASE WHEN this IS NOT NULL THEN 1 ELSE 0 END AS hit,
+                CASE WHEN this IS NOT NULL THEN '{{message}}' END AS msg
+            FROM (SELECT A.this as this_left, B.this as this, * FROM (SELECT id as this, `type` from {{targetclass}}_view {{types_constraints}}) as A LEFT JOIN ({{sql_expression}}) as B ON A.this = B.this))
+            {%- else %}
             FROM (SELECT A.this as this_left, B.this as this, * FROM (SELECT id as this, `type` from {{targetclass}}_view {{types_constraints}}) as A LEFT JOIN ({{sql_expression}}) as B ON A.this = B.this)
+            {%- endif %}
             GROUP BY this_left
 """  # noqa E501
+
+
+def names_a_variable(message):
+    """Whether a constraint's message names a variable ({?x}, {$x}): its alert lists the distinct messages of
+    all solutions, sorted and joined with '; ', in both engines, where a constant message is the text as it
+    is."""
+    return message is not None and re.search(r"\{[\?\$]\w*\}", message) is not None
 
 
 def add_variables_to_message(message, terms=(), sqlite=True):
@@ -149,6 +177,7 @@ def translate(shaclfile, knowledgefile, prefixes):
             message=add_variables_to_message(message, terms, False),
             nodeshape=nodeshape,
             severity=severitylabel,
+            listed=names_a_variable(message),
             sqlite=False
         )
         sql_command_sqlite = Template(sql_check_sparql_base).render(
@@ -159,6 +188,7 @@ def translate(shaclfile, knowledgefile, prefixes):
             message=add_variables_to_message(message, terms, True),
             nodeshape=nodeshape,
             severity=severitylabel,
+            listed=names_a_variable(message),
             sqlite=True
         )
 

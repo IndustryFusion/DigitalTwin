@@ -15,6 +15,7 @@
 #
 
 import io
+import json
 import os
 import hashlib
 import re
@@ -938,6 +939,50 @@ def format_node_type(node):
 NUMBER_TEXT = r'^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'
 
 
+def json_number_macro(column, keys):
+    """SQL_DIALECT_JSON_NUMBER{column|keys}: ifn:jsonNumber of the JSON text in column, keys (JSON text of the
+    list of keys) as hex, so that no character of a key meets the macros."""
+    return f'SQL_DIALECT_JSON_NUMBER{{{column}|{json.dumps(keys).encode().hex()}}}'
+
+
+def json_number(match, isSqlite):
+    """The number found in a JSON object by following the keys, as a DOUBLE: a JSON number, or a JSON string
+    whose text is a number as the platform reads one (NUMBER_TEXT); NULL for anything else, a missing key and
+    text that is no JSON. A key holds no quote and no backslash (sparql_to_sql refuses them)."""
+    column, keys = match.group(1).rsplit('|', 1)
+    keys = json.loads(bytes.fromhex(keys).decode())
+    if isSqlite:
+        # json_extract gives 1 for true, and fails on text that is no JSON: the kind first
+        path = '$' + ''.join(f'."{key}"' for key in keys)
+        path = path.replace("'", "''")
+        return (f"(SELECT CASE WHEN jn_kind IN ('integer', 'real', 'text') THEN SQL_DIALECT_NUMBER{{jn_value}} END "
+                f"FROM (SELECT CASE WHEN json_valid(jn_json) THEN json_type(jn_json, '{path}') END AS jn_kind, "
+                f"CASE WHEN json_valid(jn_json) THEN json_extract(jn_json, '{path}') END AS jn_value "
+                f"FROM (SELECT CAST({column} AS TEXT) AS jn_json)))")
+    path = '$' + ''.join("[''" + key.replace("'", "\\''") + "'']" for key in keys)
+    # JSON_VALUE gives the text of a scalar (true for true) and NULL for an object, an array and no JSON
+    return f"SQL_DIALECT_NUMBER{{JSON_VALUE(CAST({column} AS STRING), '{path}')}}"
+
+
+def double_text(match, isSqlite):
+    """SQL_DIALECT_DOUBLE_TEXT{x}: the text of the double x as Java writes it (Double.toString, Flink's CAST to
+    STRING): a decimal with at least one digit after the point for 0 and magnitudes from 0.001 below 10^7, else
+    one digit before the point and an exponent, 1.0E8, 1.0E-4. SQLite writes 15 significant digits."""
+    value = match.group(1)
+    if not isSqlite:
+        return f'CAST(CAST({value} AS DOUBLE) AS STRING)'
+    return ("(SELECT CASE WHEN dt_d IS NULL THEN NULL "
+            "WHEN dt_d = 0 THEN CASE WHEN printf('%g', dt_d) LIKE '-%' THEN '-0.0' ELSE '0.0' END "
+            "WHEN abs(dt_d) >= 0.001 AND abs(dt_d) < 10000000 "
+            "THEN CASE WHEN instr(printf('%.15g', dt_d), '.') > 0 THEN printf('%.15g', dt_d) "
+            "ELSE printf('%.15g', dt_d) || '.0' END "
+            "ELSE CASE WHEN substr(dt_m, -1) = '.' THEN dt_m || '0' ELSE dt_m END || 'E' || "
+            "CAST(CAST(substr(dt_e, instr(dt_e, 'e') + 1) AS INTEGER) AS TEXT) END "
+            "FROM (SELECT dt_d, dt_e, rtrim(substr(dt_e, 1, instr(dt_e, 'e') - 1), '0') AS dt_m "
+            "FROM (SELECT dt_d, printf('%.14e', dt_d) AS dt_e "
+            f"FROM (SELECT CAST({value} AS REAL) AS dt_d))))")
+
+
 def process_sql_dialect(expression, isSqlite):
     result_expression = expression
     # One round per level of nesting, and an expression nests as deep as it is written.
@@ -949,10 +994,16 @@ def process_sql_dialect(expression, isSqlite):
             or "SQL_DIALECT_NUMBER" in result_expression \
             or "SQL_DIALECT_CHAR_" in result_expression \
             or "SQL_DIALECT_STRING_OF_TERM" in result_expression \
-            or "SQL_DIALECT_HZ_WINDOW" in result_expression:
+            or "SQL_DIALECT_HZ_WINDOW" in result_expression \
+            or "SQL_DIALECT_JSON_NUMBER" in result_expression \
+            or "SQL_DIALECT_DOUBLE_TEXT" in result_expression:
         max_recursion = max_recursion - 1
         if max_recursion == 0:
             raise WrongSparqlStructure("Unexpected problem with SQL_DIALECT macros.")
+        result_expression = re.sub(r'SQL_DIALECT_JSON_NUMBER{([^{}]*)}',
+                                   lambda m: json_number(m, isSqlite), result_expression)
+        result_expression = re.sub(r'SQL_DIALECT_DOUBLE_TEXT{([^{}]*)}',
+                                   lambda m: double_text(m, isSqlite), result_expression)
         if isSqlite:
 
             result_expression = re.sub(r'SQL_DIALECT_STRIP_IRI{([^{}]*)}',
@@ -1071,6 +1122,14 @@ def horizon_window_macro(expression, isSqlite):
     return re.sub(r'SQL_DIALECT_HZ_WINDOW{([^{}]*)}', window, expression)
 
 
+def refuse_json_payload(ctx, var):
+    """A variable bound to the JSON payload of an attribute (ngsild:hasJSON) is passed to ifn:jsonNumber or
+    tested with BOUND, which read its column themselves; any other use is refused."""
+    if var in ctx.get('json_variables', ()):
+        raise SparqlValidationFailed(f'?{create_varname(var)} is the JSON payload of an attribute (ngsild:hasJSON), \
+which can only be passed to ifn:jsonNumber or tested with BOUND.')
+
+
 def unwrap_variables(ctx, var):
     """unwrap variables for arithmetic operations
        ngsild variables are not touched except times variables
@@ -1080,6 +1139,7 @@ def unwrap_variables(ctx, var):
         ctx (hash): context
         var (Variable): RDFLib variable
     """
+    refuse_json_payload(ctx, var)
     bounds = ctx['bounds']
     time_variables = ctx['time_variables']
     varname = create_varname(var)
@@ -1104,6 +1164,7 @@ def wrap_ngsild_variable(ctx, var):
     """
     if not isinstance(var, rdflib.Variable):
         raise TypeError("NGSI-LD Wrapping of non-variables is not allowed.")
+    refuse_json_payload(ctx, var)
     bounds = ctx['bounds']
     property_variables = ctx['property_variables']
     time_variables = ctx['time_variables']

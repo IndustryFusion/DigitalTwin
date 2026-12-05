@@ -1,0 +1,6 @@
+'urn:x:1','SPARQLConstraintComponent(ConstantShape)','warning'
+'urn:x:1','SPARQLConstraintComponent(HotPartShape)','warning'
+'urn:x:2','SPARQLConstraintComponent(ConstantShape)','warning'
+'urn:x:2','SPARQLConstraintComponent(HotPartShape)','warning'
+'urn:x:3','SPARQLConstraintComponent(ConstantShape)','ok'
+'urn:x:3','SPARQLConstraintComponent(HotPartShape)','ok'

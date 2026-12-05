@@ -33,6 +33,7 @@ from lib import shacl_construct_to_sql, shacl_sparql_to_sql, sparql_ladder, spar
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / 'tests' / 'sql-tests'
 CASES = ['kms-constraints/test2', 'kms-constraints/test5', 'kms-constraints/test8', 'kms-constraints/test35',
+         'kms-constraints/test38',
          'kms-constraints/kms',
          'kms-rules/test3', 'kms-rules/test4', 'kms-rules/test7', 'kms-rules/test8']
 
