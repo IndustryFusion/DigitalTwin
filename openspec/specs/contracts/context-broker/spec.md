@@ -74,6 +74,10 @@ A merge entity (CIM 009 clause 5.6.17) and a batch merge (clause 5.6.20) SHALL f
 - **WHEN** a value of an attribute with a `unitCode` and a sub-attribute is merged without them
 - **THEN** a read returns the new value with the same `unitCode` and sub-attribute
 
+#### Scenario: Sub-attributes kept beside an IRI value
+- **WHEN** an entity holds an attribute with a `unitCode` and a sub-attribute and another attribute whose value is an IRI `{"@id": …}`, and a batch merge names a new value of each without the `unitCode` and the sub-attribute
+- **THEN** a read returns both new values, the IRI as `{"@id": …}`, and the first attribute still has its `unitCode` and sub-attribute
+
 #### Scenario: New attribute
 - **WHEN** a batch merge names an attribute the entity doesn't have
 - **THEN** the attribute is added and the other attributes are unchanged
@@ -83,11 +87,11 @@ A merge entity (CIM 009 clause 5.6.17) and a batch merge (clause 5.6.20) SHALL f
 - **THEN** a read no longer returns it
 
 ### Requirement: Merge of typed and language-tagged values
-A merge entity and a batch merge SHALL accept a typed value and a language-tagged string as a Property's value, both NGSI-LD Values (CIM 009 clause 3.1), and store them as sent. Relied on by: updates bridge. Accepted deviation (#967) of the baseline: both refuse them with `22023`; the fork's patch (IndustryFusion/ScorpioBroker#8) removes it and SHALL be carried on the update. Workaround: the updates bridge writes such entities through `/attrs`.
+A merge entity and a batch merge SHALL accept a typed value, a language-tagged string and an IRI value `{"@id": …}` as a Property's value, in an existing or a new attribute, and store them as sent. Relied on by: updates bridge, which merges every update. Accepted deviation (#967) of the baseline: both refuse such values with `22023`; the fork's patch (IndustryFusion/ScorpioBroker#8) removes it and SHALL be carried on the update. No component works around it.
 
 #### Scenario: Typed and tagged values through a merge
-- **WHEN** a declared double and a language-tagged string are merged into an existing entity by a batch merge and by a merge entity
-- **THEN** both are stored with their `@type` and `@language`, and on an image without the fork's patch the batch merge reports `22023` for the entity and the merge entity answers `500`
+- **WHEN** a declared double, a language-tagged string and an IRI value are merged into an existing entity by a batch merge and by a merge entity
+- **THEN** all three are stored with their `@type`, `@language` and `@id`, and on an image without the fork's patch the batch merge reports `22023` for the entity and the merge entity answers `500`
 
 ### Requirement: Append attributes and upsert
 An append to `/attrs` (CIM 009 clause 5.6.3) SHALL overwrite existing attributes unless `options=noOverwrite` is given. A batch upsert (clause 5.6.8) SHALL replace an existing entity with `options=replace`, and with `options=update` update it as clause 5.6.2 states, overwriting and appending. Relied on by: updates bridge, OPC UA instance tool and KMS loading.
@@ -130,11 +134,11 @@ The broker SHALL store and return, as CIM 009 clauses 4.5.2, 4.5.3, 4.5.18, 4.5.
 - **THEN** the broker accepts it and a read returns the sub-attribute's instances; without the fork's patch (IndustryFusion/ScorpioBroker#16) it refuses the entity with `400`
 
 ### Requirement: IRI values use the standard's form
-A platform component SHALL write a Property whose value is an IRI, such as an enum value, in the form NGSI-LD gives it, a VocabProperty (CIM 009 clause 4.5.20); `{"@id": …}` is not an NGSI-LD Value (clause 3.1). Platform deviation: Core Services, the updates bridge, the dataservice and the model tools write IRI values as `{"@id": …}` in a Property, and the broker stores them only through `/attrs`. Converges mid-term, in a change of the components on the OPC UA path (`contracts/opcua-live-data`).
+A platform component SHALL write a Property whose value is an IRI, such as an enum value, in the form NGSI-LD gives it, a VocabProperty (CIM 009 clause 4.5.20); `{"@id": …}` is not an NGSI-LD Value (clause 3.1). Platform deviation: Core Services, the updates bridge, the dataservice and the model tools write IRI values as `{"@id": …}` in a Property, which every write to the broker accepts (#967). Converges mid-term, in a change of the components on the OPC UA path (`contracts/opcua-live-data`).
 
 #### Scenario: IRI value written
 - **WHEN** a platform component writes an enum value
-- **THEN** it writes a VocabProperty, and while the platform deviation stands it writes a Property with `{"@id": …}` through `/attrs`
+- **THEN** it writes a VocabProperty, and while the platform deviation stands it writes a Property with `{"@id": …}`, the updates bridge through a batch merge like any other update
 
 ### Requirement: Declared types in the broker
 The broker SHALL store a declared `@type` and its value unchanged when an entity is created or upserted. A merge of a plain value onto a declared one merges into the stored value object, as the merge patch of CIM 009 clause 5.5.12 goes into JSON objects representing a Property value, and so keeps the `@type`; an append to `/attrs` replaces the attribute and drops it. Relied on by: debezium bridge and shacl2flink (`contracts/typed-literals`), readers of the NGSI-LD API, which accept both forms.
