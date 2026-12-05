@@ -49,3 +49,57 @@ A rule of a rule set held by a generated package SHALL be switched off only in a
 - **GIVEN** a package of format 2 with the generated pump package as a component and an override deactivating the shape of the rule `EURange`
 - **WHEN** it is assembled and built by shacl2flink
 - **THEN** no alert of the rule `EURange` is raised, and the other constraints of the component are unchanged
+
+### Requirement: The layout of a package with rule sets
+A package that holds rule sets SHALL have the layout of an assembled package: its shacl role a `shacl/` directory with one document per owner (`shacl/<owner>--<file>.ttl`, the generated layer named after the package), and its knowledge role a `knowledge/` directory named likewise. A package built with `--rulesets none`, or for which no rule set is found, SHALL keep the layout it has without rule sets. `make kms-packages-check` SHALL read the shapes of either layout.
+
+#### Scenario: Pump package with the core rule set
+- **WHEN** the pump example is packaged with the default `--rulesets all`
+- **THEN** its shapes are `shacl/opcua-pumps--shacl.ttl` and `shacl/uarules-core--eurange.ttl`, and `make kms-packages-check` passes on it
+
+#### Scenario: Pump package without rule sets
+- **WHEN** the pump example is packaged with `--rulesets none`
+- **THEN** its shapes are `shacl.ttl`, as without this change
+
+### Requirement: A package rebuilt with other rule sets needs another version
+The version of a generated package SHALL remain the caller's. As a component of the same version with other content is refused, a generated package rebuilt with other rule sets or rule-set versions SHALL be given another version by the caller to be updated in a consuming package. `owl2kms.py` SHALL print the rule sets and versions it holds, so that the caller sees the change.
+
+#### Scenario: Rule set updated
+- **GIVEN** a consuming package with the component `opcua-pumps` 0.1.0, built with `uarules-core` 1.0.0
+- **WHEN** `opcua-pumps` is rebuilt with `uarules-core` 1.1.0 as version 0.2.0, and the component is updated to it
+- **THEN** the update is taken, and its report names the rules `uarules-core` 1.1.0 adds
+
+#### Scenario: Same version
+- **WHEN** `opcua-pumps` is rebuilt with `uarules-core` 1.1.0 and kept at 0.1.0
+- **THEN** updating the component to it is refused, as a changed package needs a new version
+
+### Requirement: The package check covers the rule sets
+`make kms-packages-check` SHALL fail, naming the package, when the generated `opcua-pumps` built with the default rule sets does not hold the rule `EURange` of `uarules-core`, or its descriptor does not name `uarules-core` under `assembledFrom`.
+
+#### Scenario: Rule set missing
+- **WHEN** `make kms-packages-check` runs on an `opcua-pumps` built with `--rulesets none`
+- **THEN** it fails and names `opcua-pumps` and the missing rule set
+
+## MODIFIED Requirements
+
+### Requirement: The package holds the model and its whole type system
+The package's knowledge SHALL be a `knowledge/` directory holding the instance ontology, the entities and every ontology they import through `owl:imports`, transitively, one file each. W3C vocabularies and the NGSI-LD vocabulary SHALL NOT be copied there. An import that cannot be read SHALL make the tool fail, naming it.
+
+#### Scenario: Companion specifications contained
+- **WHEN** the pump example's instance ontology imports the Pumps, Machinery, DI and core ontologies
+- **THEN** all of them are files in `knowledge/`, and every `sh:targetClass` in the package's shapes names a class declared in `knowledge/`
+
+#### Scenario: Unreadable import
+- **WHEN** an imported ontology is neither a readable file nor a reachable URL
+- **THEN** no package is written and the error names that import
+
+### Requirement: Nothing refers to the machine that built the package
+No member SHALL refer to a location on the machine that assembled it. An `owl:imports` of a file that was copied into the package SHALL name the copied ontology's IRI instead of its file path. The descriptor SHALL record where each knowledge file of the generated layer came from only as a URL or as a name relative to the inputs, also when the package holds rule sets.
+
+#### Scenario: Local inputs
+- **WHEN** the chain runs on locally built ontologies, so that `nodeset2owl.py` writes `owl:imports <file:///…>`
+- **THEN** no member of the package contains `file:` or the absolute path of the build directory
+
+#### Scenario: Origins with rule sets
+- **WHEN** the pump example is packaged with the core rule set
+- **THEN** the descriptor still records the origin of each knowledge file of the generated layer, and names `uarules-core` under `assembledFrom`

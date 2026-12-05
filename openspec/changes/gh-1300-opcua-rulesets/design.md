@@ -43,6 +43,8 @@ Each rule is one document in the rule set's shacl role, holding one node shape w
 
 - One shape per rule makes the existing override (`deactivate: true` on a shape) switch off exactly one rule, and gives the coverage of the package one constraint per rule.
 - The file is a normal KMS shapes document: SemForge reads, edits and tests it.
+- The shape has a named IRI in the rule set's namespace (`https://industry-fusion.com/rulesets/<abbreviation>/`), stable across versions: overrides, coverage and the update report key on it. A rename is a removal plus an addition.
+- shacl2flink reads `sh:message` and `sh:severity` on the `sh:sparql` node, pySHACL the severity of the shape; a rule therefore carries the severity in both places, and the rule-set check enforces that they agree.
 
 Alternatives:
 - *Bare `.sparql` files with a manifest.* Not part of the KMS package format; SemForge and the coverage would not see them.
@@ -50,7 +52,7 @@ Alternatives:
 
 ### 3. A rule set's knowledge restates only what its rules name
 
-The examples of a package are judged against the package's own knowledge. A rule set's examples need the classes and properties its rules name (for `EURange`: `opcua:BaseObjectType`, `opcua:hasEURange`), so its knowledge holds them, stated exactly as the generated ontology states them, plus an ontology for the rule set. Combined with a generated package, the union adds no triple about the specification's terms. The example entities are typed `opcua:BaseObjectType` itself.
+The examples of a package are judged against the package's own knowledge. A rule set's examples need the classes and properties its rules name (for `EURange`: `opcua:BaseObjectType`, `opcua:hasEURange`), so its knowledge holds them, stated exactly as the generated ontology states them, plus an ontology for the rule set. Combined with a generated package, the union adds no triple about the specification's terms. The example entities are typed `opcua:BaseObjectType` itself, and their attributes are in a namespace of the rule set's examples, so that the core rule set does not lean on another specification.
 
 Alternatives:
 - *Empty knowledge.* The examples could not resolve the target class.
@@ -62,6 +64,9 @@ Alternatives:
 
 - A package that uses the generated package as a component stays possible (no nesting), and can switch a rule off with an override against the assembled component.
 - The digest of each rule set is recorded; the package stays reproducible, as the rule sets are packed reproducibly.
+- The package then has the assembled layout (`shacl/<owner>--<file>.ttl`, `knowledge/<owner>--<file>.ttl`) and a rewritten descriptor. owl2kms carries the origin records of the generated layer into it. With `--rulesets none` nothing is assembled and the layout stays as today, without the SDK. `make kms-packages-check` reads both layouts.
+- owl2kms needs the SemForge SDK for the assembly; the opcua packages CI job installs it already.
+- The generated package's version stays the caller's. A component update refuses the same version with other content, so a package rebuilt with other rule sets needs another version from the caller; owl2kms prints the rule sets it holds. Deriving the version automatically was considered, but the KMS format allows only `MAJOR.MINOR.PATCH` and the caller owns the package's history.
 - `--rulesets all|none|<list>` chooses whole rule sets. Single rules are switched off only in a consuming package, so there is one mechanism for it.
 
 Alternatives:
@@ -82,6 +87,8 @@ Alternatives:
 
 A rule set's semantic version follows what its rules decide: MAJOR for a changed verdict, MINOR for an added rule, PATCH for texts. This matches the component update policy (patch and minor are checked updates, major is a new model). A minor update may raise new alerts, so SemForge's checked update names added and removed rules, without refusing for it.
 
+Whether a change alters verdicts cannot be decided mechanically in general, so the rule-set check uses a proxy against the rule set on the main branch: a changed query, target or severity, or a removed rule, needs MAJOR; an added rule needs at least MINOR; anything else at least PATCH. A query change that keeps the verdicts can still take MAJOR; the check errs on the safe side.
+
 Alternatives:
 - *Follow the specification's version.* Rule sets change on their own schedule (a new rule for an unchanged specification).
 - *An added rule is MAJOR.* Every new rule would force a deliberate model switch in every consuming package.
@@ -92,6 +99,8 @@ Alternatives:
 - **JSON payload.** `?x ngsild:hasJSON ?j` reads the row's value as JSON text; it may only be passed to `ifn:jsonNumber` or tested with `BOUND`.
 - **`ifn:jsonNumber(?j, "k1", …)`** in the existing functions namespace compiles to the built-in JSON functions: Flink `JSON_VALUE` with a path of the quoted keys, SQLite `json_extract`, both followed by the platform's number check. No UDF is needed. In pySHACL it is an rdflib custom function, registered by shacl2flink's comparison and by the SemForge SDK.
 - **Classic and ladder.** The classic method compiles all three. The ladder method compiles what it supports and refuses the rest by name, as for any form it lacks.
+- **Text of a number.** The engines write doubles differently (SQLite keeps an integer from JSON as an integer, Flink and rdflib differ for exponents). The result's text is fixed in the spec: decimal with at least one fractional digit for magnitudes from 0.001 to 10^7, otherwise one leading digit and an `E` exponent, which is Java's form of a double (Flink's cast). The pySHACL function returns its literal with that lexical form, and SQLite gets an explicit formatting expression; Python's own form (`100000000.0` for `1e8`) differs above 10^7, which is why the form is fixed rather than left to each engine.
+- **Deactivated shapes.** The SPARQL compilation ignores `sh:deactivated` today; only property shapes honour it. It skips a deactivated shape's `sh:sparql` and `sh:rule` with both methods, as pySHACL does. Without it, the override of decision 4 would not switch a rule off.
 
 Alternatives:
 - *A JSON path text argument.* Quoting a path with `:` in its keys inside Turtle is error-prone; constant keys are simpler and map to both engines' paths.
@@ -100,7 +109,7 @@ Alternatives:
 
 ### 8. Alert text: one alert per entity, every violation, no value
 
-The alert key stays (entity, `SPARQLConstraintComponent(<shape>)`), so a rule raises one alert per entity. For a constraint whose message names a variable, the text joins the distinct messages of all solutions, sorted, with `; ` (Flink: `ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT …)))`, built in since 1.20 and retractable; SQLite: `group_concat(… ORDER BY …)` over distinct messages, SQLite 3.44 or newer). A constant message keeps today's text. The `EURange` message names the attribute and its range, not its value.
+The alert key stays (entity, `SPARQLConstraintComponent(<shape>)`), so a rule raises one alert per entity. For a constraint whose message names a variable, the text joins the distinct messages of all solutions, sorted, with `; ` (Flink: `ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT …)))`, built in since 1.20 and retractable; SQLite: `group_concat(… ORDER BY …)` over a subquery of the distinct messages, as SQLite allows no `DISTINCT` together with a separator; SQLite 3.44 or newer). The ladder method aggregates its text the same way, so that both methods still report the same (`shacl2flink/sparql-compilation`). A constant message keeps today's text. The `EURange` message names the attribute and its range, not its value.
 
 - **Stability.** A live update reaches the aggregate as a retraction and an insertion. Without mini-batching the list changes twice per update; with the job's mini-batching both fold into one bundle and the text does not change. Core Services' session window and change filter keep any transient text from Alerta in either case. A value in the text would change the text on every update and reach Alerta every time.
 - **Cost.** A local Flink 1.20.4 benchmark with the job's table configuration (400k updates, 1,000 entities × 8 attributes, final state checked against the expected one in all runs) showed −2.5 % to −3 % throughput on the HashMap backend and no difference beyond run-to-run noise on RocksDB, with 6–10 % more records to `iff.alerts.bulk`. Without mini-batching the list would cost 2× to 7.5× the records. Constant-message constraints pay nothing.
@@ -144,10 +153,16 @@ Alternatives:
 
 An instance variable's own non-empty `EURange` wins; otherwise the nearest declaration's applies, like units in #1276. It is implemented in owl2instances on top of #1276's walk of the type's declarations, after #1276 is merged, to avoid conflicting edits of the same generator code.
 
+### 12. Coverage of a rule set is enforced by the rule-set check
+
+`semforge verify --tests` holds only published versions to their coverage threshold. A rule set therefore declares `tests.coverage: 100`, and the rule-set check runs the package's coverage report failing on a rule without a firing example and on a rule without a conforming one, besides the form checks of decision 2 and the version check of decision 6. CI runs it for every rule set.
+
 ## Conflicts with existing specs
 
 - `shacl2flink/sparql-expressions` refuses every sub-attribute; this change narrows the refusal to the forms it still does not support.
-- `opcua/kms-packaging` says a generated package holds the main model only; it still holds no examples (the assembled form has none), and it stays a draft.
+- `opcua/kms-packaging` also says a generated package holds the main model only; it still holds no examples (the assembled form has none), and it stays a draft.
+- `shacl2flink/sparql-compilation` requires both methods to report the same alert text; the ladder takes over the new aggregation (decision 8).
+- `opcua/kms-packaging` names `shacl.ttl` in a scenario and records origins in the descriptor; both are modified for the assembled layout (decision 4).
 - `contracts/kms-package` forbids nested components; that is why owl2kms assembles (decision 4). No change to the format.
 - #1276 (in review) changes `opcua/kms-packaging` and owl2instances. This change only adds requirements to `opcua/kms-packaging`, and defers its owl2instances part (decision 11) until #1276 is merged.
 

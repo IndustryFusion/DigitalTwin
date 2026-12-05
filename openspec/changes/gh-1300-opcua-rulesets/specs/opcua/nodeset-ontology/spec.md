@@ -14,6 +14,13 @@ The ontology `nodeset2owl.py` writes for a nodeset SHALL carry the model's `Vers
 - **WHEN** a nodeset whose `<Model>` has neither `Version` nor `PublicationDate` is translated
 - **THEN** its ontology has neither `owl:versionInfo` nor `dcterms:issued`
 
+### Requirement: The model of the ontology is recorded
+Of several `<Model>` elements of a nodeset, the one whose `ModelUri` is the ontology's IRI SHALL be recorded.
+
+#### Scenario: Two models
+- **WHEN** a nodeset declares two `<Model>` elements, and its ontology's IRI is the `ModelUri` of the second one
+- **THEN** the ontology carries the second one's version and publication date
+
 ### Requirement: Structure values are standard JSON
 The JSON that `nodeset2owl.py` writes for the value of a structure SHALL be standard JSON (RFC 8259). A field whose value is a non-finite number (NaN, positive or negative infinity) SHALL be left out of the JSON; the other fields of the structure SHALL be kept.
 
