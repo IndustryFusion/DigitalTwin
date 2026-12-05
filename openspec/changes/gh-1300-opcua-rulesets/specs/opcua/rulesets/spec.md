@@ -74,7 +74,19 @@ A rule set SHALL have its own semantic version. A change of a rule's query, targ
 - **THEN** the rule-set check passes
 
 ### Requirement: The version of a rule set is checked against the main branch
-The rule-set check SHALL compare a rule set with its state on the main branch and fail, naming the rule set and the rule, when its version is not raised as the versioning of rule sets requires.
+The rule-set check SHALL compare a rule set with its state on the main branch, and on the main branch itself with its state before the last change, and fail, naming the rule set and the rule, when its version is not raised as the versioning of rule sets requires. A query SHALL count as changed only when its parsed form differs, not for whitespace or the spelling of prefixes. A rule set that the main branch does not hold SHALL pass with any valid version.
+
+#### Scenario: A new rule set
+- **WHEN** the main branch holds no `uarules-core`, and the change adds it as 1.0.0
+- **THEN** the rule-set check passes
+
+#### Scenario: Unchanged
+- **WHEN** `uarules-core` is the same as on the main branch, at the same version
+- **THEN** the rule-set check passes
+
+#### Scenario: A query reformatted
+- **WHEN** only the whitespace and the prefixes of the query of `EURange` change, and the version is raised to the next PATCH
+- **THEN** the rule-set check passes
 
 #### Scenario: A rule added with a patch version
 - **WHEN** a second rule is added to `uarules-core` 1.0.0, and its version becomes 1.0.1

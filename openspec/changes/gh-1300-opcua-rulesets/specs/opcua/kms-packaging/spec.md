@@ -62,7 +62,7 @@ A package that holds rule sets SHALL have the layout of an assembled package: it
 - **THEN** its shapes are `shacl.ttl`, as without this change
 
 ### Requirement: A package rebuilt with other rule sets needs another version
-The version of a generated package SHALL remain the caller's. As a component of the same version with other content is refused, a generated package rebuilt with other rule sets or rule-set versions SHALL be given another version by the caller to be updated in a consuming package. `owl2kms.py` SHALL print the rule sets and versions it holds, so that the caller sees the change.
+The version of a generated package SHALL remain the caller's. A generated package rebuilt with other rule sets or rule-set versions SHALL be given another version by the caller to be updated in a consuming package, and a MAJOR version when a rule set it holds changes its MAJOR version or is no longer held. `owl2kms.py` SHALL print the rule sets and versions it holds, so that the caller sees the change.
 
 #### Scenario: Rule set updated
 - **GIVEN** a consuming package with the component `opcua-pumps` 0.1.0, built with `uarules-core` 1.0.0
