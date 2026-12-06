@@ -37,6 +37,45 @@
             <ua:ModelInfo Tool="UaModeler" Hash="8CEpSdpw5nSUufEe3NIxhg==" Version="1.6.5"/>
         </Extension>
     </Extensions>
+    <UAObjectType NodeId="ns=1;i=1001" BrowseName="1:RangedDriveMeasurementsType">
+        <DisplayName>RangedDriveMeasurementsType</DisplayName>
+        <Description>Drive measurements whose type declares the range of the driver power input.</Description>
+        <References>
+            <Reference ReferenceType="i=45" IsForward="false">ns=2;i=1051</Reference>
+            <Reference ReferenceType="HasComponent">ns=1;i=6901</Reference>
+        </References>
+    </UAObjectType>
+    <UAVariable DataType="Double" ParentNodeId="ns=1;i=1001" NodeId="ns=1;i=6901" BrowseName="2:DriverPowerInput">
+        <DisplayName>DriverPowerInput</DisplayName>
+        <Description>Measured power absorbed by the motor.</Description>
+        <References>
+            <Reference ReferenceType="HasTypeDefinition">i=15318</Reference>
+            <Reference ReferenceType="i=37">i=80</Reference>
+            <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=1001</Reference>
+            <Reference ReferenceType="HasProperty">ns=1;i=6902</Reference>
+        </References>
+    </UAVariable>
+    <UAVariable DataType="Range" ParentNodeId="ns=1;i=6901" NodeId="ns=1;i=6902" BrowseName="EURange">
+        <DisplayName>EURange</DisplayName>
+        <References>
+            <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=6901</Reference>
+            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
+            <Reference ReferenceType="i=37">i=78</Reference>
+        </References>
+        <Value>
+            <uax:ExtensionObject>
+                <uax:TypeId>
+                    <uax:Identifier>i=886</uax:Identifier>
+                </uax:TypeId>
+                <uax:Body>
+                    <uax:Range>
+                        <uax:Low>0</uax:Low>
+                        <uax:High>1000</uax:High>
+                    </uax:Range>
+                </uax:Body>
+            </uax:ExtensionObject>
+        </Value>
+    </UAVariable>
     <UAObject NodeId="ns=1;i=5002" BrowseName="1:ExamplePump">
         <DisplayName>ExamplePump</DisplayName>
         <References>
@@ -2166,7 +2205,7 @@
         <DisplayName>Measurements</DisplayName>
         <Description>All operation measurements that describe the drive.</Description>
         <References>
-            <Reference ReferenceType="HasTypeDefinition">ns=2;i=1051</Reference>
+            <Reference ReferenceType="HasTypeDefinition">ns=1;i=1001</Reference>
             <Reference ReferenceType="HasComponent">ns=1;i=6016</Reference>
             <Reference ReferenceType="HasComponent">ns=1;i=6017</Reference>
             <Reference ReferenceType="HasComponent">ns=1;i=6018</Reference>
@@ -2184,7 +2223,6 @@
             <Reference ReferenceType="HasProperty">ns=1;i=6054</Reference>
             <Reference ReferenceType="HasComponent" IsForward="false">ns=1;i=5006</Reference>
             <Reference ReferenceType="HasProperty">ns=1;i=6056</Reference>
-            <Reference ReferenceType="HasProperty">ns=1;i=6055</Reference>
             <Reference ReferenceType="HasProperty">ns=1;i=6057</Reference>
             <Reference ReferenceType="GeneratesEvent">i=2955</Reference>
         </References>
@@ -2224,13 +2262,6 @@
                 </uax:Body>
             </uax:ExtensionObject>
         </Value>
-    </UAVariable>
-    <UAVariable DataType="Range" ParentNodeId="ns=1;i=6016" NodeId="ns=1;i=6055" BrowseName="EURange">
-        <DisplayName>EURange</DisplayName>
-        <References>
-            <Reference ReferenceType="HasProperty" IsForward="false">ns=1;i=6016</Reference>
-            <Reference ReferenceType="HasTypeDefinition">i=68</Reference>
-        </References>
     </UAVariable>
     <UAVariable DataType="String" ParentNodeId="ns=1;i=6016" NodeId="ns=1;i=6057" BrowseName="2:KindOfQuantity">
         <DisplayName>KindOfQuantity</DisplayName>

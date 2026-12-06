@@ -263,7 +263,7 @@
         }
     },
     {
-        "type": "pumps:DriveMeasurementsType",
+        "type": "http://yourorganisation.org/InstanceExample/RangedDriveMeasurementsType",
         "id": "urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL3lvdXJvcmdhbmlzYXRpb24ub3JnL0luc3RhbmNlRXhhbXBsZS87aT01MDA2",
         "@context": [
             "http://localhost:8099/context.jsonld"
@@ -368,15 +368,25 @@
                 "type": "Property",
                 "value": ""
             },
-            "opcua:hasEURange": {
-                "type": "JsonProperty",
-                "json": {}
-            },
             "pumps:hasKindOfQuantity": {
                 "type": "Property",
                 "value": "power"
             },
-            "unitCode": "WTT"
+            "unitCode": "WTT",
+            "opcua:hasEURange": {
+                "type": "JsonProperty",
+                "json": {
+                    "xsd:TypeId": {
+                        "xsd:Identifier": "i=886"
+                    },
+                    "xsd:Body": {
+                        "xsd:Range": {
+                            "xsd:Low": 0.0,
+                            "xsd:High": 1000.0
+                        }
+                    }
+                }
+            }
         },
         "pumps:hasMotorCurrent": {
             "type": "Property",

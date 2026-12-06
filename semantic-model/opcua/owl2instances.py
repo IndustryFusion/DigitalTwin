@@ -768,6 +768,60 @@ def set_instance_unit_code(attribute, varnode, node_id, attributename, required)
         attribute['unitCode'] = code
 
 
+eu_range_key = None  # the prefixed name of opcua:hasEURange, set with the context
+declared_eu_ranges = {}  # (type, semantic bridge) -> the JSON of the nearest declaration's EURange, or None
+
+
+def eu_range_of(variable):
+    """The JSON of the EURange Property of `variable` (an instance variable or a declaration) when it has a
+    non-empty one, else None."""
+    for _, child in rdfutils.get_all_subreferences(g, variable, opcuans['HasProperty']):
+        if rdfutils.get_semantic_bridge(g, variable, child) != opcuans['hasEURange']:
+            continue
+        value = next(g.objects(child, basens['hasValue']), None)
+        if value is None:
+            return None
+        value = jsonld.get_value(g, value, [RDF.JSON])
+        return value if value else None
+    return None
+
+
+def declared_eu_range(objtype, bridge):
+    """The non-empty EURange of the nearest declaration of the variable `bridge` in the hierarchy of the type
+    `objtype` (the type first, then its supertypes and interfaces), or None (openspec gh-1300-opcua-rulesets,
+    decision 11)."""
+    key = (objtype, bridge)
+    if key not in declared_eu_ranges:
+        declared_eu_ranges[key] = None
+        typenode = next(g.subjects(UARDF['definesType'], objtype), None)
+        hierarchy = rdfutils.get_all_supertypes_and_interfaces(g, objtype, typenode) if typenode is not None else []
+        for _, curnode in hierarchy:
+            if curnode is None:
+                continue
+            declarations = [child for _, child in rdfutils.get_all_subreferences(g, curnode, opcuans['HasChild'])
+                            if rdfutils.get_semantic_bridge(g, curnode, child) == bridge]
+            ranges = [eu_range_of(declaration) for declaration in declarations]
+            ranges = [value for value in ranges if value is not None]
+            if ranges:
+                declared_eu_ranges[key] = ranges[0]
+                break
+    return declared_eu_ranges[key]
+
+
+def set_instance_eu_range(attribute, varnode, parent, objtype):
+    """Give the attribute made from the instance variable `varnode` (a child of `parent`, an object of the type
+    `objtype`) its EURange: the variable's own non-empty one stays; without one, or with an empty one, the
+    attribute carries the nearest declaration's non-empty EURange."""
+    if not parse_properties or objtype is None or eu_range_of(varnode) is not None:
+        return
+    bridge = rdfutils.get_semantic_bridge(g, parent, varnode)
+    if bridge is None:
+        return
+    value = declared_eu_range(URIRef(objtype), bridge)
+    if value is not None:
+        attribute[eu_range_key] = jsonld.get_ngsild_property(value, datatype=[RDF.JSON])
+
+
 def scan_type_non_hierachical(target, node, instancetype, shapename, reftype):
     """scan non-hierarchical relationship
 
@@ -1061,6 +1115,7 @@ will flag this.")
         attributes = scan_entity_variable(o, classtype, id, shacl_rule['optional'], property_shape=declared)
         utils.merge_attributes(instance[f'{full_attribute_name}'], attributes)
         set_instance_unit_code(instance[f'{full_attribute_name}'], o, node_id, full_attribute_name, required)
+        set_instance_eu_range(instance[f'{full_attribute_name}'], o, node, type)
     return has_components
 
 
@@ -1204,6 +1259,7 @@ if __name__ == '__main__':
         shaclg.bind(k, v)
 
     jsonld = JsonLd(basens, opcuans)
+    eu_range_key = utils.get_prefixed(context_graph, opcuans['hasEURange'])
     result = g.query(query_namespaces, initNs={'base': basens, 'opcua': opcuans})
     # The prefixes the namespaces declare (base:hasPrefix), for shacl.ttl as for entities.ttl: an import that
     # names a namespace with a generated ns<N> prefix would otherwise leave it in shacl.ttl (#1226).

@@ -42,7 +42,7 @@
 
 ## 6. The EURange an instance carries (after #1276 is merged)
 
-- [ ] 6.1 In owl2instances, give an instance variable its own non-empty `EURange`, otherwise the nearest declaration's non-empty one. Verified by unit tests for "Own range" and "Range of the declaration", and by extending the owl2instances case of 4.4 with an instance that has no range of its own.
+- [x] 6.1 In owl2instances, give an instance variable its own non-empty `EURange`, otherwise the nearest declaration's non-empty one. Verified by unit tests for "Own range" and "Range of the declaration", and by extending the owl2instances case of 4.4 with an instance that has no range of its own.
 
 ## 7. Verification on the platform
 
