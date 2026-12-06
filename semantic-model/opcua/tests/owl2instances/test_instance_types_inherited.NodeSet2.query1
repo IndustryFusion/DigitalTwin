@@ -1,0 +1,10 @@
+ask where {
+  # the types without a shape of their own are classes with their supertypes
+  test:S2Type a owl:Class ;
+      rdfs:subClassOf test:SType .
+  test:XType a owl:Class ;
+      rdfs:subClassOf test:PType .
+  test:PType rdfs:subClassOf test:RType .
+  # the rule Q2Type keeps keeps its domain
+  test:hasExtra rdfs:domain test:Q2Type .
+}

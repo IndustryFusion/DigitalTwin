@@ -25,6 +25,10 @@
 #   and lacks Count: UnitType's shape raises the alert.
 # - test_instance_types_order.NodeSet2 has types whose rules depend on other types' scans; shacl2flink has to compile
 #   their shapes and raise the alerts for UType's missing child and MType's missing variable.
+# - test_instance_types_inherited.NodeSet2 has a child of S2Type, a subtype without members of SType, which conforms
+#   to SType's shape only with its inherited placeholder, mandatory object and unit, and an organized object of XType
+#   whose supertype's shape holds no rule, and a chain whose supertype's shape is removed after X2Type counted on
+#   it; the only alerts are X's missing Need and Q2's missing Extra (exact alert list).
 # Expects core.ttl from test.bash in this directory, sqlite3 with the pcre2 extension, and shacl2flink's
 # requirements installed. shacl2flink pins other rdflib versions than the opcua tools; SHACL2FLINK_PYTHON names the
 # Python that has them (default python3), as the Build workflow sets it.
@@ -45,6 +49,7 @@ ENTITY_2003=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k
 ENTITY_2006=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAwNg
 ENTITY_2007=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAwNw
 ENTITY_2020=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAyMA
+ENTITY_2030=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjAzMA
 ENTITY_2040=urn:uaentity:c3Z1PXVybjp0ZXN0OnNlcnZlcjtuc3U9aHR0cDovL215LnRlc3QvO2k9MjA0MA
 
 if [ ! -f core.ttl ]; then
@@ -52,7 +57,7 @@ if [ ! -f core.ttl ]; then
         -o core.ttl
 fi
 
-# run_case <nodeset> <description> <expected alert>...
+# run_case <nodeset> <description> <expected alert>...; with EXACT=true, no other alert may be raised
 run_case() {
     local nodeset=$1
     local description=$2
@@ -99,6 +104,10 @@ run_case() {
                 exit 1
             fi
         done
+        if [ "${EXACT}" = "true" ] && [ "$(wc -l < alerts.txt)" -ne "$#" ]; then
+            echo "Expected exactly $# alert(s)"
+            exit 1
+        fi
     )
     echo "e2e: ${description}"
     rm -rf "$WORKDIR"
@@ -115,3 +124,7 @@ run_case test_instance_types.NodeSet2 \
 run_case test_instance_types_order.NodeSet2 "violations of types scanned in any order are alerted" \
     "'${ENTITY_2020}','CountConstraintComponent(${TESTURI}hasTc)'" \
     "'${ENTITY_2040}','CountConstraintComponent(${TESTURI}hasNeed)'"
+EXACT=true run_case test_instance_types_inherited.NodeSet2 \
+    "a subtype without a shape of its own conforms with its inherited members; the removed supertype shape is no gap" \
+    "'${ENTITY_2020}','CountConstraintComponent(${TESTURI}hasNeed)'" \
+    "'${ENTITY_2030}','CountConstraintComponent(${TESTURI}hasExtra)'"

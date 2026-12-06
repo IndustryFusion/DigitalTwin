@@ -1,0 +1,24 @@
+PREFIX sh: <http://www.w3.org/ns/shacl#>
+PREFIX test: <http://my.test/>
+PREFIX ngsi-ld: <https://uri.etsi.org/ngsi-ld/>
+# S2Type adds no member to SType: no shape of its own; SType's shape holds the placeholder, the mandatory Box and the
+# unit of Temp. PType's shape holds no rule and is removed, so XType, whose chain up to RType defines a member, gets a
+# shape of its own; RType's shape requires Need. P2Type's only rule repeats RType's and its shape is removed; X2Type,
+# which counted on it, is scanned after the finalisation, and Q2Type keeps its rule in the second finalisation. No
+# rule refers to a node shape that does not exist.
+ask where {
+  ?s sh:targetClass test:SType ;
+      sh:property [ sh:path test:has%3CItem%3E ] ;
+      sh:property [ sh:path test:hasBox ; sh:minCount 1 ] ;
+      sh:property [ sh:path test:hasTemp ; sh:property [ sh:path ngsi-ld:unitCode ; sh:in ( "KEL" ) ] ] .
+  FILTER NOT EXISTS { ?s2 sh:targetClass test:S2Type }
+  FILTER NOT EXISTS { ?p sh:targetClass test:PType }
+  ?x sh:targetClass test:XType .
+  ?r sh:targetClass test:RType ;
+      sh:property [ sh:path test:hasNeed ; sh:minCount 1 ] .
+  FILTER NOT EXISTS { ?p2 sh:targetClass test:P2Type }
+  ?x2 sh:targetClass test:X2Type .
+  ?q2 sh:targetClass test:Q2Type ;
+      sh:property [ sh:path test:hasExtra ; sh:minCount 1 ] .
+  FILTER NOT EXISTS { ?rule sh:node ?missing . FILTER NOT EXISTS { ?missing a sh:NodeShape } }
+}

@@ -73,6 +73,7 @@ TESTNODESETS=(
     test_declaration_types.NodeSet2,${TESTURI}AlphaType,,,,UNCOVERED_INSTANCE_TERMS
     test_instance_types.NodeSet2,${TESTURI}AlphaType,,,,UNCOVERED_INSTANCE_TERMS
     test_instance_types_order.NodeSet2,${TESTURI}AlphaType,,,,UNCOVERED_INSTANCE_TERMS
+    test_instance_types_inherited.NodeSet2,${TESTURI}AlphaType,,,,UNCOVERED_INSTANCE_TERMS
     )
 CLEANGRAPH=cleangraph.py
 TYPEURI=http://example.org/MinimalNodeset

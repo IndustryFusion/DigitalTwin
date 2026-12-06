@@ -318,14 +318,55 @@ def scan_instance_types(rootentities):
     """
     found = coverage.instance_object_types(g, rdfutils, rootentities, ignored_hierarchical_references,
                                            ignored_references)
-    for objtype in coverage.shape_order(g, rdfutils, found, ignored_hierarchical_references,
-                                        ignored_references):
-        shaped_types = set(shaclg.get_graph().objects(None, SH.targetClass))
+    ordered = coverage.shape_order(g, rdfutils, found, ignored_hierarchical_references, ignored_references)
+    scan_uncovered_instance_types(ordered, lasting_shaped_types())
+    return ordered
+
+
+def lasting_shaped_types():
+    """The types whose node shapes outlast finalize_type_shapes: the types scanned as types (of members, roots or
+    instance nodes), and superclasses whose shapes hold rules of their own. The shape of a superclass that only
+    lies between other shapes is removed at the end, so it covers no type of the instances."""
+    return {targetclass for targetclass in shaclg.get_graph().objects(None, SH.targetClass)
+            if targetclass in direct_types or shaclg.type_has_own_rules(targetclass)}
+
+
+def scan_uncovered_instance_types(ordered, shaped_types):
+    """Scan the types of `ordered` (types of the instance nodes) that need a shape of their own; record for every
+    other one its supertype chain, so that the entity pass finds the inherited members (placeholders, modelling
+    rules, units) in the shapes of its supertypes, as for a scanned type. Returns whether a type was scanned."""
+    scanned = False
+    for objtype in ordered:
         if coverage.needs_own_shape(g, rdfutils, objtype, shaped_types, ignored_hierarchical_references,
                                     ignored_references):
             logger.debug(f"Scanning type of instance nodes: {objtype}")
             typenode = next(g.subjects(UARDF['definesType'], objtype))
             scan_type(typenode, objtype)
+            scanned = True
+            shaped_types = lasting_shaped_types()
+        else:
+            register_supertype_chain(objtype)
+    return scanned
+
+
+def register_supertype_chain(objtype):
+    """Record the supertypes of a type without a shape of its own as the classes whose shapes hold its members,
+    up to the first scanned type (as a type or as a superclass): its scan has recorded its superclasses."""
+    chain = coverage.supertype_chain(g, objtype)
+    for subtype, supertype in zip(chain, chain[1:]):
+        if subtype in shaclg.superclasses or subtype in direct_types or subtype in scanned_superclasses:
+            break
+        shaclg.add_superclass(subtype, supertype)
+
+
+def finalize_instance_type_shapes(ordered):
+    """Finalize the type shapes; a type of the instances which counted on a shape that the finalisation removed
+    is scanned then, and the shapes are finalized again."""
+    finalize_type_shapes()
+    for _ in range(len(ordered) + 1):
+        if not scan_uncovered_instance_types(ordered, lasting_shaped_types()):
+            return
+        finalize_type_shapes()
 
 
 def attribute_iri(key):
@@ -481,7 +522,10 @@ def finalize_type_shapes():
             path = next(shaclg.shaclg.objects(property, SH.path), None)
             overridden = None
             for superclass in superclasses:
-                overridden = shaclg.get_property_from_shape(shaclg.get_shape(superclass), path)
+                supershape = shaclg.get_shape(superclass)
+                if supershape is None:  # removed by an earlier finalisation: it holds no declaration
+                    continue
+                overridden = shaclg.get_property_from_shape(supershape, path)
                 if overridden is not None:
                     break
             if overridden is None:
@@ -1227,9 +1271,10 @@ Machinery Folder was found in instance ontology.")
             sys.exit(1)
     else:
         rootentities = [rootentity]
-    scan_instance_types(rootentities)
+    ordered_instance_types = scan_instance_types(rootentities)
     check_unit_redeclarations()
-    finalize_type_shapes()
+    finalize_instance_type_shapes(ordered_instance_types)
+    check_unit_redeclarations()  # also for the types scanned after the finalisation
     report_deep_additions()
     if shaclname is not None:
         shaclg.serialize(destination=shaclname)

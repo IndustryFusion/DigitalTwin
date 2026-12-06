@@ -884,7 +884,11 @@ or placeholders or both. Will try to guess the right value, but this can go wron
         return next(self.shaclg.objects(shapenode, SH.targetClass), None)
 
     def get_property_from_shape(self, shape, propertypath):
+        """The property shape of `shape` with path `propertypath`, or None (also without a shape: None as subject
+        would match the properties of every shape)."""
         result = None
+        if shape is None:
+            return None
         properties = self.shaclg.objects(shape, SH.property)
         for property in properties:
             path = next(self.shaclg.objects(property, SH.path))
