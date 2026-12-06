@@ -1,0 +1,15 @@
+[
+  {
+    "id": "urn:ex:empty",
+    "type": "opcua:BaseObjectType",
+    "ex:hasTemperature": {
+      "type": "Property",
+      "value": 5000.0,
+      "opcua:hasEURange": {
+        "type": "JsonProperty",
+        "json": {}
+      }
+    },
+    "@context": "https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld"
+  }
+]

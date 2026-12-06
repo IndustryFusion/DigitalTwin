@@ -64,6 +64,12 @@ CLASS_TYPE=${E2E}/E2EClassMachine
 STATE_ID_PROP=${E2E}/hasE2EStateId
 NODE_EXECUTING=${E2E}/e2e_node_EXECUTING
 NODE_UNRELATED=${E2E}/e2e_node_UNRELATED
+# The text of an alert and deactivated shapes (gh-1300-opcua-rulesets).
+LIST_TYPE=${E2E}/E2EListMachine
+HOT_A_PROP=${E2E}/hasE2EHotA
+HOT_B_PROP=${E2E}/hasE2EHotB
+LIST_EVENT="SPARQLConstraintComponent(E2EQueryListShape)"
+LIST_TEXT="${HOT_A_PROP} too high; ${HOT_B_PROP} too high"
 
 ALERTS_OUT=/tmp/SHACL_FLINK_ALERTS
 TRIGGER_ERR=/tmp/SHACL_FLINK_TRIGGER_ERR
@@ -95,6 +101,8 @@ TEST_NODE_PH_OWNER="urn:e2e-flink-node-ph-owner:${RUN_ID}"
 TEST_NODE_PH_PART="urn:e2e-flink-node-ph-part:${RUN_ID}"
 TEST_CLASS_SUB="urn:e2e-flink-class-sub:${RUN_ID}"
 TEST_CLASS_BAD="urn:e2e-flink-class-bad:${RUN_ID}"
+TEST_LIST="urn:e2e-flink-list:${RUN_ID}"
+TEST_DEACTIVATED="urn:e2e-flink-deactivated:${RUN_ID}"
 # A fixed instant in the past, standing in for an ngsi-ld:observedAt. Records
 # carrying it are older than everything else on the topic, which is the whole
 # point: it cannot win on time and must win on arrival order.
@@ -1065,5 +1073,81 @@ else:
     stop_alert_capture
     run grep -c "${TEST_UNKNOWN}" ${ALERTS_OUT}
     echo "# alerts for unconstrained entity: ${output}" >&3
+    [ "${output}" = "0" ]
+}
+
+# The records of one alert of a resource, in order: "ALERT <text>" for a
+# value, "CLEAR" for a tombstone. The key and the value are split at the first
+# ";" only: the text of a list holds "; " itself.
+alert_records() {
+    local resource=$1 fragment=$2
+    awk -v r="${resource}" -v f="${fragment}" '{
+            cut = index($0, ";"); key = substr($0, 1, cut - 1); value = substr($0, cut + 1)
+            if (!(index(key, r) && index(key, f))) next
+            if (value == "") { print "CLEAR"; next }
+            if (match(value, /"text":"[^"]*"/)) print "ALERT " substr(value, RSTART + 8, RLENGTH - 9)
+            else print "ALERT"
+        }' "${ALERTS_OUT}" 2>/dev/null
+}
+
+@test "an alert lists every solution, and a value that keeps the solutions keeps its text" {
+    # shacl2flink/sparql-expressions, "Two solutions" and "A solution changes"
+    # (gh-1300): the text is the sorted messages of all solutions. A change of
+    # a value behind a solution that keeps it may change neither the text nor
+    # retract the alert: every alert record after it carries the same text.
+    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EQueryListShape (LADDER_REFUSED_E2E)"
+    start_alert_capture
+    publish_entity "${TEST_LIST}" "${LIST_TYPE}"
+    publish_property "${TEST_LIST}" "${HOT_B_PROP}" 120
+    publish_property "${TEST_LIST}" "${HOT_A_PROP}" 150
+    local waited=0
+    until [ "$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -1)" = "ALERT ${LIST_TEXT}" ]; do
+        sleep 3
+        waited=$((waited + 3))
+        if [ "${waited}" -ge 180 ]; then
+            echo "# no alert text \"${LIST_TEXT}\"; records:" >&3
+            alert_records "${TEST_LIST}" "${LIST_EVENT}" | sed 's/^/#   /' >&3
+            dump_entity_records "${TEST_LIST}"
+            return 1
+        fi
+    done
+    local before after other
+    before=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | wc -l)
+    # Both solutions remain: hasE2EHotA stays above 100.
+    publish_property "${TEST_LIST}" "${HOT_A_PROP}" 160
+    sleep 30
+    stop_alert_capture
+    after=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | wc -l)
+    echo "# records of the alert: ${before} before the change, ${after} after it" >&3
+    other=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -n +"$((before + 1))" \
+        | grep -F -x -v -c "ALERT ${LIST_TEXT}" || true)
+    if [ "${other}" != "0" ]; then
+        alert_records "${TEST_LIST}" "${LIST_EVENT}" | sed 's/^/#   /' >&3
+    fi
+    [ "${other}" = "0" ]
+    [ "$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -1)" = "ALERT ${LIST_TEXT}" ]
+}
+
+@test "a deactivated constraint raises no alert" {
+    # shacl2flink/sparql-expressions, "A deactivated constraint" (gh-1300),
+    # with either method: E2EDeactivatedShape would alert on every
+    # E2EListMachine with hasE2EHotA. E2EQueryListConstantShape alerts on the
+    # same entity, with its constant message, which shows the entity was judged.
+    start_alert_capture
+    publish_entity "${TEST_DEACTIVATED}" "${LIST_TYPE}"
+    publish_property "${TEST_DEACTIVATED}" "${HOT_A_PROP}" 150
+    run wait_for_alert "${TEST_DEACTIVATED}" "SPARQLConstraintComponent(E2EQueryListConstantShape)" 180
+    if [ "$status" -ne 0 ]; then
+        echo "# the entity was not judged; captured:" >&3
+        grep "${TEST_DEACTIVATED}" ${ALERTS_OUT} >&3 || echo "# (none)" >&3
+        dump_entity_records "${TEST_DEACTIVATED}"
+    fi
+    [ "$status" -eq 0 ]
+    sleep 15
+    stop_alert_capture
+    [ "$(alert_records "${TEST_DEACTIVATED}" "SPARQLConstraintComponent(E2EQueryListConstantShape)" | tail -1)" \
+        = "ALERT Too high" ]
+    run grep -c -F "E2EDeactivated" ${ALERTS_OUT}
+    echo "# records of deactivated shapes: ${output}" >&3
     [ "${output}" = "0" ]
 }

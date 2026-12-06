@@ -57,7 +57,7 @@ AGGREGATE_HORIZON ?=
 AGGREGATE_VERSIONS ?=
 # The shapes of tests/e2e-kms that SPARQL_ENGINE=ladder refuses: its end-to-end
 # run deploys the KMS without them (tests/e2e-kms/without_shapes.py).
-LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape E2EQuerySubclassStarShape
+LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape E2EQuerySubclassStarShape E2EQueryListShape E2EEURangeShape
 COMMON_CONFIG_FILE = ../../helm/common.yaml
 ENVIRONMENT_CONFIG_FILE = ../../helm/environment/default.yaml
 FUSEKI_HOSTNAME = $$(cat $(ENVIRONMENT_CONFIG_FILE) | yq '.fuseki.externalHostname')
@@ -209,6 +209,16 @@ test-pyshacl-compare:
 test-opcua-shapes:
 	@echo Compile the shapes emitted by the opcua generator
 	cd tests/opcua-shapes && bash test.sh
+
+
+# The core rule set in a generated OPC UA package (openspec gh-1300-opcua-rulesets): the package opcua's
+# `make kms-eurange-package` writes raises the EURange alert, and an override in a package that uses it switches
+# the rule off alone. Needs the SemForge SDK; the opcua-kms-packages CI job runs it.
+EURANGE_PACKAGE ?= ../kms/opcua-pumps-eurange
+
+test-opcua-rulesets:
+	@echo The core rule set in a generated OPC UA package
+	SEMFORGE="$(SEMFORGE)" SQLITE3="$(SQLITE3)" bash tests/rulesets/test.sh "$(EURANGE_PACKAGE)"
 
 
 disable-strimzi:

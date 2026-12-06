@@ -416,6 +416,22 @@ jobs:
         source $CONDA/bin/activate
         conda activate py310
         cd semantic-model/SemForge-SDK && make setup
+    # The prepared rule sets (openspec gh-1300-opcua-rulesets): their check,
+    # with the version compared to the rule sets of the base branch on a pull
+    # request and to the commit before on any other event, and every rule set
+    # packed.
+    - name: Check and pack the OPC UA rule sets
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        if [ -n "$BASE_REF" ]; then
+          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          base="origin/$BASE_REF"
+        else
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          base="HEAD~1"
+        fi
+        cd semantic-model/opcua && make rulesets-check RULESETS_BASE="$base"
     - name: Generate and verify the OPC UA KMS packages
       run: |
         source $CONDA/bin/activate
@@ -432,3 +448,24 @@ jobs:
           sleep 300
         done
         make kms-packages-check
+        # The scenarios of owl2kms.py that assemble rule sets need the SDK,
+        # which the opcua-tools job does not install.
+        SEMFORGE="$PWD/../SemForge-SDK/venv/bin/semforge" python3 -m pytest -q -p no:cacheprovider tests/test_rulesets.py
+    - name: Install sqlite3 with the PCRE extension
+      run: bash .github/scripts/install-sqlite-pcre.sh
+    # The generated EURange pump package through shacl2flink and SQLite: the
+    # alert is raised, and switched off by an override. shacl2flink needs
+    # other versions of rdflib and pyshacl than the opcua tools: an
+    # environment of its own.
+    - name: Run the core rule set through shacl2flink
+      timeout-minutes: 45
+      run: |
+        source $CONDA/bin/activate
+        conda create --name s2f python=3.10 -y
+        conda activate s2f
+        cd semantic-model/shacl2flink && make setup
+        # The system sqlite3 (3.45, with the PCRE extension): the s2f
+        # environment's own (3.54) took 27 minutes for the 42 MB rdf.sqlite,
+        # which the system one loads in seconds.
+        make test-opcua-rulesets SEMFORGE="$GITHUB_WORKSPACE/semantic-model/SemForge-SDK/venv/bin/semforge" \
+          SQLITE3=/usr/bin/sqlite3

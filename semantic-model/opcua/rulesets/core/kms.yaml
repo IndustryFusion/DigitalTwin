@@ -1,0 +1,31 @@
+# uarules-core: the prepared rule set of the OPC UA core specification
+# (openspec change gh-1300-opcua-rulesets). Hand-written SPARQL rules that
+# implement what the specification states in prose; owl2kms.py holds it in
+# every package whose knowledge contains the core ontology (catalog.yaml).
+#
+# Versioned by what its rules decide: MAJOR when a rule's query, target or
+# severity changes or a rule is removed, MINOR when a rule is added, PATCH
+# when only texts change. Keep catalog.yaml's version equal to this one.
+name: uarules-core
+version: 1.0.0
+format: 1
+
+context:
+  local: context.jsonld
+  published: https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld
+
+namespaces:
+  opcua: http://opcfoundation.org/UA/
+  uarules: https://industry-fusion.com/rulesets/core/
+  ex: https://industry-fusion.com/rulesets/core/examples/
+  ifn: https://industry-fusion.com/functions/v0.9/
+  ngsild: https://uri.etsi.org/ngsi-ld/
+
+# The NGSI-LD vocabulary, inside the package (a copy of
+# semantic-model/ontology/ngsild.ttl).
+ngsild:
+  source: vocabulary/ngsild.ttl
+
+# Every rule fires in an example and holds in another.
+tests:
+  coverage: 100

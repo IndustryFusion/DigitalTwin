@@ -23,11 +23,22 @@ The knowledge becomes a directory holding the owl:imports closure of the given
 files, one file per ontology, so the type system travels with the package. The
 package holds the model only, no examples: it is a draft. Check it with
 `semforge verify <package>`.
+
+The package holds the rule set of every companion specification it contains
+(rulesets/catalog.yaml), assembled with the SemForge SDK: shacl/ and
+knowledge/ then hold one file per owner, and kms.yaml names the rule sets
+under assembledFrom. `--rulesets none` writes the package without them, and
+without the SDK. The package's version stays yours: a package rebuilt with
+other rule sets needs another version, and a MAJOR one when a rule set it
+holds changed its MAJOR version or is no longer held.
 """
 
 import argparse
+import functools
+import os
 import sys
 
+from lib import rulesets
 from lib.kms_package import DEFAULT_NGSILD, EXCLUDED, PackagingError, build_package
 
 DEFAULT_CONTEXT_URL = 'https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld'
@@ -54,18 +65,41 @@ def parse_args(args=sys.argv[1:]):
                         help='Imports neither copied nor followed: url/path prefixes, or *suffix. '
                              'Default: the W3C vocabularies and */ngsild.ttl.')
     parser.add_argument('-o', '--output', required=True, help='The package directory to create.')
+    parser.add_argument('--rulesets', default=rulesets.ALL,
+                        help='The rule sets to hold: all (default) of the specifications the package contains, '
+                             'none, or a comma-separated list of abbreviations of rulesets/catalog.yaml.')
+    parser.add_argument('--catalog', default=rulesets.CATALOG, help='The rule-set catalogue.')
+    parser.add_argument('--semforge', default=os.environ.get('SEMFORGE', 'semforge'),
+                        help='The semforge command line that assembles the rule sets (default: $SEMFORGE '
+                             'or semforge).')
     return parser.parse_args(args)
 
 
 def main(args):
+    build = functools.partial(build_package, knowledge=args.knowledge, shacl=args.shacl,
+                              instances=args.model, context=args.context, published=args.context_url,
+                              name=args.name, version=args.version, ngsild=args.ngsild,
+                              exclude=tuple(args.exclude))
     try:
-        written = build_package(args.output, args.knowledge, args.shacl, args.model, args.context,
-                                args.context_url, name=args.name, version=args.version,
-                                ngsild=args.ngsild, exclude=tuple(args.exclude))
+        if args.rulesets.strip() == rulesets.NONE:
+            build(args.output)
+            held = None
+        else:
+            catalog = rulesets.load_catalog(args.catalog)
+            choice = rulesets.parse_choice(args.rulesets, catalog)
+            held = rulesets.build_with_rulesets(build, args.output, args.knowledge, args.name, choice,
+                                                catalog, args.semforge)
     except PackagingError as exc:
         print(f'owl2kms.py: {exc}', file=sys.stderr)
         return 1
-    print(f'Wrote {len(written)} file(s) into {args.output}')
+    if held is not None:
+        for warning in held.warnings:
+            print(f'owl2kms.py: warning: {warning}', file=sys.stderr)
+        for note in held.notes:
+            print(f'Note: {note}')
+        names = ', '.join(h.entry.describe() for h in held.held)
+        print(f'Rule sets held: {names or "none"}')
+    print(f'Wrote {args.name} {args.version} into {args.output}')
     return 0
 
 

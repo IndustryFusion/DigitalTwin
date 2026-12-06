@@ -1,0 +1,3 @@
+[
+{"@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld", "id": "urn:ex:above", "type": "http://opcfoundation.org/UA/BaseObjectType", "https://industry-fusion.com/rulesets/core/examples/hasTemperature": {"type": "Property", "value": 300.0, "http://opcfoundation.org/UA/hasEURange": {"type": "JsonProperty", "json": {"xsd:TypeId": {"xsd:Identifier": "i=884"}, "xsd:Body": {"xsd:Range": {"xsd:Low": 0.0, "xsd:High": 400.0}}}}}}
+]

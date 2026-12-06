@@ -886,3 +886,94 @@ def test_a_deleted_file_assembles_again(plant, tmp_path):
             assert handle.read() != before
     finally:
         shutil.rmtree(first, ignore_errors=True)
+
+
+# -- rules added and removed, and what a component was assembled from ---------
+
+INSTRUMENT_RANGE = """
+iffBaseShacl:InstrumentRange a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:Filter ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "never" ;
+        sh:select "SELECT $this WHERE { FILTER(false) }" ] .
+"""
+
+
+def _without_state_value(text):
+    start = text.index('iffBaseShacl:StateValueShape a sh:NodeShape')
+    end = text.index('iffBaseShacl:TimestampCartridgeFromRulesShape a sh:NodeShape', start)
+    return text[:start] + text[end:]
+
+
+def _assembled(tree, parts):
+    """Write `assembledFrom` with the components `parts` ({name: version})."""
+    with open(os.path.join(tree, 'kms.yaml'), 'a', encoding='utf-8') as handle:
+        handle.write('assembledFrom:\n  components:\n')
+        for name, version in parts.items():
+            handle.write(f'    - name: {name}\n      version: {version}\n'
+                         f'      digest: sha256:{"0" * 64}\n')
+    return tree
+
+
+def test_an_update_names_the_rules_it_adds_and_removes(plant, tmp_path):
+    tree = _copy_example(str(tmp_path / 'rules'), '1.1.0',
+                         lambda text: _without_state_value(text) + INSTRUMENT_RANGE)
+    archive = pack(tree, output=str(tmp_path / 'example-rules-1.1.0.kms.zip'))
+    report = ops.update(plant, 'example', archive.path, force=True)
+    assert report.applied
+    assert report.added_rules == ['iffBaseShacl:InstrumentRange']
+    assert report.removed_rules == ['iffBaseShacl:StateValueShape']
+    # Rules alone refuse nothing.
+    assert not report.refused
+
+
+def test_the_cli_says_added_rules_may_raise_alerts(plant, tmp_path):
+    from click.testing import CliRunner
+    from semforge.cli.main import cli
+
+    tree = _copy_example(str(tmp_path / 'rules'), '1.0.1', lambda text: text + INSTRUMENT_RANGE)
+    archive = pack(tree, output=str(tmp_path / 'example-rules-1.0.1.kms.zip'))
+    result = CliRunner().invoke(cli, ['component', 'update', 'example', archive.path,
+                                      '--in', plant, '--force'])
+    assert '1 rule(s) added -- the update may raise alerts of them' in result.output
+    assert 'iffBaseShacl:InstrumentRange' in result.output
+
+
+def _assembled_plant(tmp_path, parts):
+    first = _assembled(_copy_example(str(tmp_path / 'held')), parts)
+    archive = pack(first, output=str(tmp_path / 'example-held-1.0.0.kms.zip'))
+    root = str(tmp_path / 'consumer')
+    ops.add(root, archive.path)
+    return root
+
+
+def _assembled_version(tmp_path, version, parts):
+    tree = _assembled(_copy_example(str(tmp_path / f'new-{version}'), version), parts)
+    return pack(tree, output=str(tmp_path / f'example-new-{version}.kms.zip')).path
+
+
+def test_a_rule_sets_major_version_inside_a_minor_update_is_refused(tmp_path):
+    root = _assembled_plant(tmp_path, {'uarules-core': '1.1.0'})
+    report = ops.update(root, 'example', _assembled_version(tmp_path, '1.1.0',
+                                                            {'uarules-core': '2.0.0'}))
+    assert not report.applied
+    assert 'uarules-core 1.1.0 -> 2.0.0' in report.refused
+    assert 'needs a new major version of example' in report.refused
+    assert comp.declared(root)[0][0].version == '1.0.0'
+    gone = ops.update(root, 'example', _assembled_version(tmp_path, '1.2.0', {}))
+    assert 'uarules-core is no longer in it' in gone.refused and not gone.applied
+
+
+def test_a_rule_sets_minor_version_is_taken(tmp_path):
+    root = _assembled_plant(tmp_path, {'uarules-core': '1.1.0'})
+    report = ops.update(root, 'example', _assembled_version(tmp_path, '1.1.0',
+                                                            {'uarules-core': '1.2.0'}))
+    assert report.applied and not report.refused
+    assert comp.declared(root)[0][0].version == '1.1.0'
+
+
+def test_a_switch_takes_a_rule_sets_major_version(tmp_path):
+    root = _assembled_plant(tmp_path, {'uarules-core': '1.1.0'})
+    report = ops.switch(root, 'example', _assembled_version(tmp_path, '2.0.0',
+                                                            {'uarules-core': '2.0.0'}))
+    assert report.applied and comp.declared(root)[0][0].version == '2.0.0'
