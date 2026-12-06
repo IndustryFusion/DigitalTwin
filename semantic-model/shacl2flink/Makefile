@@ -218,7 +218,7 @@ EURANGE_PACKAGE ?= ../kms/opcua-pumps-eurange
 
 test-opcua-rulesets:
 	@echo The core rule set in a generated OPC UA package
-	SEMFORGE="$(SEMFORGE)" bash tests/rulesets/test.sh "$(EURANGE_PACKAGE)"
+	SEMFORGE="$(SEMFORGE)" SQLITE3="$(SQLITE3)" bash tests/rulesets/test.sh "$(EURANGE_PACKAGE)"
 
 
 disable-strimzi:

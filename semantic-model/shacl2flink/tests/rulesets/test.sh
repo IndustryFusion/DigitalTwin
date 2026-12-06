@@ -36,6 +36,8 @@
 
 set -euo pipefail
 SEMFORGE=${SEMFORGE:-semforge}
+# The sqlite3 to run: the Build passes the system one, as the conda environment brings a much slower one.
+SQLITE3=${SQLITE3:-sqlite3}
 [ $# -eq 1 ] || { echo "usage: $0 <generated package>" >&2; exit 2; }
 package=$(cd "$1" && pwd)
 work=$(mktemp -d)
@@ -61,16 +63,16 @@ alerts() {
         # A throwaway database: one transaction, no journal, no sync.
         { echo 'PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN;'
           cat "output/$table.sqlite"
-          echo 'COMMIT;'; } | sqlite3 "$db" > /dev/null
+          echo 'COMMIT;'; } | "$SQLITE3" "$db" > /dev/null
         phase "loaded $table.sqlite in $((SECONDS - start)) s"
     done
     start=$SECONDS
     echo "select resource, event, severity, text from alerts_bulk_view where severity <> 'ok';" \
-        | sqlite3 -quote -noheader "$db" | LC_ALL=C sort
+        | "$SQLITE3" -quote -noheader "$db" | LC_ALL=C sort
     phase "read the alerts in $((SECONDS - start)) s"
 }
 
-phase "sqlite3 is $(command -v sqlite3), $(sqlite3 --version | cut -d' ' -f1)"
+phase "sqlite3 is $(command -v "$SQLITE3"), $("$SQLITE3" --version | cut -d' ' -f1)"
 for consumer in with without; do
     $SEMFORGE component add "$package" --to "$work/$consumer" >&2
 done
