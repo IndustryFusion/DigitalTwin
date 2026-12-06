@@ -219,6 +219,16 @@ eurange_json() {
     printf '"%s/%s":{"type":"Property","value":%s,"%s":{"type":"JsonProperty","json":{"xsd:Body":{"xsd:Range":%s}}}}' \
         "${E2E}" "${prop}" "${value}" "${EURANGE_PROP}" "${range}"
 }
+# A new value of an attribute with its range: posting the value alone would
+# replace the attribute instance and drop the sub-attribute.
+set_eurange_value() {
+    local id=$1 prop=$2 value=$3 range=$4
+    printf '{"@context":"%s",%s}' "${CONTEXT}" "$(eurange_json "${prop}" "${value}" "${range}")" \
+        | curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $(get_token)" \
+            -H 'Content-Type: application/ld+json' \
+            --data-binary @- "${NGSILD_URL}/entities/${id}/attrs"
+}
 # The deactivated rule (gh-1300): E2EListMachineShape forbids what it would write.
 LIST_TYPE=${E2E}/E2EListMachine
 # The text E2EQueryMessageShape builds with CONCAT and STR (#1111): name|text.
@@ -912,6 +922,22 @@ bare_event() {
         return 1
     }
     assert_no_alert "${inside}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+    # A new value still out of range (opcua/rulesets): the text names no value,
+    # so it stays as it is, and the alert stays open.
+    code=$(set_eurange_value "${out}" hasE2ETemperature 450 '{"xsd:Low":0.0,"xsd:High":400.0}')
+    [ "${code}" = "204" ] || { echo "# update to 450 -> HTTP ${code}" >&3; return 1; }
+    sleep $((POLL * 4))
+    alert_texts_for "${out}" | grep -F -x -q "${SPARQL_CONSTRAINT}(E2EEURangeShape): ${text}" || {
+        echo "# the text changed with the value; open now:" >&3
+        alert_texts_for "${out}" | sed 's/^/#   /' >&3
+        return 1
+    }
+    # Back in range: the alert is cleared.
+    code=$(set_eurange_value "${out}" hasE2ETemperature 300 '{"xsd:Low":0.0,"xsd:High":400.0}')
+    [ "${code}" = "204" ] || { echo "# update to 300 -> HTTP ${code}" >&3; return 1; }
+    code=$(set_eurange_value "${out}" hasE2EPressure 5 '{"xsd:High":10}')
+    [ "${code}" = "204" ] || { echo "# update to 5 -> HTTP ${code}" >&3; return 1; }
+    assert_no_alert "${out}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
 }
 
 @test "a deactivated rule constructs nothing, through scorpio and the bridge" {

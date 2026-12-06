@@ -211,6 +211,16 @@ test-opcua-shapes:
 	cd tests/opcua-shapes && bash test.sh
 
 
+# The core rule set in a generated OPC UA package (openspec gh-1300-opcua-rulesets): the package opcua's
+# `make kms-eurange-package` writes raises the EURange alert, and an override in a package that uses it switches
+# the rule off alone. Needs the SemForge SDK; the opcua-kms-packages CI job runs it.
+EURANGE_PACKAGE ?= ../kms/opcua-pumps-eurange
+
+test-opcua-rulesets:
+	@echo The core rule set in a generated OPC UA package
+	SEMFORGE="$(SEMFORGE)" bash tests/rulesets/test.sh "$(EURANGE_PACKAGE)"
+
+
 disable-strimzi:
 	kubectl -n $(NAMESPACE) scale deployment -l "strimzi.io/name=my-cluster-entity-operator" --replicas=0
 

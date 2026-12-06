@@ -1,0 +1,20 @@
+{
+    "@context": [
+        {
+            "ngsi-ld": {"@id": "https://uri.etsi.org/ngsi-ld/", "@prefix": true},
+            "base": {"@id": "http://example.com/base/", "@prefix": true},
+            "opcua": {"@id": "http://opcfoundation.org/UA/", "@prefix": true},
+            "uarules": {"@id": "https://industry-fusion.com/rulesets/core/", "@prefix": true},
+            "ex": {"@id": "https://industry-fusion.com/rulesets/core/examples/", "@prefix": true},
+            "sh": {"@id": "http://www.w3.org/ns/shacl#", "@prefix": true},
+            "rdfs": {"@id": "http://www.w3.org/2000/01/rdf-schema#", "@prefix": true},
+            "xsd": {"@id": "http://www.w3.org/2001/XMLSchema#", "@prefix": true},
+            "id": "@id",
+            "type": "@type",
+            "value": "ngsi-ld:hasValue",
+            "json": {"@id": "ngsi-ld:hasJSON", "@type": "@json"},
+            "Property": "ngsi-ld:Property",
+            "JsonProperty": "ngsi-ld:JsonProperty"
+        }
+    ]
+}
