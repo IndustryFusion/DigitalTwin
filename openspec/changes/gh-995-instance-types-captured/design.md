@@ -65,7 +65,11 @@ non-hierarchical reference, or an interface. Otherwise the supertype's shape alr
 `rdfs:subClassOf`, and a shape of its own would hold no rule, because a type shape holds only the type's own
 declarations (`opcua/type-shapes`). Types with members of their own
 are scanned first: they get a shape in any case, and their scans may give further types one. The types without are
-decided after them, supertypes first, so the shape that may cover such a type exists by then. If no type of the chain
+decided after them, supertypes first, so the shape that may cover such a type exists by then. Only a shape that
+outlasts the finalisation of the type shapes covers a type: the shape of a supertype that holds no rule of its own is
+removed at the end, so a type that counted on one is scanned after the finalisation, and the shapes are finalized
+again. A type without a shape of its own records its supertypes as the classes whose shapes hold its members, as a
+scanned type does, so that the entity pass finds its inherited placeholders, modelling rules and units. If no type of the chain
 defines a member (plain `BaseObjectType` objects), there is no rule to check and the pre-pass writes no shape; the
 type pass's own shapes are unchanged by this.
 
@@ -78,9 +82,8 @@ Alternatives:
   such a type would get the default `datasetId` and no path match, and a second entity pass would be needed. Rejected.
 - *No shape for any type whose members give no rule*, decided by the scan's result or by repeating its conditions.
   Other members than Methods can give no rule (an object of a type without rules, a placeholder variable without a
-  value constraint, a reference to a variable). Removing a scanned shape again means undoing the state of the scans,
-  and the entity pass looks members up in the shape of the exact type, so a type without its shape would no longer
-  find its supertype's placeholders. Such a type keeps its shape; as a type shape holds only the type's own
+  value constraint, a reference to a variable). Removing a scanned shape again means undoing the state of the scans.
+  Such a type keeps its shape; as a type shape holds only the type's own
   declarations, it repeats no inherited rule. Rejected.
 - *Shapes for all types of all imported namespaces.* Simple, but bloats `shacl.ttl` and every Flink job built from it
   with types no instance uses. Rejected by the issue.

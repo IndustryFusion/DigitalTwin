@@ -32,7 +32,7 @@ For every object type of which the instances contain an entity, the shapes SHALL
 - **THEN** validation reports one violation per entity, for that variable
 
 ### Requirement: A type without members of its own adds no shape
-A type of the instances that adds no member, or only Methods, to its nearest supertype with a node shape SHALL be covered by that shape and SHALL NOT get a node shape of its own, and a type that with its supertypes defines no member other than Methods SHALL NOT get a node shape for being used by the instances. Any other member gives the type its own shape, also where the member gives no rule; it holds only the type's own declarations (`opcua/type-shapes`).
+A type of the instances that adds no member, or only Methods, to its nearest supertype with a node shape in the written shapes SHALL be covered by that shape and SHALL NOT get a node shape of its own, and a type that with its supertypes defines no member other than Methods SHALL NOT get a node shape for being used by the instances. Any other member gives the type its own shape, also where the member gives no rule; it holds only the type's own declarations (`opcua/type-shapes`).
 
 #### Scenario: Subtype without own members
 - **WHEN** a child is declared with a type that has a node shape, and the instance uses a subtype of it that defines no member
@@ -45,6 +45,14 @@ A type of the instances that adds no member, or only Methods, to its nearest sup
 #### Scenario: Subtype that adds another member without a rule
 - **WHEN** the instance uses `TType`, a subtype of `SType`, which has a node shape with a mandatory placeholder, that adds only an optional `BaseObjectType` object, and holds a conforming instance of the placeholder
 - **THEN** the shapes contain a node shape targeting `TType`, and validation reports no violation for the placeholder
+
+#### Scenario: Inherited members of a subtype without a shape
+- **WHEN** the instance's child uses `S2Type`, a subtype of `SType` without members, `SType`'s shape requires a placeholder, an object and a variable in kelvin, and the child has a conforming placeholder instance, the object without content and the variable without a unit of its own
+- **THEN** its entity has the placeholder instance, the object and the unit `KEL` as an `SType` entity would, and validation reports no violation for it
+
+#### Scenario: Supertype whose shape is removed
+- **WHEN** the instances use `XType`, a subtype without members of `PType`, which adds only an optional member without a rule to `RType`, and `PType` has a shape only as a supertype, which holds no rule and is not written
+- **THEN** the shapes contain a node shape targeting `XType`, and the coverage warning does not name `XType`
 
 #### Scenario: Supertype shaped by a later type
 - **WHEN** the instances use `MType`, a subtype of `NType` without members of its own, and `WType`, which declares a child of `NType`, and nothing else reaches `NType`

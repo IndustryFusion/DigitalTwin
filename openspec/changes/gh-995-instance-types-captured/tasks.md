@@ -30,6 +30,11 @@
   Verified: all existing cases in `tests/owl2instances/test.bash` pass unchanged, and its no-instances check (shapes
   written with and without `-so`, exit status 0 and 1, `DEEP_DECLARATION_ADDITIONS` reported).
 
+- [x] 2.3 Decide coverage only with shapes that outlast the finalisation of the type shapes (the types scanned as types,
+  and supertypes with rules of their own); after the finalisation, scan a type that counted on a removed shape and
+  finalize again. For a type without a shape of its own, record its supertypes as the classes whose shapes hold its
+  members, so that the entity pass finds its inherited placeholders, modelling rules and units.
+
 ## 3. Attributes of the entities are declared
 
 - [x] 3.1 When an entity is written, declare every attribute without a domain among the entity's type and its
@@ -98,15 +103,23 @@
   Verified: shapes, context and instances of all three identical to main; `entities.ttl` of pump and simple too;
   laser's gains 16 triples (none removed), among them the Machinery building blocks' `hasMachineryItemState` and
   `hasMachineryOperationMode` with domain `FolderType`; `kms-packages-check` passes.
-- [x] 5.8 End-to-end: `tests/owl2instances/e2e_shacl2flink.bash` builds the three cases into KMS packages with
+- [x] 5.8 End-to-end: `tests/owl2instances/e2e_shacl2flink.bash` builds the four cases into KMS packages with
   `owl2kms.py`, runs them through shacl2flink's SQLite check and asserts the alerts: `hasLevel` on `State`; `hasExtra`
   on `Unit`, `hasLevel` on `Zeta`, `hasRate` on `Eta` and `hasCount` on `Unit2`; `hasTc` on `U` and
-  `hasNeed` on `M`. Part of the opcua `test` target; in CI, shacl2flink's Python dependencies live
+  `hasNeed` on `M`; for `test_instance_types_inherited` exactly two alerts, `hasNeed` on `X` and `hasExtra` on
+  `Q2`. Part of the opcua `test` target; in CI, shacl2flink's Python dependencies live
   in their own venv (`SHACL2FLINK_PYTHON`), because they pin other rdflib versions than the opcua tools.
 - [x] 5.9 shacl2flink compiles the expected shapes: `make test-opcua-shapes` in `semantic-model/shacl2flink`.
 - [x] 5.10 Coverage of the changed code above 80 %, stated in the Pull Request. Measured: 42 of 47 changed statements
   of `owl2instances.py` in two of the cases (89 %); the other five run in `tests/test_owl2instances_attributes.py` and in
   the no-instances check of `test.bash`. `lib/instance_coverage.py` 99 %, `lib` 87 %.
+- [x] 5.11 *Inherited members of a subtype without a shape* and *Supertype whose shape is removed*:
+  `test_instance_types_inherited.NodeSet2` in `test.bash` (expected `.shacl`, `.instances`, `.pyshacl` with only
+  `X`'s missing `Need` and `Q2`'s missing `Extra`; `.shaclquery1`: no `S2Type`, `PType` or `P2Type` shape, shapes for
+  `XType` and `X2Type`, which is scanned after the finalisation, and `Q2Type` keeps its rule in the second
+  finalisation; `.query1`: the classes and that rule's domain), the e2e case expecting exactly those two alerts, and
+  `tests/test_instance_type_inheritance.py` for the supertype chain, the lasting shapes, the second finalisation and
+  a superclass whose shape the first finalisation removed.
 
 ## 6. Finish
 
