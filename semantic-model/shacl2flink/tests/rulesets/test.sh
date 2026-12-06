@@ -58,7 +58,10 @@ alerts() {
     rm -f "$db"
     for table in rdf core ngsild ngsild-models shacl-validation; do
         start=$SECONDS
-        sqlite3 "$db" < "output/$table.sqlite"
+        # A throwaway database: one transaction, no journal, no sync.
+        { echo 'PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN;'
+          cat "output/$table.sqlite"
+          echo 'COMMIT;'; } | sqlite3 "$db" > /dev/null
         phase "loaded $table.sqlite in $((SECONDS - start)) s"
     done
     start=$SECONDS
@@ -67,6 +70,7 @@ alerts() {
     phase "read the alerts in $((SECONDS - start)) s"
 }
 
+phase "sqlite3 is $(command -v sqlite3), $(sqlite3 --version | cut -d' ' -f1)"
 for consumer in with without; do
     $SEMFORGE component add "$package" --to "$work/$consumer" >&2
 done
