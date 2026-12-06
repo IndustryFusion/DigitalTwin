@@ -43,16 +43,28 @@ trap 'rm -rf "$work"' EXIT
 RULE=SPARQLConstraintComponent\(EURange\)
 TEXT='http://opcfoundation.org/UA/Pumps/hasMotorTemperature not in [0.0, 400.0]'
 
+# What a phase took, on stderr: the CI log says where the time goes.
+phase() {
+    echo "# $(date -u +%H:%M:%S) $*" >&2
+}
+
 # The alerts of a package: resource, event, severity, text -- one per line.
 alerts() {
-    make -s build KMS="$1" SEMFORGE="$SEMFORGE" >&2
+    local start=$SECONDS
+    make build KMS="$1" SEMFORGE="$SEMFORGE" >&2
+    phase "built $(basename "$1") in $((SECONDS - start)) s:" \
+        "$(cd output && wc -c ./*.sqlite | tr '\n' ' ')"
     local db=output/database.db
     rm -f "$db"
     for table in rdf core ngsild ngsild-models shacl-validation; do
+        start=$SECONDS
         sqlite3 "$db" < "output/$table.sqlite"
+        phase "loaded $table.sqlite in $((SECONDS - start)) s"
     done
+    start=$SECONDS
     echo "select resource, event, severity, text from alerts_bulk_view where severity <> 'ok';" \
         | sqlite3 -quote -noheader "$db" | LC_ALL=C sort
+    phase "read the alerts in $((SECONDS - start)) s"
 }
 
 for consumer in with without; do

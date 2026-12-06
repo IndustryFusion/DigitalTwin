@@ -458,6 +458,7 @@ jobs:
     # other versions of rdflib and pyshacl than the opcua tools: an
     # environment of its own.
     - name: Run the core rule set through shacl2flink
+      timeout-minutes: 45
       run: |
         source $CONDA/bin/activate
         conda create --name s2f python=3.10 -y
