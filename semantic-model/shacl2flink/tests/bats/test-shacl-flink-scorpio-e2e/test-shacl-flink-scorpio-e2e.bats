@@ -209,6 +209,31 @@ if [ "${SPARQL_ENGINE:-classic}" = ladder ]; then
     QUERY_SHAPES=${QUERY_SHAPES/SubclassStar /}
     QUERY_CASES=("${QUERY_CASES[@]/notaclass|SubclassStar SubclassStarConst|/notaclass|SubclassStarConst|}")
 fi
+# The rule EURange (gh-1300-opcua-rulesets): a value against the JSON range of
+# its sub-attribute opcua:hasEURange, through Scorpio and the bridge.
+EURANGE_TYPE=${E2E}/E2EEURangeMachine
+# A type no shape targets: the rule's target is an attribute (sh:targetSubjectsOf).
+EURANGE_DEVICE_TYPE=${E2E}/E2EEURangeDevice
+EURANGE_PROP=http://opcfoundation.org/UA/hasEURange
+# The value of an attribute with the JSON range of its EURange, and its other
+# sub-attributes (a variable of a variable, written by eurange_json too), if any.
+eurange_json() {
+    local prop=$1 value=$2 range=$3 subs=${4:+,$4}
+    printf '"%s/%s":{"type":"Property","value":%s,"%s":{"type":"JsonProperty","json":{"xsd:Body":{"xsd:Range":%s}}}%s}' \
+        "${E2E}" "${prop}" "${value}" "${EURANGE_PROP}" "${range}" "${subs}"
+}
+# A new value of an attribute with its range (and its sub-attributes): posting
+# the value alone would replace the attribute instance and drop them.
+set_eurange_value() {
+    local id=$1 prop=$2 value=$3 range=$4 subs=${5:-}
+    printf '{"@context":"%s",%s}' "${CONTEXT}" "$(eurange_json "${prop}" "${value}" "${range}" "${subs}")" \
+        | curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $(get_token)" \
+            -H 'Content-Type: application/ld+json' \
+            --data-binary @- "${NGSILD_URL}/entities/${id}/attrs"
+}
+# The deactivated rule (gh-1300): E2EListMachineShape forbids what it would write.
+LIST_TYPE=${E2E}/E2EListMachine
 # The text E2EQueryMessageShape builds with CONCAT and STR (#1111): name|text.
 QUERY_MESSAGES=(
     "upper|upper \"60\" > <limit> {50}, no lower, a \"machine\" <q> / a \"machine\" <q>"
@@ -504,6 +529,19 @@ open_alerts_for() {
 alert_texts_for() {
     curl -s -H "Authorization: Key ${ALERTA_KEY}" "${ALERTA_URL}/alerts?status=open" \
         | jq -r --arg r "$1" '.alerts[] | select(.resource == $r) | "\(.event): \(.text)"'
+}
+
+# Assert an open alert "<event>: <text>" shows up, printing what Alerta holds if none does.
+assert_alert_text() {
+    local resource=$1 event=$2 text=$3 waited=0
+    while [ "${waited}" -lt "${TIMEOUT}" ]; do
+        alert_texts_for "${resource}" | grep -F -x -q "${event}: ${text}" && return 0
+        sleep "${POLL}"
+        waited=$((waited + POLL))
+    done
+    echo "# no alert text \"${event}: ${text}\" on ${resource} within ${TIMEOUT}s; open now:" >&3
+    alert_texts_for "${resource}" | sed 's/^/#   /' >&3 || true
+    return 1
 }
 
 # Assert a matching alert shows up, printing what Alerta holds if none does.
@@ -873,6 +911,98 @@ bare_event() {
     echo "# a third reading observed at ${t2}" >&3
     assert_no_alert "${TEST_HORIZON}" "${MAXINCLUSIVE_CONSTRAINT}(${READING_COUNT_PROP}" || {
         echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
+        return 1
+    }
+}
+
+@test "the EURange rule reads the JSON range of a sub-attribute and lists every attribute out of range, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions (gh-1300): a sub-attribute, its JSON
+    # payload read with ifn:jsonNumber, the text of a number, and the alert
+    # text listing every solution, sorted. The same rule gives the same
+    # verdicts in SQLite and pySHACL (sql-cases/sparql-subattributes-json,
+    # kms-constraints/test39): "Three engines".
+    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EEURangeShape (LADDER_REFUSED_E2E)"
+    local out="urn:e2e-eurange-out:${RUN_ID}" inside="urn:e2e-eurange-in:${RUN_ID}" code
+    code=$(create_entity "${out}" "${EURANGE_TYPE}" \
+        "$(eurange_json hasE2ETemperature 500 '{"xsd:Low":0.0,"xsd:High":400.0}'),$(eurange_json hasE2EPressure 12 '{"xsd:High":10}')")
+    [ "${code}" = "201" ] || { echo "# create out -> HTTP ${code}" >&3; return 1; }
+    # On the bound of its range, a text, Low above High and an empty range: no verdict.
+    code=$(create_entity "${inside}" "${EURANGE_TYPE}" \
+        "$(eurange_json hasE2ETemperature 400 '{"xsd:Low":0.0,"xsd:High":400.0}'),$(eurange_json hasE2EPressure '"high"' '{"xsd:High":10}'),$(eurange_json hasE2ELevel 5 '{"xsd:Low":10,"xsd:High":1}'),$(eurange_json hasE2EFlow 3 '{}')")
+    [ "${code}" = "201" ] || { echo "# create in -> HTTP ${code}" >&3; return 1; }
+    assert_alert "${out}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+    local text="${E2E}/hasE2EPressure not in [-INF, 10.0]; ${E2E}/hasE2ETemperature not in [0.0, 400.0]"
+    alert_texts_for "${out}" | grep -F -x -q "${SPARQL_CONSTRAINT}(E2EEURangeShape): ${text}" || {
+        echo "# no alert text \"${text}\"; open now:" >&3
+        alert_texts_for "${out}" | sed 's/^/#   /' >&3
+        return 1
+    }
+    assert_no_alert "${inside}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+    # A new value still out of range (opcua/rulesets): the text names no value,
+    # so it stays as it is, and the alert stays open.
+    code=$(set_eurange_value "${out}" hasE2ETemperature 450 '{"xsd:Low":0.0,"xsd:High":400.0}')
+    [ "${code}" = "204" ] || { echo "# update to 450 -> HTTP ${code}" >&3; return 1; }
+    sleep $((POLL * 4))
+    alert_texts_for "${out}" | grep -F -x -q "${SPARQL_CONSTRAINT}(E2EEURangeShape): ${text}" || {
+        echo "# the text changed with the value; open now:" >&3
+        alert_texts_for "${out}" | sed 's/^/#   /' >&3
+        return 1
+    }
+    # Back in range: the alert is cleared.
+    code=$(set_eurange_value "${out}" hasE2ETemperature 300 '{"xsd:Low":0.0,"xsd:High":400.0}')
+    [ "${code}" = "204" ] || { echo "# update to 300 -> HTTP ${code}" >&3; return 1; }
+    code=$(set_eurange_value "${out}" hasE2EPressure 5 '{"xsd:High":10}')
+    [ "${code}" = "204" ] || { echo "# update to 5 -> HTTP ${code}" >&3; return 1; }
+    assert_no_alert "${out}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+}
+
+@test "the EURange rule judges the attributes of an entity of any type at any depth, a variable of a variable too, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions, "An attribute may be the focus node of
+    # a SPARQL constraint" (gh-1300): E2EEURangeShape has the target
+    # sh:targetSubjectsOf opcua:hasEURange. The entity's type is targeted by
+    # no shape; hasE2ELevel (depth 1) and hasE2EPressure, a sub-attribute of
+    # hasE2ETemperature (depth 2), are out of range and listed in one text;
+    # hasE2ETemperature is in range, and hasE2EFlow is above any range but
+    # carries none, so it is no focus node.
+    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EEURangeShape (LADDER_REFUSED_E2E)"
+    local id="urn:e2e-eurange-device:${RUN_ID}" code
+    local pressure_out pressure_in
+    pressure_out=$(eurange_json hasE2EPressure 12 '{"xsd:High":10}')
+    pressure_in=$(eurange_json hasE2EPressure 5 '{"xsd:High":10}')
+    code=$(create_entity "${id}" "${EURANGE_DEVICE_TYPE}" \
+        "$(eurange_json hasE2ETemperature 5 '{"xsd:Low":0.0,"xsd:High":400.0}' "${pressure_out}"),$(eurange_json hasE2ELevel 50 '{"xsd:Low":0,"xsd:High":10}'),\"${E2E}/hasE2EFlow\":{\"type\":\"Property\",\"value\":9000}")
+    [ "${code}" = "201" ] || { echo "# create -> HTTP ${code}" >&3; return 1; }
+    assert_alert_text "${id}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)" \
+        "${E2E}/hasE2ELevel not in [0.0, 10.0]; ${E2E}/hasE2EPressure not in [-INF, 10.0]"
+    # The variable of a variable back in range: only hasE2ELevel is listed.
+    code=$(set_eurange_value "${id}" hasE2ETemperature 5 '{"xsd:Low":0.0,"xsd:High":400.0}' "${pressure_in}")
+    [ "${code}" = "204" ] || { echo "# update hasE2EPressure to 5 -> HTTP ${code}" >&3; return 1; }
+    assert_alert_text "${id}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)" "${E2E}/hasE2ELevel not in [0.0, 10.0]"
+    # The ranges removed while the alert is raised: posting a value alone replaces the attribute instance
+    # and drops its sub-attributes. hasE2ELevel stays at 50, but no attribute of the entity carries an
+    # EURange any more: the entity has no focus node and leaves the rule's entities, so its row is
+    # retracted and the alert cleared, as when an entity leaves a target class.
+    code=$(set_property "${id}" "${E2E}/hasE2ETemperature" 5)
+    [ "${code}" = "204" ] || { echo "# replace hasE2ETemperature -> HTTP ${code}" >&3; return 1; }
+    code=$(set_property "${id}" "${E2E}/hasE2ELevel" 50)
+    [ "${code}" = "204" ] || { echo "# replace hasE2ELevel -> HTTP ${code}" >&3; return 1; }
+    assert_no_alert "${id}" "${SPARQL_CONSTRAINT}(E2EEURangeShape)"
+}
+
+@test "a deactivated rule constructs nothing, through scorpio and the bridge" {
+    # shacl2flink/sparql-expressions, "A deactivated rule" (gh-1300), with
+    # either method: E2EDeactivatedRuleShape would write hasE2EFromRule, which
+    # E2EListMachineShape forbids. E2EQueryListConstantShape alerts on the same
+    # entity, which shows that the entity was judged.
+    local id="urn:e2e-deactivated-rule:${RUN_ID}" code
+    code=$(create_entity "${id}" "${LIST_TYPE}" "\"${E2E}/hasE2EHotA\":{\"type\":\"Property\",\"value\":150}")
+    [ "${code}" = "201" ] || { echo "# create -> HTTP ${code}" >&3; return 1; }
+    assert_alert "${id}" "${SPARQL_CONSTRAINT}(E2EQueryListConstantShape)"
+    sleep 30
+    assert_no_alert "${id}" "${COUNT_CONSTRAINT}(${E2E}/hasE2EFromRule"
+    assert_no_alert "${id}" "E2EDeactivated"
+    [ "$(property_value "${id}" "${E2E}/hasE2EFromRule")" = "none" ] || {
+        echo "# hasE2EFromRule in scorpio: $(property_value "${id}" "${E2E}/hasE2EFromRule")" >&3
         return 1
     }
 }

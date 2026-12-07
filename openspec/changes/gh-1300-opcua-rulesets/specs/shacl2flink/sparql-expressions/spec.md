@@ -110,6 +110,80 @@ A node shape with `sh:deactivated true` SHALL contribute no statement for its `s
 - **WHEN** a shape with an `sh:rule` carries `sh:deactivated true`
 - **THEN** the rule constructs no attribute
 
+### Requirement: An attribute may be the focus node of a SPARQL constraint
+A SPARQL constraint of a shape with `sh:targetSubjectsOf <s>` SHALL validate the attributes that carry the sub-attribute `<s>`, at any depth, of entities of any type. `$this` SHALL be such an attribute, read as an attribute instance, and `?owner ?attribute $this` SHALL bind `?attribute` to its name.
+
+#### Scenario: At any depth
+- **GIVEN** the rule `EURange` with `sh:targetSubjectsOf opcua:hasEURange`, and an entity whose attribute and whose attribute's sub-attribute each carry an `EURange` and are both out of range
+- **WHEN** it is built and run in SQLite
+- **THEN** both are solutions, and rdflib, evaluating the query with SHACL's focus nodes mapped to the entities holding them, answers the same
+
+#### Scenario: Of an entity of any type
+- **WHEN** an entity of a type that no shape names has an attribute with an `EURange` out of range
+- **THEN** the rule fires for it
+
+#### Scenario: A query that does not read the sub-attribute
+- **GIVEN** the target `sh:targetSubjectsOf ex:range` and the query `?owner ?attribute $this . $this ngsild:hasValue ?v . FILTER(?v > 400)`
+- **WHEN** attributes above 400 with and without `ex:range` exist at depths 1 and 2
+- **THEN** only those that carry `ex:range` are solutions, as in rdflib with SHACL's focus nodes
+
+#### Scenario: The holder read elsewhere
+- **WHEN** a query says `?owner ?attribute $this . ?owner ex:a [ ngsild:hasValue ?x ]`
+- **THEN** the build fails, naming `?owner` and the target
+
+### Requirement: An attribute target is read in one form only
+A shape with `sh:targetSubjectsOf` SHALL have no other target and no constraint but node-level `sh:sparql`. `$this` SHALL occur only in triple patterns of the query's top-level group, `?owner ?attribute $this` with variables only. Anything else SHALL be refused by name. `$this` inside a literal, an IRI or a comment SHALL be left as it is.
+
+#### Scenario: Two targets
+- **WHEN** a shape has `sh:targetSubjectsOf` and `sh:targetClass`
+- **THEN** the build fails, naming both targets
+
+#### Scenario: Another constraint of the shape
+- **WHEN** a shape with `sh:targetSubjectsOf` also has an `sh:property` constraint
+- **THEN** the build fails, naming the shape and the constraint, instead of compiling only its SPARQL
+
+#### Scenario: A nested group
+- **WHEN** `$this` occurs inside `OPTIONAL`, `MINUS`, `UNION`, `EXISTS`, `NOT EXISTS`, a sub-select, a `FILTER` or a `BIND`
+- **THEN** the build fails, and the reason names the form
+
+#### Scenario: Split patterns
+- **WHEN** the triple patterns of `$this` are split by a `BIND`, an `OPTIONAL` or a `{ }` group between them
+- **THEN** the build fails, and the reason asks to write them together; no reason names a variable of the compiler's own
+
+#### Scenario: A constant name
+- **WHEN** a query says `?owner ex:temperature $this`
+- **THEN** the build fails, naming the constant
+
+#### Scenario: `$this` in the message
+- **WHEN** a query binds a text holding `"$this"`
+- **THEN** the alert text holds `$this`, as in pySHACL
+
+#### Scenario: An entity holding the sub-attribute itself
+- **WHEN** the shapes or the knowledge show that `<s>` can also be an attribute of an entity (a node shape with a direct property shape on `sh:path <s>`, or an `rdfs:domain` of `<s>` in the knowledge)
+- **THEN** the build fails, naming the shape, `<s>` and the reason, since pySHACL would take such an entity as a focus node
+
+### Requirement: The alert of an attribute target is the entity's
+The alert of a constraint with an attribute target SHALL be the entity's that holds the attribute, one per entity and shape, its text the messages of all its solutions. Only an entity holding an attribute that carries `<s>` SHALL have such an alert. The compiled constraint SHALL hold no list of target types.
+
+#### Scenario: Two attributes of one entity
+- **WHEN** an attribute and its sub-attribute of one entity are both out of their `EURange`
+- **THEN** the entity has one alert whose text names both
+
+#### Scenario: An entity without the sub-attribute
+- **WHEN** an entity holds no attribute that carries `<s>`
+- **THEN** it has no alert of the constraint, neither `ok` nor a violation
+
+#### Scenario: No type condition
+- **WHEN** the rule is built with knowledge that holds many classes
+- **THEN** the compiled SQL holds no condition on the entities' types
+
+### Requirement: Only the classic method compiles an attribute target
+The classic method SHALL compile an attribute target; the ladder method SHALL refuse it by name.
+
+#### Scenario: The ladder method
+- **WHEN** a shape with `sh:targetSubjectsOf` is built with the ladder method
+- **THEN** the build fails, and the reason names the target and the classic method
+
 ## MODIFIED Requirements
 
 ### Requirement: What is not supported is refused by name

@@ -1,0 +1,26 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ex: <https://industry-fusion.com/rulesets/core/examples/> .
+@prefix opcua: <http://opcfoundation.org/UA/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix uardf: <http://opcfoundation.org/rdf/uacore#> .
+@prefix uarules: <https://industry-fusion.com/rulesets/core/> .
+
+# The rule set's ontology.
+uarules: a owl:Ontology ;
+    rdfs:label "Rule set of the OPC UA core specification" ;
+    dcterms:source "OPC 10000 (UA-Nodeset 1.05.03)" .
+
+# The terms of the core specification the rules and examples name, stated as
+# the core ontology of nodeset2owl.py states them -- nothing new about them.
+opcua:BaseObjectType a owl:Class .
+
+opcua:hasEURange a owl:ObjectProperty ;
+    rdfs:subPropertyOf uardf:semanticBridgeReferenceType .
+
+# The attributes of the examples, in the examples' own namespace.
+ex:hasTemperature a owl:DatatypeProperty ;
+    rdfs:domain opcua:BaseObjectType .
+
+ex:hasPressure a owl:DatatypeProperty ;
+    rdfs:domain opcua:BaseObjectType .

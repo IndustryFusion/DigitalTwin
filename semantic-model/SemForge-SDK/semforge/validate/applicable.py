@@ -40,7 +40,7 @@ from rdflib import BNode, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SH
 
 from . import prefixes
-from .normalise import UNIT_CODE, UNIT_SUFFIX, inverse_predicate, layered, local
+from .normalise import UNIT_CODE, UNIT_SUFFIX, inverse_predicate, layered, local, owner_and_edge
 
 from ..ngsild.kinds import PAYLOAD_PATHS  # noqa: E402
 
@@ -242,10 +242,34 @@ def constraints_of_shape(shape, shapes_graph):
     SPARQL constraints and rules are node-level: they are attributed to the
     shape, not to an attribute, because their bodies may touch many.
     """
-    pairs = _walk(shape, shapes_graph, '', set())
-    if (shape, SH.sparql, None) in shapes_graph:
+    return _declared(shape, shapes_graph, '')
+
+
+def _declared(shape, shapes_graph, attribute):
+    """constraints_of_shape, every name rooted at `attribute`: '' for an entity, and for an attribute that
+    is a focus node (sh:targetSubjectsOf) its name, as the adapter climbs to it (normalise.attribute_name)."""
+    pairs = _walk(shape, shapes_graph, attribute, set())
+    if (shape, SH.sparql, None) in shapes_graph or \
+            ((shape, SH.targetSubjectsOf, None) in shapes_graph and _nested_sparql(shape, shapes_graph)):
+        # A SPARQL constraint of a shape whose focus may be an attribute is the node shape's, wherever in
+        # it it is declared (normalise.targets_subjects)
         pairs.append(('', 'SPARQLConstraintComponent'))
     return sorted(set(pairs))
+
+
+def _nested_sparql(shape, shapes_graph):
+    """Whether a property shape under the shape, at any depth, has an sh:sparql."""
+    seen = set()
+    pending = list(shapes_graph.objects(shape, SH.property))
+    while pending:
+        node = pending.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        if (node, SH.sparql, None) in shapes_graph:
+            return True
+        pending.extend(shapes_graph.objects(node, SH.property))
+    return False
 
 
 def enumerate_pairs(shapes_graph, data_graph, knowledge_graph=None, shapes=None):
@@ -267,7 +291,17 @@ def enumerate_pairs(shapes_graph, data_graph, knowledge_graph=None, shapes=None)
         if not targets:
             inapplicable.append((str(shape), declared))
             continue
+        subjects_of = (shape, SH.targetSubjectsOf, None) in shapes_graph
         for node in targets:
-            for attribute, component in declared:
-                pairs.add((str(node), attribute, component, str(shape)))
+            resource, constraints = node, declared
+            if subjects_of and isinstance(node, BNode):
+                # An attribute as the focus node: every constraint is its entity's, named as the adapter names
+                # it on the way out (normalise.attribute_name), and a SPARQL constraint is the node shape's, as
+                # the platform alerts (normalise.targets_subjects)
+                resource, edge = owner_and_edge(node, data_graph)
+                if resource is None:
+                    continue
+                constraints = _declared(shape, shapes_graph, local(edge) if edge is not None else '')
+            for attribute, component in constraints:
+                pairs.add((str(resource), attribute, component, str(shape)))
     return pairs, inapplicable

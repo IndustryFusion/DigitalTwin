@@ -79,7 +79,7 @@ def test_translate_function(monkeypatch):
     function.iri = term.URIRef('http://www.w3.org/2001/XMLSchema#float')
     function.expr = [term.Variable('var')]
     result = lib.sparql_to_sql.translate_function(ctx, function)
-    assert result == 'SQL_DIALECT_CAST(SQL_DIALECT_STRIP_LITERAL{vartest} as FLOAT)'
+    assert result == 'SQL_DIALECT_CAST(SQL_DIALECT_NUMBER{SQL_DIALECT_STRIP_LITERAL{vartest}} as FLOAT)'
     function = MagicMock()
     function.iri = term.URIRef('https://industry-fusion.com/aggregators/v0.9/test')
     function.expr = [term.Variable('var')]

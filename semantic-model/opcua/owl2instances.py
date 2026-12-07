@@ -768,6 +768,107 @@ def set_instance_unit_code(attribute, varnode, node_id, attributename, required)
         attribute['unitCode'] = code
 
 
+eu_range_key = None  # the prefixed name of opcua:hasEURange, set with the context
+declared_eu_ranges = {}  # declaration node -> the JSON of its non-empty EURange, or None
+type_declaration_nodes = {}  # type -> its type node and those of its supertypes and interfaces, nearest first
+
+
+def is_empty_eu_range(value):
+    """Whether the JSON of an EURange gives no bound: nothing at all, or a Range with neither Low nor High (an
+    unknown bound, NaN or +-INF, is dropped when the nodeset is read)."""
+    if not value:
+        return True
+    if isinstance(value, dict):
+        body = value.get('xsd:Body')
+        if isinstance(body, dict) and 'xsd:Range' in body:
+            bounds = body['xsd:Range']
+            return not isinstance(bounds, dict) or ('xsd:Low' not in bounds and 'xsd:High' not in bounds)
+    return False
+
+
+def eu_range_of(variable):
+    """The JSON of the EURange Property of `variable` (an instance variable or a declaration) when it has a
+    non-empty one, else None."""
+    for _, child in rdfutils.get_all_subreferences(g, variable, opcuans['HasProperty']):
+        if rdfutils.get_semantic_bridge(g, variable, child) != opcuans['hasEURange']:
+            continue
+        value = next(g.objects(child, basens['hasValue']), None)
+        if value is None:
+            return None
+        value = jsonld.get_value(g, value, [RDF.JSON])
+        return None if is_empty_eu_range(value) else value
+    return None
+
+
+def declared_eu_range_of(declaration):
+    """eu_range_of a declaration, cached: declarations are shared by all instances of a type."""
+    if declaration not in declared_eu_ranges:
+        declared_eu_ranges[declaration] = eu_range_of(declaration)
+    return declared_eu_ranges[declaration]
+
+
+def type_declarations(classtype):
+    """The nodes declaring the members of an instance of `classtype`: its type node, then those of its supertypes
+    and interfaces, nearest first."""
+    if classtype is None:
+        return []
+    classtype = URIRef(classtype)
+    if classtype not in type_declaration_nodes:
+        nodes = []
+        typenode = next(g.subjects(UARDF['definesType'], classtype), None)
+        if typenode is not None:
+            try:
+                hierarchy = rdfutils.get_all_supertypes_and_interfaces(g, classtype, typenode)
+            except StopIteration:  # a supertype without a type node in the graph: the type's own node still counts
+                hierarchy = [(classtype, typenode)]
+            nodes = [node for _, node in hierarchy if node is not None]
+        type_declaration_nodes[classtype] = nodes
+    return type_declaration_nodes[classtype]
+
+
+def member_declarations(declarations, parent, member, classtype):
+    """The declarations of `member`, a child of `parent` whose declarations are `declarations` (nearest first):
+    the children of these with the member's semantic bridge, e.g. the MotorTemperature which a type declares in
+    its nested declaration of a FunctionalGroup, then the type node of the member's type `classtype` and those of
+    its supertypes and interfaces. A nested declaration is nearer than the member's type."""
+    bridge = rdfutils.get_semantic_bridge(g, parent, member)
+    result = []
+    if bridge is not None:
+        for declaration in declarations or []:
+            for child in g.objects(declaration, bridge):
+                if child not in result:
+                    result.append(child)
+    for node in type_declarations(classtype):
+        if node not in result:
+            result.append(node)
+    return result
+
+
+def declared_eu_range(declarations):
+    """The non-empty EURange of the nearest of `declarations` that has one, or None: an empty declaration does
+    not hide a range further away (openspec gh-1300-opcua-rulesets, decision 11)."""
+    for declaration in declarations:
+        value = declared_eu_range_of(declaration)
+        if value is not None:
+            return value
+    return None
+
+
+def set_instance_eu_range(attribute, varnode, parent, objtype, variable_declarations=None):
+    """Give the attribute made from the instance variable `varnode` (a child of `parent`) its EURange: the
+    variable's own non-empty one stays; without one, or with an empty one, the attribute carries the nearest
+    declaration's non-empty EURange. `variable_declarations` are the declarations of `varnode` (nearest first,
+    see member_declarations); without them, those found through the type `objtype` of `parent`."""
+    if not parse_properties or eu_range_of(varnode) is not None:
+        return
+    if variable_declarations is None:
+        _, classtype = rdfutils.get_type(g, varnode)
+        variable_declarations = member_declarations(type_declarations(objtype), parent, varnode, classtype)
+    value = declared_eu_range(variable_declarations)
+    if value is not None:
+        attribute[eu_range_key] = jsonld.get_ngsild_property(value, datatype=[RDF.JSON])
+
+
 def scan_type_non_hierachical(target, node, instancetype, shapename, reftype):
     """scan non-hierarchical relationship
 
@@ -838,7 +939,9 @@ non-owning or non-hierarchical reference {reftype} This will be ignored."
     return False
 
 
-def scan_entity(node, instancetype, id, optional=False, declaration_shape=None):
+def scan_entity(node, instancetype, id, optional=False, declaration_shape=None, declarations=None):
+    """Scan the object `node` of the type `instancetype`. `declarations` are the nodes declaring its members,
+    nearest first (see member_declarations); without them, those of its type."""
     logger.debug(f"Scanning entity: {node} for type {instancetype} with id {id}")
     node_id = rdfutils.generate_node_id(g, rootentity, node, id)
     # detect recursion
@@ -857,6 +960,8 @@ def scan_entity(node, instancetype, id, optional=False, declaration_shape=None):
         context_url
     ]
     followed_nodes.add(node)
+    if declarations is None:
+        declarations = type_declarations(instancetype)
 
     # Loop through all components
     has_components = False
@@ -864,7 +969,8 @@ def scan_entity(node, instancetype, id, optional=False, declaration_shape=None):
     for reference, target in children:
         if reference not in ignored_hierarchical_references:
             has_components = scan_entity_recursive(node, id, instance, node_id, target, type=instancetype,
-                                                   declaration_shape=declaration_shape) or has_components
+                                                   declaration_shape=declaration_shape,
+                                                   declarations=declarations) or has_components
     organizes = rdfutils.get_all_subreferences(g, node, opcuans['Organizes'])
     for organizes_reference, target in organizes:
         has_components = scan_entity_nonrecursive(node, id, instance, node_id, target,
@@ -883,7 +989,9 @@ def scan_entity(node, instancetype, id, optional=False, declaration_shape=None):
         return None
 
 
-def scan_entity_variable(node, instancetype, id, optional=False, property_shape=None):
+def scan_entity_variable(node, instancetype, id, optional=False, property_shape=None, declarations=None):
+    """The attributes of the variables and Properties of the variable `node`; `declarations` are the nodes
+    declaring them (see member_declarations)."""
     logger.debug(f"Scanning variable entity: {node} for type {instancetype} with id {id}")
     node_id = rdfutils.generate_node_id(g, rootentity, node, id)
     # detect recursion
@@ -896,7 +1004,8 @@ def scan_entity_variable(node, instancetype, id, optional=False, property_shape=
     children = rdfutils.get_all_subreferences(g, node, opcuans['HasComponent'])
     for reference, target in children:
         has_components = scan_entity_recursive(node, id, attributes, node_id, target,
-                                               parent_property=property_shape) or has_components
+                                               parent_property=property_shape,
+                                               declarations=declarations) or has_components
     children = rdfutils.get_all_subreferences(g, node, opcuans['HasProperty'])
     for reference, target in children:
         if reference in ignored_hierarchical_references or is_engineering_units(node, target):
@@ -906,7 +1015,8 @@ def scan_entity_variable(node, instancetype, id, optional=False, property_shape=
                                                attributes,
                                                node_id,
                                                target,
-                                               is_property=True) or has_components
+                                               is_property=True,
+                                               declarations=declarations) or has_components
     non_hierarchicals = rdfutils.get_all_subreferences(g, node, opcuans['NonHierarchicalReferences'])
     for generic_reference, target in non_hierarchicals:
         if generic_reference not in ignored_references:
@@ -916,14 +1026,17 @@ def scan_entity_variable(node, instancetype, id, optional=False, property_shape=
 
 
 def scan_entity_recursive(node, id, instance, node_id, o, type=None, is_property=False, declaration_shape=None,
-                          parent_property=None):
+                          parent_property=None, declarations=None):
     """Scan the child `o` of `node`. `declaration_shape` constrains the members that the instance
     declaration of `node` adds beyond its type; they are looked up there when the type does not
     declare them. `parent_property` is the property shape of the variable `node` when `o` is one of its
-    variables."""
+    variables. `declarations` are the nodes declaring the children of `node`, nearest first (see
+    member_declarations); without them, those of its type `type`."""
     logger.debug(f"Scanning entity recursively: {node} for type {type} with id {id}")
     has_components = False
     shacl_rule = {}
+    if declarations is None:
+        declarations = type_declarations(type)
     browse_name = next(g.objects(o, UARDF['name']))
     nodeclass, classtype = rdfutils.get_type(g, o)
     attributename = rdfutils.get_semantic_bridge(g, node, o)
@@ -972,7 +1085,8 @@ will flag this.")
         child_declaration_shape = shaclg.get_declaration_shape(URIRef(type), attributename) \
             if type is not None else None
         relid = scan_entity(o, classtype, id, shacl_rule['optional'] and not is_placeholder,
-                            declaration_shape=child_declaration_shape)
+                            declaration_shape=child_declaration_shape,
+                            declarations=member_declarations(declarations, node, o, classtype))
         if relid is not None:
             has_components = True
             full_attribute_name = utils.get_prefixed(context_graph, attributename)
@@ -1058,9 +1172,13 @@ will flag this.")
                 declared = shaclg.get_property_from_shape(declaration_shape, attributename)
             required = shaclg.get_unit_code(URIRef(type) if type is not None else None, attributename,
                                             shape=declaration_shape)
-        attributes = scan_entity_variable(o, classtype, id, shacl_rule['optional'], property_shape=declared)
+        variable_declarations = member_declarations(declarations, node, o, classtype)
+        attributes = scan_entity_variable(o, classtype, id, shacl_rule['optional'], property_shape=declared,
+                                          declarations=variable_declarations)
         utils.merge_attributes(instance[f'{full_attribute_name}'], attributes)
         set_instance_unit_code(instance[f'{full_attribute_name}'], o, node_id, full_attribute_name, required)
+        set_instance_eu_range(instance[f'{full_attribute_name}'], o, node, type,
+                              variable_declarations=variable_declarations)
     return has_components
 
 
@@ -1204,6 +1322,7 @@ if __name__ == '__main__':
         shaclg.bind(k, v)
 
     jsonld = JsonLd(basens, opcuans)
+    eu_range_key = utils.get_prefixed(context_graph, opcuans['hasEURange'])
     result = g.query(query_namespaces, initNs={'base': basens, 'opcua': opcuans})
     # The prefixes the namespaces declare (base:hasPrefix), for shacl.ttl as for entities.ttl: an import that
     # names a namespace with a generated ns<N> prefix would otherwise leave it in shacl.ttl (#1226).

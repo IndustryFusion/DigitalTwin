@@ -19,7 +19,7 @@ LINTER := python3 -m flake8
 PIP := pip
 HELM_DIR := ../../helm/charts/shacl
 NAMESPACE := iff
-TOLINT := tests/kms-packages/check_pumps_units.py nodeset2owl.py owl2instances.py owl2kms.py lib/kms_package.py lib/instance_coverage.py nodeset-dump.py validate.py start_fuseki.py extractIffBindings.py owl2vt.py virtual_type_stats.py check_consistency.py lib/nodesetparser.py lib/utils.py lib/shacl.py lib/entity.py lib/jsonld.py lib/bindings.py lib/owlbuilder.py
+TOLINT := tests/kms-packages/check_pumps_units.py tests/kms-packages/check_pumps_rulesets.py lib/rulesets.py rulesets/check_rulesets.py nodeset2owl.py owl2instances.py owl2kms.py lib/kms_package.py lib/instance_coverage.py nodeset-dump.py validate.py start_fuseki.py extractIffBindings.py owl2vt.py virtual_type_stats.py check_consistency.py lib/nodesetparser.py lib/utils.py lib/shacl.py lib/entity.py lib/jsonld.py lib/bindings.py lib/owlbuilder.py
 PYTEST := python3 -m pytest
 
 
@@ -39,13 +39,30 @@ setup-dev: requirements-dev.txt
 KMS_EXAMPLES := pumpExample:opcua-pumps laserExample:opcua-laser simpleExample:opcua-simple
 KMS_OUT ?= ../kms
 SEMFORGE ?= ../SemForge-SDK/venv/bin/semforge
+# The rule sets the packages hold (openspec gh-1300-opcua-rulesets): all, none or a list. They are assembled
+# with $(SEMFORGE).
+RULESETS ?= all
 
 kms-packages:
 	for entry in $(KMS_EXAMPLES); do \
 		example=$${entry%%:*}; \
 		$(MAKE) -f translate_$$example.make clean && \
-		$(MAKE) -f translate_$$example.make package KMS_OUT="$(KMS_OUT)" || exit 1; \
+		$(MAKE) -f translate_$$example.make package KMS_OUT="$(KMS_OUT)" \
+			RULESETS="$(RULESETS)" SEMFORGE="$(SEMFORGE)" || exit 1; \
 	done
+	$(MAKE) kms-eurange-package
+
+# The pump example with an EURange of 0.0 to 400.0 on MotorTemperature itself and the value 401.0 (openspec
+# gh-1300-opcua-rulesets): the package shacl2flink's tests/rulesets/test.sh runs, raising the alert of the rule
+# EURange of uarules-core, and with the rule switched off in a package that uses it, none.
+EURANGE_NODESET := tests/owl2instances/test_pumps_eurange.xml
+EURANGE_PACKAGE := opcua-pumps-eurange
+
+kms-eurange-package:
+	$(MAKE) -f translate_pumpExample.make clean
+	$(MAKE) -f translate_pumpExample.make package INSTANCE_URL="$(EURANGE_NODESET)" \
+		PACKAGE_NAME="$(EURANGE_PACKAGE)" KMS_OUT="$(KMS_OUT)" RULESETS="$(RULESETS)" SEMFORGE="$(SEMFORGE)"
+	$(MAKE) -f translate_pumpExample.make clean
 
 # validate reads a package's model through the package's own context.jsonld, so a name the instances use but
 # that context does not define fails here. opcua-laser is not validated: its example nodeset lacks mandatory
@@ -58,6 +75,10 @@ KMS_VALIDATED := opcua-pumps opcua-simple
 # sub-attribute, and neither the shapes nor the instances nor the entities mention opcua:hasEngineeringUnits.
 UNITS_CHECK := tests/kms-packages/check_pumps_units.py
 
+# The pump package holds the rule EURange of uarules-core and names uarules-core under assembledFrom (openspec
+# gh-1300-opcua-rulesets); the checks above read the shapes of both layouts, shacl.ttl and shacl/.
+RULESETS_CHECK := tests/kms-packages/check_pumps_rulesets.py
+
 kms-packages-check:
 	for entry in $(KMS_EXAMPLES); do \
 		$(SEMFORGE) verify "$(KMS_OUT)/$${entry##*:}" || exit 1; \
@@ -66,6 +87,24 @@ kms-packages-check:
 		$(SEMFORGE) validate "$(KMS_OUT)/$$package" || exit 1; \
 	done
 	$(PYTHON) $(UNITS_CHECK) "$(KMS_OUT)/opcua-pumps"
+	$(PYTHON) $(RULESETS_CHECK) "$(KMS_OUT)/opcua-pumps"
+
+# The prepared rule sets (openspec gh-1300-opcua-rulesets), with the SemForge SDK's Python: the tests of the rule-set
+# check, the check itself -- form, catalogue, examples and coverage, and the version against RULESETS_BASE (a git
+# ref; the Build passes the base branch, or the commit before on the main branch) -- and every rule set packed into
+# RULESETS_PACKED.
+SDK_PYTHON ?= ../SemForge-SDK/venv/bin/python
+RULESETS_BASE ?=
+RULESETS_PACKED ?= ../kms/rulesets
+
+rulesets-check:
+	$(SDK_PYTHON) -m pytest -q -p no:cacheprovider rulesets/tests
+	$(SDK_PYTHON) rulesets/check_rulesets.py rulesets $(if $(RULESETS_BASE),--base-ref $(RULESETS_BASE)) \
+		--semforge "$(abspath $(SDK_PYTHON)) -m semforge"
+	mkdir -p "$(RULESETS_PACKED)"
+	for kms in rulesets/*/kms.yaml; do \
+		(cd "$(RULESETS_PACKED)" && $(abspath $(SDK_PYTHON)) -m semforge pack "$(CURDIR)/$${kms%/kms.yaml}") || exit 1; \
+	done
 
 test:
 	${PYTEST} tests --cov=lib . --cov-fail-under=80

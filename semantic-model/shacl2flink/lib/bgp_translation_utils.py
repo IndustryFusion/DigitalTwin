@@ -77,10 +77,17 @@ def create_attribute_table_expression(ctx, attribute_tablename, var, name):
     return expression
 
 
-PAYLOADS = (ngsild['hasValue'], ngsild['hasObject'], ngsild['observedAt'])
+PAYLOADS = (ngsild['hasValue'], ngsild['hasObject'], ngsild['observedAt'], ngsild['hasJSON'])
+# The instance of an attribute which holds a sub-attribute, where the query reads no payload of it: a payload of
+# the compiler's own, which joins the attribute's row and binds the variable of the instance
+# (normalise_attributes). Its IRI sorts after the payloads (sort_triples).
+INSTANCE = URIRef('urn:shacl2flink:attributeInstance')
 # rdfs:subClassOf*, which the knowledge holds as its closure except for the zero-length step of a class that is in
 # no rdfs:subClassOf triple: compiled as an outer join with that step as its fallback (#1144)
 SUBCLASS_OF_STAR = URIRef('https://industryfusion.github.io/shacl2flink/subClassOfZeroOrMore')
+# What reads an attribute's instance: a payload, or INSTANCE, which the rewrite of an attribute target writes
+# for the sub-attribute its focus carries (shacl_sparql_to_sql.attribute_focus), whatever its type
+READS = PAYLOADS + (INSTANCE,)
 
 
 def steps(s, p, o):
@@ -106,14 +113,19 @@ rdfs:subClassOf* are.')
     return [(s, p, o)]
 
 
-def normalise_attributes(triples):
+def normalise_attributes(triples, instances=None):
     """Every way to read an attribute, in the one form that is translated:
-    `?entity predicate [ ngsild:hasValue|hasObject|observedAt ?variable ]`.
+    `?entity predicate [ ngsild:hasValue|hasObject|observedAt|hasJSON ?variable ]`.
 
       * `?s p ?a . ?a ngsild:hasValue ?v` -- a named instance
       * `?s p [ ngsild:hasValue ?v ; ngsild:observedAt ?t ]` -- several at once
       * `?s p [ ngsild:hasValue "x" ]` -- a constant: a variable, and a condition
       * `?s p/ngsild:hasValue ?v` -- a path
+      * `?s p [ q [ ngsild:hasValue ?l ] ]`, `?a q/ngsild:hasValue ?l` -- the
+        sub-attribute q of the instance of p: `?instance q [ ... ]`, with a
+        variable of the compiler's own for the instance, which `instances` maps
+        to (?s, p); where nothing else of the instance is read,
+        `?s p [ INSTANCE ?instance ]` joins it.
 
     Returns (triples, {variable: constant}, the variables of targets, the
     variables of entities named by their IRI). What NGSI-LD says and the tables
@@ -122,28 +134,65 @@ def normalise_attributes(triples):
     """
     plain = []
     constants = {}
+    instances = {} if instances is None else instances
     for s, p, o in triples:
         plain += steps(s, p, o)
 
-    nodes = {s for s, p, o in plain if p in PAYLOADS and not isinstance(s, URIRef)}
+    with_payload = {s for s, p, o in plain if p in READS and not isinstance(s, URIRef)}
+    # What something holds and that holds a sub-attribute is an attribute's instance, whether or not its own
+    # payload is read: an entity is held by nothing but a relationship's ngsild:hasObject.
+    held = {o for s, p, o in plain if p not in READS and p != RDF.type}
+    nodes = with_payload | {s for s, p, o in plain if o in with_payload and p not in READS and s in held and
+                            not isinstance(s, URIRef)}
     holders = {}
     for s, p, o in plain:
-        if o in nodes and p not in PAYLOADS:
+        if o in nodes and p not in READS:
             holders.setdefault(o, []).append((s, p))
+    subs = {o for o, found in holders.items() if any(holder in nodes for holder, _ in found)}
+    variables = {}                                    # the instance of an attribute with sub-attributes: its variable
     result = []
     targets = set()
     entities = {}                                     # an entity named by its IRI: its variable
+
+    def entity(holder):
+        if isinstance(holder, URIRef):
+            # a certain entity: a variable, and a condition
+            if holder not in entities:
+                entities[holder] = Variable('const' + get_unique_suffix(8))
+                constants[entities[holder]] = holder
+            return entities[holder]
+        return holder
+
+    def instance(node):
+        if node not in variables:
+            variables[node] = Variable('instance' + get_unique_suffix(8))
+            holder, predicate = holders[node][0]
+            instances[variables[node]] = (entity(holder), predicate)
+        return variables[node]
+
     for s, p, o in plain:
-        if o in holders and p not in PAYLOADS:
+        if o in holders and p not in READS and s not in nodes:
             continue                                  # written with each of its payloads, below
-        if s in nodes and p not in PAYLOADS:
+        if s in nodes and p not in READS:
             name = p.n3() if isinstance(p, URIRef) else f'?{p}'
             if isinstance(p, URIRef) and p in ngsild:
                 raise utils.SparqlValidationFailed(f'ngsild:{p[len(ngsild):]} of an attribute cannot be read. \
-Only ngsild:hasValue, ngsild:hasObject and ngsild:observedAt can.')
-            raise utils.SparqlValidationFailed(f'{name} is read from an attribute, not from an entity: \
-sub-attributes cannot be queried.')
-        if s in nodes and p in PAYLOADS:
+Only ngsild:hasValue, ngsild:hasObject, ngsild:observedAt and ngsild:hasJSON can.')
+            if s in subs:
+                raise utils.SparqlValidationFailed(f'{name} is read from a sub-attribute: a sub-attribute of a \
+sub-attribute is not supported.')
+            if not isinstance(p, URIRef):
+                raise utils.SparqlValidationFailed(f'{name} is a variable predicate for a sub-attribute, which is \
+not supported. Name the sub-attribute: ?a <sub-attribute> [ ngsild:hasValue ?v ].')
+            if o in nodes and o not in with_payload:
+                raise utils.SparqlValidationFailed(f'{name} is read from an attribute and holds a sub-attribute \
+itself: a sub-attribute of a sub-attribute is not supported.')
+            if o not in with_payload:
+                raise utils.SparqlValidationFailed(f'{name} is read from an attribute without the instance of the \
+sub-attribute: a value of a sub-attribute is read as ?a {name} [ ngsild:hasValue ?v ] or as the path \
+?a {name}/ngsild:hasValue ?v.')
+            continue                                  # written with the sub-attribute's payloads, below
+        if s in nodes and p in READS:
             if s not in holders:
                 raise utils.SparqlValidationFailed(f'ngsild:{p[len(ngsild):]} is read from something that is no \
 attribute in the same group of patterns. Write it as ?entity <attribute> [ ngsild:{p[len(ngsild):]} ?variable ].')
@@ -156,20 +205,28 @@ to one.')
                 if p == ngsild['hasObject']:
                     targets.add(variable)
                 o = variable
-            for holder, predicate in holders[s]:
-                if isinstance(holder, URIRef):
-                    # a certain entity: a variable, and a condition
-                    if holder not in entities:
-                        entities[holder] = Variable('const' + get_unique_suffix(8))
-                        constants[entities[holder]] = holder
-                    holder = entities[holder]
+            for holder, predicate in dict.fromkeys(holders[s]):
+                if holder in nodes:
+                    holder = instance(holder)         # a sub-attribute of the instance of an attribute
+                holder = entity(holder)
                 if isinstance(holder, BNode):
-                    raise utils.SparqlValidationFailed(f'{predicate.n3()} is read from an attribute, not from an \
-entity: sub-attributes cannot be queried.')
-                instance = BNode()
-                result += [(holder, predicate, instance), (instance, p, o)]
+                    raise utils.SparqlValidationFailed(f'{predicate.n3()} is read from a blank node that is no \
+attribute of an entity.')
+                node = BNode()
+                result += [(holder, predicate, node), (node, p, o)]
             continue
         result.append((s, p, o))
+    # the instance of an attribute of which only sub-attributes are read
+    for node in sorted(set(nodes) - with_payload - subs, key=str):
+        if len(set(holders[node])) > 1:
+            raise utils.SparqlValidationFailed(f'{node.n3()} is the instance of two attributes; an instance belongs \
+to one.')
+        holder, predicate = holders[node][0]
+        if isinstance(entity(holder), BNode):
+            raise utils.SparqlValidationFailed(f'{predicate.n3()} is read from a blank node that is no attribute \
+of an entity.')
+        blank = BNode()
+        result += [(entity(holder), predicate, blank), (blank, INSTANCE, instance(node))]
     return result, constants, targets, set(entities.values())
 
 
@@ -179,7 +236,7 @@ def register_attributes(ctx, triples):
     only add what a value is, an IRI or a literal (sh:nodeKind)."""
     payload = {}
     for s, p, o in triples:
-        if p in PAYLOADS:
+        if p in PAYLOADS or p == INSTANCE:
             payload.setdefault(s, set()).add(p)
     relationships, properties = {}, {}
     for s, p, o in triples:
@@ -368,6 +425,8 @@ def sort_triples(ctx, bounds, triples, graph):
             # look for nodes: (1) NGSI-LD node and (2) plain RDF (3) RDF type definition (4) rest
             if isinstance(s, Variable) and (p.toPython() in ctx['relationships'] or
                                             p.toPython() in ctx['properties']):
+                if s in ctx.get('instances', {}) and utils.create_varname(s) not in bounds:
+                    continue                  # a sub-attribute is read after its attribute
                 if isinstance(o, BNode):
                     blanktriples = graph.triples((o, None, None))
                     for (bs, bp, bo) in blanktriples:
@@ -440,6 +499,9 @@ to Variable and use FILTER.')
             else:
                 raise utils.SparqlValidationFailed("Could not reorder BGP triples.")
             if count > 0:
+                for variable, attribute in ctx.get('instances', {}).items():
+                    if attribute == (s, p) and utils.create_varname(s) in bounds:
+                        bounds[utils.create_varname(variable)] = ''
                 return (s, p, o)
 
     bounds = copy.deepcopy(bounds)  # do not change the "real" bounds
@@ -536,10 +598,14 @@ def create_ngsild_mappings(ctx, sorted_graph):
         if p == ngsild['hasObject']:
             if isinstance(o, Variable):
                 entity_variables[o] = True
-        if p.toPython() in ctx['relationships']:
+        if p == ngsild['hasJSON'] and isinstance(o, Variable):
+            # the payload of a JsonProperty: only ifn:jsonNumber and BOUND take it (utils.json_variable)
+            ctx['json_variables'] = ctx.get('json_variables', set()) | {o}
+        # the instance of an attribute which holds a sub-attribute is no entity
+        if p.toPython() in ctx['relationships'] and s not in ctx.get('instances', {}):
             if isinstance(s, Variable):
                 entity_variables[s] = True
-        if p.toPython() in ctx['properties']:
+        if p.toPython() in ctx['properties'] and s not in ctx.get('instances', {}):
             if isinstance(s, Variable):
                 entity_variables[s] = True
         if p == ngsild['observedAt']:
@@ -594,7 +660,55 @@ def read_again(ctx, table):
     return rereads.get(table, table)
 
 
+def attribute_table(ctx, s, p):
+    """The alias of the attribute p of s in the SQL: one per (subject, attribute), so two patterns on one
+    attribute of one entity are about one instance -- or a table of its own when the attribute was first
+    read in an OPTIONAL before (read_again)."""
+    subject_varname = f'{s.toPython()}'[1:]
+    subquery = ctx.get('subquery', '')
+    if isinstance(p, Variable):
+        return read_again(ctx, f'{subject_varname.upper()}ANY{utils.create_varname(p).upper()}ATTRIBUTETABLE'
+                               f'{subquery}')
+    attribute_sqltable = utils.camelcase_to_snake_case(utils.strip_class(p))
+    return read_again(ctx, f'{subject_varname.upper()}{attribute_sqltable.upper()}TABLE{subquery}')
+
+
 def process_ngsild_spo(ctx, local_ctx, s, p, o):
+    """A pattern on an attribute (process_attribute_spo), or on a sub-attribute of the instance of an attribute:
+    `?instance <sub-attribute> [ ... ]` (normalise_attributes). A sub-attribute's row is read like an attribute's,
+    the one whose parentId is the id of the attribute's row, of the same entity."""
+    attribute = ctx.get('instances', {}).get(s)
+    if attribute is None:
+        before = len(local_ctx['bgp_sql_expression'])
+        process_attribute_spo(ctx, local_ctx, s, p, o)
+        if isinstance(p, Variable) and p in ctx.get('any_depth', ()):
+            # the attribute of an attribute target (shacl_sparql_to_sql.attribute_focus): an attribute of the
+            # entity at any depth, a sub-attribute's row as well, which has the entity's id too
+            table = attribute_table(ctx, s, p)
+            for expression in local_ctx['bgp_sql_expression'][before:]:
+                expression['join_condition'] = expression['join_condition'].replace(
+                    f' and {table}.parentId IS NULL', '')
+        return
+    parent = attribute_table(ctx, *attribute)
+    if parent not in local_ctx['bgp_tables'] and parent not in ctx['tables']:
+        raise utils.SparqlValidationFailed(f'The sub-attribute {p.n3()} is read where its attribute is not: read \
+both in the same group of patterns.')
+    local_ctx['bounds'][utils.create_varname(s)] = f'{parent}.id'
+    before = len(local_ctx['bgp_sql_expression'])
+    process_attribute_spo(ctx, local_ctx, s, p, o, parent)
+    sub = attribute_table(ctx, s, p)
+    of_parent = f'{sub}.parentId = {parent}.id and {sub}.entityId = {parent}.entityId'
+    for expression in local_ctx['bgp_sql_expression'][before:]:
+        condition = expression['join_condition'].replace(f' and {sub}.parentId IS NULL', '')
+        condition = condition.replace(f'{parent}.id = {sub}.entityId', of_parent)
+        condition = condition.replace(f'{sub}.entityId = {parent}.id', of_parent)
+        if not expression['statement'].endswith(f' AS {sub}') or of_parent not in condition:
+            raise utils.SparqlValidationFailed(f'The sub-attribute {p.n3()} is read in a way that is not \
+supported for a sub-attribute. Read its value, target, time or JSON payload as ?a {p.n3()} [ ngsild:hasValue ?v ].')
+        expression['join_condition'] = condition
+
+
+def process_attribute_spo(ctx, local_ctx, s, p, o, parent=None):
     """Processes triple which relates to NGSI-LD objects
 
     Typical NGSI-LD reference in SPARQL looks like this:
@@ -638,29 +752,43 @@ Consider to use a variable and FILTER.')
     # Now we have 3 parts:
     # ?subject_var p [ hasValue|hasObject ?object_var]
     # subject_table, attribute_table, object_table
-    subject_tablename = f'{s.toPython().upper()}TABLE'[1:]
+    # a sub-attribute's subject is the row of its attribute (process_ngsild_spo)
+    subject_tablename = parent or f'{s.toPython().upper()}TABLE'[1:]
     subject_varname = f'{s.toPython()}'[1:]
     subject_sqltable = f'{configs.kafka_topic_ngsi_prefix_name}'
-    subquery = ctx.get('subquery', '')
+    attribute_tablename = attribute_table(ctx, s, p)
     if isinstance(p, Variable):
         # `?this ?attribute [ ngsild:hasValue ?v ]`: any attribute, its name is
         # what the variable is.
-        attribute_tablename = read_again(
-            ctx, f'{subject_varname.upper()}ANY{utils.create_varname(p).upper()}ATTRIBUTETABLE{subquery}')
         name_condition = attribute_name_condition(ctx, local_ctx, p, attribute_tablename)
         attribute_name = None
     else:
-        attribute_sqltable = utils.camelcase_to_snake_case(utils.strip_class(p))
-        attribute_tablename = read_again(ctx, f'{subject_varname.upper()}{attribute_sqltable.upper()}TABLE{subquery}')
         name_condition = f"{attribute_tablename}.name = '{p}'"
         attribute_name = str(p)
-    if ngsildtype[0] == ngsild['hasValue']:
+    if ngsildtype[0] == INSTANCE:
+        # the instance of an attribute of which only sub-attributes are read: its row, whatever its type
+        local_ctx['bounds'][utils.create_varname(ngsildvar[0])] = f'{attribute_tablename}.id'
+        if attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables']:
+            local_ctx['bgp_sql_expression'].append({
+                'statement': create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0],
+                                                               attribute_name),
+                'join_condition': f"{name_condition} and {subject_tablename}.id = {attribute_tablename}.entityId \
+and IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename}.parentId IS NULL"})
+            local_ctx['bgp_tables'][attribute_tablename] = []
+        return
+    if ngsildtype[0] in (ngsild['hasValue'], ngsild['hasJSON']):
+        json = ngsildtype[0] == ngsild['hasJSON']
+        attribute_type = ngsild['JsonProperty'] if json else ngsild['Property']
         column = f'`{attribute_tablename}`.`attributeValue`'
         bound = local_ctx['bounds'].get(utils.create_varname(ngsildvar[0]))
         if bound is None:
             if column in local_ctx['bounds'].values():
                 raise second_value(s, p, 'values')
             local_ctx['bounds'][ngsildvar[0].toPython()[1:]] = column
+        elif json or ngsildvar[0] in ctx.get('json_variables', ()):
+            raise utils.SparqlValidationFailed(f'?{ngsildvar[0]} is the JSON payload of an attribute \
+(ngsild:hasJSON) and is read in a second place, which compares it. A JSON payload can only be passed to \
+ifn:jsonNumber or tested with BOUND.')
         elif bound != column:
             # One variable in two places: what is in both has to be the same.
             kind = ctx['properties'].get(p.toPython(), utils.ANY_VALUE)
@@ -686,7 +814,7 @@ Consider to use a variable and FILTER.')
         if attribute_tablename not in local_ctx['bgp_tables'] and attribute_tablename not in ctx['tables']:
             sql_expression = create_attribute_table_expression(ctx, attribute_tablename, ngsildvar[0], attribute_name)
             join_condition = f"{name_condition} and {subject_tablename}.id = \
-{attribute_tablename}.entityId and {attribute_tablename}.type = '{str(ngsild['Property'])}' and \
+{attribute_tablename}.entityId and {attribute_tablename}.type = '{str(attribute_type)}' and \
 IFNULL({attribute_tablename}.`deleted`, FALSE) IS FALSE and {attribute_tablename}.parentId IS NULL"
             if bound is not None and subject_varname not in local_ctx['bounds']:
                 # the value is known and the entity is not

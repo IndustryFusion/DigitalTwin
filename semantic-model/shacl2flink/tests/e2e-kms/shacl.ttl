@@ -524,3 +524,108 @@ GROUP BY $this
                 [ sh:path ngsild:unitCode ;
                     sh:in ( "KEL" ) ;
                     sh:minCount 1 ] ] .
+
+# ------------------------------------------ alert text, deactivated shapes
+# gh-1300-opcua-rulesets. The message names a variable: the text of the
+# entity's alert lists the message of every solution, sorted and joined with
+# "; ", and a value that changes without changing a message keeps the text.
+# The ladder refuses the variable predicate (LADDER_REFUSED_E2E).
+:E2EQueryListShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "{?attribute} too high" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this ?attribute WHERE {
+    $this ?attribute [ ngsild:hasValue ?v ] .
+    FILTER(?attribute IN (e:hasE2EHotA, e:hasE2EHotB) && ?v > 100)
+}
+""" ] .
+
+# A constant message, which both methods compile: the alert that shows the
+# entity was judged, beside which no alert of the deactivated shapes may be.
+:E2EQueryListConstantShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "Too high" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this e:hasE2EHotA [ ngsild:hasValue ?v ] .
+    FILTER(?v > 100)
+}
+""" ] .
+
+# Deactivated: it would alert on every E2EListMachine with hasE2EHotA.
+:E2EDeactivatedShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:deactivated true ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "Deactivated" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this e:hasE2EHotA [ ngsild:hasValue ?v ] .
+}
+""" ] .
+
+# Deactivated: the rule would write hasE2EFromRule, which E2EListMachineShape
+# does not allow (sh:maxCount 0), so an attribute it constructed would alert.
+:E2EDeactivatedRuleShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:deactivated true ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:construct """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+    $this e:hasE2EFromRule [ ngsild:hasValue ?v ] .
+}
+WHERE {
+    $this e:hasE2EHotA [ ngsild:hasValue ?v ] .
+}
+""" ] .
+
+:E2EListMachineShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:property [ sh:path iffBaseEntities:hasE2EFromRule ;
+            sh:maxCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ] .
+
+# ------------------------------------------------------------ EURange
+# A copy of the rule EURange of uarules-core (semantic-model/opcua/rulesets/
+# core/shacl/eurange.ttl), with its target: the value of an attribute against
+# the JSON range of its sub-attribute opcua:hasEURange, read with
+# ifn:jsonNumber. $this is an attribute which carries opcua:hasEURange, at any
+# depth (sh:targetSubjectsOf), of an entity of any type. The ladder refuses the
+# target (LADDER_REFUSED_E2E).
+:E2EEURangeShape a sh:NodeShape ;
+    sh:targetSubjectsOf <http://opcfoundation.org/UA/hasEURange> ;
+    sh:severity sh:Warning ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "{?text}" ;
+            sh:severity sh:Warning ;
+            sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX opcua: <http://opcfoundation.org/UA/>
+PREFIX ifn: <https://industry-fusion.com/functions/v0.9/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT $this ?text WHERE {
+    ?owner ?attribute $this .
+    $this ngsild:hasValue ?value .
+    $this opcua:hasEURange [ ngsild:hasJSON ?j ] .
+    BIND(xsd:double(?value) AS ?v)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:Low") AS ?low)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
+    FILTER(!(BOUND(?low) && BOUND(?high) && ?low > ?high))
+    FILTER((BOUND(?low) && ?v < ?low) || (BOUND(?high) && ?v > ?high))
+    BIND(CONCAT(STR(?attribute), " not in [",
+                IF(BOUND(?low), STR(?low), "-INF"), ", ",
+                IF(BOUND(?high), STR(?high), "INF"), "]") AS ?text)
+}
+""" ] .

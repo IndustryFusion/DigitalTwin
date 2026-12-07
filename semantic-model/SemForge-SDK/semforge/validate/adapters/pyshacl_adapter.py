@@ -108,6 +108,8 @@ def run(data_graph, shapes_graph, knowledge_graph=None, view='current'):
     # pyshacl reports each of those under the part: each goes to every shape
     # that targets the entity, once (normalise.owners).
     climbed = set()
+    # (row, messages) of each (entity, SPARQL constraint) of a shape with sh:targetSubjectsOf.
+    merged = {}
     for node in report.objects(None, SH.result):
         focus_node = report.value(node, SH.focusNode)
         path = report.value(node, SH.resultPath)
@@ -119,6 +121,12 @@ def run(data_graph, shapes_graph, knowledge_graph=None, view='current'):
         resource, attribute = normalise.attribute_name(
             focus_node, path, data, shapes, report)
         attribute = normalise.layered(attribute, path, component)
+        whole = component == 'SPARQLConstraintComponent' and normalise.targets_subjects(source, shapes, report)
+        if whole:
+            # $this may be an attribute (sh:targetSubjectsOf): the platform raises the SPARQL constraint on the
+            # entity, one alert of the shape, whichever attribute it is about and wherever in the shape it is
+            # declared (shacl2flink, attribute targets)
+            attribute = ''
         value, value_datatype = _value(report.value(node, SH.value))
         found = normalise.owners(source, shapes, report, resource, focus_of)
         for shape in found:
@@ -139,7 +147,7 @@ def run(data_graph, shapes_graph, knowledge_graph=None, view='current'):
                     message=str(message or ''), view=view, shape_curie=curie))
                 continue
 
-            results.append(Result(
+            result = Result(
                 resource=resource, attribute=attribute or '',
                 component=component,
                 shape=shape or '',
@@ -147,8 +155,27 @@ def run(data_graph, shapes_graph, knowledge_graph=None, view='current'):
                 message=str(message or ''), view=view, shape_curie=curie,
                 cause=_causes(node, data, shapes, report),
                 value=value, value_datatype=value_datatype,
-                datatypes=_admitted_datatypes(component, source, shapes)))
+                datatypes=_admitted_datatypes(component, source, shapes))
+            if whole:
+                # Several attributes of one entity are solutions: still one row, as the platform raises one
+                # alert of the entity
+                if result.key() in merged:
+                    index, messages = merged[result.key()]
+                    messages.add(result.message)
+                    results[index] = _merge(results[index], result, messages)
+                    continue
+                merged[result.key()] = (len(results), {result.message})
+            results.append(result)
     return results
+
+
+def _merge(first, other, messages):
+    """One row of two violations of a node shape's SPARQL constraint on one entity: its messages as the
+    compiler writes them -- distinct, sorted, joined with '; ' -- and the causes of both."""
+    from dataclasses import replace
+
+    causes = first.cause + tuple(c for c in other.cause if c not in first.cause)
+    return replace(first, message='; '.join(sorted(m for m in messages if m)), cause=causes)
 
 
 def _value(term):

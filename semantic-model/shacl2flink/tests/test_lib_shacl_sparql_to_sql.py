@@ -60,6 +60,7 @@ def test_translate(mock_utils, mock_add_variables_to_message, mock_translate_spa
     g.query.return_value[0].select = select
     g.query.return_value[0].nodeshape = nodeshape
     g.query.return_value[0].targetclass = targetclass
+    g.query.return_value[0].subjectsof = None
     g.query.return_value[0].severitylabel = severitylabel
     g.query.return_value[0].subclass = subclass
     prefixes = {"sh": "http://example.com/sh", "base": "http://example.com/base"}

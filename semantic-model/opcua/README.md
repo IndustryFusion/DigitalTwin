@@ -629,6 +629,72 @@ make -f translate_pumpExample.make package
 them; the `Build` workflow runs both. Generated packages are never committed:
 `semantic-model/kms` ignores `opcua-*`.
 
+### Rule sets
+
+A companion specification states rules in prose that its NodeSet cannot
+express: a value of an `AnalogItemType` stays within its `EURange`, for
+example. [`rulesets/`](rulesets) holds them as hand-written SPARQL rules, one
+KMS package per specification (`uarules-<abbreviation>`), each rule one shape
+in a file of its own under `shacl/`, with examples that fire it and examples
+that do not. [`rulesets/catalog.yaml`](rulesets/catalog.yaml) maps the
+specification's namespace URI (the ontology IRI `nodeset2owl.py` writes) to
+its rule set, the rule set's version and the versions of the specification it
+supports. Today it names one: `uarules-core` with the rule `EURange` (OPC
+10000-8, 5.3.2) for `http://opcfoundation.org/UA/` 1.05.
+
+`owl2kms.py` holds the rule set of every specification whose ontology it copies
+into the package:
+
+```console
+python3 owl2kms.py ... -o ../kms/opcua-pumps [--rulesets all|none|core,...] [--semforge <command>]
+```
+
+- `--rulesets all` (the default) holds every rule set found, a list holds only
+  those named (an abbreviation the catalogue does not know fails, and nothing
+  is written), `none` holds none.
+- The version `nodeset2owl.py` records (`owl:versionInfo`, from the
+  NodeSet's `<Model Version>`) is compared with the versions the rule set
+  supports: another minor version holds it with a warning, another major
+  version, or none recorded, leaves it out with a warning. A specification
+  without a rule set is noted.
+- With rule sets, the package is assembled with the SemForge SDK (`--semforge`,
+  default `$SEMFORGE` or `semforge`; the `package` targets pass
+  `../SemForge-SDK/venv/bin/semforge`): it stays `format: 1`, its shapes are
+  `shacl/<owner>--<file>.ttl` and its knowledge `knowledge/<owner>--<file>.ttl`
+  (the generated layer named after the package, e.g.
+  `shacl/opcua-pumps--shacl.ttl` and `shacl/uarules-core--eurange.ttl`), and
+  `kms.yaml` names each rule set with its version and digest under
+  `assembledFrom`, followed by where each knowledge file of the generated
+  layer came from. Without rule sets -- `--rulesets none`, or none found -- the
+  package has the layout above (`shacl.ttl`, `knowledge/<file>`) and the SDK is
+  not needed.
+- A package that uses the generated one as a component switches a single rule
+  off with an override (`semforge override uarules:EURange --deactivate`);
+  `owl2kms.py` has no option for it.
+
+`make -f translate_pumpExample.make package RULESETS=none` builds without rule
+sets. `make kms-packages-check` reads the shapes of both layouts and checks that
+`opcua-pumps` holds `EURange` and names `uarules-core` under `assembledFrom`.
+`make kms-eurange-package` builds `opcua-pumps-eurange` from
+`tests/owl2instances/test_pumps_eurange.xml`, the pump example with an
+`EURange` of 0.0 to 400.0 on `MotorTemperature` and the value 401.0;
+shacl2flink's `make test-opcua-rulesets` raises its alert, and switches it off
+with the override.
+
+**Versions.** A rule set is versioned by what its rules decide: MAJOR when a
+rule's query, target or severity changes or a rule is removed, MINOR when a
+rule is added, PATCH for anything else. `make rulesets-check` checks the form of
+every rule, the catalogue, the examples with full coverage, and the version
+against the rule sets of a git ref (`RULESETS_BASE`); the `Build` workflow runs
+it against the base branch and packs every rule set. A generated package's
+version stays the caller's (`-v`): a package rebuilt with other rule sets or
+rule-set versions needs another version to be updated in a package that uses
+it (`semforge component update` refuses the same version with other content),
+and a MAJOR one when a rule set it holds changed its MAJOR version or is no
+longer held -- `semforge component update` refuses a minor update that hides
+one. `owl2kms.py` prints the rule sets and versions it holds, so the change is
+visible.
+
 ## owl2vt.py
 
 Transform a semantic bridge `*.owl.ttl` (nodeset2owl.py output) into an OWL ontology of

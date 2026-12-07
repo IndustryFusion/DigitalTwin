@@ -81,12 +81,28 @@ def motor_temperature_units(document):
     return found
 
 
+def shapes_files(package):
+    """The shapes of either layout: shacl.ttl, or shacl/<owner>--<file>.ttl of a package that holds rule sets
+    (openspec gh-1300-opcua-rulesets)."""
+    single = os.path.join(package, 'shacl.ttl')
+    return [single] if os.path.isfile(single) else sorted(glob.glob(os.path.join(package, 'shacl', '*.ttl')))
+
+
+def entities_files(package):
+    """knowledge/entities*.ttl, or knowledge/<package>--entities*.ttl in the assembled layout."""
+    knowledge = os.path.join(package, 'knowledge')
+    return sorted(glob.glob(os.path.join(knowledge, 'entities*.ttl')) +
+                  glob.glob(os.path.join(knowledge, '*--entities*.ttl')))
+
+
 def check(package):
     name = os.path.basename(os.path.normpath(package))
     failures = []
-    shapes_file = os.path.join(package, 'shacl.ttl')
+    files = shapes_files(package)
+    shapes_file = ', '.join(files) or os.path.join(package, 'shacl.ttl')
     shapes = Graph()
-    shapes.parse(shapes_file, format='turtle')
+    for path in files:
+        shapes.parse(path, format='turtle')
     if not shapes.query(UNIT_RULE).askAnswer:
         failures.append(f'the shape of pumps:DriveMeasurementsType does not require the unitCode from ("KEL") on '
                         f'pumps:hasMotorTemperature ({shapes_file})')
@@ -102,7 +118,7 @@ def check(package):
         failures.append(f'the model instance does not carry the unitCode "KEL" on pumps:hasMotorTemperature '
                         f'(found {units or "no pumps:hasMotorTemperature"})')
     mentioning = []
-    for path in [shapes_file] + models + sorted(glob.glob(os.path.join(package, 'knowledge', 'entities*.ttl'))):
+    for path in files + models + entities_files(package):
         with open(path, encoding='utf-8') as handle:
             if ENGINEERING_UNITS in handle.read():
                 mentioning.append(path)

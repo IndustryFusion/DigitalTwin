@@ -108,12 +108,21 @@ The rule-set check SHALL compare a rule set with its state on the main branch, a
 - **THEN** the check fails, naming `uarules-core` and both versions
 
 ### Requirement: The value of an attribute lies within its EURange
-The core rule set SHALL hold the rule `EURange`, targeting every OPC UA object (`opcua:BaseObjectType` and its subclasses). It SHALL fire for an entity when one of its attributes has a numeric value and a sub-attribute `opcua:hasEURange` whose JSON holds `xsd:Body` / `xsd:Range` with `xsd:Low` and `xsd:High`, and the value is below `xsd:Low` or above `xsd:High`. Both bounds SHALL be included in the range. Its severity SHALL be warning.
+The core rule set SHALL hold the rule `EURange`, targeting the attributes that carry an `EURange` (`sh:targetSubjectsOf opcua:hasEURange`) at any depth. It SHALL fire for the entity holding such an attribute when the attribute's numeric value is below `xsd:Low` or above `xsd:High` of the JSON `xsd:Body` / `xsd:Range` of its `opcua:hasEURange`. Both bounds SHALL be included. Its severity SHALL be warning.
 
 #### Scenario: Inside, on a bound, outside
 - **GIVEN** an entity whose attribute `ex:hasTemperature` has an `EURange` with `xsd:Low` 0.0 and `xsd:High` 400.0
 - **WHEN** its value is 25.0, 400.0, or 401.0
 - **THEN** the rule does not fire for 25.0 and 400.0, and fires for 401.0 with the severity warning
+
+#### Scenario: A variable of a variable
+- **GIVEN** an entity whose attribute `ex:hasTemperature` has no `EURange` and a sub-attribute `ex:hasPressure` with an `EURange` with `xsd:Low` 0.0 and `xsd:High` 8.0
+- **WHEN** the value of `ex:hasPressure` is 9.0, or 5.0
+- **THEN** the rule fires for the entity for 9.0, its text naming `ex:hasPressure`, and does not fire for 5.0
+
+#### Scenario: No type list
+- **WHEN** a package whose knowledge holds hundreds of object types is built with the core rule set
+- **THEN** the compiled rule holds no condition on the entities' types, and the package deploys
 
 #### Scenario: Back in range
 - **GIVEN** the rule fired for an entity whose value is 401.0
@@ -146,7 +155,7 @@ The rule `EURange` SHALL raise one alert per entity. Its text SHALL name every a
 - **THEN** the alert's text does not change
 
 ### Requirement: An instance carries the EURange of its declaration
-An instance variable with its own non-empty `EURange` SHALL carry that range. An instance variable without one, or with an empty one, SHALL carry the `EURange` of the nearest declaration of the variable in its type's hierarchy, when that declaration has a non-empty one.
+An instance variable with its own non-empty `EURange` SHALL carry that range. An instance variable without one, or with an empty one (no bounds), SHALL carry the `EURange` of the nearest declaration of the variable that has a non-empty one: the declarations of its parent first (a nested declaration in the parent's type, a declaring parent variable), then its type and their supertypes.
 
 #### Scenario: Own range
 - **WHEN** a type declares a variable with the range 0.0 to 400.0, and the instance's variable has the range 0.0 to 300.0
@@ -154,4 +163,16 @@ An instance variable with its own non-empty `EURange` SHALL carry that range. An
 
 #### Scenario: Range of the declaration
 - **WHEN** a type declares a variable with the range 0.0 to 400.0, and the instance's variable has no `EURange`
+- **THEN** the instance's attribute carries 0.0 to 400.0
+
+#### Scenario: A nested declaration
+- **WHEN** a pump type declares in its nested functional group the variable `MotorTemperature` with the range 0.0 to 400.0, the group's own type declares no range, and the instance's variable has none
+- **THEN** the instance's attribute carries 0.0 to 400.0
+
+#### Scenario: A variable of a variable
+- **WHEN** a declared variable's sub-variable has the range 0.0 to 8.0 in the declaration and none in the instance
+- **THEN** the instance's sub-attribute carries 0.0 to 8.0
+
+#### Scenario: A range without bounds
+- **WHEN** the instance's own `EURange` has neither `Low` nor `High` (they were NaN), and the declaration's is 0.0 to 400.0
 - **THEN** the instance's attribute carries 0.0 to 400.0

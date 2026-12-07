@@ -1,0 +1,48 @@
+@prefix ex: <http://example.com/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+
+# The text of an alert and deactivated shapes (openspec gh-1300-opcua-rulesets)
+# in forms both SPARQL methods compile: test_sparql_ladder_parity compares the
+# texts of the two methods, compare.py the alerts with pyshacl.
+
+# The message names a variable: one alert lists every solution, sorted.
+ex:HotPartShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "{?part} too hot" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this ?part WHERE {
+    ?part ex:partOf [ ngsild:hasObject $this ] .
+    ?part ex:temperature [ ngsild:hasValue ?v ] .
+    FILTER(?v > 100)
+}
+""" ] .
+
+# A constant message: one alert with the message once.
+ex:ConstantShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "A part is too hot" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE {
+    ?part ex:partOf [ ngsild:hasObject $this ] .
+    ?part ex:temperature [ ngsild:hasValue ?v ] .
+    FILTER(?v > 100)
+}
+""" ] .
+
+# Deactivated: violated by every machine with a part, and no alert of it.
+ex:DeactivatedShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:deactivated true ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "never" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE { ?part ex:partOf [ ngsild:hasObject $this ] . }
+""" ] .

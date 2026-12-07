@@ -198,6 +198,23 @@ def owning_shape(shape, *graphs):
 _TARGETS = (SH.targetClass, SH.targetNode, SH.targetSubjectsOf, SH.targetObjectsOf, SH.target)
 
 
+def attribute_focus(focus, shape, component, shapes, report=None):
+    """Whether a result is a SPARQL constraint's about an attribute that a shape with sh:targetSubjectsOf
+    targets: its focus node is the attribute (a blank node), and the platform raises the constraint on the
+    entity holding it, as the node shape's, not as one of the attribute."""
+    if not isinstance(focus, BNode) or component != 'SPARQLConstraintComponent':
+        return False
+    return targets_subjects(shape, shapes, report)
+
+
+def targets_subjects(shape, shapes, report=None):
+    """Whether the named shape a (possibly nested) shape belongs to has sh:targetSubjectsOf: its focus nodes
+    may be attributes, and a SPARQL constraint anywhere in it is the node shape's (attribute_focus)."""
+    graphs = (shapes,) if report is None else (shapes, report)
+    owner = owning_shape(shape, *graphs)
+    return owner is not None and (URIRef(owner), SH.targetSubjectsOf, None) in shapes
+
+
 def _part(shapes, node):
     """A property shape named by an IRI that is only a part of the shapes that
     name it with sh:property: it targets nothing itself."""

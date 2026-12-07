@@ -28,8 +28,10 @@ __version__ = '0.1.0'
 try:
     from .sparql import order as _order  # noqa: E402
     from .sparql import parsed as _parsed  # noqa: E402
+    from .sparql import functions as _functions  # noqa: E402
 except ImportError:                          # pragma: no cover -- no rdflib
-    _order = _parsed = None
+    _order = _parsed = _functions = None
 else:
     _order.install()
     _parsed.install()
+    _functions.install()

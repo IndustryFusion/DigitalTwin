@@ -95,7 +95,7 @@ Alternatives:
 
 ### 7. Compiler: sub-attributes, the JSON payload and `ifn:jsonNumber`
 
-- **Sub-attributes.** `?a <sub-attribute> ?s` on an attribute instance compiles to the join of the sub-attribute row on `parentId` = the attribute row's id and the same entity, the join sub-attribute constraints already use. One level only; a variable predicate for a sub-attribute is refused.
+- **Sub-attributes.** `?a <sub-attribute> ?s` on an attribute instance compiles to the join of the sub-attribute row on `parentId` = the attribute row's id and the same entity, the join sub-attribute constraints already use. One level only; a variable predicate for a sub-attribute is refused. With an attribute target the attribute may itself be a sub-attribute (decision 13); its sub-attributes are read one level below it.
 - **JSON payload.** `?x ngsild:hasJSON ?j` reads the row's value as JSON text; it may only be passed to `ifn:jsonNumber` or tested with `BOUND`.
 - **`ifn:jsonNumber(?j, "k1", …)`** in the existing functions namespace compiles to the built-in JSON functions: Flink `JSON_VALUE` with a path of the quoted keys, SQLite `json_extract`, both followed by the platform's number check. No UDF is needed. In pySHACL it is an rdflib custom function, registered by shacl2flink's comparison and by the SemForge SDK.
 - **Classic and ladder.** The classic method compiles all three. The ladder method compiles what it supports and refuses the rest by name, as for any form it lacks.
@@ -122,13 +122,14 @@ Alternatives:
 
 ### 9. The `EURange` rule
 
-Target `opcua:BaseObjectType`, so every OPC UA object is in scope. Sketch of its query:
+Target `sh:targetSubjectsOf opcua:hasEURange`: the variables that carry an `EURange`, at any depth (decision 13). `$this` is the variable; `?owner ?attribute $this` names it. Sketch of its query:
 
 ```sparql
 SELECT $this ?text WHERE {
-  $this ?attribute ?a .
-  ?a ngsild:hasValue ?v .
-  ?a opcua:hasEURange [ ngsild:hasJSON ?j ] .
+  ?owner ?attribute $this .
+  $this ngsild:hasValue ?value .
+  $this opcua:hasEURange [ ngsild:hasJSON ?j ] .
+  BIND(xsd:double(?value) AS ?v)
   BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:Low") AS ?low)
   BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
   FILTER(!(BOUND(?low) && BOUND(?high) && ?low > ?high))
@@ -138,8 +139,13 @@ SELECT $this ?text WHERE {
 }
 ```
 
-- A value that is no number makes the comparisons false (`A text is not compared with a number`), so it is not judged. A `ListProperty` has no `ngsild:hasValue`, so arrays are not judged.
+- A value that is no number casts to nothing, so it is not judged. The cast is explicit because rdflib, unlike SPARQL and shacl2flink, compares a text with a number (`"high" > 400.0` is true there). A `ListProperty` has no `ngsild:hasValue`, so arrays are not judged.
 - The attribute is named by its IRI: the compiler has no function to shorten it. Short names, e.g. with the package's prefixes, are a follow-up for all alert texts (proposal, Out of Scope).
+- The alert stays one per entity (decision 8): an entity's alert lists its variables out of range, also variables of variables.
+
+Alternatives:
+- *Target `opcua:BaseObjectType`.* The rule would be about objects, not variables: `$this ?attribute ?a` reaches only the variables of an object, not a variable of a variable. And `sh:targetClass` expands at build time to the class and every subclass in the knowledge, a filter whose length grows with the model (253 object types in the pump package); on the local cluster that filter, together with the rule's query, overflowed the Flink 1.20 planner's stack (`StackOverflowError` in Calcite) and the package could not be deployed.
+- *Target `ngsi-ld:Property`.* No entity or attribute carries that type in the tables; and a Property without an `EURange` has nothing to judge.
 
 ### 10. Non-finite numbers leave the JSON
 
@@ -157,9 +163,29 @@ An instance variable's own non-empty `EURange` wins; otherwise the nearest decla
 
 `semforge verify --tests` holds only published versions to their coverage threshold. A rule set therefore declares `tests.coverage: 100`, and the rule-set check runs the package's coverage report failing on a rule without a firing example and on a rule without a conforming one, besides the form checks of decision 2 and the version check of decision 6. CI runs it for every rule set.
 
+### 13. Compiler: attributes as focus nodes (`sh:targetSubjectsOf`)
+
+A SPARQL constraint of a shape with `sh:targetSubjectsOf <s>` validates the attributes that carry the sub-attribute `<s>`: an attribute of an entity and a sub-attribute of one, of an entity of any type. pySHACL takes the subjects of `<s>` (blank nodes, the attribute instances) as focus nodes; the classic method compiles it as follows.
+
+- **Rewrite.** The query is parsed first. `$this` becomes a variable `?focus…` of the compiler's own; `?owner ?attribute $this` becomes `$this ?attribute ?focus…`, where the new `$this` is the entity. Without that pattern, one with a variable of the compiler's own is added. Only code is rewritten: `$this` in a literal, an IRI or a comment stays as it is.
+- **Focus set.** If the query does not read `$this <s> [ … ]` itself, the compiler adds the existence of the `<s>` row whose parent is the focus attribute, so the focus set is the attributes that carry `<s>` whatever the query reads, as in pySHACL.
+- **One form.** The shape has no other target (two statements would write one alert key) and no constraint but node-level `sh:sparql` (the property compilers take class targets only, and would drop it silently). `$this` occurs only in triple patterns of the top-level group; `?owner` and `?attribute` are variables read nowhere else. Anything else (a nested group, a `FILTER` or `BIND` on `$this`, a constant name, `;` lists on the holder) is refused by name.
+- **Any depth.** The attribute row of `?attribute` is joined without the condition `parentId IS NULL`: an attribute's row and a sub-attribute's row both hold the entity's id. Everything read from `$this` (its value, its sub-attributes) is read from that row as before (decision 7). The tables hold attributes up to the depth the bridges write; a sub-attribute's sub-attribute (`hasEURange` of a sub-variable) is such a row.
+- **No type list.** The entities the alert is about are those holding at least one attribute, at any depth, that carries `<s>`, whatever their type; the type of `$this` is read first, as for a class target, so that the entities are what the patterns join, but not restricted. Such an entity without a solution gets `ok`; an entity without such an attribute is no focus node in pySHACL and gets no row at all, so the platform does not carry one alert per entity for the rule.
+- **Alert.** Per entity (decision 8); the text lists the messages of all its solutions.
+- **Ladder.** The ladder method refuses the target by name; build such a shape with the classic method.
+- **SemForge.** A result of such a SPARQL constraint about a blank node is the entity's that holds it, node-level (`<shape>/SPARQLConstraintComponent`), as the platform alerts; the enumerator of expected constraints maps the focus node the same way, so that an entity whose variables are all in range is reported conformant and an example asserts the entity.
+
+Alternatives:
+- *An alert per attribute.* Needs the attribute in the alert's key, which decision 8 keeps out of scope.
+- *A type list as `IN (…)` instead of an `OR` chain.* Plans in Flink, but keeps a model-sized list in front of every rule and still misses variables of variables.
+
+- **An entity holding `<s>`.** pySHACL would take an entity that carries `<s>` as an attribute of its own as a focus node too; the compiled constraint judges attributes only. Rather than answering otherwise, the build refuses such a shape by name when the shapes or the knowledge show that `<s>` can be an attribute of an entity (a node shape with a direct property shape on `sh:path <s>`, or an `rdfs:domain` of `<s>` in the knowledge). `opcua:hasEURange` is a sub-attribute only, so the `EURange` rule builds.
+
 ## Conflicts with existing specs
 
 - `shacl2flink/sparql-expressions` refuses every sub-attribute; this change narrows the refusal to the forms it still does not support.
+- SPARQL constraints were compiled for `sh:targetClass` only; `sh:targetSubjectsOf` is added for them (decision 13), node shapes' other targets are unchanged.
 - `opcua/kms-packaging` also says a generated package holds the main model only; it still holds no examples (the assembled form has none), and it stays a draft.
 - `shacl2flink/sparql-compilation` requires both methods to report the same alert text; the ladder takes over the new aggregation (decision 8).
 - `opcua/kms-packaging` names `shacl.ttl` in a scenario and records origins in the descriptor; both are modified for the assembled layout (decision 4).
@@ -169,7 +195,8 @@ An instance variable's own non-empty `EURange` wins; otherwise the nearest decla
 ## Risks / Trade-offs
 
 - [A rule set's restated terms drift from the generated ontology.] → The check of scenario "Nothing new about the specification's terms" runs on the generated pump package in CI.
-- [The target `opcua:BaseObjectType` expands to a filter over every object type of a package (hundreds for the pump package).] → It is a filter on one view; the build time and the plan of the pump package are measured before and after (tasks).
+- [Without a target class, an entity can enter and leave the rule's alert as it gains or loses an attribute with an `EURange`.] → Its row is retracted as when an entity leaves a target class; entities without such an attribute get no alert (K8s e2e: an entity of an unconstrained type raises no alerts).
+- [An attribute target is a new form for the compiler.] → It is compiled by the classic method only and refused by the ladder by name; rdflib and SQLite answer the same at depths 1 and 2 (tests), a K8s e2e case runs an attribute target with a sub-variable in Flink, the pump package plans in Flink 1.20, and the rule runs on the local cluster (task 7.1).
 - [A minor rule-set update raises new alerts in running deployments.] → Stated in the versioning rule; SemForge's update report names added rules.
 - [JSON number semantics differ between engines (integers, exponents, numeric strings).] → One fixture with each form runs through pySHACL, SQLite and Flink with the same expected verdicts.
 - [SQLite older than 3.44 lacks ordered `group_concat`.] → CI and the local environments have 3.45 or newer; the documentation states the minimum.
@@ -179,5 +206,5 @@ An instance variable's own non-empty `EURange` wins; otherwise the nearest decla
 ## Migration Plan
 
 - Existing generated packages are rebuilt by CI with the core rule set; deployments that pick them up get the `EURange` rule. Nodesets of the repository give no `EURange` value, so no alert appears until a model carries one.
-- A consuming package that does not want the rule adds the override. Alerts the rule raised before stay open in Alerta after it is switched off, as no statement of it is left to clear them; they fade with Alerta's timeout or are closed by hand.
+- A consuming package that does not want the rule adds the override. Switching the rule off changes the package, and a deployment of the changed package closes the alerts the rule raised before: `make flink-deploy` runs `shacl-resync REPLACE=package`, which closes every open alert of service "SHACL Validator" (the rule's alerts carry it) before the re-snapshot raises what is still violated.
 - Rollback: build with `--rulesets none`.

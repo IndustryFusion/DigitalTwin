@@ -28,6 +28,23 @@ cutterTemperatureShape a sh:NodeShape ;
 </td>
 <td style="font-size: 50px;color: green;">&#10003;</td>
 </tr>
+<tr>
+<td>
+
+```turtle
+sh:targetSubjectsOf
+```
+</td>
+<td>
+
+```turtle
+uarules:EURange a sh:NodeShape ;
+    sh:targetSubjectsOf opcua:hasEURange ;
+```
+
+</td>
+<td style="font-size: 50px;color: green;">&#10003; for SPARQL constraints whose predicate is a sub-attribute: the attributes which carry it, at any depth (see <a href="#attributes-as-focus-nodes">Attributes as focus nodes</a>)</td>
+</tr>
 </table>
 
 
@@ -953,6 +970,11 @@ same without a build.
 | `?e ex:a/ngsild:hasValue ?v` | the same as the first, as a path |
 | `?e ex:a [ ngsild:hasValue "x" ]`, `[ ngsild:hasObject <urn:x> ]` | the entities with that value or target |
 | `?e ?a [ ngsild:hasValue ?v ]`, `?e ?a [ ngsild:hasObject ?o ]` | every Property or Relationship; `?a` is its name |
+| `?e ex:a [ ngsild:hasValue ?v ; ex:s [ ngsild:hasValue ?l ] ]` | the value of the sub-attribute `ex:s` of that instance of `ex:a` |
+| `?e ex:a ?i . ?i ex:s ?j . ?j ngsild:hasValue ?l` | the same, the instances named |
+| `?e ex:a ?i . ?i ex:s/ngsild:hasValue ?l` | the same, as a path |
+| `?e ?a ?i . ?i ngsild:hasValue ?v . ?i ex:s [ ngsild:hasValue ?l ]` | every attribute with a sub-attribute `ex:s`, its value and the sub-attribute's |
+| `?e ex:a [ ngsild:hasJSON ?j ]` | the JSON of a JsonProperty, also of a sub-attribute; see below |
 
 No shape has to declare the attribute. `?a` is an IRI like any other:
 `FILTER(?a IN (ex:a, ex:b))`, or a pattern of the knowledge about it.
@@ -963,6 +985,129 @@ constant target is compared as an IRI, whether or not it exists.
 Two patterns on one attribute of one entity are about one instance, so a second
 value or target of it is refused. Read it in a `FILTER EXISTS` or `NOT EXISTS`,
 where a pattern looks for an instance of its own.
+
+A sub-attribute is read on the instance of its attribute: the sub-attribute's
+row belongs to that instance (its `parentId`) and to the same entity. It may be
+a Property or a Relationship, of a Property or a Relationship, and is read in
+the same group as its attribute (in an `OPTIONAL` or `NOT EXISTS` of its own
+together with it). Its predicate is a constant: `?i ?s [ … ]` is refused. A
+sub-attribute of a sub-attribute is refused, and so is the value of a
+sub-attribute read without the instance of the sub-attribute or a path
+(`?i ex:s ?l`). The ladder method refuses sub-attributes and `ngsild:hasJSON`
+by name; build such a query with `SPARQL_ENGINE=classic`.
+
+### Attributes as focus nodes
+
+A SPARQL constraint of a shape with `sh:targetSubjectsOf <s>` is about the
+attributes which carry the sub-attribute `<s>`: an attribute of an entity as
+well as a sub-attribute of one (a variable of a variable in OPC UA), of an
+entity of any type. `$this` is such an attribute:
+
+```sparql
+SELECT $this ?text WHERE {
+    ?owner ?attribute $this .
+    $this ngsild:hasValue ?value .
+    $this opcua:hasEURange [ ngsild:hasJSON ?j ] .
+    ...
+}
+```
+
+`?owner ?attribute $this` binds `?attribute` to the attribute's name and may
+be left out; `?owner` is not read anywhere else (it is an entity or an
+attribute), and `$this` is named once. Everything else reads `$this` as an
+attribute: its value, its sub-attributes. Only an attribute which carries
+`<s>` is a focus node, as in SHACL, whether or not the query reads `<s>`: an
+attribute without it is no solution.
+
+What the compiler cannot rewrite is refused, and the reason names it:
+
+- `$this` anywhere but in the triple patterns of the top-level group: in an
+  `OPTIONAL`, `MINUS`, `UNION`, sub-select, `EXISTS`, `NOT EXISTS`, `FILTER`,
+  `BIND`, a projection expression, `GROUP BY` or `ORDER BY` (the reason names
+  which), or as a predicate;
+- the triple patterns of `$this` and `?owner ?attribute $this` split by a
+  `BIND`, an `OPTIONAL` or a `{ }` group between them: the compiler reads an
+  attribute in one block of patterns. Write them together; a `BIND` before
+  them is fine;
+- a sub-attribute of a sub-attribute of `$this` (`$this ex:range [ ex:deeper
+  [ … ] ]`);
+- a shape with `sh:targetSubjectsOf` that holds anything but node-level
+  `sh:sparql` constraints and terms that validate nothing (`sh:message`,
+  `sh:severity`, `sh:deactivated`, `sh:prefixes`, `sh:name`,
+  `sh:description`, `sh:order`, `sh:group`, and terms of other vocabularies
+  such as `rdfs:label` or `dcterms:source`): an `sh:property` (with or without
+  a SPARQL constraint inside), `sh:class` and the like would be checked by no
+  translation. Put them into a shape of their own;
+- `?owner ?attribute $this` with a constant name (`?owner ex:temperature
+  $this`) or holder, with `?owner` read elsewhere (also in a `;` or `,` list),
+  or with `?attribute` read in another triple pattern; write the pattern as a
+  triple of its own, ended by a dot;
+- one sub-attribute of `$this` read in two patterns (read it in one blank
+  node);
+- a `<s>` that an entity may carry itself: pySHACL would take such an entity
+  as a focus node, the compiled constraint does not. The build fails, naming
+  the shape and `<s>`, where a property shape of a node shape with a target
+  (`sh:targetClass`, `sh:targetNode`, or a shape that is a class) has
+  `sh:path <s>`, or where the knowledge gives `<s>` an `rdfs:domain` (how it
+  declares an attribute of an entity class). A property shape nested in a
+  property shape is a sub-attribute's and is no reason: the OPC UA packages
+  write `opcua:hasEURange` so, and declare it without a domain;
+- a shape with `sh:targetSubjectsOf` and any other target (`sh:targetClass`,
+  `sh:targetNode`, `sh:targetObjectsOf`, `sh:target`, a second
+  `sh:targetSubjectsOf`): each target would write the alert of the same entity
+  and shape.
+
+`$this` and `?this` in a string, an IRI or a comment are left as they are,
+and `$x` and `?x` are one variable. The tables hold attributes as rows of
+their entity, so the alert is about the entity: one per entity that holds a
+focus node (a live attribute, at any depth, with a live `<s>`), ok where no attribute of
+it is a solution, its text the messages of all of them. An entity without such
+an attribute has no focus node and gets no alert at all, as in SHACL; one that
+loses its last such attribute leaves the set as an entity leaves a target
+class, and its alert is cleared (a tombstone). pySHACL reports the attribute, a
+blank node; `tests/pyshacl-compare` maps it to its entity. No type list is
+joined, whatever the knowledge holds. The ladder method
+refuses the target; build such a shape with `SPARQL_ENGINE=classic`.
+
+### JSON values
+
+`ngsild:hasJSON ?j` reads the JSON of a JsonProperty (NGSI-LD `"type":
+"JsonProperty"`, `"json": {…}`). Its variable is only passed to
+`ifn:jsonNumber` or tested with `BOUND`; any other use (a comparison, `STR`,
+`CONCAT`, the result of a `SELECT`, a value a rule writes) is refused by name,
+and so is a second read of it.
+
+`ifn:jsonNumber(?j, "k1", "k2", …)` (`ifn:` is
+`https://industry-fusion.com/functions/v0.9/`) is the number at that path of
+keys, an `xsd:double`: a JSON number, or a string whose text is a number as
+`Comparing values` defines it. Anything else is unbound: a missing key, an
+object, an array, `true`, `null`, a text, JSON that cannot be read, or a number
+beyond a double. The keys are constant strings without quotes or backslashes;
+a variable key is refused. The function gives the same in SQLite, in Flink, and
+in pySHACL with the function of `semforge.sparql.functions` registered (as
+`tests/pyshacl-compare` does).
+
+`STR` of the number, and of a cast `xsd:double(…)`, is its text in Java's form,
+in every engine: `400.0` for `400`, `4e2` and `400.0`, `1.0E8`, `1.0E-4`, `0.5`,
+`-2.0`, `1.23456789E7`; a number from `0.001` up to below `10000000` without an
+exponent, others with one. Seventeen significant digits are kept,
+`0.30000000000000004` is more than `0.3`. A cast `xsd:double(…)` of a value
+that is no number is unbound, as in SPARQL.
+
+```turtle
+SELECT $this ?text WHERE {
+    $this ?attribute ?a .
+    ?a ngsild:hasValue ?value .
+    ?a opcua:hasEURange [ ngsild:hasJSON ?j ] .
+    BIND(xsd:double(?value) AS ?v)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:Low") AS ?low)
+    BIND(ifn:jsonNumber(?j, "xsd:Body", "xsd:Range", "xsd:High") AS ?high)
+    FILTER((BOUND(?low) && ?v < ?low) || (BOUND(?high) && ?v > ?high))
+    BIND(CONCAT(STR(?attribute), " not in [",
+                IF(BOUND(?low), STR(?low), "-INF"), ", ",
+                IF(BOUND(?high), STR(?high), "INF"), "]") AS ?text)
+}
+```
 
 ### Comparing values
 
@@ -1014,10 +1159,24 @@ datatype for it: it is neither ordered against a text nor equal to one.
 A number is written as the platform holds it, e.g. `0` for a value declared
 `xsd:double` and sent as `0`, where a SPARQL engine may write `0.0`.
 
+### The text of an alert
+
+A SPARQL constraint raises one alert per entity. When its `sh:message` names a
+variable (`"{?attribute} too high"`), the alert's text lists the messages of
+all the entity's solutions: each once, sorted as texts, joined with `; `, e.g.
+`http://example.com/a too high; http://example.com/b too high`. A value that
+changes without changing a message keeps the text. A constant message is the
+text as it is, also for several solutions. Both methods, classic and ladder,
+give the same text. The list needs SQLite 3.44 or later (`group_concat` with
+`ORDER BY`) for the SQLite tests.
+
+A node shape with `sh:deactivated true` contributes nothing of its `sh:sparql`
+constraints and `sh:rule` rules, with either method: no alert of it, no
+attribute it would construct.
+
 A message builds its text with `BIND(CONCAT(…) AS ?text)` and
-`sh:message "{?text}"`. A variable that `BIND` gives is shown as its literal,
-in quotes: the alert's text is `"Max: 11"`, not `Max: 11`. An unbound variable
-is shown as `NULL`.
+`sh:message "{?text}"`. A variable is shown as its text, without quotes: the
+alert's text is `Max: 11`, an IRI is written without `<` and `>`.
 
 ### The knowledge
 
@@ -1044,10 +1203,14 @@ Three forms answer as SPARQL does, with both methods:
 ### Not supported
 
 These are refused by name: an attribute read without its instance (`?e ex:a ?v`,
-`?e ?p ?o`), sub-attributes, `ngsild:unitCode`, `ngsild:datasetId`, list and JSON
-values, `UNION`, `MINUS`, `VALUES`, sub-selects, `ORDER BY`, `LIMIT`, other paths,
-functions other than the casts, `BOUND`, `IF`, `CONCAT`, `STR`, `NOW` and the
-UDFs (other functions on texts such as `STRLEN`, `SUBSTR`, `REGEX`), variables that
+`?e ?p ?o`), a sub-attribute of a sub-attribute, a variable predicate for a
+sub-attribute, the value of a sub-attribute without its instance or a path, a
+JSON payload used other than in `ifn:jsonNumber` and `BOUND`, a key of
+`ifn:jsonNumber` that is not a constant string, `ngsild:unitCode`,
+`ngsild:datasetId`, list values, `UNION`, `MINUS`, `VALUES`, sub-selects,
+`ORDER BY`, `LIMIT`, other paths, functions other than the casts, `BOUND`, `IF`,
+`CONCAT`, `STR`, `NOW`, `ifn:jsonNumber` and the UDFs (other functions on texts
+such as `STRLEN`, `SUBSTR`, `REGEX`), variables that
 nothing binds, patterns that are not connected with `$this`, and an `OPTIONAL`
 whose patterns are connected with each other only through something outside of it,
 with a `FILTER` around attributes read before it, and `[ ]` as the subject of

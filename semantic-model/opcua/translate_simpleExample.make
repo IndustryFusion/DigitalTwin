@@ -104,6 +104,10 @@ all: shacl.ttl instances.jsonld entities.ttl
 KMS_OUT ?= ../kms
 PACKAGE_NAME := opcua-simple
 PACKAGE_VERSION ?= 0.1.0
+# The rule sets of its companion specifications (openspec gh-1300-opcua-rulesets):
+# all, none or a list; assembled with the SemForge SDK unless none.
+RULESETS ?= all
+SEMFORGE ?= ../SemForge-SDK/venv/bin/semforge
 
 package: shacl.ttl instances.jsonld entities.ttl context.jsonld $(INSTANCE_ONTOLOGY)
 	$(if $(strip $(KMS_OUT)),,$(error KMS_OUT must not be empty))
@@ -112,7 +116,8 @@ package: shacl.ttl instances.jsonld entities.ttl context.jsonld $(INSTANCE_ONTOL
 		{ echo "PACKAGE_NAME '$(PACKAGE_NAME)' is not a package name" >&2; exit 1; }
 	rm -rf -- "$(KMS_OUT)/$(PACKAGE_NAME)"
 	python3 owl2kms.py $(INSTANCE_ONTOLOGY) entities.ttl -s shacl.ttl -m instances.jsonld \
-		-c context.jsonld -n "$(PACKAGE_NAME)" -v "$(PACKAGE_VERSION)" -o "$(KMS_OUT)/$(PACKAGE_NAME)"
+		-c context.jsonld -n "$(PACKAGE_NAME)" -v "$(PACKAGE_VERSION)" -o "$(KMS_OUT)/$(PACKAGE_NAME)" \
+		--rulesets "$(RULESETS)" --semforge "$(SEMFORGE)"
 
 # Clean target to remove generated TTL files
 clean:

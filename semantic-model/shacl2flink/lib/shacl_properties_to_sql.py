@@ -2790,7 +2790,33 @@ def unsupported_shapes(g, compiled):
                 f'Check that it has a value shape (sh:property with an ngsi-ld '
                 f'path) and that its parameters are ones the compiler supports.')
 
+    problems += attribute_target_problems(g)
     return [p for p in problems if not (p in seen_messages or seen_messages.add(p))]
+
+
+# What a node shape with sh:targetSubjectsOf may hold besides its node-level sh:sparql constraints: SHACL terms
+# that validate nothing. Terms of other vocabularies (rdfs:label, dcterms:source, ...) validate nothing either.
+ATTRIBUTE_TARGET_TERMS = {SH.targetSubjectsOf, SH.sparql, SH.message, SH.severity, SH.deactivated, SH.prefixes,
+                          SH.name, SH.description, SH.order, SH.group}
+
+
+def attribute_target_problems(g):
+    """A shape with sh:targetSubjectsOf is compiled for its node-level sh:sparql constraints only
+    (shacl_sparql_to_sql.attribute_focus); this translation and the one of SPARQL constraints nested in property
+    shapes take shapes with sh:targetClass. Any other constraint of it would be accepted and never checked."""
+    problems = []
+    for shape in sorted(set(g.subjects(SH.targetSubjectsOf, None)), key=str):
+        if is_deactivated(g, shape):
+            continue
+        extra = sorted({p for p in g.predicates(shape, None) if str(p).startswith(str(SH))} -
+                       ATTRIBUTE_TARGET_TERMS - {SH.targetClass, SH.targetNode, SH.targetObjectsOf, SH.target})
+        if extra:
+            names = ', '.join(f'sh:{p[len(str(SH)):]}' for p in extra)
+            problems.append(
+                f'the node shape <{shape}> has the target sh:targetSubjectsOf and {names}. A shape with '
+                f'sh:targetSubjectsOf is compiled for its node-level sh:sparql constraints only; anything else of '
+                f'it would be accepted and never checked. Move it to a shape of its own.')
+    return problems
 
 
 def is_deactivated(g, shape):

@@ -61,6 +61,8 @@ class UpdateReport:
     regressions: list = field(default_factory=list)     # str: examples that broke
     applied: bool = False
     offer: str = ''              # what would take it after all: downgrade | switch
+    added_rules: list = field(default_factory=list)     # str: SPARQL rule shapes it adds
+    removed_rules: list = field(default_factory=list)   # str: SPARQL rule shapes it drops
 
     @property
     def breaks(self):
@@ -458,7 +460,8 @@ def _update(root, name, archive, force, check_only, mode='update'):
             report.step = 'identical'
             return report
         report.step = _step(old.version, result.version)
-        report.refused = _refusal(name, old, result, report.step, mode)
+        report.refused = _refusal(name, old, result, report.step, mode) or \
+            _assembled_major_refusal(name, old.root, result.tree, result.version, mode)
         if report.refused:
             # What the editor may offer instead, deliberately.
             report.offer = 'switch' if 'Switch to it deliberately' in report.refused else \
@@ -470,6 +473,10 @@ def _update(root, name, archive, force, check_only, mode='update'):
         report.shapes = new_shapes
         report.changes = semantic_diff(old_shapes, new_shapes)
         report.stale = _stale(root, overrides, _copy(old_shapes), _copy(new_shapes))
+        old_rules, new_rules = _rules(old_shapes), _rules(new_shapes)
+        short = new_shapes.namespace_manager.normalizeUri
+        report.added_rules = sorted(short(r) for r in new_rules - old_rules)
+        report.removed_rules = sorted(short(r) for r in old_rules - new_rules)
         gone = _declared_in(old_knowledge, old_shapes) - _declared_in(new_knowledge, new_shapes)
         name_of = new_shapes.namespace_manager.normalizeUri
         seen = set()
@@ -536,6 +543,61 @@ def _refusal(name, old, result, step, mode):
     if step != 'older' and mode == 'downgrade':
         return f'{result.version} is not older than {old.version}: that is an update'
     return ''
+
+
+def _rules(shapes):
+    """The named shapes with a SPARQL constraint: the rules of a package."""
+    from rdflib import URIRef
+    from rdflib.namespace import SH as _SH
+
+    return {shape for shape in shapes.subjects(_SH.sparql, None) if isinstance(shape, URIRef)}
+
+
+def _assembled_from(tree):
+    """{name: version} of the packages a package was assembled from, or {}. The version is None where
+    an entry names none."""
+    from ruamel.yaml import YAML
+
+    try:
+        with open(os.path.join(tree, DESCRIPTOR), encoding='utf-8') as handle:
+            data = YAML(typ='safe').load(handle) or {}
+    except OSError:
+        return {}
+    assembled = data.get('assembledFrom') or {}
+    return {str(c['name']): None if c.get('version') is None else str(c['version'])
+            for c in assembled.get('components') or [] if isinstance(c, dict) and c.get('name') is not None}
+
+
+def _major(version):
+    """The major version of a semantic version, or None for none or one that is not."""
+    import re
+
+    match = re.match(r'^(\d+)\.\d+\.\d+', version or '')
+    return int(match.group(1)) if match else None
+
+
+def _assembled_major_refusal(name, old_tree, new_tree, new_version, mode):
+    """Why a version of the same major line may not replace the old one: a package
+    it was assembled from changed its major version or went -- a new model inside
+    what looks like an update -- or ''. A switch takes it. A version that is not
+    named on either side has no major version to compare: it refuses nothing."""
+    if mode == 'switch':
+        return ''
+    before, after = _assembled_from(old_tree), _assembled_from(new_tree)
+    changed = []
+    for part, version in sorted(before.items()):
+        if part not in after:
+            changed.append(f'{part} is no longer in it')
+        elif None not in (_major(version), _major(after[part])) and _major(version) != _major(after[part]):
+            changed.append(f'{part} {version} -> {after[part]}')
+    if not changed:
+        return ''
+    if mode == 'downgrade':
+        return (f'{name} {new_version} was assembled from another major version of what it holds '
+                f'({"; ".join(changed)}): a downgrade does not go back across a major version of '
+                f'what {name} holds')
+    return (f'{name} {new_version} was assembled from another major version of what it holds '
+            f'({"; ".join(changed)}): that needs a new major version of {name}, not an update')
 
 
 def _test_failures(root):

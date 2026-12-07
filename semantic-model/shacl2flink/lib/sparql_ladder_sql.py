@@ -185,18 +185,25 @@ def alerts_statement(dialect, ctes):
                                                          'severity': 'severity', 'msg': 'msg'})]
     service = "'[SHACL Validator]'" if dialect.sqlite else "ARRAY ['SHACL Validator']"
     hit = f"v.b IS NOT NULL AND {dialect.is_current('e.`deleted`')}"
+    # The text lists the distinct texts of all solutions, sorted, joined with '; ', as the classic method writes
+    # it for a message that names a variable (shacl_sparql_to_sql.names_a_variable); a constant message has one
+    # text for all solutions, which the list is.
+    if dialect.sqlite:
+        texts, distinct = "group_concat(`text`, '; ' ORDER BY `text`)", 'SELECT DISTINCT * FROM '
+    else:
+        texts, distinct = "ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT `text`)), '; ')", 'SELECT * FROM '
     select = f"""SELECT resource, event, 'Development' AS environment, {service} AS service,
     CASE WHEN MAX(hit) = 1 THEN MAX(CASE WHEN hit = 1 THEN severity END) ELSE 'ok' END AS severity,
     'customer' AS customer,
-    CASE WHEN MAX(hit) = 1 THEN MAX(CASE WHEN hit = 1 THEN `text` END) ELSE 'All ok' END AS `text`
+    CASE WHEN MAX(hit) = 1 THEN {texts} ELSE 'All ok' END AS `text`
     {', CURRENT_TIMESTAMP' if dialect.sqlite else ''}
-FROM (SELECT e.id AS resource, e.event AS event, e.severity AS severity,
+FROM ({distinct}(SELECT e.id AS resource, e.event AS event, e.severity AS severity,
         CASE WHEN {hit} THEN 1 ELSE 0 END AS hit,
         CASE WHEN {hit} THEN sparql_text(e.msg, v.b) END AS `text`
     FROM (SELECT e.id AS id, e.`deleted` AS `deleted`, r.rule AS rule,
             r.event AS event, r.severity AS severity, r.msg AS msg
         FROM entities_view AS e JOIN constraint_rule AS r ON e.`type` = r.cls) AS e
-    LEFT JOIN current_out AS v ON v.node = e.rule AND v.k = '<' || e.id || '>' || {char(dialect)}) AS x
+    LEFT JOIN current_out AS v ON v.node = e.rule AND v.k = '<' || e.id || '>' || {char(dialect)}) AS x) AS y
 GROUP BY resource, event"""
     return statement(dialect, configs.alerts_bulk_table_name, ctes, select)
 

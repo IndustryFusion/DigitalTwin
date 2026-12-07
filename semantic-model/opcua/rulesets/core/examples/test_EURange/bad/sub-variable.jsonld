@@ -1,0 +1,29 @@
+[
+  {
+    "id": "urn:ex:subvariable",
+    "type": "opcua:BaseObjectType",
+    "ex:hasTemperature": {
+      "type": "Property",
+      "value": 25.0,
+      "ex:hasPressure": {
+        "type": "Property",
+        "value": 9.0,
+        "opcua:hasEURange": {
+          "type": "JsonProperty",
+          "json": {
+            "xsd:TypeId": {
+              "xsd:Identifier": "i=884"
+            },
+            "xsd:Body": {
+              "xsd:Range": {
+                "xsd:Low": 0.0,
+                "xsd:High": 8.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "@context": "https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld"
+  }
+]
