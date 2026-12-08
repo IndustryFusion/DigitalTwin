@@ -37,6 +37,11 @@ def parse_args(args=sys.argv[1:]):
     return parsed_args
 
 
+# Every attribute of every typed node. The type test is an EXISTS inside each
+# branch, not a join with the UNION as a whole: the same rows under DISTINCT
+# (the type is not projected), but answered from the attribute triples instead
+# of joining every typed node of shapes, knowledge and model with every
+# attribute, which is a cross product on a large package.
 attributes_query = """
 # A value that is a blank node (a JSON object, the geometry of a GeoProperty) is no literal: '@blank' (#1097).
 # Every sub-attribute (observedAt, datasetId, unitCode) is read from the attribute instance ?attr itself.
@@ -48,39 +53,44 @@ PREFIX sh: <http://www.w3.org/ns/shacl#>
 SELECT DISTINCT (?a as ?entityId) (?b as ?name) (?e as ?type) (IF(bound(?g), IF(isIRI(?g), '@id', '@value'), IF(isIRI(?f), '@id', IF(isBlank(?f), '@blank', '@value'))) as ?nodeType)
 (datatype(?f) as ?valueType) (?f as ?hasValue) (?g as ?hasObject) (?h as ?hasValueList) (?i as ?hasJSON) ?observedAt ?index ?unitCode
 where {
-    ?a a ?subclass .
-    {?a ?b ?attr . ?attr ngsild:hasObject ?g .
+  {
+    ?attr ngsild:hasObject ?g .
+    ?a ?b ?attr .
+    FILTER EXISTS { ?a a ?subclass }
     VALUES ?e {ngsild:Relationship} .
     OPTIONAL{?attr ngsild:observedAt ?observedAt .} .
     OPTIONAL{?attr ngsild:datasetId ?index .} .
     OPTIONAL{?attr ngsild:unitCode ?unitCode .} .
-    }
+  }
   UNION
   {
-    {?a ?b ?attr . ?attr ngsild:hasValue ?f .
+    ?attr ngsild:hasValue ?f .
+    ?a ?b ?attr .
+    FILTER EXISTS { ?a a ?subclass }
     VALUES ?e {ngsild:Property} .
     OPTIONAL{?attr ngsild:observedAt ?observedAt .} .
     OPTIONAL{?attr ngsild:datasetId ?index .} .
     OPTIONAL{?attr ngsild:unitCode ?unitCode .} .
-    }
   }
-UNION
+  UNION
   {
-    {?a ?b ?attr . ?attr ngsild:hasValueList ?h .
+    ?attr ngsild:hasValueList ?h .
+    ?a ?b ?attr .
+    FILTER EXISTS { ?a a ?subclass }
     VALUES ?e {ngsild:ListProperty} .
     OPTIONAL{?attr ngsild:observedAt ?observedAt .} .
     OPTIONAL{?attr ngsild:datasetId ?index .} .
     OPTIONAL{?attr ngsild:unitCode ?unitCode .} .
-    }
   }
-UNION
+  UNION
   {
-    {?a ?b ?attr . ?attr ngsild:hasJSON ?i .
+    ?attr ngsild:hasJSON ?i .
+    ?a ?b ?attr .
+    FILTER EXISTS { ?a a ?subclass }
     VALUES ?e {ngsild:JsonProperty} .
     OPTIONAL{?attr ngsild:observedAt ?observedAt .} .
     OPTIONAL{?attr ngsild:datasetId ?index .} .
     OPTIONAL{?attr ngsild:unitCode ?unitCode .} .
-    }
   }
 }
 order by ?observedAt
@@ -244,7 +254,9 @@ def main(shaclfile, knowledgefile, modelfile, output_folder='output'):
         g = utils.load_graph(shaclfile)
         model = utils.load_graph(modelfile)
         knowledge = utils.load_graph(knowledgefile)
-        attributes_model = model + g + knowledge
+        # One Oxigraph store, so its SPARQL engine answers the queries:
+        # rdflib's engine is many times slower for them on a large package.
+        attributes_model = utils.union_graph(model, g, knowledge)
         entity_table_name = configs.kafka_topic_ngsi_prefix_name
         qres = attributes_model.query(attributes_query)
         # Collect the rows and sort the finished text. Sorting the query result
@@ -325,7 +337,7 @@ def main(shaclfile, knowledgefile, modelfile, output_folder='output'):
 
         # Create ngsild tables by sparql
         knowledge = utils.transitive_closure(knowledge)
-        table_model = model + knowledge + g
+        table_model = utils.union_graph(model, knowledge, g)
         qres = table_model.query(ngsild_tables_query_noinference)
         tables = {}
 

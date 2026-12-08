@@ -1484,11 +1484,35 @@ def with_canonical_blank_nodes(graph):
     return result
 
 
+def union_graph(*graphs):
+    """A new Oxigraph-backed graph holding the triples of all `graphs`.
+
+    The same triples as `Graph(store="Oxigraph")` += each graph, blank nodes
+    included, but an Oxigraph-backed graph is copied inside Oxigraph: += turns
+    every term into an rdflib term and back, 5 s for a 200,000-triple
+    knowledge graph, where this takes a fraction of a second. Any other graph
+    is added with +=.
+    """
+    import pyoxigraph
+    from oxrdflib import OxigraphStore
+    from oxrdflib._converter import to_ox
+
+    result = Graph(store="Oxigraph")
+    name = to_ox(result)
+    for graph in graphs:
+        if isinstance(graph.store, OxigraphStore):
+            quads = graph.store._inner.quads_for_pattern(None, None, None, to_ox(graph))
+            result.store._inner.extend(pyoxigraph.Quad(q.subject, q.predicate, q.object, name)
+                                       for q in quads)
+        else:
+            result += graph
+    return result
+
+
 # This creates a transitive closure of all OWL.TransitiveProperty elements given in the ontology
 # plus rdfs:subClassOf. In addition is makes sure that every rdfs:Class and owl:Class are reflexive
 def transitive_closure(g):
-    closure_graph = Graph(store="Oxigraph")
-    closure_graph += g
+    closure_graph = union_graph(g)
 
     # Ensure rdfs:subClassOf is defined as an OWL.TransitiveProperty if it is not already defined
     if (RDFS.subClassOf, RDF.type, OWL.TransitiveProperty) not in closure_graph:
