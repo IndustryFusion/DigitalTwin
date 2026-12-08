@@ -312,3 +312,81 @@ def property_rows(g, query_text):
         row['datatypes'] = Literal(','.join(sorted(group['datatypes'])))
         result.append(row)
     return _to_result_rows(result, labels)
+
+
+def _severity_codes(g, node):
+    """OPTIONAL { <node> sh:severity ?severity . ?severity rdfs:label ?severitycode . }:
+    one solution per severity and label."""
+    return [label for severity in g.objects(node, SH.severity) for label in g.objects(severity, RDFS.label)]
+
+
+def inverse_relationship_rows(g, query_text):
+    """The rows of `sparql_get_all_inverse_relationships` (`query_text`) over `g`.
+
+    Its pattern starts from every node shape and its inherited target classes
+    and only then finds the rare property whose path is
+    `( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath <attribute> ] )`;
+    rdflib needed 14 s for that on the OPC UA pump package, which has none.
+    The rows come in no particular order: the caller sorts them.
+    """
+    labels = _projection(query_text)
+
+    def rows():
+        for nodeshape in g.subjects(RDF.type, SH.NodeShape):
+            for targetclass in g.objects(nodeshape, SH.targetClass):
+                inherited = None
+                for prop in g.objects(nodeshape, SH.property):
+                    for pathlist in _objects(g, prop, SH.path):
+                        for objectstep in _objects(g, pathlist, RDF.first):
+                            if isinstance(objectstep, Literal) or \
+                                    (objectstep, SH.inversePath, NGSILD_HAS_OBJECT) not in g:
+                                continue
+                            for rest in _objects(g, pathlist, RDF.rest):
+                                if isinstance(rest, Literal) or (rest, RDF.rest, RDF.nil) not in g:
+                                    continue
+                                for attributestep in _objects(g, rest, RDF.first):
+                                    for inversepath in _objects(g, attributestep, SH.inversePath):
+                                        if not isinstance(inversepath, URIRef):
+                                            continue
+                                        if inherited is None:
+                                            inherited = [s for s, _, _ in
+                                                         g.triples((None, SUBCLASS_STAR, targetclass))]
+                                        for inherited_class in inherited:
+                                            row = {'nodeshape': nodeshape, 'targetclass': targetclass,
+                                                   'inheritedTargetclass': inherited_class, 'property': prop,
+                                                   'pathlist': pathlist, 'objectstep': objectstep, 'rest': rest,
+                                                   'attributestep': attributestep, 'inversepath': inversepath}
+                                            found = _optional_value([row], 'maxcount',
+                                                                    lambda r: g.objects(r['property'], SH.maxCount))
+                                            found = _optional_value(found, 'mincount',
+                                                                    lambda r: g.objects(r['property'], SH.minCount))
+                                            yield from _optional_value(found, 'severitycode',
+                                                                       lambda r: _severity_codes(g, r['property']))
+    return _to_result_rows(rows(), labels)
+
+
+COUNT_CONNECTIVES = (SH['or'], SH['and'], SH.xone, SH['not'])
+
+
+def countonly_rows(g, query_text):
+    """The rows of `sparql_get_countonly_parameters` (`query_text`) over `g`:
+    the property nodes reached from a node shape that carry a count and a
+    connective but no value shape of their own. The rows come in no
+    particular order: the caller sorts them."""
+    labels = _projection(query_text)
+
+    def wanted(prop):
+        if isinstance(prop, Literal):
+            return False
+        return any((prop, p, None) in g for p in COUNT_CONNECTIVES) and \
+            (prop, SH.property, None) not in g and \
+            any((prop, p, None) in g for p in (SH.minCount, SH.maxCount))
+
+    def rows():
+        for head in _head(g):
+            if not wanted(head['property']):
+                continue
+            found = _optional_value([head], 'mincount', lambda r: g.objects(r['property'], SH.minCount))
+            found = _optional_value(found, 'maxcount', lambda r: g.objects(r['property'], SH.maxCount))
+            yield from _optional_value(found, 'severitycode', lambda r: _severity_codes(g, r['property']))
+    return _to_result_rows(rows(), labels)

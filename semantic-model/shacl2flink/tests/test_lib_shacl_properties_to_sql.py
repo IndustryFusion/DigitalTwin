@@ -34,6 +34,8 @@ def test_lib_shacl_prroperties_to_sql(mock_shape_rows, mock_utils, mock_configs,
     # this test feeds through the mocked graph's query(), like the others.
     mock_shape_rows.relationship_rows.side_effect = lambda graph, text: graph.query(text)
     mock_shape_rows.property_rows.side_effect = lambda graph, text: graph.query(text)
+    mock_shape_rows.countonly_rows.side_effect = lambda graph, text: graph.query(text)
+    mock_shape_rows.inverse_relationship_rows.side_effect = lambda graph, text: graph.query(text)
 
     def identity(klass):
         return klass
@@ -42,6 +44,7 @@ def test_lib_shacl_prroperties_to_sql(mock_shape_rows, mock_utils, mock_configs,
     mock_utils.camelcase_to_snake_case = identity
     mock_utils.init_constraint_check = utils.init_constraint_check
     mock_utils.circuit_level_of = utils.circuit_level_of
+    mock_utils.checks_with_id = utils.checks_with_id
     mock_utils.in_stable_order = utils.in_stable_order
     mock_utils.add_table_values.return_value = ['value']
 

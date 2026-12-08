@@ -1341,6 +1341,32 @@ schema {table}.")
     return statements
 
 
+_checks_index = {'checks': None, 'count': 0, 'last': None, 'by_id': {}}
+
+
+def checks_with_id(constraint_checks, constraint_id):
+    """
+    The checks of `constraint_checks` whose id is `constraint_id`, in list order.
+
+    The same as `[c for c in constraint_checks if c.get('id') == constraint_id]`
+    without the scan: building a circuit looks members up once per node, and on
+    a large package the scans took most of a build. The index follows the list as it grows -- a
+    check's id is set before it is appended and never changes -- and is built
+    again whenever the list is another one, or was shortened or rewritten.
+    """
+    index = _checks_index
+    count = len(constraint_checks)
+    if index['checks'] is not constraint_checks or count < index['count'] or \
+            (index['count'] and constraint_checks[index['count'] - 1] is not index['last']):
+        index.update(checks=constraint_checks, count=0, last=None, by_id={})
+    by_id = index['by_id']
+    for check in constraint_checks[index['count']:count]:
+        by_id.setdefault(check.get('id'), []).append(check)
+    if count:
+        index['count'], index['last'] = count, constraint_checks[count - 1]
+    return by_id.get(constraint_id, [])
+
+
 def circuit_level_of(constraint_checks, member_ids):
     """
     Level of an internal circuit node: 1 + max(level of its members).
@@ -1350,8 +1376,8 @@ def circuit_level_of(constraint_checks, member_ids):
     unrolled once per level, which is what keeps the whole thing expressible
     without recursion.
     """
-    levels = [check['circuit_level'] for check in constraint_checks
-              if check.get('id') in member_ids]
+    levels = [check['circuit_level'] for member in set(member_ids)
+              for check in checks_with_id(constraint_checks, member)]
     return 1 + max(levels, default=0)
 
 

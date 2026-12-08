@@ -96,6 +96,12 @@ accessible: {e}")
     # Parsed once for the two translations that read it with rdflib.
     knowledge = rdflib.Graph()
     knowledge.parse(knowledgefile)
+    # The graph both of them build, the shapes with the knowledge's triples,
+    # built once: the rules (only read) first, then the properties, which
+    # change it.
+    shapes = rdflib.Graph()
+    shapes.parse(shaclfile)
+    shapes += knowledge
     errors = []
     problems = []
     ladder_rows = ''
@@ -114,13 +120,13 @@ accessible: {e}")
     else:
         try:
             sqlite3, (statementsets3, tables3, views3) = \
-                translate_construct(shaclfile, knowledge)
+                translate_construct(shaclfile, knowledge, shapes)
         except utils.UnsupportedQueries as unsupported:
             problems += unsupported.problems
 
     try:
         sqlite, (statementsets, tables, views, constraints, postgres_constraints) = \
-            translate_properties(shaclfile, knowledge, prefixes)
+            translate_properties(shaclfile, knowledge, prefixes, shapes)
     except utils.UnsupportedShape as unsupported:
         # A build error, not a crash: print it plainly and stop. Compiling the
         # rest would produce a deployable pipeline that quietly validates less

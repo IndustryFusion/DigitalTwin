@@ -1938,9 +1938,8 @@ def agreed_message(checks, member_ids):
     the message or the author's text never reaches an alert. Members that
     disagree have no single explanation, so the generated one stands.
     """
-    members = set(member_ids)
-    messages = {check.get('message') for check in checks
-                if check.get('id') in members}
+    messages = {check.get('message') for member in set(member_ids)
+                for check in utils.checks_with_id(checks, member)}
     return messages.pop() if len(messages) == 1 else None
 
 
@@ -1948,7 +1947,7 @@ def emit_circuit_node(ctx, operation, member_ids, target_class, focus=None):
     """Add one internal circuit node over `member_ids` and return its id."""
     node_id = ctx['next_id']
     ctx['next_id'] += 1
-    severity_of = next((c for c in ctx['checks'] if c.get('id') == member_ids[0]), None)
+    severity_of = next(iter(utils.checks_with_id(ctx['checks'], member_ids[0])), None)
     check = utils.init_constraint_check()
     check['id'] = node_id
     check['operation'] = operation
@@ -2954,12 +2953,15 @@ def datatype_only_checks(g):
     return utils.in_stable_order(found)
 
 
-def translate(shaclefile, knowledgefile, prefixes):
+def translate(shaclefile, knowledgefile, prefixes, shapes=None):
     """
     Translate shacl properties into SQL constraints.
 
     Parameters:
         filename: filename of SHACL file
+        shapes: optional, the shapes of the SHACL file with the triples of the
+            knowledge added, as this builds them: then they are not parsed and
+            copied again. They are changed (sh:node inlined, among others).
 
     Returns:
         sql-statement-list: list of plain SQL objects
@@ -2969,14 +2971,17 @@ def translate(shaclefile, knowledgefile, prefixes):
     # The knowledge may come parsed: create_sql_checks_from_shacl reads it once
     # for this and the other translation (8 s for a 12 MB file). It is only
     # read here; g gets a copy of its triples.
-    g = Graph()
-    g.parse(shaclefile)
-    if isinstance(knowledgefile, (str, os.PathLike)):
-        h = Graph()
-        h.parse(knowledgefile)
+    if shapes is not None:
+        g = shapes
     else:
-        h = knowledgefile
-    g += h
+        g = Graph()
+        g.parse(shaclefile)
+        if isinstance(knowledgefile, (str, os.PathLike)):
+            h = Graph()
+            h.parse(knowledgefile)
+        else:
+            h = knowledgefile
+        g += h
     # A node shape on a relationship's object is evaluated on the referenced
     # entity, so it is taken out before substitution (openspec
     # gh-985-instance-declaration-shapes).
@@ -3005,7 +3010,7 @@ def translate(shaclefile, knowledgefile, prefixes):
     clause_nodes = {}            # clause key -> the leaf constraints it holds
     clause_connectives = {}
     focus_paths = {}             # property node -> the path it constrains
-    # The two big shape queries are answered by walking the shape tree
+    # The shape queries are answered by walking the shape tree
     # (lib/shape_rows.py): rdflib's SPARQL engine needs most of a build for
     # them on a large package. Their SPARQL texts above remain the definition.
     implicit = set()        # keys whose shapes stand beside each other, no connective
@@ -3188,7 +3193,7 @@ def translate(shaclefile, knowledgefile, prefixes):
     # Counts written beside a connective, on a node with no value shape of its
     # own. They are conjoined with the connective, so they get their own group
     # and publish independently -- see sparql_get_countonly_parameters.
-    for row in utils.in_stable_order(g.query(sparql_get_countonly_parameters, initNs=prefixes)):
+    for row in utils.in_stable_order(shape_rows.countonly_rows(g, sparql_get_countonly_parameters)):
         paths = get_full_path_of_shacl_property(g, row.property)
         if len(paths) > MAX_SUBPROPERTY_DEPTH + 1:
             depth_problems.add(
@@ -3234,7 +3239,7 @@ def translate(shaclefile, knowledgefile, prefixes):
     # purpose: constraint ids are positional, and appending keeps the ids of
     # every existing constraint stable across this feature's introduction.
     qres = utils.in_stable_order(
-        g.query(sparql_get_all_inverse_relationships, initNs=prefixes))
+        shape_rows.inverse_relationship_rows(g, sparql_get_all_inverse_relationships))
     for row in qres:
         inversepath = getattr(row, 'inversepath', None)
         if inversepath is None:
@@ -3286,8 +3291,7 @@ def translate(shaclefile, knowledgefile, prefixes):
         constraint_id_counter += 1
         check = utils.init_constraint_check()
         severity_id = members[0] if members else None
-        severity_object = next((d for d in constraint_checks
-                                if d.get('id') == severity_id), None)
+        severity_object = next(iter(utils.checks_with_id(constraint_checks, severity_id)), None)
         check['id'] = target_constraint_id
         check['severity'] = severity_object['severity'] if severity_object else 'warning'
         # Internal node of the constraint circuit. The target class is needed

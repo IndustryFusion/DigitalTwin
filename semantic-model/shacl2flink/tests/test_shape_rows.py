@@ -48,7 +48,11 @@ PROPERTIES_REFERENCE = props.sparql_get_all_properties.replace(IN_CONCAT, IN_RAW
 # (name, SPARQL reference, the query text the walk is given, walk)
 QUERIES = [('relationships', props.sparql_get_all_relationships, props.sparql_get_all_relationships,
             shape_rows.relationship_rows),
-           ('properties', PROPERTIES_REFERENCE, props.sparql_get_all_properties, shape_rows.property_rows)]
+           ('properties', PROPERTIES_REFERENCE, props.sparql_get_all_properties, shape_rows.property_rows),
+           ('inverse relationships', props.sparql_get_all_inverse_relationships,
+            props.sparql_get_all_inverse_relationships, shape_rows.inverse_relationship_rows),
+           ('counts beside a connective', props.sparql_get_countonly_parameters,
+            props.sparql_get_countonly_parameters, shape_rows.countonly_rows)]
 
 
 def reference_ins(value):
@@ -213,6 +217,41 @@ ex:S a sh:NodeShape ; sh:targetClass ex:C ;
     sh:property [ sh:path ngsi-ld:hasValue ; sh:in ( 0 1 2 ) ] ] ;
   sh:property [ sh:path ex:hasFlag ; sh:minCount 1 ;
     sh:property [ sh:path ngsi-ld:hasValue ; sh:in ( false true ) ] ] .
+''',
+    'inverse relationship counts': '''
+ex:S a sh:NodeShape ; sh:targetClass ex:Base ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath ex:hasPart ] ) ;
+    sh:minCount 1 ; sh:maxCount 2 ; sh:severity sh:Warning ] ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath ex:hasTool ] ) ; sh:maxCount 0 ] ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ]
+                          [ sh:inversePath [ sh:alternativePath ( ex:a ex:b ) ] ] ) ;
+    sh:minCount 1 ] ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath ex:hasX ] ex:more ) ; sh:minCount 1 ] ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasValue ] [ sh:inversePath ex:hasY ] ) ; sh:minCount 1 ] ;
+  sh:property [ sh:path ( ngsi-ld:hasObject [ sh:inversePath ex:hasZ ] ) ; sh:minCount 1 ] ;
+  sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath ex:hasTwo ] ) ;
+    sh:minCount 1 ; sh:minCount 3 ; sh:severity sh:Warning, sh:Violation, sh:Info ] .
+ex:T a sh:NodeShape ; sh:targetClass ex:Other ;
+  sh:or ( [ sh:property [ sh:path ( [ sh:inversePath ngsi-ld:hasObject ] [ sh:inversePath ex:hasDeep ] ) ;
+            sh:minCount 1 ] ] ) .
+ex:Mid rdfs:subClassOf ex:Base . ex:Leaf rdfs:subClassOf ex:Mid .
+sh:Warning rdfs:label "warning", "warn" . sh:Violation rdfs:label "critical" .
+''',
+    'counts beside a connective': '''
+ex:S a sh:NodeShape ; sh:targetClass ex:Base ;
+  sh:property [ sh:path ex:hasA ; sh:minCount 1 ; sh:maxCount 1 ; sh:severity sh:Warning ;
+    sh:or ( [ sh:property [ sh:path ngsi-ld:hasValue ; sh:datatype xsd:string ] ]
+            [ sh:property [ sh:path ngsi-ld:hasValueList ] ] ) ] ;
+  sh:property [ sh:path ex:hasB ; sh:maxCount 2 ; sh:not [ sh:property [ sh:path ngsi-ld:hasObject ] ] ] ;
+  sh:property [ sh:path ex:hasC ; sh:minCount 1 ; sh:xone ( [ sh:maxCount 0 ] [ sh:minCount 2 ] ) ;
+    sh:property [ sh:path ngsi-ld:hasValue ] ] ;
+  sh:property [ sh:path ex:hasD ; sh:and ( [ sh:minCount 1 ] ) ] ;
+  sh:property [ sh:path ex:hasE ; sh:minCount 1 ; sh:minCount 2 ; sh:severity sh:Warning, sh:Violation ;
+    sh:and ( [ sh:property [ sh:path ngsi-ld:hasValue ; sh:minInclusive 0 ] ] ) ] ;
+  sh:or ( [ sh:property [ sh:path ex:hasF ; sh:maxCount 1 ;
+              sh:or ( [ sh:property [ sh:path ngsi-ld:hasValue ] ] ) ] ] ) .
+ex:Mid rdfs:subClassOf ex:Base .
+sh:Warning rdfs:label "warning" . sh:Violation rdfs:label "critical", "violation" .
 ''',
     'a literal where a connective list belongs': '''
 ex:S a sh:NodeShape ; sh:targetClass ex:C ;

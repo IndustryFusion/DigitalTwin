@@ -244,6 +244,41 @@ def test_circuit_level_is_longest_path_from_leaf():
     assert utils.circuit_level_of(checks, []) == 1
 
 
+def test_checks_with_id_follows_the_list():
+    """The index answers what a scan of the list would, as the list changes."""
+    def scan(checks, constraint_id):
+        return [c for c in checks if c.get('id') == constraint_id]
+
+    checks = [{'id': 1}, {'id': 2}, {'name': 'no id'}]
+    assert utils.checks_with_id(checks, 1) == scan(checks, 1)
+    assert utils.checks_with_id(checks, None) == scan(checks, None)
+    assert utils.checks_with_id(checks, 9) == []
+    # grows: a later check, also one sharing an id, is found, in list order
+    checks.append({'id': 1, 'second': True})
+    checks.append({'id': 4})
+    for constraint_id in (1, 2, 4, None, 9):
+        assert utils.checks_with_id(checks, constraint_id) == scan(checks, constraint_id)
+    assert utils.checks_with_id(checks, 1)[1]['second']
+    # filtered in place, shorter
+    checks[:] = [c for c in checks if c.get('id') != 1]
+    for constraint_id in (1, 2, 4, None):
+        assert utils.checks_with_id(checks, constraint_id) == scan(checks, constraint_id)
+    # rewritten in place, same length
+    checks[:] = [{'id': 7}, {'id': 8}, {'id': 9}]
+    assert utils.checks_with_id(checks, 2) == []
+    assert utils.checks_with_id(checks, 8) == [{'id': 8}]
+    # another list
+    other = [{'id': 2, 'other': True}]
+    assert utils.checks_with_id(other, 2) == other
+    assert utils.checks_with_id(checks, 2) == []
+    assert utils.checks_with_id([], 2) == []
+
+
+def test_circuit_level_counts_every_check_of_a_member_id():
+    checks = [{'id': 1, 'circuit_level': 0}, {'id': 1, 'circuit_level': 2}]
+    assert utils.circuit_level_of(checks, [1, 1]) == 3
+
+
 # ------------------------------------------------------- per attribute instance
 # #1106: 30 = OR(1,2) over the values of one attribute (instanceScoped), 31 =
 # OR(1,2) of a node shape (not scoped). Leaves report their instance chain; a
@@ -340,3 +375,13 @@ def test_the_alert_of_a_node_judged_per_instance_takes_the_violated_rows():
     rows = conn.execute('SELECT resource, event, severity, text FROM alerts_bulk').fetchall()
     conn.close()
     assert rows == [('e1', 'Or(30)', 'critical', 'b fails')]
+
+
+def test_agreed_message_of_members():
+    from lib.shacl_properties_to_sql import agreed_message
+    checks = [{'id': 1, 'message': 'm'}, {'id': 2, 'message': 'm'},
+              {'id': 3, 'message': 'other'}, {'id': 4}]
+    assert agreed_message(checks, [1, 2]) == 'm'
+    assert agreed_message(checks, [1, 3]) is None
+    assert agreed_message(checks, [4]) is None
+    assert agreed_message(checks, [9]) is None

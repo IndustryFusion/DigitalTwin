@@ -85,36 +85,50 @@ def add_variables_to_message(message):
     return re.sub(r"\{([\?\$])(\w*)\}", r"' || IFNULL(`\2`, 'NULL') || '", message)
 
 
-def translate(shaclfile, knowledgefile):
+def needs_closure(g):
+    """Whether the rule query needs the RDFS closure of `g`.
+
+    The closure only feeds the rule query. Without an sh:rule triple it cannot
+    produce one -- RDFS derives sh:rule triples only through
+    rdfs:subPropertyOf sh:rule -- so the query finds nothing either way, and
+    on a large knowledge the closure costs minutes.
+    """
+    return (None, SH.rule, None) in g or (None, RDFS.subPropertyOf, SH.rule) in g
+
+
+def translate(shaclfile, knowledgefile, shapes=None):
     """
     Translate shacl properties into SQL constraints.
 
     Parameters:
         shaclname: filename of SHACL file
         knowledgename: filename of knowledge file
+        shapes: optional, the shapes of shaclfile with the triples of the
+            knowledge added, as this builds them: then they are not parsed and
+            copied again. Only read; a package
+            with rules is closed on a graph of its own.
 
     Returns:
         sql-statement-list: list of plain SQL objects
         (statementset, tables, views): statementset in yaml format
 
     """
-    # The knowledge may come parsed: create_sql_checks_from_shacl reads it once
-    # for this and the other translation (8 s for a 12 MB file). It is only
-    # read here; g gets a copy of its triples.
-    g = Graph()
-    g.parse(shaclfile)
-    if isinstance(knowledgefile, (str, os.PathLike)):
-        h = Graph()
-        h.parse(knowledgefile)
+    if shapes is not None and not needs_closure(shapes):
+        g = shapes
     else:
-        h = knowledgefile
-    g += h
-    # The closure only feeds the rule query below. Without an sh:rule triple
-    # it cannot produce one -- RDFS derives sh:rule triples only through
-    # rdfs:subPropertyOf sh:rule -- so the query finds nothing either way, and
-    # on a large knowledge the closure costs minutes.
-    if (None, SH.rule, None) in g or (None, RDFS.subPropertyOf, SH.rule) in g:
-        owlrl.RDFSClosure.RDFS_Semantics(g, axioms=True, daxioms=False, rdfs=True).closure()
+        # The knowledge may come parsed: create_sql_checks_from_shacl reads it
+        # once for this and the other translation (8 s for a 12 MB file). It is
+        # only read here; g gets a copy of its triples.
+        g = Graph()
+        g.parse(shaclfile)
+        if isinstance(knowledgefile, (str, os.PathLike)):
+            h = Graph()
+            h.parse(knowledgefile)
+        else:
+            h = knowledgefile
+        g += h
+        if needs_closure(g):
+            owlrl.RDFSClosure.RDFS_Semantics(g, axioms=True, daxioms=False, rdfs=True).closure()
     tables_all = []
     views = []
     statementsets = []
