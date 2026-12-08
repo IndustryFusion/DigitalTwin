@@ -84,9 +84,11 @@ endif
 
 sqlite_files = $(OUTPUTDIR)/core.sqlite $(OUTPUTDIR)/ngsild.sqlite $(OUTPUTDIR)/rdf.sqlite $(OUTPUTDIR)/ngsild-models.sqlite $(OUTPUTDIR)/shacl-validation.sqlite
 
-$(MERGEDDIR)/knowledge.ttl: $(wildcard $(KMS)/knowledge/*.ttl)
+# Sorted: the merge's blank-node labels and prefixes follow the file order,
+# and make before 4.3 returns wildcard matches unsorted.
+$(MERGEDDIR)/knowledge.ttl: $(sort $(wildcard $(KMS)/knowledge/*.ttl))
 	mkdir -p $(MERGEDDIR)
-	rdfpipe -i ttl -o ttl $^ > $@.tmp
+	$(PYTHON) merge_rdf.py $^ > $@.tmp
 	mv $@.tmp $@
 
 $(MERGEDDIR)/shacl.ttl: $(wildcard $(KMS)/shacl/*.ttl)
