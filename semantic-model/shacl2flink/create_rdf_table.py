@@ -94,11 +94,11 @@ def create_table(sqldialect=utils.SQL_DIALECT.SQL):
 def create_statementset(graph):
     """
     """
-    statementsets = []
     max_per_set = configs.rdf_max_per_set
     num_sets = math.ceil(len(graph) / max_per_set)
-    for num in range(num_sets):
-        statementsets.append('')
+    # The rows of each set, joined at the end: appending to a string held in a
+    # list copies it every time, quadratic in the size of a set.
+    rows = [[] for _ in range(num_sets)]
     hash_counter = {}
     num = 0
     for s, p, o in utils.in_stable_order(graph.triples((None, None, None))):
@@ -111,13 +111,10 @@ def create_statementset(graph):
             hash_counter[hex_dig] = 0
         else:
             hash_counter[hex_dig] += 1
-        if not (num / max_per_set).is_integer():
-            statementsets[index] += ",\n"
-        else:
-            pass
-        statementsets[index] += "(" + utils.format_node_type(s) + ", " + utils.format_node_type(p) + \
-                                ", " + utils.format_node_type(o) + ", " + str(hash_counter[hex_dig]) + ")"
+        rows[index].append("(" + utils.format_node_type(s) + ", " + utils.format_node_type(p) +
+                           ", " + utils.format_node_type(o) + ", " + str(hash_counter[hex_dig]) + ")")
         num += 1
+    statementsets = [",\n".join(set_rows) for set_rows in rows]
     for num in range(num_sets):
         if statementsets[num] != '':
             statementsets[num] += ";"
