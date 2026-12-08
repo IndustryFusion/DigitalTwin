@@ -24,6 +24,7 @@ from lib.shacl_sparql_to_sql import translate as translate_sparql
 from lib.shacl_construct_to_sql import translate as translate_construct
 import lib.sparql_ladder_sql as ladder_sql
 import lib.horizon as horizon
+import lib.fast_yaml as fast_yaml
 from lib.sparql_ladder_sql import translate as translate_ladder
 import ruamel.yaml
 import rdflib
@@ -91,7 +92,8 @@ accessible: {e}")
         sys.exit(1)
     utils.create_output_folder(output_folder)
 
-    yaml = ruamel.yaml.YAML()
+    # The ConfigMaps hold megabytes of SQL: the same YAML, written faster.
+    yaml = fast_yaml.yaml_dumper()
 
     # Parsed once for the two translations that read it with rdflib.
     knowledge = rdflib.Graph()
