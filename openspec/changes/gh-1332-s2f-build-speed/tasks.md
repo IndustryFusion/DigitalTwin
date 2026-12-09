@@ -36,4 +36,4 @@ Unit tests run in `Build` (job `shacl2flink`): `pytest` over `semantic-model/sha
 - [x] 4.3 Jena's `rdfcompare` reports the knowledge merged by `rdfpipe` and by `merge_rdf.py` as equal for the generated `opcua-pumps` (scenario "The same triples as before").
 - [x] 4.4 `make build` of `opcua-pumps`, regenerated with `make kms-packages` from the base commit, timed on `main` and on the branch on the same machine, within the bound (scenario "opcua-pumps"). Per-step times in the Pull Request.
 - [x] 4.5 `make lint test` passes; coverage of the changed and added files above 80 %, stated in the Pull Request.
-- [ ] 4.6 The K8s e2e shards `flink` and `flink-deploy` pass.
+- [x] 4.6 The K8s e2e shards `flink` and `flink-deploy` pass.
