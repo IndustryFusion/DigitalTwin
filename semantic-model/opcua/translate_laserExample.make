@@ -109,11 +109,18 @@ PACKAGE_VERSION ?= 0.1.0
 RULESETS ?= all
 SEMFORGE ?= ../SemForge-SDK/venv/bin/semforge
 
-package: shacl.ttl instances.jsonld entities.ttl context.jsonld $(INSTANCE_ONTOLOGY)
+# The package name is checked before any rule uses it. The shell reads it from
+# the environment, never from the recipe's text, so no name can end a quote
+# or run a command (#947).
+export PACKAGE_NAME
+package-name:
+	@case "$$PACKAGE_NAME" in \
+		''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) \
+			printf "PACKAGE_NAME '%s' is not a package name\n" "$$PACKAGE_NAME" >&2; exit 1 ;; \
+	esac
+
+package: package-name shacl.ttl instances.jsonld entities.ttl context.jsonld $(INSTANCE_ONTOLOGY)
 	$(if $(strip $(KMS_OUT)),,$(error KMS_OUT must not be empty))
-	$(if $(strip $(PACKAGE_NAME)),,$(error PACKAGE_NAME must not be empty))
-	@echo "$(PACKAGE_NAME)" | grep -Eqx '[A-Za-z0-9][A-Za-z0-9._-]*' || \
-		{ echo "PACKAGE_NAME '$(PACKAGE_NAME)' is not a package name" >&2; exit 1; }
 	rm -rf -- "$(KMS_OUT)/$(PACKAGE_NAME)"
 	python3 owl2kms.py $(INSTANCE_ONTOLOGY) entities.ttl -s shacl.ttl -m instances.jsonld \
 		-c context.jsonld -n "$(PACKAGE_NAME)" -v "$(PACKAGE_VERSION)" -o "$(KMS_OUT)/$(PACKAGE_NAME)" \

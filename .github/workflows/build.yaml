@@ -456,15 +456,11 @@ jobs:
         conda activate py310
         cd semantic-model/opcua && make setup
         # Generation downloads NodeSets and ontologies, which GitHub Pages
-        # intermittently answers with 503 (see `opcua-tools`); it retries like
-        # the opcua tests do. Verifying what it wrote does not retry: a package
-        # that does not verify fails the job at once.
-        for attempt in 1 2 3 4 5 6; do
-          make kms-packages && break
-          [ "$attempt" = "6" ] && exit 1
-          echo "make kms-packages failed (attempt $attempt), retrying in 300s"
-          sleep 300
-        done
+        # intermittently answers with 503 (see `opcua-tools`): a failed
+        # download is retried like the opcua tests do, and any other failure
+        # -- owl2kms refusing a package -- fails the job at once, as does a
+        # package that does not verify.
+        bash ../../.github/scripts/retry-downloads.sh 6 300 make kms-packages
         make kms-packages-check
         # The scenarios of owl2kms.py that assemble rule sets need the SDK,
         # which the opcua-tools job does not install.

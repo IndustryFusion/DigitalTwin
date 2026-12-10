@@ -22,9 +22,22 @@
 set -euo pipefail
 SEMFORGE=${SEMFORGE:-semforge}
 work=$(mktemp -d)
-trap 'rm -rf "$work" merged-kms/*"${work//\//_}"*' EXIT
+built=()   # the assembled forms this test made; their merges sit beside them
+cleanup() {
+    rm -rf "$work"
+    for dir in ${built[@]+"${built[@]}"}; do
+        rm -rf "$dir" "merged-kms/merged-$(basename "$dir")"
+    done
+}
+trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 files() { make -s kms-files KMS="$1" SEMFORGE="$SEMFORGE"; }
+assembled() {  # the assembled form of a package, as the build reads it
+    local dir
+    dir=$(dirname "$(files "$1" | sed -n 's/^MODEL=//p')")
+    built+=("$dir")
+    echo "$dir"
+}
 ids() { jq -r '.[].id' "$1" | sort; }
 
 copy() {  # copy <target>: kms/example without its local state
@@ -37,7 +50,8 @@ copy "$work/root"
 out=$(files "$work/root")
 model=$(sed -n 's/^MODEL=//p' <<< "$out")
 shacl=$(sed -n 's/^SHACL=//p' <<< "$out")
-[[ "$model" == */merged-kms/assembled-*/model-instance.jsonld ]] || fail "root: MODEL=$model"
+[[ "$model" == */merged-kms/assembled-root-*/model-instance.jsonld ]] || fail "root: MODEL=$model"
+root_dir=$(assembled "$work/root")
 cmp -s "$shacl" "$work/root/shacl.ttl" || fail "root: SHACL=$shacl is not the package's shacl.ttl"
 [ "$(ids "$model")" = "$(ids "$work/root/model-instance.jsonld")" ] || fail "root: other entities"
 
@@ -47,6 +61,7 @@ copy "$work/grouped"
 mkdir "$work/grouped/model"
 mv "$work/grouped/model-instance.jsonld" "$work/grouped/examples" "$work/grouped/model/"
 model=$(files "$work/grouped" | sed -n 's/^MODEL=//p')
+grouped_dir=$(assembled "$work/grouped")
 [ "$(ids "$model")" = "$(ids "$work/grouped/model/model-instance.jsonld")" ] || fail "grouped: other entities"
 make build KMS="$work/grouped" SEMFORGE="$SEMFORGE" > "$work/build.log" 2>&1 \
     || { tail -20 "$work/build.log"; fail "grouped: make build"; }
@@ -96,7 +111,7 @@ EOF
 chmod +x "$work/stub/bin/kubectl" "$work/stub/helm/helmfile"
 : > "$work/calls"
 # Not assembled yet, so the chain shows how often it assembles.
-rm -rf merged-kms/assembled-"${work//\//_}"_grouped
+rm -rf "$grouped_dir"
 if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/stub/helm" \
         KMS="$work/grouped" SEMFORGE="$SEMFORGE" DRY_RUN=true NAMESPACE=iff \
         KMS_DEPLOYER_VALIDATION_RESULT="$work/result.json" \
@@ -118,7 +133,7 @@ assembles() {  # the times the SDK assembled the package for one make
     make -s kms-files KMS="$1" SEMFORGE="$SEMFORGE" 2>&1 >/dev/null | grep -c '^assembled ' || true
 }
 make -s clean
-ls merged-kms/assembled-"${work//\//_}"_root/.assembled > /dev/null || fail "clean: the stamp is gone"
+ls "$root_dir/.assembled" > /dev/null || fail "clean: the stamp is gone"
 [ "$(assembles "$work/root")" -eq 0 ] || fail "clean: an unchanged package was assembled again"
 echo "more" >> "$work/root/README.md"
 [ "$(assembles "$work/root")" -eq 1 ] || fail "a changed file was not assembled again"
@@ -157,5 +172,39 @@ fi
 ! grep -q -e '^assembled ' -e '^Build tables' "$work/prepared.log" || fail "prepared: assembled or built again"
 [ "$(jq -r .fingerprint "$work/result-prepared.json")" = "$fp_built" ] || fail "prepared: another fingerprint"
 cmp -s "$work/prepared/chart/Chart.yaml" "$work/chart-deploy/Chart.yaml" || fail "prepared: the chart is not the prepared one"
+
+# 8. One assembled form and one merge per package path (#947): /a/b_c and
+#    /a_b/c are two packages, a path with a space is one, and a knowledge
+#    file removed from a package is gone from its merge.
+mkdir -p "$work/p/q_r" "$work/p_q" "$work/with space"
+copy "$work/p/q_r/pkg"
+copy "$work/p_q/r_pkg"
+one=$(assembled "$work/p/q_r/pkg")
+other=$(assembled "$work/p_q/r_pkg")
+[ "$one" != "$other" ] || fail "paths: two packages share $one"
+copy "$work/with space/pkg"
+spaced=$(assembled "$work/with space/pkg")
+[[ "$spaced" == */merged-kms/assembled-pkg-* && "$spaced" != *" "* ]] || fail "space: $spaced"
+
+copy "$work/split"
+rm "$work/split/knowledge.ttl"
+mkdir "$work/split/knowledge"
+cp ../kms/example/knowledge.ttl "$work/split/knowledge/a.ttl"
+for part in b c; do
+    printf '<urn:layouts:%s> <urn:layouts:part> "%s" .\n' "$part" "$part" > "$work/split/knowledge/$part.ttl"
+done
+merged=$(files "$work/split" | sed -n 's/^KNOWLEDGE=//p')
+assembled "$work/split" > /dev/null
+[[ "$merged" == merged-kms/merged-assembled-split-*/knowledge.ttl ]] || fail "split: KNOWLEDGE=$merged"
+make -s "$merged" KMS="$work/split" SEMFORGE="$SEMFORGE" > /dev/null || fail "split: the merge"
+grep -q 'urn:layouts:c' "$merged" || fail "split: c is not merged"
+rm "$work/split/knowledge/c.ttl"
+make -s "$merged" KMS="$work/split" SEMFORGE="$SEMFORGE" > /dev/null || fail "split: the merge without c"
+! grep -q 'urn:layouts:c' "$merged" || fail "split: the removed c is still merged"
+grep -q 'urn:layouts:b' "$merged" || fail "split: b is gone"
+before=$(stat -c %Y.%y "$merged")
+sleep 1
+make -s "$merged" KMS="$work/split" SEMFORGE="$SEMFORGE" > /dev/null || fail "split: the merge, unchanged"
+[ "$(stat -c %Y.%y "$merged")" = "$before" ] || fail "split: merged again without a change"
 
 echo "layouts: ok"

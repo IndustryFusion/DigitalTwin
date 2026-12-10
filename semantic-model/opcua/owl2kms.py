@@ -39,7 +39,7 @@ import os
 import sys
 
 from lib import rulesets
-from lib.kms_package import DEFAULT_NGSILD, EXCLUDED, PackagingError, build_package
+from lib.kms_package import DEFAULT_NGSILD, EXCLUDED, MAX_DOWNLOAD, PackagingError, build_package, downloader
 
 DEFAULT_CONTEXT_URL = 'https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld'
 
@@ -61,9 +61,14 @@ def parse_args(args=sys.argv[1:]):
     parser.add_argument('--ngsild', default=DEFAULT_NGSILD,
                         help='The NGSI-LD vocabulary file to copy into the package '
                              '(default: the repository\'s semantic-model/ontology/ngsild.ttl).')
-    parser.add_argument('-x', '--exclude', nargs='*', default=list(EXCLUDED),
-                        help='Imports neither copied nor followed: url/path prefixes, or *suffix. '
-                             'Default: the W3C vocabularies and */ngsild.ttl.')
+    parser.add_argument('-x', '--exclude', nargs='*', default=[],
+                        help='More imports neither copied nor followed: url/path prefixes, or *suffix. '
+                             f'They add to the defaults, which are always excluded: {", ".join(EXCLUDED)}.')
+    parser.add_argument('--allow-host', action='append', default=None, metavar='HOST',
+                        help='A host url imports may be fetched from (repeatable). Without it, any host '
+                             'whose addresses are all public. Redirects are followed to http(s) and '
+                             'allowed hosts only, and a download holds at most '
+                             f'{MAX_DOWNLOAD // (1024 * 1024)} MiB.')
     parser.add_argument('-o', '--output', required=True, help='The package directory to create.')
     parser.add_argument('--rulesets', default=rulesets.ALL,
                         help='The rule sets to hold: all (default) of the specifications the package contains, '
@@ -79,7 +84,8 @@ def main(args):
     build = functools.partial(build_package, knowledge=args.knowledge, shacl=args.shacl,
                               instances=args.model, context=args.context, published=args.context_url,
                               name=args.name, version=args.version, ngsild=args.ngsild,
-                              exclude=tuple(args.exclude))
+                              exclude=EXCLUDED + tuple(args.exclude),
+                              read=downloader(allowed_hosts=args.allow_host))
     try:
         if args.rulesets.strip() == rulesets.NONE:
             build(args.output)

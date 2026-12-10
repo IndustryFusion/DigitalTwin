@@ -699,11 +699,16 @@ def file_path_to_uri(file_path):
 
 _bnode_serial = iter(range(10 ** 12))
 
+# The label prefix of the generated blank nodes: specific, so a parsed blank
+# node (JSON-LD keeps labels such as _:n0) never shares a label with them when
+# both end up in one graph.
+BNODE_PREFIX = 'opcuabnode'
+
 
 def new_bnode():
     """A blank node labelled by creation order, not by a random id: the same
     input gives the same labels, so the serialization order is stable."""
-    return BNode(f'n{next(_bnode_serial)}')
+    return BNode(f'{BNODE_PREFIX}{next(_bnode_serial)}')
 
 
 def create_list(g, arr, datatype):

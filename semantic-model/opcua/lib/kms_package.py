@@ -34,15 +34,18 @@ inputs give the same package -- the same digest -- on every machine.
 The package holds the model only: no examples suite. It is a draft.
 """
 
+import ipaddress
+import json
 import os
 import pathlib
 import re
 import shutil
+import socket
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
 
-from rdflib import Graph, OWL, RDF
+from rdflib import Graph, Literal, OWL, RDF, URIRef
 
 KNOWLEDGE_DIR = 'knowledge'
 VOCABULARY = os.path.join('vocabulary', 'ngsild.ttl')
@@ -60,6 +63,14 @@ EXCLUDED = ('http://www.w3.org/', 'https://www.w3.org/', '*/ngsild.ttl')
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
                     r'(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
+
+# The most a download may hold, and the redirects one may take.
+MAX_DOWNLOAD = 64 * 1024 * 1024
+MAX_REDIRECTS = 5
+
+# The base a member is read against when it is checked: a relative IRI stays
+# inside the package, and is neither a file: IRI nor a path on this machine.
+CHECK_BASE = 'http://kms.invalid/'
 
 
 class PackagingError(Exception):
@@ -112,19 +123,81 @@ def _location(iri, source):
     raise PackagingError(f'{source} imports {iri}: only http(s) imports are followed{besides}')
 
 
-def _read(source):
-    """The bytes of a local file or a url."""
-    if _is_url(source):
-        with urllib.request.urlopen(source, timeout=60) as response:   # noqa: S310
-            return response.read()
-    with open(source, 'rb') as handle:
-        return handle.read()
+# --- downloads ------------------------------------------------------------------------
+
+def _check_host(url, allowed_hosts):
+    """A url may be fetched from a host on the allow-list, or, without one,
+    from a host whose every address is public: an import must not make the
+    tool reach this machine or its network."""
+    host = (urllib.parse.urlparse(url).hostname or '').lower()
+    if not host:
+        raise PackagingError(f'{url} names no host')
+    if allowed_hosts is not None:
+        if host not in allowed_hosts:
+            raise PackagingError(f'{url}: {host} is not an allowed host (owl2kms.py --allow-host)')
+        return
+    try:
+        addresses = {info[4][0].split('%')[0] for info in socket.getaddrinfo(host, None)}
+    except OSError:
+        return                                   # the download itself reports the name
+    for address in sorted(addresses):
+        if not ipaddress.ip_address(address).is_global:
+            raise PackagingError(f'{url}: {host} is not a public address ({address}); '
+                                 f'allow it with owl2kms.py --allow-host {host}')
 
 
-def _graph(source, data):
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to http(s), and only to a host a download may
+    reach (urllib itself would follow one to ftp:)."""
+
+    max_redirections = MAX_REDIRECTS
+
+    def __init__(self, allowed_hosts):
+        super().__init__()
+        self.allowed_hosts = allowed_hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlparse(newurl).scheme not in ('http', 'https'):
+            raise PackagingError(f'{req.full_url} redirects to {newurl}: only http(s) is followed')
+        _check_host(newurl, self.allowed_hosts)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def downloader(allowed_hosts=None, max_bytes=MAX_DOWNLOAD, timeout=60):
+    """A reader of local files and urls: the bytes of a source.
+
+    A url is fetched from an allowed host -- any host whose addresses are all
+    public when `allowed_hosts` is None -- following at most MAX_REDIRECTS
+    redirects, each to http(s) and an allowed host, and holding at most
+    `max_bytes` bytes.
+    """
+    allowed = None if allowed_hosts is None else {host.lower() for host in allowed_hosts}
+    opener = urllib.request.build_opener(_Redirects(allowed))
+
+    def read(source):
+        if not _is_url(source):
+            with open(source, 'rb') as handle:
+                return handle.read()
+        _check_host(source, allowed)
+        with opener.open(source, timeout=timeout) as response:
+            announced = response.headers.get('Content-Length', '')
+            if announced.isdigit() and int(announced) > max_bytes:
+                raise PackagingError(f'{source} holds more than {max_bytes} bytes')
+            data = response.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise PackagingError(f'{source} holds more than {max_bytes} bytes')
+        return data
+
+    return read
+
+
+_read = downloader()
+
+
+def _graph(source, data, base=None):
     graph = Graph()
     graph.parse(data=data.decode('utf-8'), format='turtle',
-                publicID=_base(source))
+                publicID=base or _base(source))
     return graph
 
 
@@ -139,7 +212,7 @@ def import_closure(roots, resolve=_imports, exclude=EXCLUDED):
     a source is a local path or a url, and each pair is an owl:imports as
     written in the source and where it was found. A source matching `exclude`
     is neither copied nor followed. A source that cannot be read raises
-    PackagingError naming it.
+    PackagingError naming it and the source that imports it.
     """
     found = OrderedDict()
 
@@ -151,7 +224,7 @@ def import_closure(roots, resolve=_imports, exclude=EXCLUDED):
         except PackagingError:
             raise
         except Exception as exc:                   # noqa: BLE001
-            via = f' (imported by {sorted(trail)[-1]})' if trail else ''
+            via = f' (imported by {trail[-1]})' if trail else ''
             raise PackagingError(f'cannot read {source}{via}: {exc}') from exc
         imported = []
         for iri in iris:
@@ -162,11 +235,11 @@ def import_closure(roots, resolve=_imports, exclude=EXCLUDED):
                     raise
                 imported.append((iri, iri))         # excluded: never read
         for _, child in sorted(imported, key=lambda pair: pair[1]):
-            visit(child, trail | {source})
+            visit(child, trail + (source,))
         found[source] = imported
 
     for root in roots:
-        visit(os.path.abspath(root), frozenset())
+        visit(os.path.abspath(root), ())
     return found
 
 
@@ -185,23 +258,128 @@ def _file_name(source, taken):
     return candidate
 
 
-def _ontology_iri(source, data):
+def _ontology_iri(source, graph):
     """The IRI of the one owl:Ontology a file declares."""
-    subjects = sorted(str(s) for s in _graph(source, data).subjects(RDF.type, OWL.Ontology))
+    subjects = sorted(str(s) for s in graph.subjects(RDF.type, OWL.Ontology))
     if not subjects:
         raise PackagingError(f'{source} declares no owl:Ontology, so an import of it '
                              f'cannot name it')
     return subjects[0]
 
 
-# An IRI reference as Turtle writes it: <...>.
-IRIREF = re.compile(r'<([^<>"{}|^`\\\x00-\x20]*)>')
+# --- the import rewrite -----------------------------------------------------------------
+
+# The tokens of Turtle as far as the rewrite needs them: what is no term
+# (white space, comments), strings, whose text is never an IRI, IRI
+# references, punctuation, and words (prefixed names, keywords, numbers,
+# datatype and language suffixes). Anything else is a word of one character.
+_TOKENS = re.compile('|'.join((
+    r'(?P<space>\s+)',
+    r'(?P<comment>#[^\n\r]*)',
+    r'(?P<string>"""(?:(?:"|"")?(?:[^"\\]|\\.))*"""' r"|'''(?:(?:'|'')?(?:[^'\\]|\\.))*'''"
+    r'|"(?:[^"\\\n\r]|\\.)*"' r"|'(?:[^'\\\n\r]|\\.)*')",
+    r'(?P<iri><[^<>"{}|^`\\\x00-\x20]*>)',
+    r'(?P<punct>[;,\[\]()])',
+    r'''(?P<word>(?:[^\s;,\[\]()<>"'#\\]|\\.)+)''',
+    r'(?P<other>.)',
+)), re.S)
 
 
-def _rewrite_imports(source, data, imports, iri_of):
-    """`data` with every import of a copied source naming that ontology's IRI.
+def _tokens(text):
+    """(kind, text, start, end) of every token; a word's closing dots are
+    statement ends of their own."""
+    for match in _TOKENS.finditer(text):
+        kind, token, start = match.lastgroup, match.group(), match.start()
+        if kind in ('space', 'comment'):
+            continue
+        if kind == 'word':
+            word = token.rstrip('.')
+            while word.endswith('\\'):           # an escaped dot belongs to the name
+                word += '.'
+            if word:
+                yield 'word', word, start, start + len(word)
+            for at in range(start + len(word), match.end()):
+                yield 'punct', '.', at, at + 1
+            continue
+        yield kind, token, start, match.end()
 
-    One pass over the IRI references of the text: each is resolved as rdflib
+
+def _import_spans(text, base):
+    """Where the text writes the objects of owl:imports as IRI references:
+    (start, end) of each. A string, a comment, a datatype or the object of any
+    other predicate is never one of them."""
+    imports = str(OWL.imports)
+    prefixes = {}
+    spans = []
+    frames = [['statement', 'subject', None]]    # kind, what comes next, predicate
+    directive = None                            # ['prefix' | 'base', name]
+    datatype = False                            # the next IRI is a literal's datatype
+    for kind, token, start, end in _tokens(text):
+        frame = frames[-1]
+        if directive is not None:
+            if directive[0] == 'prefix' and directive[1] is None and kind == 'word':
+                directive[1] = token[:-1] if token.endswith(':') else token
+                continue
+            if kind == 'iri' and directive[0] == 'prefix':
+                prefixes[directive[1]] = urllib.parse.urljoin(base, token[1:-1])
+            directive = None
+            if kind == 'iri':
+                continue
+        if kind == 'word' and len(frames) == 1 and frame[1] == 'subject' and \
+                token.lower() in ('@prefix', 'prefix', '@base', 'base'):
+            directive = ['prefix' if token.lower().endswith('prefix') else 'base', None]
+            continue
+        if kind == 'punct':
+            if token == '.':
+                frames[:] = [['statement', 'subject', None]]
+            elif token == ';':
+                frame[1] = 'predicate'
+            elif token == ',':
+                frame[1] = 'object'
+            elif token in '[(':
+                frames.append(['blank node', 'predicate', None] if token == '['
+                              else ['list', 'item', None])
+            elif len(frames) > 1:                # ] or )
+                frames.pop()
+                if frames[-1][1] == 'subject':
+                    frames[-1][1] = 'predicate'
+            datatype = False
+            continue
+        if kind == 'word' and token.startswith(('^^', '@')):
+            datatype = token == '^^'             # "x"^^<iri> or "x"^^p:x or "x"@en
+            continue
+        if kind == 'iri' and datatype:
+            datatype = False
+            continue
+        datatype = False
+        if frame[0] == 'list':
+            continue
+        if frame[1] == 'subject':
+            frame[1] = 'predicate'
+        elif frame[1] == 'predicate':
+            frame[2] = _predicate(kind, token, prefixes, base)
+            frame[1] = 'object'
+        elif frame[2] == imports and kind == 'iri':
+            spans.append((start, end))
+    return spans
+
+
+def _predicate(kind, token, prefixes, base):
+    if kind == 'iri':
+        return urllib.parse.urljoin(base, token[1:-1])
+    if token == 'a':
+        return str(RDF.type)
+    prefix, colon, local = token.partition(':')
+    if colon and prefix in prefixes:
+        return prefixes[prefix] + re.sub(r'\\(.)', r'\1', local)
+    return None
+
+
+def _rewrite(source, data, imports, iri_of):
+    """`data` with every import of a copied source naming that ontology's IRI,
+    and its graph, read against CHECK_BASE.
+
+    Only the objects of owl:imports change. Each is resolved as rdflib
     resolved it (against the file, so relative imports work) and replaced if
     it is an import of a copied source. A replacement is never looked at
     again, so the order of the imports does not matter.
@@ -212,24 +390,31 @@ def _rewrite_imports(source, data, imports, iri_of):
         if location in iri_of and written != iri_of[location]:
             targets[_normal(written)] = iri_of[location]   # excluded imports stay as written
     base = _base(source)
-
-    def replace(match):
-        resolved = _normal(urllib.parse.urljoin(base, match.group(1)))
-        return f'<{targets[resolved]}>' if resolved in targets else match.group(0)
-
-    text = IRIREF.sub(replace, text)
+    pieces, last = [], 0
+    for start, end in _import_spans(text, base):
+        resolved = _normal(urllib.parse.urljoin(base, text[start + 1:end - 1]))
+        if resolved in targets:
+            pieces += [text[last:start], f'<{targets[resolved]}>']
+            last = end
+    pieces.append(text[last:])
+    data = ''.join(pieces).encode('utf-8')
     # What counts is what the file imports once rewritten, not what the text
     # looks like: an import written another way (a prefixed name, @base, an
-    # escape) is not rewritten, even if its IRI appears elsewhere as <...>.
+    # escape) is not rewritten.
     expected = sorted({targets.get(_normal(written), written) for written, _ in imports})
-    data = text.encode('utf-8')
-    found = sorted({str(o) for o in _graph(source, data).objects(None, OWL.imports)})
+    graph = _graph(source, data, CHECK_BASE)
+    found = sorted({str(o) for o in graph.objects(None, OWL.imports)})
     if found != expected:
         missing = ', '.join(sorted(set(expected) - set(found)) or found)
         raise PackagingError(f'{source}: after rewriting, its imports are not the copied '
                              f'ontologies ({missing}); an import not written as an IRI <...> '
                              f'cannot be rewritten')
-    return data
+    return data, graph
+
+
+def _rewrite_imports(source, data, imports, iri_of):
+    """`data` with every import of a copied source naming that ontology's IRI."""
+    return _rewrite(source, data, imports, iri_of)[0]
 
 
 def _origin(source):
@@ -294,21 +479,94 @@ def _check_name_and_version(name, version):
                              f'MAJOR.MINOR.PATCH')
 
 
-def _check_nothing_local(out_dir, roots):
-    """No member names a file: IRI or a directory the inputs came from."""
-    places = {os.path.dirname(os.path.abspath(root)) for root in roots}
+# --- nothing local ------------------------------------------------------------------------
+
+def _in_place(path, places):
+    """The directory of `places` that `path` lies in, or None: whole path
+    components only, so /opt/x lies in /opt and /options does not."""
+    for place in places:
+        if path == place or path.startswith(place + '/'):
+            return place
+    return None
+
+
+def _check_iri(rel, iri, places):
+    if iri.lower().startswith('file:'):
+        raise PackagingError(f'{rel} still names a file: IRI ({iri})')
+    if iri.startswith(CHECK_BASE):              # a path, read as a relative IRI
+        place = _in_place('/' + urllib.parse.unquote(iri[len(CHECK_BASE):]), places)
+        if place:
+            raise PackagingError(f'{rel} names {place}, a directory on this machine')
+
+
+def _check_rdf(rel, graph, places):
+    """Every IRI of an RDF member: a literal is text, whatever it says."""
+    for triple in graph:
+        for term in triple:
+            if isinstance(term, URIRef):
+                _check_iri(rel, str(term), places)
+            elif isinstance(term, Literal) and term.datatype is not None:
+                _check_iri(rel, str(term.datatype), places)
+
+
+def _check_json(rel, value, places):
+    """Every string of a JSON member that is a file: IRI or a path in one of
+    the places; JSON-LD can make any string an IRI."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _check_json(rel, key, places)
+            _check_json(rel, item, places)
+    elif isinstance(value, list):
+        for item in value:
+            _check_json(rel, item, places)
+    elif isinstance(value, str):
+        if value.lower().startswith('file:'):
+            raise PackagingError(f'{rel} still names a file: IRI ({value})')
+        place = _in_place(value, places)
+        if place:
+            raise PackagingError(f'{rel} names {place}, a directory on this machine')
+
+
+def _check_nothing_local(out_dir, sources, graphs=None):
+    """No member names a file: IRI or a directory the inputs came from.
+
+    `sources` are the inputs: their directories, and the output directory,
+    are this machine's. In an RDF member every IRI counts (`graphs` holds the
+    members already read, by path), in a JSON member every string, and
+    kms.yaml holds only names and the published context.
+    """
+    places = {os.path.dirname(os.path.abspath(s)) for s in sources if not _is_url(s)}
     places.add(os.path.abspath(out_dir))
+    places = sorted((p for p in places if p != os.sep), key=len, reverse=True)
+    graphs = graphs or {}
     for here, _, files in os.walk(out_dir):
-        for name in files:
+        for name in sorted(files):
             path = os.path.join(here, name)
-            with open(path, 'rb') as handle:
-                text = handle.read().decode('utf-8', errors='replace')
             rel = os.path.relpath(path, out_dir)
-            if 'file:/' in text:
-                raise PackagingError(f'{rel} still names a file: IRI')
-            for place in places:
-                if place and place != os.sep and place in text:
-                    raise PackagingError(f'{rel} names {place}, a directory on this machine')
+            if name.endswith('.ttl'):
+                graph = graphs.get(path)
+                if graph is None:
+                    with open(path, 'rb') as handle:
+                        graph = _graph(path, handle.read(), CHECK_BASE)
+                _check_rdf(rel, graph, places)
+            elif name.endswith(('.jsonld', '.json')):
+                with open(path, encoding='utf-8') as handle:
+                    _check_json(rel, json.load(handle), places)
+
+
+# --- the package ---------------------------------------------------------------------------
+
+def _first_missing(path):
+    """The outermost directory of `path` that does not exist yet -- what
+    creating `path` creates -- or None."""
+    path, first = os.path.abspath(path), None
+    while not os.path.lexists(path):
+        first = path
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    return first
 
 
 def build_package(out_dir, knowledge, shacl, instances, context, published, name,
@@ -316,28 +574,47 @@ def build_package(out_dir, knowledge, shacl, instances, context, published, name
                   exclude=EXCLUDED):
     """Write a KMS package into `out_dir`. Returns the files written.
 
-    Nothing is left behind when it fails: the directory is written in full or
-    not at all.
+    Every source is read once (`read`: a local path or a url, e.g. from
+    downloader()), so its imports and its copy are the same bytes. Nothing is
+    left behind when it fails: the directory, and every directory above it
+    that it created, is written in full or not at all.
     """
     _check_name_and_version(name, version)
-    if os.path.exists(out_dir) and os.listdir(out_dir):
+    if os.path.lexists(out_dir) and not os.path.isdir(out_dir):
+        raise PackagingError(f'{out_dir} is not a directory')
+    if os.path.isdir(out_dir) and os.listdir(out_dir):
         raise PackagingError(f'{out_dir} exists and is not empty')
     for role, path in (('NGSI-LD vocabulary', ngsild), ('shapes', shacl),
                        ('instances', instances), ('context', context)):
         if not os.path.isfile(path):
             raise PackagingError(f'the {role} file {path} does not exist')
-    resolve = resolve or (lambda source: _imports(source, read))
+    if str(published).lower().startswith('file:'):
+        raise PackagingError(f'the published context {published} is a file: IRI')
 
+    contents, graphs = {}, {}
+
+    def read_once(source):
+        if source not in contents:
+            contents[source] = read(source)
+        return contents[source]
+
+    def parsed(source):
+        if source not in graphs:
+            graphs[source] = _graph(source, read_once(source))
+        return graphs[source]
+
+    resolve = resolve or (lambda source: [str(o) for o in parsed(source).objects(None, OWL.imports)])
     closure = import_closure(knowledge, resolve, exclude)
 
-    data = {}
     for source in closure:
         try:
-            data[source] = read(source)
+            read_once(source)
+        except PackagingError:
+            raise
         except Exception as exc:                   # noqa: BLE001
             raise PackagingError(f'cannot read {source}: {exc}') from exc
-    iri_of = {source: _ontology_iri(source, data[source]) for source in closure}
-    rewritten = {source: _rewrite_imports(source, data[source], closure[source], iri_of)
+    iri_of = {source: _ontology_iri(source, parsed(source)) for source in closure}
+    rewritten = {source: _rewrite(source, contents[source], closure[source], iri_of)
                  for source in closure}
 
     # One file per ontology. The same ontology can be reached at two paths --
@@ -347,21 +624,25 @@ def build_package(out_dir, knowledge, shacl, instances, context, published, name
     kept = OrderedDict()
     for source in closure:
         first = kept.setdefault(iri_of[source], source)
-        if first != source and rewritten[first] != rewritten[source]:
+        if first != source and rewritten[first][0] != rewritten[source][0]:
             raise PackagingError(f'{first} and {source} both declare the ontology '
                                  f'{iri_of[source]} but differ')
     taken, targets = set(), OrderedDict()
     for source in kept.values():
         targets[source] = _file_name(source, taken)
 
-    created = not os.path.exists(out_dir)
+    created = _first_missing(out_dir)
     try:
-        os.makedirs(os.path.join(out_dir, KNOWLEDGE_DIR), exist_ok=True)
-        written, origins = [], []
+        try:
+            os.makedirs(os.path.join(out_dir, KNOWLEDGE_DIR), exist_ok=True)
+        except OSError as exc:
+            raise PackagingError(f'cannot create {out_dir}: {exc}') from exc
+        written, origins, members = [], [], {}
         for source, target in targets.items():
             where = os.path.join(out_dir, KNOWLEDGE_DIR, target)
             with open(where, 'wb') as handle:
-                handle.write(rewritten[source])
+                handle.write(rewritten[source][0])
+            members[where] = rewritten[source][1]
             origins.append((f'{KNOWLEDGE_DIR}/{target}', _origin(source)))
             written.append(where)
 
@@ -380,11 +661,11 @@ def build_package(out_dir, knowledge, shacl, instances, context, published, name
             handle.write(_config(name, version, published, origins))
         written.append(config)
 
-        _check_nothing_local(out_dir, knowledge)
+        _check_nothing_local(out_dir, list(knowledge) + list(closure), members)
     except BaseException:
         if created:
-            shutil.rmtree(out_dir, ignore_errors=True)
-        else:
+            shutil.rmtree(created, ignore_errors=True)
+        elif os.path.isdir(out_dir):
             for entry in os.listdir(out_dir):
                 path = os.path.join(out_dir, entry)
                 shutil.rmtree(path) if os.path.isdir(path) else os.unlink(path)

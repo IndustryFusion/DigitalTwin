@@ -615,6 +615,11 @@ python3 owl2kms.py instanceexample.owl.ttl entities.ttl -s shacl.ttl -m instance
 - `kms.yaml` declares `name`, `version` (`0.1.0` by default) and `format: 1`.
 - The package holds the model only, no examples: it is a draft, `semforge
   verify --tests` reports 0 % coverage and `semforge publish` refuses it.
+- Imports of the W3C vocabularies and of the NGSI-LD vocabulary are neither
+  copied nor followed; `-x <prefix or *suffix>` excludes more, in addition.
+- An import by url is fetched once, from a host whose addresses are all public
+  (`--allow-host <host>`, repeatable, names the only hosts allowed instead),
+  following redirects to http(s) only and reading at most 64 MiB.
 
 Each instance example has a `package` target, writing
 `../kms/opcua-pumps`, `../kms/opcua-laser` or `../kms/opcua-simple`

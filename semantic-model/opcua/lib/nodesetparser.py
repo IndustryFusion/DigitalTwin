@@ -18,7 +18,8 @@ from rdflib import Graph, Namespace, Literal, URIRef, BNode
 from rdflib.namespace import OWL, RDF, RDFS, DCTERMS, XSD
 import xml.etree.ElementTree as ET
 import hashlib
-import urllib
+import urllib.parse
+import urllib.request
 import lib.utils as utils
 from lib.utils import RdfUtils
 import json
@@ -190,10 +191,13 @@ class NodesetParser:
             'opcua': 'http://opcfoundation.org/UA/2011/03/UANodeSet.xsd',
             'xsd': 'http://opcfoundation.org/UA/2008/02/Types.xsd'
         }
-        try:
+        # A url is fetched, a path is read: a failed download is reported as
+        # one, not as a missing file of the url's name, so CI can tell a
+        # download that may be retried from a failure that may not (#947).
+        if urllib.parse.urlparse(str(opcua_nodeset)).scheme in ('http', 'https', 'ftp', 'file'):
             with urllib.request.urlopen(opcua_nodeset) as response:
                 tree = ET.parse(response)
-        except Exception:
+        else:
             tree = ET.parse(opcua_nodeset)
         # calling the root element
         self.root = tree.getroot()

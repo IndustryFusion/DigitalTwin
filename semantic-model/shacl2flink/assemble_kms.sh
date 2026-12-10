@@ -19,7 +19,7 @@
 #
 #   assemble_kms.sh <package> [semforge command, e.g. "python -m semforge"]
 #
-# Assembled with the SemForge SDK into merged-kms/assembled-<package path>,
+# Assembled with the SemForge SDK into merged-kms/assembled-<name>-<path hash>,
 # again only when the package's files changed (one added, changed or
 # deleted). The
 # entities carry the context inline unless the package declares
@@ -31,7 +31,12 @@ package=$1
 semforge=${2:-semforge}
 here=$(cd "$(dirname "$0")" && pwd)
 absolute=$(cd "$package" && pwd) || exit 1
-target="$here/merged-kms/assembled-$(echo "$absolute" | tr '/' '_')"
+# One directory per package path: the package's name, readable, and a hash of
+# its whole path, so /a/b_c and /a_b/c never share one, and no space or other
+# character make cannot take reaches the Makefile (#947).
+name=$(basename "$absolute")
+hash=$(printf '%s' "$absolute" | sha256sum | cut -c1-16)
+target="$here/merged-kms/assembled-${name//[^A-Za-z0-9._-]/_}-$hash"
 stamp="$target/.assembled"
 
 # What the assembly was made from: every file of the package with its size and

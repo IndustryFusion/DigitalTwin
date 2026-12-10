@@ -18,6 +18,8 @@ import io
 import os.path
 from unittest.mock import patch
 import lib.utils as utils
+import lib.sparql_ladder as sparql_ladder
+import lib.sparql_to_sql as sparql_to_sql
 import rdflib
 import ruamel.yaml
 from rdflib import Graph, Namespace, RDF, RDFS, OWL, Literal, XSD, BNode
@@ -755,11 +757,30 @@ def test_format_node_type_writes_every_literal_in_its_lexical_form():
     toPython() turned them into bool, int and datetime, and formatting crashed
     (openspec gh-944-opcua-kms-package)."""
     assert utils.format_node_type(Literal(True)) == '\'"true"\''
-    assert utils.format_node_type(Literal('5', datatype=XSD.int)) == '\'"5"\''
     moment = Literal('2026-11-10T10:00:00Z', datatype=XSD.dateTime)
     assert utils.format_node_type(moment) == f'\'"{moment}"\''   # rdflib's lexical form
     assert utils.format_node_type(Literal("it's")) == '\'"it\'\'s"\''
     assert utils.format_node_type(Literal('1.5', datatype=XSD.decimal)) == "'1.5'"
+
+
+def test_format_node_type_writes_an_xsd_int_as_a_number_like_an_xsd_integer():
+    """xsd:int is a number, as xsd:integer is: OPC UA knowledge typed xsd:int
+    must not become the string '"5"' (#947)."""
+    assert utils.format_node_type(Literal('5', datatype=XSD.int)) == "'5'"
+    assert utils.format_node_type(Literal('-7', datatype=XSD.int)) == "'-7'"
+    assert utils.format_node_type(Literal('5', datatype=XSD.integer)) == "'5'"
+    # Its kin, as the SPARQL compilers treat them: OPC UA's UInt32 is xsd:unsignedInt.
+    for datatype in (XSD.long, XSD.short, XSD.byte, XSD.unsignedInt, XSD.unsignedLong,
+                     XSD.unsignedShort, XSD.unsignedByte, XSD.nonNegativeInteger):
+        assert utils.format_node_type(Literal('5', datatype=datatype)) == "'5'", datatype
+    assert set(utils.NUMERIC_DATATYPES) >= set(sparql_to_sql.NUMERIC) | set(sparql_ladder.NUMERIC)
+
+
+def test_format_node_type_writes_a_language_tagged_literal_as_its_text():
+    """A language-tagged literal is written as its lexical form, quoted; the
+    tag is not part of the value (#947)."""
+    assert utils.format_node_type(Literal('Pumpe', lang='de')) == '\'"Pumpe"\''
+    assert utils.format_node_type(Literal("l'eau", lang='fr')) == '\'"l\'\'eau"\''
 
 
 # --- load_graph and with_canonical_blank_nodes ----------------------------------

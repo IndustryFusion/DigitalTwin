@@ -24,7 +24,10 @@ KMS_FREE_GOALS := setup setup-dev lint clean distclean flink-undeploy shacl-resy
 # environment): a deploy reads it as it is, and nothing is assembled or built.
 PREPARED ?=
 KMS_BUILD :=
-ifneq ($(and $(if $(PREPARED),,no prepared build),$(wildcard $(KMS)),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
+# A package path may hold spaces: the wildcard sees it as one word (#947).
+empty :=
+space := $(empty) $(empty)
+ifneq ($(and $(if $(PREPARED),,no prepared build),$(wildcard $(subst $(space),\ ,$(KMS))),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
 KMS_BUILD := $(shell bash ./assemble_kms.sh '$(KMS)' '$(SEMFORGE)')
 endif
 KMS_BUILD := $(or $(KMS_BUILD),$(KMS_UNASSEMBLED))
@@ -40,8 +43,10 @@ PIP := pip
 OUTPUTDIR := output
 # shacl2flink reads one file each for the shapes and the knowledge; several
 # are merged first. Not into $(OUTPUTDIR): `make helm` ships that. One
-# directory per package, so switching KMS never reuses another package's merge.
-MERGEDDIR := merged-kms/$(subst /,_,$(abspath $(KMS_BUILD)))
+# directory per package, named after its assembled form (one per package
+# path, without spaces: assemble_kms.sh), so switching KMS never reuses
+# another package's merge (#947).
+MERGEDDIR := merged-kms/merged-$(notdir $(KMS_BUILD))
 SHACL := $(if $(word 2,$(SHACL_FILES)),$(MERGEDDIR)/shacl.ttl,$(SHACL_FILES))
 KNOWLEDGE := $(if $(word 2,$(KNOWLEDGE_FILES)),$(MERGEDDIR)/knowledge.ttl,$(KNOWLEDGE_FILES))
 ifneq ($(PREPARED),)
@@ -103,17 +108,32 @@ $(KMS_UNASSEMBLED)/%:
 	@echo "KMS=$(KMS): no package to build from: it does not exist, or the SemForge SDK refused it (its reason is above; make setup installs the SDK)" >&2
 	@exit 2
 
+# The files a merge is made from, rewritten only when the list changes: a
+# file removed from the package makes the merge again, as a changed or an
+# added one does (#947).
+$(MERGEDDIR)/knowledge.files: FORCE
+	@mkdir -p $(MERGEDDIR)
+	@printf '%s\n' $(KNOWLEDGE_FILES) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
+$(MERGEDDIR)/shacl.files: FORCE
+	@mkdir -p $(MERGEDDIR)
+	@printf '%s\n' $(SHACL_FILES) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+
 # Sorted (KNOWLEDGE_FILES): the merge's blank-node labels and prefixes follow
 # the file order.
-$(MERGEDDIR)/knowledge.ttl: $(KNOWLEDGE_FILES)
+$(MERGEDDIR)/knowledge.ttl: $(KNOWLEDGE_FILES) $(MERGEDDIR)/knowledge.files
 	mkdir -p $(MERGEDDIR)
-	$(PYTHON) merge_rdf.py $^ > $@.tmp
+	$(PYTHON) merge_rdf.py $(KNOWLEDGE_FILES) > $@.tmp
 	mv $@.tmp $@
 
-$(MERGEDDIR)/shacl.ttl: $(SHACL_FILES)
+$(MERGEDDIR)/shacl.ttl: $(SHACL_FILES) $(MERGEDDIR)/shacl.files
 	mkdir -p $(MERGEDDIR)
-	rdfpipe -i ttl -o ttl $^ > $@.tmp
+	rdfpipe -i ttl -o ttl $(SHACL_FILES) > $@.tmp
 	mv $@.tmp $@
+
+FORCE:
 
 build: $(SHACL) $(KNOWLEDGE) $(MODEL)
 	@echo Build tables
@@ -548,4 +568,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

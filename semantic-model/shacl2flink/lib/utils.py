@@ -912,6 +912,17 @@ def create_output_folder(path='output'):
         pass
 
 
+# Literals written as numbers, not as quoted text: the numeric datatypes the
+# SPARQL compilers treat as numbers (sparql_to_sql.NUMERIC, sparql_ladder.NUMERIC).
+# Knowledge from nodesets carries xsd:int (OPC UA's Int32) and its kin (#947).
+NUMERIC_DATATYPES = (rdflib.XSD.decimal, rdflib.XSD.double, rdflib.XSD.float, rdflib.XSD.integer,
+                     rdflib.XSD.int, rdflib.XSD.long, rdflib.XSD.short, rdflib.XSD.byte,
+                     rdflib.XSD.nonNegativeInteger, rdflib.XSD.positiveInteger,
+                     rdflib.XSD.nonPositiveInteger, rdflib.XSD.negativeInteger,
+                     rdflib.XSD.unsignedInt, rdflib.XSD.unsignedLong, rdflib.XSD.unsignedShort,
+                     rdflib.XSD.unsignedByte)
+
+
 def format_node_type(node):
     """
     formats node dependent on node-type
@@ -922,8 +933,7 @@ def format_node_type(node):
     if isinstance(node, rdflib.URIRef):
         return f"\'<{node.toPython()}>\'"
     elif isinstance(node, rdflib.Literal):
-        if node.datatype == rdflib.XSD.decimal or node.datatype == rdflib.XSD.double or\
-                node.datatype == rdflib.XSD.float or node.datatype == rdflib.XSD.integer:
+        if node.datatype in NUMERIC_DATATYPES:
             return f"'{node.toPython()}'"
         else:
             # The lexical form: toPython() gives a bool, int or datetime for

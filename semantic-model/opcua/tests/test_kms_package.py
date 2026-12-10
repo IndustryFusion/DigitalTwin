@@ -16,15 +16,18 @@
 """owl2kms.py and lib/kms_package.py (openspec gh-944-opcua-kms-package)."""
 
 import hashlib
+import http.server
+import json
 import os
 import shutil
+import threading
 
 import pytest
 import yaml
 from rdflib import Graph, OWL
 
 import owl2kms
-from lib.kms_package import PackagingError, _rewrite_imports, build_package, import_closure
+from lib.kms_package import PackagingError, _rewrite_imports, build_package, downloader, import_closure
 
 HEADER = '@prefix owl: <http://www.w3.org/2002/07/owl#> .\n'
 
@@ -246,14 +249,14 @@ def test_create_list_builds_an_rdf_list_with_counter_labels():
     are random; the counter labels keep shacl.ttl in a stable order."""
     from rdflib import Graph, Literal, RDF
     from rdflib.collection import Collection
-    from lib.utils import create_list, new_bnode
+    from lib.utils import BNODE_PREFIX, create_list, new_bnode
 
     g = Graph()
     head = create_list(g, [1, 2, 3], int)
     assert list(Collection(g, head)) == [Literal(1), Literal(2), Literal(3)]
-    assert str(head).startswith('n')
+    assert str(head).startswith(BNODE_PREFIX)
     first, second = new_bnode(), new_bnode()
-    assert int(str(second)[1:]) == int(str(first)[1:]) + 1
+    assert int(str(second)[len(BNODE_PREFIX):]) == int(str(first)[len(BNODE_PREFIX):]) + 1
     assert (None, RDF.rest, RDF.nil) in g
 
 
@@ -440,3 +443,243 @@ def test_an_import_of_the_same_scheme_in_any_case_is_rewritten(tmp_path, written
                   'https://example.org/context.jsonld', name='x', read=read)
     text = (tmp_path / 'pkg' / 'knowledge' / 'b.ttl').read_text()
     assert 'owl:imports <urn:c>' in text
+
+
+# --- #947: downloads ---------------------------------------------------------------
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    """/ok a small ontology, /big more than the test cap, /ftp and /internal
+    redirects off http(s) and to a host not allowed, anything else a 404."""
+
+    def do_GET(self):                                          # noqa: N802
+        if self.path == '/ok':
+            body = (HEADER + '<urn:ok> a owl:Ontology .\n').encode()
+            self.send_response(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path in ('/big', '/announced'):
+            self.send_response(200)
+            if self.path == '/announced':
+                self.send_header('Content-Length', '5000')
+            self.end_headers()
+            self.wfile.write(b'#' * 5000)
+        elif self.path in ('/ftp', '/elsewhere'):
+            self.send_response(302)
+            self.send_header('Location', 'ftp://example.org/x.ttl' if self.path == '/ftp'
+                             else 'http://example.org/ok')
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def server():
+    httpd = http.server.HTTPServer(('127.0.0.1', 0), _Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield f'http://127.0.0.1:{httpd.server_address[1]}'
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_a_download_reads_an_allowed_host(server):
+    assert b'urn:ok' in downloader(allowed_hosts={'127.0.0.1'})(f'{server}/ok')
+
+
+def test_a_redirect_off_http_is_refused(server):
+    with pytest.raises(PackagingError, match='redirects to ftp://example.org/x.ttl'):
+        downloader(allowed_hosts={'127.0.0.1'})(f'{server}/ftp')
+
+
+def test_a_redirect_to_a_host_not_allowed_is_refused(server):
+    with pytest.raises(PackagingError, match='example.org is not an allowed host'):
+        downloader(allowed_hosts={'127.0.0.1'})(f'{server}/elsewhere')
+
+
+@pytest.mark.parametrize('path', ['/big', '/announced'])
+def test_a_download_is_capped(server, path):
+    with pytest.raises(PackagingError, match='more than 1000 bytes'):
+        downloader(allowed_hosts={'127.0.0.1'}, max_bytes=1000)(f'{server}{path}')
+
+
+def test_an_internal_address_is_refused_without_an_allow_list(server):
+    with pytest.raises(PackagingError, match='127.0.0.1 is not a public address'):
+        downloader()(f'{server}/ok')
+
+
+def test_a_host_not_on_the_allow_list_is_refused(server):
+    with pytest.raises(PackagingError, match='127.0.0.1 is not an allowed host'):
+        downloader(allowed_hosts={'example.org'})(f'{server}/ok')
+
+
+def test_a_url_import_that_cannot_be_fetched_names_the_url(tmp_path, server):
+    src = tmp_path / 'src'
+    src.mkdir()
+    instance = _ontology(src / 'instance.owl.ttl', f'{server}/gone')
+    _side_files(src)
+    with pytest.raises(PackagingError,
+                       match=f'cannot read {server}/gone \\(imported by .*instance.owl.ttl\\): .*404'):
+        build_package(str(tmp_path / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                      str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                      'https://example.org/context.jsonld', name='x',
+                      read=downloader(allowed_hosts={'127.0.0.1'}))
+    assert not os.path.exists(tmp_path / 'pkg')
+
+
+def test_every_source_is_read_once(tmp_path):
+    src = tmp_path / 'src'
+    instance = _inputs(src)
+    reads = []
+
+    def read(source):
+        reads.append(source)
+        with open(source, 'rb') as handle:
+            return handle.read()
+
+    build_package(str(tmp_path / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                  str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                  'https://example.org/context.jsonld', name='x', read=read)
+    assert sorted(reads) == sorted(str(src / f) for f in ('core.owl.ttl', 'di.owl.ttl', 'instance.owl.ttl'))
+
+
+# --- #947: the import rewrite ----------------------------------------------------------
+
+def test_only_the_objects_of_owl_imports_are_rewritten(tmp_path):
+    """The IRI of an import written elsewhere -- in a string literal, as a
+    datatype, as the object of another property, in a comment -- stays."""
+    core = _ontology(tmp_path / 'core.owl.ttl')
+    a = tmp_path / 'a.ttl'
+    a.write_text(HEADER + '@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n'
+                 f'<urn:a> a owl:Ontology ;\n'
+                 f'    rdfs:comment "built from <file://{core}>" , \'\'\'and "<file://{core}>"\'\'\' ;\n'
+                 f'    rdfs:label "x"^^<file://{core}> ;\n'
+                 f'    rdfs:seeAlso [ rdfs:seeAlso <file://{core}> ] ;\n'
+                 f'    owl:imports <file://{core}> .\n'
+                 f'# owl:imports <file://{core}> in a comment\n')
+    closure = import_closure([str(a)])
+    iri_of = {str(a): 'urn:a', core: 'urn:core.owl.ttl'}
+    text = _rewrite_imports(str(a), a.read_bytes(), closure[str(a)], iri_of).decode()
+    assert text.count(f'<file://{core}>') == 5
+    assert 'owl:imports <urn:core.owl.ttl> .' in text
+
+
+@pytest.mark.parametrize('form', [
+    'owl:imports <{c}>',
+    '<http://www.w3.org/2002/07/owl#imports> <{c}>',
+    'o:imports <{c}>',
+    'owl:imports\n        <{c}> ; owl:imports <{c}>',
+    'owl:versionInfo "1" ; owl:imports <{c}>',
+    'owl:versionInfo "a;b" , """c.\n"""@en ; owl:imports <{c}>',
+])
+def test_an_import_is_rewritten_in_every_turtle_form(tmp_path, form):
+    core = _ontology(tmp_path / 'core.owl.ttl')
+    a = tmp_path / 'a.ttl'
+    a.write_text(f'{HEADER}PREFIX o: <http://www.w3.org/2002/07/owl#>\n'
+                 f'<urn:a> a owl:Ontology ; {form.format(c=f"file://{core}")} .\n')
+    closure = import_closure([str(a)])
+    text = _rewrite_imports(str(a), a.read_bytes(), closure[str(a)],
+                            {str(a): 'urn:a', core: 'urn:core'}).decode()
+    assert f'file://{core}' not in text and '<urn:core>' in text
+
+
+# --- #947: nothing local ---------------------------------------------------------------
+
+def test_text_that_only_resembles_a_local_place_is_harmless(tmp_path):
+    """Input under .../opt and a literal mentioning .../options, or a literal
+    with file:/ in it, is text, not a reference to this machine."""
+    src = tmp_path / 'opt'
+    instance = _inputs(src)
+    (src / 'shacl.ttl').write_text(
+        HEADER + '@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n'
+        f'<urn:s> rdfs:comment "see {src}ions and file:/etc/x" .\n')
+    (src / 'instances.jsonld').write_text(json.dumps([{'id': 'urn:e', 'note': f'{src}ions, file:/x'}]))
+    build_package(str(tmp_path / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                  str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                  'https://example.org/context.jsonld', name='x')
+    assert (tmp_path / 'pkg' / 'kms.yaml').exists()
+
+
+def test_a_file_iri_in_a_member_is_refused(tmp_path):
+    src = tmp_path / 'src'
+    instance = _inputs(src)
+    (src / 'shacl.ttl').write_text(HEADER + '<urn:s> owl:sameAs <file:///etc/hosts> .\n')
+    with pytest.raises(PackagingError, match='shacl.ttl still names a file: IRI'):
+        build_package(str(tmp_path / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                      str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                      'https://example.org/context.jsonld', name='x')
+
+
+def test_the_directory_of_an_import_that_is_no_root_is_local_too(tmp_path):
+    src = tmp_path / 'src'
+    lib = tmp_path / 'lib'
+    lib.mkdir()
+    core = _ontology(lib / 'core.owl.ttl')
+    src.mkdir()
+    instance = _ontology(src / 'instance.owl.ttl', f'file://{core}')
+    _side_files(src)
+    (src / 'instances.jsonld').write_text(json.dumps([{'id': 'urn:e', 'source': f'{lib}/data.csv'}]))
+    with pytest.raises(PackagingError, match=f'model-instance.jsonld names {lib}, a directory'):
+        build_package(str(tmp_path / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                      str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                      'https://example.org/context.jsonld', name='x')
+
+
+# --- #947: errors and what a failure leaves --------------------------------------------
+
+def test_imported_by_names_the_importer(tmp_path):
+    """z imports b, b imports the missing c: c is imported by b, not by z,
+    the alphabetically last of its ancestors."""
+    c = tmp_path / 'c.ttl'
+    b = _ontology(tmp_path / 'b.ttl', f'file://{c}')
+    z = _ontology(tmp_path / 'z.ttl', f'file://{b}')
+    with pytest.raises(PackagingError, match=f'cannot read {c} \\(imported by {b}\\)'):
+        import_closure([z])
+
+
+def test_an_output_path_that_is_a_file(tmp_path):
+    (tmp_path / 'pkg').write_text('')
+    with pytest.raises(PackagingError, match='is not a directory'):
+        _build(tmp_path / 'src', tmp_path / 'pkg')
+    with pytest.raises(PackagingError, match='cannot create'):
+        _build(tmp_path / 'src', tmp_path / 'pkg' / 'below')
+    assert (tmp_path / 'pkg').read_text() == ''
+
+
+def test_a_failure_leaves_no_directory_it_created(tmp_path):
+    src = tmp_path / 'src'
+    instance = _inputs(src)
+    (src / 'context.jsonld').write_text('{"@context": {"x": "file:///etc/x"}}\n')
+    with pytest.raises(PackagingError, match='context.jsonld still names a file: IRI'):
+        build_package(str(tmp_path / 'new' / 'er' / 'pkg'), [instance], str(src / 'shacl.ttl'),
+                      str(src / 'instances.jsonld'), str(src / 'context.jsonld'),
+                      'https://example.org/context.jsonld', name='x')
+    assert not os.path.exists(tmp_path / 'new')
+
+
+# --- #947: -x adds to the default exclusions, the blank-node labels ----------------------
+
+def test_exclude_adds_to_the_defaults(tmp_path):
+    src = tmp_path / 'src'
+    src.mkdir()
+    instance = _ontology(src / 'instance.owl.ttl', 'http://www.w3.org/ns/sosa/', 'urn:skip:me')
+    _side_files(src)
+    code = owl2kms.main(owl2kms.parse_args([instance, '-s', str(src / 'shacl.ttl'),
+                                            '-m', str(src / 'instances.jsonld'),
+                                            '-c', str(src / 'context.jsonld'), '-n', 'x',
+                                            '-x', 'urn:skip:', '--rulesets', 'none',
+                                            '-o', str(tmp_path / 'pkg')]))
+    assert code == 0
+    assert os.listdir(tmp_path / 'pkg' / 'knowledge') == ['instance.owl.ttl']
+
+
+def test_the_blank_node_labels_are_specific():
+    """A parsed _:n0 (JSON-LD keeps labels) must not meet the generated ones."""
+    from lib.utils import BNODE_PREFIX, new_bnode
+    label = str(new_bnode())
+    assert BNODE_PREFIX != 'n' and label.startswith(BNODE_PREFIX)
+    assert label[len(BNODE_PREFIX):].isdigit()
