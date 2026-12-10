@@ -1,5 +1,8 @@
 import lib.configs as configs
+import glob
 import hashlib
+import os
+import re
 #
 # Copyright (c) 2022 Intel Corporation
 #
@@ -546,8 +549,7 @@ def test_get_bound_trim_string_time_variable():
         'query': 'SELECT ?foo WHERE { ... }'
     }
     result = lib.sparql_to_sql.get_bound_trim_string(ctx, Variable('foo'))
-    # Note: There's a typo in the original function - "DIALIFAECT" should be "DIALECT"
-    assert result == "SQL_DIALIFAECT_STRIP_LITERAL{bar}"
+    assert result == "SQL_DIALECT_STRIP_LITERAL{bar}"
 
 
 def test_get_bound_trim_string_complex_variable_name():
@@ -583,8 +585,38 @@ def test_get_bound_trim_string_time_variable_with_timestamp():
         'query': 'SELECT ?timestamp WHERE { ... }'
     }
     result = lib.sparql_to_sql.get_bound_trim_string(ctx, Variable('timestamp'))
-    # Note: There's a typo in the original function - "DIALIFAECT" should be "DIALECT"
-    assert result == "SQL_DIALIFAECT_STRIP_LITERAL{2023-07-25T10:30:00Z}"
+    assert result == "SQL_DIALECT_STRIP_LITERAL{2023-07-25T10:30:00Z}"
+
+
+@pytest.mark.parametrize('sqlite', [True, False])
+def test_get_bound_trim_string_time_variable_reaches_sql(sqlite):
+    """The strip of a time is a macro both dialects resolve: no placeholder is left in the SQL (gh-1205)."""
+    ctx = {
+        'bounds': {'timestamp': '`T`.`observedAt`'},
+        'property_variables': {},
+        'time_variables': {Variable('timestamp'): True},
+        'query': 'SELECT ?timestamp WHERE { ... }'
+    }
+    result = lib.sparql_to_sql.get_bound_trim_string(ctx, Variable('timestamp'))
+    sql = lib.utils.process_sql_dialect(result, sqlite)
+    assert 'SQL_DIAL' not in sql
+    assert '`T`.`observedAt`' in sql
+
+
+def test_every_sql_dialect_macro_is_one_the_resolver_knows():
+    """A macro name the compiler writes but utils.process_sql_dialect does not
+    resolve would reach the SQL as it is, e.g. a misspelt one (gh-1205)."""
+    root = os.path.join(os.path.dirname(__file__), '..')
+    sources = glob.glob(os.path.join(root, 'lib', '*.py')) + glob.glob(os.path.join(root, '*.py'))
+    with open(os.path.join(root, 'lib', 'utils.py')) as handle:
+        known = set(re.findall(r'SQL_DIAL[A-Z_]*', handle.read()))
+    used = {}
+    for source in sources:
+        with open(source) as handle:
+            for name in re.findall(r'SQL_DIAL[A-Z_]*', handle.read()):
+                used.setdefault(name, os.path.relpath(source, root))
+    assert used
+    assert {name: where for name, where in used.items() if name not in known} == {}
 
 
 def test_get_bound_trim_string_variable_in_both_collections():
