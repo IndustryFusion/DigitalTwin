@@ -17,12 +17,15 @@
 """The Job's entrypoint (contracts/kms-deployer).
 
 Parameters (environment):
-  TARGET          validation | model
-  ACTION          validation: deploy | undeploy; model: import
+  TARGET          validation | model | package
+  ACTION          validation: deploy | undeploy; model: import;
+                  package: verify (and prepare the build) | build-key
   DRY_RUN         true | false (default false)
   PACKAGE_SOURCE  url | copy (deploy only)
   PACKAGE_URL, PACKAGE_DIGEST     with url
   PACKAGE_DIR, COPY_TIMEOUT       with copy (default /package/incoming, 300 s)
+  PREPARED_URL    where the package's prepared build is stored (verify puts
+                  it there, a validation deploy gets it; design 15)
   REQUESTED_BY    who asked: logged and echoed in the result (the one way;
                   annotations are not read)
   POD_NAME, JOB_NAME, NAMESPACE   from the Job template (downward API)
@@ -44,15 +47,16 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from . import source
+from . import prepared, source
 from .lease import Busy, Lease
 from .model import ModelRejected, read_model
 from .model_target import NoModel, import_model
 from .result import Result, write
 
-ACTIONS = {'validation': ('deploy', 'undeploy'), 'model': ('import',)}
+ACTIONS = {'validation': ('deploy', 'undeploy'), 'model': ('import',),
+           'package': ('verify', 'build-key')}
 TARGETS = tuple(ACTIONS)
-WITH_PACKAGE = ('deploy', 'import')
+WITH_PACKAGE = ('deploy', 'import', 'verify')
 REQUESTED_BY_LIMIT = 256
 FINGERPRINT = 'shacl-validation-fingerprint'
 # What a caller may set for the validation build and deploy, nothing else.
@@ -89,6 +93,7 @@ class Deps:
     work: str = ''
     known: object = None      # the dry-run cache's check (deploy_validation.sh KNOWN_ONLY)
     build_id: str = ''        # the image's build inputs; '' = no cache
+    store: object = None      # the prepared builds at PREPARED_URL (upload, download)
 
 
 def _stamp():
@@ -105,6 +110,13 @@ def _parameters(env):
     dry = env.get('DRY_RUN', 'false').lower()
     if dry not in ('true', 'false', ''):
         raise source.Invalid(f'DRY_RUN must be true or false, not "{dry}"')
+    if target == 'package' and dry == 'true':
+        raise source.Invalid('the package target changes nothing deployed: DRY_RUN must be false')
+    if env.get('PREPARED_URL'):
+        try:
+            source.check_url(env['PREPARED_URL'])
+        except source.Invalid as exc:
+            raise source.Invalid(str(exc).replace('PACKAGE_URL', 'PREPARED_URL')) from exc
     kind = env.get('PACKAGE_SOURCE', '')
     if action == 'undeploy' and kind:
         raise source.Invalid('undeploy takes no package: PACKAGE_SOURCE must be unset')
@@ -127,16 +139,21 @@ def build_key(env, build_id):
     return 'sha256:' + hashlib.sha256('\n'.join(lines).encode()).hexdigest()
 
 
-def _make_env(env, tree, verified, dry, result_file, key=''):
+def _make_env(env, tree, package, dry, result_file, key='', prepared_dir=''):
     passed = {k: v for k, v in env.items()
               if k in PASSED or k.startswith(PASSED_PREFIXES)}
     passed.update({'KAFKA_MODE': 'direct', 'KMS_DEPLOYER_VALIDATION_RESULT': result_file})
     if key:
         passed['KMS_DEPLOYER_BUILD_KEY'] = key
     if tree:
-        passed.update({'KMS': tree, 'KMS_DEPLOYER_PACKAGE_NAME': verified.name,
-                       'KMS_DEPLOYER_PACKAGE_VERSION': verified.version,
-                       'KMS_DEPLOYER_PACKAGE_DIGEST': verified.digest})
+        passed['KMS'] = tree
+    if prepared_dir:
+        # nothing is assembled or built: shacl2flink reads the prepared build
+        passed['PREPARED'] = prepared_dir
+    if package:
+        passed.update({'KMS_DEPLOYER_PACKAGE_NAME': package['name'],
+                       'KMS_DEPLOYER_PACKAGE_VERSION': package['version'],
+                       'KMS_DEPLOYER_PACKAGE_DIGEST': package['digest']})
     if dry:
         passed['DRY_RUN'] = 'true'
     else:
@@ -171,21 +188,51 @@ def run(env, deps):
     try:
         target, action, dry, kind = _parameters(env)
         result.dry_run = dry
+        key = build_key(env, deps.build_id)
+        if target == 'package':
+            result.prepared, result.build = False, key or None
         requested_by = env.get('REQUESTED_BY', '')[:REQUESTED_BY_LIMIT]
         if requested_by:
             result.requested_by = requested_by
             log(f'kms-deployer: {target} {action} requested by {requested_by}')
+        if target == 'package' and action == 'build-key':
+            with step('build-key'):
+                if not key:
+                    raise StepFailed('the image has no BUILD_ID, so there is no build key')
+                prepared.record_build(deps.configmaps, key)
+                log(f'kms-deployer: the current build key is {key}')
+            result.outcome = 'succeeded'
+            return _finish(result, env, log)
+        if key:
+            # The current build key, where a GUI reads it to prepare packages
+            # again after an image or settings change (design 15).
+            try:
+                prepared.record_build(deps.configmaps, key)
+            except Exception as exc:          # noqa: BLE001 - only a hint for the GUI
+                log(f'kms-deployer: the current build key could not be recorded: {exc}')
         identity = f'{env.get("JOB_NAME", "local")}/{env.get("POD_NAME", "local")}'
-        with step('lease'):
-            lease = Lease(deps.leases, target, identity).acquire()
-        result.lease = {'holder': identity}
-        if lease.took_over_from:
-            result.lease['tookOverFrom'] = lease.took_over_from
-            log(f'kms-deployer: took over the stale Lease of {lease.took_over_from}')
-        lease.start_renewing()
+        if target != 'package':           # verify changes nothing deployed: no Lease
+            with step('lease'):
+                lease = Lease(deps.leases, target, identity).acquire()
+            result.lease = {'holder': identity}
+            if lease.took_over_from:
+                result.lease['tookOverFrom'] = lease.took_over_from
+                log(f'kms-deployer: took over the stale Lease of {lease.took_over_from}')
+            lease.start_renewing()
 
-        verified, tree = None, ''
-        if action in WITH_PACKAGE:
+        verified, tree, package, prepared_dir = None, '', None, ''
+        if target == 'validation' and action == 'deploy' and env.get('PREPARED_URL'):
+            result.prepared = False
+            with step('prepared'):
+                usable = _use_prepared(env, deps, key, work)
+            if usable:
+                prepared_dir, found = usable
+                package = {'name': found.get('name', ''), 'version': found.get('version', ''),
+                           'digest': env['PACKAGE_DIGEST']}
+                result.package, result.prepared = dict(package), True
+                log(f'kms-deployer: package {package["name"]} {package["version"]} {package["digest"]}, '
+                    f'from its prepared build')
+        if action in WITH_PACKAGE and not prepared_dir:
             with step('fetch'):
                 if kind == 'url':
                     archive = source.fetch(env['PACKAGE_URL'], env['PACKAGE_DIGEST'],
@@ -198,17 +245,22 @@ def run(env, deps):
                 verified = source.verify(archive, env.get('PACKAGE_DIGEST', ''),
                                          os.path.join(work, 'package'))
                 tree = verified.tree
-                result.package = {'name': verified.name, 'version': verified.version,
-                                  'digest': verified.digest}
+                package = {'name': verified.name, 'version': verified.version,
+                           'digest': verified.digest}
+                result.package = dict(package)
                 log(f'kms-deployer: package {verified.name} {verified.version} {verified.digest}')
         check_lease()
 
-        with step(action):
-            if target == 'validation':
-                _validation(env, deps, result, action, dry, tree, verified, work)
-            else:
-                result.model = import_model(read_model(tree), deps.broker, dry_run=dry,
-                                            log=deps.log)
+        if target == 'package':
+            with step('prepare'):
+                _prepare(env, deps, result, tree, package, key, work)
+        else:
+            with step(action):
+                if target == 'validation':
+                    _validation(env, deps, result, action, dry, tree, package, work, prepared_dir)
+                else:
+                    result.model = import_model(read_model(tree), deps.broker, dry_run=dry,
+                                                log=deps.log)
         check_lease()
         result.outcome = 'succeeded'
     except source.Invalid as exc:
@@ -218,6 +270,8 @@ def run(env, deps):
         result.lease = {'holder': exc.holder, 'since': exc.since}
     except (source.Rejected, ModelRejected) as exc:
         result.fail(current[0], exc, 'rejected')
+        if result.target == 'package':
+            result.prepare_message = 'a rejected package is not prepared'
     except NoModel as exc:
         result.fail(current[0], exc, 'precondition')
     except StepFailed as exc:
@@ -232,11 +286,80 @@ def run(env, deps):
                 log(f'kms-deployer: the Lease could not be released, it expires on its own: {exc}')
         if not deps.work:
             shutil.rmtree(work, ignore_errors=True)
+    return _finish(result, env, log)
+
+
+def _finish(result, env, log):
     write(result, env.get('TERMINATION_LOG', '/dev/termination-log'), out=log)
     return result.code
 
 
-def _validation(env, deps, result, action, dry, tree, verified, work):
+def _use_prepared(env, deps, key, work):
+    """The unpacked prepared build and its entry, or None (said why): only
+    what this deployer recorded, for this build key, byte for byte."""
+    digest = env.get('PACKAGE_DIGEST', '')
+    try:
+        if not key:
+            raise prepared.NotUsable('the image has no BUILD_ID, so there is no build key')
+        if not digest:
+            raise prepared.NotUsable('no PACKAGE_DIGEST names the package')
+        if deps.store is None:
+            raise prepared.NotUsable('this deployer has no store for prepared builds')
+        found = prepared.entry(deps.configmaps, digest)
+        if not found:
+            raise prepared.NotUsable(f'no prepared build is recorded for {digest}')
+        if found.get('build') != key:
+            raise prepared.NotUsable(f'it was built for another build key ({found.get("build")}); '
+                                     f'this Job has {key}')
+        archive = os.path.join(work, 'prepared.tgz')
+        got = deps.store.download(env['PREPARED_URL'], archive)
+        if got != key:
+            raise prepared.NotUsable(f'the server gives it with the build key {got!r}, not {key}')
+        if os.path.getsize(archive) != found.get('size') or prepared.sha256(archive) != found.get('sha256'):
+            raise prepared.NotUsable('its size or sha256 differs from what the deployer recorded')
+        into = os.path.join(work, 'prepared')
+        prepared.unpack(archive, into)
+        return into, found
+    except prepared.NotUsable as exc:
+        deps.log(f'kms-deployer: prepared build not usable: {exc}; building as without it')
+        return None
+
+
+def _prepare(env, deps, result, tree, package, key, work):
+    """Verify's second part: build once, store, record. A failure here does
+    not reject the package: a deploy then builds as without it."""
+    url = env.get('PREPARED_URL', '')
+    if not url:
+        result.prepare_message = 'no PREPARED_URL: the package is verified, nothing is prepared'
+        return
+    if not key:
+        result.prepare_message = 'the image has no BUILD_ID: nothing is prepared'
+        return
+    try:
+        out = os.path.join(work, 'prepared')
+        make_env = _make_env(env, tree, package, False, os.path.join(work, 'validation-result.json'), key)
+        make_env.pop('KMS_DEPLOYER_PROGRESS', None)
+        make_env['PREPARED_OUT'] = out
+        code = deps.make('validation-prepare', make_env)
+        if code != 0:
+            raise prepared.PrepareFailed(f'make validation-prepare exited with {code}; see the log above')
+        fingerprint = prepared.fingerprint(out)
+        archive = os.path.join(work, 'prepared.tgz')
+        sha, size = prepared.pack(out, archive)
+        deps.store.upload(url, archive, key)
+        prepared.record(deps.configmaps, package['digest'], {
+            'build': key, 'sha256': sha, 'size': size, 'at': _stamp(),
+            'job': env.get('JOB_NAME', ''), 'name': package['name'], 'version': package['version'],
+            'fingerprint': fingerprint})
+        result.prepared = True
+        deps.log(f'kms-deployer: prepared build stored: {size} bytes, sha256 {sha}')
+    except Exception as exc:              # noqa: BLE001 - never rejects the package
+        result.prepare_message = str(exc) if isinstance(exc, prepared.PrepareFailed) \
+            else f'{type(exc).__name__}: {exc}'
+        deps.log(f'kms-deployer: nothing is prepared: {result.prepare_message}')
+
+
+def _validation(env, deps, result, action, dry, tree, package, work, prepared_dir=''):
     if action == 'undeploy' and dry:
         kept = deps.configmaps.get(FINGERPRINT)
         data = (kept or {}).get('data') or {}
@@ -246,7 +369,7 @@ def _validation(env, deps, result, action, dry, tree, verified, work):
         return
     result_file = os.path.join(work, 'validation-result.json')
     key = build_key(env, deps.build_id) if action == 'deploy' else ''
-    make_env = _make_env(env, tree, verified, dry, result_file, key)
+    make_env = _make_env(env, tree, package, dry, result_file, key, prepared_dir)
     if dry and key and deps.known is not None:
         # The dry-run cache: the deployed package, built from the same inputs,
         # its job running with all tasks -- unchanged, without a build.
@@ -328,7 +451,8 @@ def production(env):
                 make=make_runner(env.get('SHACL2FLINK_DIR', SHACL2FLINK)),
                 log=lambda line: print(line, flush=True),
                 known=known_runner(env.get('SHACL2FLINK_DIR', SHACL2FLINK)),
-                build_id=read_build_id())
+                build_id=read_build_id(),
+                store=prepared.HttpStore(env.get('PACKAGE_TOKEN_FILE', source.TOKEN_FILE)))
 
 
 def cli():               # pragma: no cover - the image's entrypoint

@@ -51,6 +51,10 @@
 #                                was built from the same inputs
 #                                (KMS_DEPLOYER_BUILD_KEY) and its job runs with
 #                                all its tasks; else exits 3, "not known".
+#   FINGERPRINT_ONLY             false; true: prints the fingerprint of the
+#                                build and exits, without the cluster (the
+#                                prepared build records it: a GUI tells
+#                                unchanged from replace without a Job)
 
 set -euo pipefail
 umask 077
@@ -83,6 +87,7 @@ RESULT_FILE=${KMS_DEPLOYER_VALIDATION_RESULT:-}
 # for the dry-run cache (gh-1328-kms-deployer).
 BUILD_KEY=${KMS_DEPLOYER_BUILD_KEY:-}
 KNOWN_ONLY=${KNOWN_ONLY:-false}
+FINGERPRINT_ONLY=${FINGERPRINT_ONLY:-false}
 
 WORK=$(mktemp -d)
 # shellcheck disable=SC1091
@@ -127,6 +132,12 @@ report() {
     jq -n --arg d "$1" --arg j "$2" --arg f "$NEW" --argjson c "${3:-false}" \
         '{decision: $d, job: $j, fingerprint: $f, cached: $c}' > "$RESULT_FILE"
 }
+
+# The fingerprint alone: what a deploy of this build compares with the kept one.
+if [ "$FINGERPRINT_ONLY" = true ]; then
+    fingerprint
+    exit 0
+fi
 
 # The dry-run cache: nothing is rendered, built or changed.
 if [ "$KNOWN_ONLY" = true ]; then

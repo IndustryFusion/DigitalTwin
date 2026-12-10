@@ -19,8 +19,11 @@ SEMFORGE ?= semforge
 KMS_ORIGIN := $(origin KMS)
 KMS_UNASSEMBLED := merged-kms/unassembled
 KMS_FREE_GOALS := setup setup-dev lint clean distclean
+# A prepared build (validation-prepare; the deployer passes PREPARED in the
+# environment): a deploy reads it as it is, and nothing is assembled or built.
+PREPARED ?=
 KMS_BUILD :=
-ifneq ($(and $(wildcard $(KMS)),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
+ifneq ($(and $(if $(PREPARED),,no prepared build),$(wildcard $(KMS)),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
 KMS_BUILD := $(shell bash ./assemble_kms.sh '$(KMS)' '$(SEMFORGE)')
 endif
 KMS_BUILD := $(or $(KMS_BUILD),$(KMS_UNASSEMBLED))
@@ -40,6 +43,10 @@ OUTPUTDIR := output
 MERGEDDIR := merged-kms/$(subst /,_,$(abspath $(KMS_BUILD)))
 SHACL := $(if $(word 2,$(SHACL_FILES)),$(MERGEDDIR)/shacl.ttl,$(SHACL_FILES))
 KNOWLEDGE := $(if $(word 2,$(KNOWLEDGE_FILES)),$(MERGEDDIR)/knowledge.ttl,$(KNOWLEDGE_FILES))
+ifneq ($(PREPARED),)
+SHACL := $(PREPARED)/merged/shacl.ttl
+KNOWLEDGE := $(PREPARED)/merged/knowledge.ttl
+endif
 SQLITEDB := $(OUTPUTDIR)/database.db
 SQLITE3 := sqlite3
 HELM_DIR := ../../helm/charts/shacl
@@ -253,9 +260,9 @@ enable-strimzi:
 # as its install. See deploy_validation.sh.
 # The deploy of the validation, as the KMS deployer Job runs it in the cluster
 # (openspec gh-1328-kms-deployer).
-validation-deploy: clean
+validation-deploy: $(if $(PREPARED),,clean)
 	@echo deploy helm package
-	make helm
+	$(if $(PREPARED),bash ./prepared.sh restore '$(PREPARED)' '$(OUTPUTDIR)' '$(HELM_DIR)',make helm)
 	NAMESPACE=$(NAMESPACE) ./deploy_validation.sh
 	@# A dry run deploys nothing, so there is no deployment to test.
 	@if [ "$(DRY_RUN)" = true ]; then echo "dry run: nothing deployed, nothing to test"; \
@@ -291,6 +298,17 @@ deploy-install:
 # deployed validation reads them, so that it validates them. Fails, and leaves
 # Kafka Connect alone, when the validation doesn't run in time
 # (VALIDATION_START_TIMEOUT, seconds).
+# The prepared build (openspec gh-1328-kms-deployer, design 15): the package
+# is assembled and built once, at its upload, and what a deploy reads goes to
+# PREPARED_OUT (prepared.sh); `make validation-deploy PREPARED=<that>` uses it.
+validation-prepare: clean
+	@test -n "$(PREPARED_OUT)" || { echo "PREPARED_OUT names the directory to fill" >&2; exit 2; }
+	make helm
+	bash ./prepared.sh save '$(PREPARED_OUT)' '$(OUTPUTDIR)' '$(HELM_DIR)' '$(SHACL)' '$(KNOWLEDGE)'
+	@# what a deploy of it compares with the kept fingerprint: a GUI tells
+	@# unchanged from replace without a Job (gh-1328)
+	FINGERPRINT_ONLY=true ./deploy_validation.sh > '$(PREPARED_OUT)/fingerprint'
+
 restart-connect:
 	NAMESPACE=$(NAMESPACE) ./restart_connect.sh
 
@@ -513,4 +531,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: clean distclean kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

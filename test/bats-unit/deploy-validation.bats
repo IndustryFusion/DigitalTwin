@@ -496,3 +496,17 @@ known_setup() {
     [ "$status" -eq 2 ]
     [ "$(calls "helmfile")" -eq 0 ]
 }
+
+
+# ------------------------------------------- the fingerprint alone (gh-1328)
+
+@test "FINGERPRINT_ONLY: the deploy's fingerprint, printed alone, without the cluster" {
+    deploy
+    expected=$(fingerprint_of_run "${output}")
+    : > "${CALLS}"
+    export FINGERPRINT_ONLY=true
+    deploy
+    [ "$status" -eq 0 ]
+    [ "${output}" = "${expected}" ]
+    [ "$(calls "kubectl")" -eq 0 ]
+}

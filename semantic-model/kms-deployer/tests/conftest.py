@@ -115,6 +115,15 @@ class FakeConfigMaps:
     def put(self, name, data=None, binary=None):
         self.maps[name] = {'data': dict(data or {}), 'binaryData': dict(binary or {})}
 
+    def merge(self, name, data):
+        """A merge patch of the data, creating the ConfigMap; None removes a key."""
+        found = self.maps.setdefault(name, {'data': {}, 'binaryData': {}})
+        for key, value in data.items():
+            if value is None:
+                found['data'].pop(key, None)
+            else:
+                found['data'][key] = value
+
 
 @pytest.fixture
 def broker():

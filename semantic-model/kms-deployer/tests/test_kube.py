@@ -75,3 +75,33 @@ def test_pod_running():
     kube = Kube('iff', runner)
 
     assert [kube.leases.pod_running('p') for _ in range(4)] == [True, False, False, False]
+
+
+def test_merge_patches_the_configmap():
+    runner = Runner([(0, '', '')])
+    Kube('iff', runner).merge('cm', {'a': '1', 'b': None})
+    args, _ = runner.calls[0]
+    assert args[:6] == ['-n', 'iff', 'patch', 'configmap', 'cm', '--type']
+    assert args[6] == 'merge' and json.loads(args[8]) == {'data': {'a': '1', 'b': None}}
+
+
+def test_merge_creates_a_missing_configmap():
+    runner = Runner([(1, '', 'Error from server (NotFound): configmaps "cm" not found'), (0, '', '')])
+    Kube('iff', runner).merge('cm', {'a': '1', 'b': None})
+    args, stdin = runner.calls[1]
+    assert args == ['-n', 'iff', 'create', '-f', '-']
+    created = json.loads(stdin)
+    assert created['kind'] == 'ConfigMap' and created['metadata']['name'] == 'cm'
+    assert created['data'] == {'a': '1'}
+
+
+def test_merge_patches_again_when_another_job_created_it_meanwhile():
+    runner = Runner([(1, '', 'Error from server (NotFound)'), (1, '', 'Error from server (AlreadyExists)'),
+                     (0, '', '')])
+    Kube('iff', runner).merge('cm', {'a': '1'})
+    assert runner.calls[2][0][2] == 'patch'
+
+
+def test_merge_errors_raise():
+    with pytest.raises(KubeError):
+        Kube('iff', Runner([(1, '', 'forbidden')])).merge('cm', {'a': '1'})

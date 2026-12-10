@@ -118,4 +118,34 @@ rm "$work/root/NOTES.md"
 [ "$(assembles "$work/root")" -eq 1 ] || fail "a deleted file was not assembled again"
 [ "$(assembles "$work/root")" -eq 0 ] || fail "assembled again without a change"
 
+# 7. A prepared build (design 15): validation-prepare puts what a deploy reads
+#    into one directory; a deploy from it (PREPARED in the environment, as the
+#    deployer passes it, and no KMS) assembles and builds nothing and decides
+#    on the same fingerprint as the deploy that built.
+fp_built=$(jq -r .fingerprint "$work/result.json")
+if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/stub/helm" \
+        make validation-prepare KMS="$work/grouped" SEMFORGE="$SEMFORGE" \
+        PREPARED_OUT="$work/prepared" HELM_DIR="$work/chart-prepare" > "$work/prepare.log" 2>&1; then
+    tail -20 "$work/prepare.log"; fail "prepare: make validation-prepare"
+fi
+# the fingerprint a deploy of it compares with the kept one: a GUI tells
+# unchanged from replace without a Job
+[ "$(cat "$work/prepared/fingerprint")" = "$fp_built" ] || fail "prepare: the fingerprint $(cat "$work/prepared/fingerprint") is not the deploy's $fp_built"
+for f in output/rdf.postgres output/ngsild.postgres output/shacl-constraints.postgres \
+        chart/Chart.yaml merged/shacl.ttl merged/knowledge.ttl; do
+    [ -s "$work/prepared/$f" ] || fail "prepare: $f is missing"
+done
+[ -z "$(find "$work/prepared" -name '*.sqlite' -o -name '*.db')" ] || fail "prepare: the SQLite files are packed"
+rm -rf output
+: > "$work/calls"
+if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/stub/helm" \
+        PREPARED="$work/prepared" SEMFORGE="$SEMFORGE" DRY_RUN=true NAMESPACE=iff \
+        KMS_DEPLOYER_VALIDATION_RESULT="$work/result-prepared.json" \
+        make validation-deploy HELM_DIR="$work/chart-deploy" > "$work/prepared.log" 2>&1; then
+    tail -20 "$work/prepared.log"; fail "prepared: make validation-deploy"
+fi
+! grep -q -e '^assembled ' -e '^Build tables' "$work/prepared.log" || fail "prepared: assembled or built again"
+[ "$(jq -r .fingerprint "$work/result-prepared.json")" = "$fp_built" ] || fail "prepared: another fingerprint"
+cmp -s "$work/prepared/chart/Chart.yaml" "$work/chart-deploy/Chart.yaml" || fail "prepared: the chart is not the prepared one"
+
 echo "layouts: ok"

@@ -45,6 +45,9 @@ class Result:
     validation: dict = field(default_factory=dict)
     model: dict = field(default_factory=dict)
     lease: dict = field(default_factory=dict)
+    prepared: object = None           # the prepared build (design 15): None = not asked
+    prepare_message: object = None
+    build: object = None
 
     def fail(self, step, message, outcome='failed'):
         self.outcome, self.step, self.message = outcome, step, str(message)
@@ -64,6 +67,11 @@ class Result:
             data['model'] = dict(self.model)
         if self.lease:
             data['lease'] = dict(self.lease)
+        if self.target == 'package':
+            data.update(prepared=bool(self.prepared), prepareMessage=self.prepare_message,
+                        build=self.build)
+        elif self.prepared is not None:
+            data['prepared'] = bool(self.prepared)
         data['truncated'] = truncated
         return data
 
@@ -89,7 +97,7 @@ def fitted(result):
     if _size(data) <= LIMIT:
         return data
     data = result.as_dict(truncated=True)
-    for key_path in (('message',), ('package', 'name'), ('package', 'version'), ('requestedBy',),
+    for key_path in (('message',), ('prepareMessage',), ('package', 'name'), ('package', 'version'), ('requestedBy',),
                      ('step',)):
         over = _size(data) - LIMIT
         if over <= 0:

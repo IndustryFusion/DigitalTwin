@@ -84,3 +84,25 @@ class Kube:
         if found is None:
             return None
         return {'data': found.get('data') or {}, 'binaryData': found.get('binaryData') or {}}
+
+    def merge(self, name, data):
+        """A merge patch of a ConfigMap's data (None removes a key), creating
+        the ConfigMap when it is missing: only the keys given change, so Jobs
+        that write other keys meanwhile lose nothing."""
+        patch = self._ns() + ['patch', 'configmap', name, '--type', 'merge', '-p',
+                              json.dumps({'data': data})]
+        code, _, err = self.runner(patch)
+        if code == 0:
+            return
+        if 'NotFound' in err or 'not found' in err:
+            created = {'apiVersion': 'v1', 'kind': 'ConfigMap',
+                       'metadata': {'name': name, 'labels': {'app': 'kms-deployer'}},
+                       'data': {k: v for k, v in data.items() if v is not None}}
+            code, _, err = self.runner(self._ns() + ['create', '-f', '-'], json.dumps(created))
+            if code == 0:
+                return
+            if 'AlreadyExists' in err:
+                code, _, err = self.runner(patch)
+                if code == 0:
+                    return
+        raise KubeError(f'patch configmap {name}: {err.strip()}')

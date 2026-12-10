@@ -27,6 +27,10 @@ kmsDeployer:
   #   - name: xana-backend
   #     namespace: iff
   callers: []
+  # After an install or upgrade, a hook Job records the current build key in
+  # the ConfigMap kms-deployer-prepared, where a caller sees that its prepared
+  # builds are outdated (openspec gh-1328-kms-deployer, design 15).
+  buildKeyHook: true
   # The pods the Job may exec into: the Postgres pods of the RDF and
   # constraint tables, and the broker pod of the resync's fallback.
   execPods:
