@@ -603,7 +603,9 @@ a loop.")
             # This indicates a placeholder
             shacl_rule['array'] = True
         if not is_placeholder_array and placeholder_pattern is not None:
-            logger.warning(f"Placeholder pattern with non matching modelling rule found for node {o}.")
+            # The angle brackets make the member a placeholder; its modelling rule only limits the count of its
+            # instances (Optional: at most one, Mandatory: exactly one).
+            logger.info(f"Placeholder {o} has a modelling rule without placeholder: its count is limited by it.")
         if is_placeholder_array and placeholder_pattern is None:
             logger.warning(f"Array modelling rule found for node {o} but no placeholder pattern in Browsename"
                            f"{attributename}.")
@@ -635,9 +637,9 @@ a loop.")
             components_found = True
         if maximal_shacl:
             components_found = True
-        # A placeholder is normative even if its type defines no rules of its own:
-        # without the property, the parent shape would not allow these children at all.
-        if is_placeholder_array or additions:
+        # A placeholder, by its rule or by its name in angle brackets, is normative even if its type defines no
+        # rules of its own: without the property, the parent shape would not allow these children at all.
+        if is_placeholder_array or placeholder_pattern is not None or additions:
             components_found = True
         if components_found:
             has_components = True

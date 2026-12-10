@@ -1365,3 +1365,51 @@ class TestTypePlaceholderMembership(unittest.TestCase):
         _, _, path = self.sh.get_modelling_rule_and_path("Inner", None, self.part_type, 'has', shape=decl,
                                                          bridge=URIRef(self.EX + "hasInner"), fixed_member=True)
         self.assertIsNone(path)
+
+
+class TestAngleBracketPlaceholderCount(unittest.TestCase):
+    """A member whose browse name is in angle brackets is a placeholder whatever its modelling rule; the rule
+    only sets how many instances it may have: Optional at most one, Mandatory exactly one, a placeholder rule
+    any number (#1366)."""
+    EX = "http://example.org/"
+
+    def setUp(self):
+        self.sh = Shacl(Graph(), self.EX, Namespace(self.EX + "base/"), Namespace(self.EX + "opcua/"))
+        self.basens = Namespace(self.EX + "base/")
+        self.alpha = URIRef(self.EX + "AlphaType")
+        self.part_type = URIRef(self.EX + "PartType")
+        self.shape = self.sh.create_shacl_type(self.alpha)
+
+    def member(self, name, optional, is_array, pattern="[a-zA-Z0-9_-]+"):
+        path = URIRef(self.EX + name)
+        return self.sh.create_shacl_property(self.shape, path, optional, is_array, False, True, self.part_type,
+                                             None, is_subcomponent=True, placeholder_pattern=pattern), path
+
+    def counts(self, prop):
+        g = self.sh.get_graph()
+        return g.value(prop, SH.minCount), g.value(prop, SH.maxCount)
+
+    def test_an_optional_angle_bracket_member_is_a_placeholder_of_at_most_one_instance(self):
+        prop, path = self.member("has%3CX%3E", True, False)
+        g = self.sh.get_graph()
+        self.assertIn((prop, self.basens['isPlaceHolder'], Literal(True)), g)
+        self.assertIn((prop, self.basens['hasPlaceHolderPattern'], Literal("[a-zA-Z0-9_-]+")), g)
+        self.assertEqual(self.counts(prop), (Literal(0), Literal(1)))
+        self.assertTrue(self.sh.is_placeholder(self.alpha, path))
+
+    def test_a_mandatory_angle_bracket_member_is_a_placeholder_of_exactly_one_instance(self):
+        prop, path = self.member("has%3CY%3E", False, False)
+        self.assertIn((prop, self.basens['isPlaceHolder'], Literal(True)), self.sh.get_graph())
+        self.assertEqual(self.counts(prop), (Literal(1), Literal(1)))
+        self.assertTrue(self.sh.is_placeholder(self.alpha, path))
+
+    def test_a_placeholder_rule_allows_any_number_of_instances(self):
+        prop, path = self.member("has%3CZ%3E", True, True)
+        self.assertEqual(self.counts(prop), (Literal(0), None))
+        self.assertTrue(self.sh.is_placeholder(self.alpha, path))
+
+    def test_a_member_without_a_pattern_is_no_placeholder(self):
+        prop, path = self.member("hasInner", True, False, pattern=None)
+        self.assertNotIn((prop, self.basens['isPlaceHolder'], Literal(True)), self.sh.get_graph())
+        self.assertEqual(self.counts(prop), (Literal(0), Literal(1)))
+        self.assertFalse(self.sh.is_placeholder(self.alpha, path))

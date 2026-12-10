@@ -379,7 +379,9 @@ class Shacl:
                                                               contentclass)
             tuples = self.shacl_or(shapes)
             self.shacl_add_to_shape(property, tuples)
-            if is_array:
+            if is_array or placeholder_pattern is not None:
+                # A name in angle brackets makes a placeholder whatever the modelling rule; a rule without
+                # placeholder (Optional, Mandatory) keeps sh:maxCount 1 above.
                 self.shaclg.add((property, self.basens['isPlaceHolder'], Literal(True)))
             if placeholder_pattern is not None:
                 self.shaclg.add((property, self.basens['hasPlaceHolderPattern'], Literal(placeholder_pattern)))
