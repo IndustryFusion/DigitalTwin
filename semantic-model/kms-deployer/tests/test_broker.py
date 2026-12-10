@@ -73,36 +73,19 @@ def handler_for(stand):
                 return
             body = json.loads(raw)
             op = url.path.rsplit('/', 1)[1]
-            ids = body if op == 'delete' else [e['id'] for e in body]
+            ids = [e['id'] for e in body]
             ok = [i for i in ids if i not in stand.refuse]
-            if op == 'create':
-                ok = [i for i in ok if i not in stand.entities]
-                for e in body:
-                    if e['id'] in ok:
-                        stand.entities[e['id']] = e
-            elif op == 'upsert':
+            created = [i for i in ok if i not in stand.entities]
+            if op == 'upsert':
                 for e in body:
                     if e['id'] in ok:
                         stand.entities.setdefault(e['id'], {}).update(e)
-            elif op == 'delete':
-                missing = [i for i in ok if i not in stand.entities]
-                for i in ok:
-                    stand.entities.pop(i, None)
-                ok = [i for i in ok if i not in missing]
-                errors = [{'entityId': i, 'error': {'type': 'https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound'}}
-                          for i in missing]
-                errors += [{'entityId': i, 'error': {'type': 'BadRequestData'}} for i in ids if i in stand.refuse]
-                if errors:
-                    self._send(207, {'success': ok, 'errors': errors})
-                else:
-                    self._send(204)
-                return
             refused = [i for i in ids if i not in ok]
             if refused:
                 errors = [{'entityId': i, 'error': {'type': 'X'}} for i in refused]
                 self._send(207, {'success': ok, 'errors': errors})
-            elif op == 'create':
-                self._send(201, ok)
+            elif created:
+                self._send(201, created)     # an upsert answers the ids it created
             else:
                 self._send(204)
     return Handler
@@ -127,7 +110,7 @@ def client(stand, chunk=100):
 def test_token_from_the_deployers_client(stand):
     """Scenario: Requests of the deployer (unit level)."""
     broker = client(stand)
-    broker.create([{'id': 'urn:a', 'type': 'T'}])
+    broker.upsert_update([{'id': 'urn:a', 'type': 'T'}])
     broker.existing({'urn:a'})
 
     assert stand.token_requests[0]['client_id'] == ['kms-deployer']
@@ -142,17 +125,15 @@ def test_existing(stand):
     assert client(stand).existing({'urn:a', 'urn:b', 'urn:x y'}) == {'urn:a', 'urn:x y'}
 
 
-def test_create_in_chunks_returns_what_succeeded(stand):
-    stand.entities = {'urn:3': {'id': 'urn:3'}}
-    stand.refuse = {'urn:4'}
+def test_upsert_in_chunks(stand):
     entities = [{'id': f'urn:{i}', 'type': 'T', '@context': 'https://c'} for i in range(5)]
 
-    created = client(stand, chunk=2).create(entities)
+    client(stand, chunk=2).upsert_update(entities)
 
-    assert sorted(created) == ['urn:0', 'urn:1', 'urn:2']
     posts = [r for r in stand.requests if r[0] == 'POST']
     assert len(posts) == 3
     assert all(r[3] == 'application/ld+json' for r in posts)
+    assert sorted(stand.entities) == [f'urn:{i}' for i in range(5)]
 
 
 def test_upsert_uses_update(stand):
@@ -169,22 +150,8 @@ def test_upsert_refused_raises(stand):
     assert 'urn:a' in str(raised.value)
 
 
-def test_delete_counts_a_missing_entity_as_gone(stand):
-    stand.entities = {'urn:a': {'id': 'urn:a'}}
-
-    assert sorted(client(stand).delete(['urn:a', 'urn:b'])) == ['urn:a', 'urn:b']
-    assert stand.entities == {}
-
-
-def test_delete_refused_is_not_gone(stand):
-    stand.entities = {'urn:a': {}, 'urn:b': {}}
-    stand.refuse = {'urn:b'}
-
-    assert client(stand).delete(['urn:a', 'urn:b']) == ['urn:a']
-
-
 def test_an_unexpected_status_raises(stand):
     broker = Broker(stand.url + '/nowhere', token_url=f'{stand.url}/token',
                     client_id='c', client_secret='s')
     with pytest.raises(BrokerError):
-        broker.create([{'id': 'urn:a'}])
+        broker.upsert_update([{'id': 'urn:a'}])

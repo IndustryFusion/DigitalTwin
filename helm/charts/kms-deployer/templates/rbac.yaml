@@ -116,7 +116,7 @@ rules:
     verbs: ["get"]
   - apiGroups: [""]
     resources: ["configmaps"]
-    resourceNames: ["kms-deployer-job", "shacl-validation-fingerprint", "kms-model-deployment"]
+    resourceNames: ["kms-deployer-job", "shacl-validation-fingerprint"]
     verbs: ["get"]
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]

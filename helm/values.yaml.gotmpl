@@ -543,5 +543,6 @@ fuseki:
 
 kmsDeployer:
   helmfileEnvironment: {{ .Environment.Name }}
+  callers: {{ .StateValues | get "kmsDeployer.callers" list | toJson }}
   keycloakTokenUrl: {{ printf "%s//%s%srealms/iff/protocol/openid-connect/token" .StateValues.keycloak.externalAuthService.protocol .StateValues.keycloak.externalAuthService.domainname .StateValues.keycloak.externalAuthService.path }}
   ngsildUrl: http://scorpio-all-in-one-runner:9090

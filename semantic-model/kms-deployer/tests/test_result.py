@@ -30,7 +30,7 @@ def lines_of(capsys):
 def test_fields_and_last_log_line(tmp_path, capsys):
     """Scenario: Read from the pod."""
     path = tmp_path / 'termination-log'
-    result = Result(target='model', action='deploy', dry_run=True)
+    result = Result(target='model', action='import', dry_run=True)
     result.package = {'name': 'p', 'version': '1.0.0', 'digest': 'sha256:ab'}
     result.model = {'create': 1}
     result.outcome = 'succeeded'
@@ -64,7 +64,7 @@ def test_a_long_message(tmp_path, capsys):
 
 def test_long_package_names_are_shortened_too(tmp_path):
     path = tmp_path / 't'
-    result = Result(target='model', action='deploy')
+    result = Result(target='model', action='import')
     result.package = {'name': 'n' * 3000, 'version': 'v' * 3000, 'digest': 'sha256:' + 'a' * 64}
     result.outcome = 'succeeded'
 
@@ -73,6 +73,19 @@ def test_long_package_names_are_shortened_too(tmp_path):
     written = json.loads(path.read_bytes())
     assert len(path.read_bytes()) <= LIMIT and written['truncated'] is True
     assert written['package']['digest'] == 'sha256:' + 'a' * 64
+
+
+def test_who_asked_is_in_the_result_and_shortened_last(tmp_path):
+    path = tmp_path / 't'
+    result = Result(target='model', action='import', requested_by='r' * 3000)
+    result.package = {'name': 'n' * 1500, 'version': '1', 'digest': 'sha256:' + 'a' * 64}
+    result.outcome = 'succeeded'
+
+    write(result, str(path))
+
+    written = json.loads(path.read_bytes())
+    assert len(path.read_bytes()) <= LIMIT and written['truncated'] is True
+    assert written['requestedBy'].startswith('rrr') and written['package']['version'] == '1'
 
 
 @pytest.mark.parametrize('outcome,code', [('succeeded', 0), ('failed', 1), ('invalid', 2),
@@ -84,8 +97,8 @@ def test_exit_codes(outcome, code):
 def test_no_lists_in_the_result(tmp_path):
     """Scenario: A dry run of a large model (the result side)."""
     path = tmp_path / 't'
-    result = Result(target='model', action='deploy', dry_run=True)
-    result.model = {'create': 50000, 'update': 0, 'updateForeign': 0, 'delete': 0, 'unconfirmed': 0}
+    result = Result(target='model', action='import', dry_run=True)
+    result.model = {'entities': 50000, 'create': 50000, 'update': 0}
     result.outcome = 'succeeded'
 
     write(result, str(path))

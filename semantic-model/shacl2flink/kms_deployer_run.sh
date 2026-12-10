@@ -22,13 +22,15 @@
 # (contracts/kms-deployer: 0 succeeded, 1 failed, 2 invalid, 3 rejected,
 # 4 busy, 5 precondition).
 #
-# Usage: kms_deployer_run.sh <validation|model> <deploy|undeploy> [package dir]
+# Usage: kms_deployer_run.sh validation <deploy|undeploy> [package dir]
+#        kms_deployer_run.sh model import <package dir>
 #
 # Environment:
 #   NAMESPACE                  iff
 #   SHACL_FILE KNOWLEDGE_FILE MODEL_FILE   loose files instead of a package
 #                              (the e2e targets), packed as `adhoc 0.0.0`
 #   DRY_RUN                    true: the Job only says what it would do
+#   REQUESTED_BY               who asks (default make@<host>), logged by the Job
 #   the build settings of make flink-deploy (PASSED below) are handed on
 #   KMS_PACK                   the packer (python3 -m kms_deployer.pack)
 #   KMS_DEPLOYER_POD_TIMEOUT   600  the pod running (an image pull included)
@@ -47,8 +49,13 @@ POLL=${KMS_DEPLOYER_POLL:-2}
 CONTAINER=kms-deployer
 PASSED="SPARQL_ENGINE SHARED_JOINS AGGREGATE_HORIZON AGGREGATE_VERSIONS NOROCKSDB CHECKPOINT HELMFILE_ENVIRONMENT"
 
-case "$TARGET" in validation|model) ;; *) echo "the target must be validation or model, not '${TARGET}'" >&2; exit 2 ;; esac
-case "$ACTION" in deploy|undeploy) ;; *) echo "the action must be deploy or undeploy, not '${ACTION}'" >&2; exit 2 ;; esac
+case "$TARGET" in
+    validation) case "$ACTION" in deploy|undeploy) ;; *) echo "the action of the validation must be deploy or undeploy, not '${ACTION}'" >&2; exit 2 ;; esac ;;
+    model) [ "$ACTION" = import ] || { echo "the action of the model must be import, not '${ACTION}'" >&2; exit 2; } ;;
+    *) echo "the target must be validation or model, not '${TARGET}'" >&2; exit 2 ;;
+esac
+WITH_PACKAGE=false
+case "$ACTION" in deploy|import) WITH_PACKAGE=true ;; esac
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -63,14 +70,14 @@ if [ -z "$template" ]; then
     exit 2
 fi
 
-if [ "$ACTION" = deploy ]; then
+if [ "$WITH_PACKAGE" = true ]; then
     archive="${WORK}/package.kms.zip"
     if [ -n "${SHACL_FILE:-}" ]; then
         # shellcheck disable=SC2086  # KMS_PACK is a command with arguments
         $KMS_PACK --shacl "$SHACL_FILE" --knowledge "${KNOWLEDGE_FILE:?}" --model "${MODEL_FILE:?}" "$archive" \
             || { echo "the files can't be packed; nothing has been changed" >&2; exit 3; }
     else
-        [ -n "$PACKAGE" ] || { echo "deploy needs a package directory" >&2; exit 2; }
+        [ -n "$PACKAGE" ] || { echo "${ACTION} needs a package directory" >&2; exit 2; }
         # shellcheck disable=SC2086
         $KMS_PACK "$PACKAGE" "$archive" \
             || { echo "${PACKAGE} can't be packed; nothing has been changed" >&2; exit 3; }
@@ -79,10 +86,10 @@ fi
 
 name="kms-deployer-${TARGET}-${ACTION}-$(date +%Y%m%d%H%M%S)-$$"
 env_json=$(jq -n --arg t "$TARGET" --arg a "$ACTION" --arg dry "${DRY_RUN:-false}" \
-    --arg who "make@$(hostname)" \
+    --arg who "${REQUESTED_BY:-make@$(hostname)}" \
     '[{name: "TARGET", value: $t}, {name: "ACTION", value: $a}, {name: "DRY_RUN", value: $dry},
       {name: "REQUESTED_BY", value: $who}]')
-[ "$ACTION" != deploy ] || env_json=$(jq '. + [{name: "PACKAGE_SOURCE", value: "copy"}]' <<<"$env_json")
+[ "$WITH_PACKAGE" != true ] || env_json=$(jq '. + [{name: "PACKAGE_SOURCE", value: "copy"}]' <<<"$env_json")
 for var in $PASSED; do
     if [ -n "${!var:-}" ]; then
         env_json=$(jq --arg n "$var" --arg v "${!var}" '. + [{name: $n, value: $v}]' <<<"$env_json")
@@ -108,7 +115,7 @@ while true; do
     sleep "$POLL"
 done
 
-if [ "$ACTION" = deploy ] && [ "$phase" = Running ]; then
+if [ "$WITH_PACKAGE" = true ] && [ "$phase" = Running ]; then
     # A Job that ends before (busy, invalid) has said why in its log and exit
     # code, which follow; kubectl's error would hide them.
     if ! { kube exec "$pod" -c "$CONTAINER" -- mkdir -p /package/incoming \

@@ -25,7 +25,6 @@ import pytest
 from semforge.package.archive import pack
 
 from kms_deployer import main
-from kms_deployer.record import Record
 from conftest import FakeBroker, FakeConfigMaps, entity, prop, write_package
 from test_lease import FakeLeases, held
 
@@ -190,38 +189,82 @@ def test_nothing_copied(world):
     assert world.result()['step'] == 'fetch'
 
 
-def test_model_deploy_and_undeploy(world):
+MODEL = {'TARGET': 'model', 'ACTION': 'import'}
+
+
+def test_model_import(world):
     world.copy_in()
-    env = dict(world.env, TARGET='model', REQUESTED_BY='alice')
+    env = dict(world.env, REQUESTED_BY='alice', **MODEL)
 
     assert main.run(env, world.deps) == 0
-    assert world.result()['model']['create'] == 1
+    result = world.result()
+    assert result['action'] == 'import' and result['model'] == {'entities': 1, 'create': 1, 'update': 0}
+    assert result['package']['digest'] == world.packed.digest
     assert set(world.deps.broker.entities) == {'urn:a'}
-    state = Record(world.deps.configmaps).load()
-    assert state.package['digest'] == world.packed.digest and state.requested_by == 'alice'
     assert world.deps.make.calls == []
+    assert world.deps.configmaps.maps == {}          # no deployment state is kept
 
-    env = dict(world.env, TARGET='model', ACTION='undeploy')
-    del env['PACKAGE_SOURCE']
-    assert main.run(env, world.deps) == 0
-    assert world.deps.broker.entities == {}
+
+def test_model_import_twice(world):
+    """Scenario: Imported twice."""
+    world.copy_in()
+    assert main.run(dict(world.env, **MODEL), world.deps) == 0
+    world.copy_in()
+    world.deps.work += '-second'          # a second Job: a fresh pod, a fresh directory
+
+    assert main.run(dict(world.env, **MODEL), world.deps) == 0
+    assert world.result()['model'] == {'entities': 1, 'create': 0, 'update': 1}
 
 
 def test_model_dry_run(world):
     world.copy_in()
 
-    assert main.run(dict(world.env, TARGET='model', DRY_RUN='true'), world.deps) == 0
+    assert main.run(dict(world.env, DRY_RUN='true', **MODEL), world.deps) == 0
     assert world.result()['model']['create'] == 1 and world.result()['dryRun'] is True
     assert world.deps.broker.entities == {}
 
 
-def test_nothing_to_undeploy(world):
-    """Scenario: Nothing to undeploy."""
-    env = dict(world.env, TARGET='model', ACTION='undeploy')
+@pytest.mark.parametrize('action', ['deploy', 'undeploy'])
+def test_the_model_takes_only_import(world, action):
+    """Scenario: Invalid parameters (the model target)."""
+    env = dict(world.env, TARGET='model', ACTION=action)
+    if action == 'undeploy':
+        del env['PACKAGE_SOURCE']
+
+    assert main.run(env, world.deps) == 2
+    assert 'import' in world.result()['message']
+
+
+def test_the_validation_takes_no_import(world):
+    assert main.run(dict(world.env, ACTION='import'), world.deps) == 2
+    assert world.deps.make.calls == []
+
+
+def test_import_needs_a_package(world):
+    env = dict(world.env, **MODEL)
     del env['PACKAGE_SOURCE']
 
-    assert main.run(env, world.deps) == 5
+    assert main.run(env, world.deps) == 2
+
+
+def test_a_package_without_a_main_model(world, tmp_path):
+    """Scenario: No main model."""
+    root = write_package(str(tmp_path / 'empty'), [], name='empty')
+    packed = pack(root, str(tmp_path / 'empty.kms.zip'))
+    shutil.copy(packed.path, os.path.join(world.incoming, 'package.kms.zip'))
+    open(os.path.join(world.incoming, '.complete'), 'w').close()
+
+    assert main.run(dict(world.env, **MODEL), world.deps) == 5
     assert world.result()['outcome'] == 'precondition'
+    assert world.deps.broker.calls == []
+
+
+def test_requested_by_is_logged_and_in_the_result(world):
+    world.copy_in()
+
+    assert main.run(dict(world.env, REQUESTED_BY='alice', **MODEL), world.deps) == 0
+    assert world.result()['requestedBy'] == 'alice'
+    assert any('requested by alice' in line for line in world.lines)
 
 
 def test_a_tie_in_the_model_is_rejected(world, tmp_path):
@@ -231,7 +274,7 @@ def test_a_tie_in_the_model_is_rejected(world, tmp_path):
     shutil.copy(packed.path, os.path.join(world.incoming, 'package.kms.zip'))
     open(os.path.join(world.incoming, '.complete'), 'w').close()
 
-    assert main.run(dict(world.env, TARGET='model'), world.deps) == 3
+    assert main.run(dict(world.env, **MODEL), world.deps) == 3
     assert 'urn:a' in world.result()['message']
     assert world.deps.broker.entities == {}
 

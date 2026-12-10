@@ -62,7 +62,7 @@ class _Leases:
 
 
 class Kube:
-    """ConfigMaps of one namespace: get/put/delete, the interface of record.py."""
+    """Reads ConfigMaps of one namespace (the validation's fingerprint), and the Leases."""
 
     def __init__(self, namespace, runner=run_kubectl):
         self.namespace = namespace
@@ -84,18 +84,3 @@ class Kube:
         if found is None:
             return None
         return {'data': found.get('data') or {}, 'binaryData': found.get('binaryData') or {}}
-
-    def put(self, name, data=None, binary=None):
-        obj = {'apiVersion': 'v1', 'kind': 'ConfigMap',
-               'metadata': {'name': name, 'labels': {'app.kubernetes.io/managed-by': 'kms-deployer'}},
-               'data': dict(data or {}), 'binaryData': dict(binary or {})}
-        code, _, err = self.runner(self._ns() + ['apply', '--server-side', '--force-conflicts',
-                                                 '--field-manager', 'kms-deployer', '-f', '-'],
-                                   json.dumps(obj))
-        if code != 0:
-            raise KubeError(f'apply configmap {name}: {err.strip()}')
-
-    def delete(self, name):
-        code, _, err = self.runner(self._ns() + ['delete', 'configmap', name, '--ignore-not-found'])
-        if code != 0:
-            raise KubeError(f'delete configmap {name}: {err.strip()}')

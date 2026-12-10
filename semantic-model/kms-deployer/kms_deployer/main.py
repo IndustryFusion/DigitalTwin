@@ -18,17 +18,18 @@
 
 Parameters (environment):
   TARGET          validation | model
-  ACTION          deploy | undeploy
+  ACTION          validation: deploy | undeploy; model: import
   DRY_RUN         true | false (default false)
   PACKAGE_SOURCE  url | copy (deploy only)
   PACKAGE_URL, PACKAGE_DIGEST     with url
   PACKAGE_DIR, COPY_TIMEOUT       with copy (default /package/incoming, 300 s)
-  REQUESTED_BY    who asked, recorded with a model
+  REQUESTED_BY    who asked: logged and echoed in the result (the one way;
+                  annotations are not read)
   POD_NAME, JOB_NAME, NAMESPACE   from the Job template (downward API)
   build settings of `make flink-deploy`: see PASSED
 
-Order: parameters (exit 2), Lease (exit 4), package (exit 3), target (exit 1
-or 5), then the result in the termination message and the log, and the exit
+Order: parameters (exit 2), Lease (exit 4), package (exit 3), target (exit 1,
+or 5 for a package without a main model), then the result in the termination message and the log, and the exit
 code. The Lease is released whatever happened.
 """
 
@@ -45,12 +46,13 @@ from datetime import datetime, timezone
 from . import source
 from .lease import Busy, Lease
 from .model import ModelRejected, read_model
-from .model_target import NothingDeployed, deploy as model_deploy, undeploy as model_undeploy
-from .record import Record
+from .model_target import NoModel, import_model
 from .result import Result, write
 
-TARGETS = ('validation', 'model')
-ACTIONS = ('deploy', 'undeploy')
+ACTIONS = {'validation': ('deploy', 'undeploy'), 'model': ('import',)}
+TARGETS = tuple(ACTIONS)
+WITH_PACKAGE = ('deploy', 'import')
+REQUESTED_BY_LIMIT = 256
 FINGERPRINT = 'shacl-validation-fingerprint'
 # What a caller may set for the validation build and deploy, nothing else.
 PASSED = ('SPARQL_ENGINE', 'SHARED_JOINS', 'AGGREGATE_HORIZON', 'AGGREGATE_VERSIONS',
@@ -84,15 +86,16 @@ def _parameters(env):
     target, action = env.get('TARGET', ''), env.get('ACTION', '')
     if target not in TARGETS:
         raise source.Invalid(f'TARGET must be one of {", ".join(TARGETS)}, not "{target}"')
-    if action not in ACTIONS:
-        raise source.Invalid(f'ACTION must be one of {", ".join(ACTIONS)}, not "{action}"')
+    if action not in ACTIONS[target]:
+        raise source.Invalid(f'ACTION of the target {target} must be '
+                             f'{" or ".join(ACTIONS[target])}, not "{action}"')
     dry = env.get('DRY_RUN', 'false').lower()
     if dry not in ('true', 'false', ''):
         raise source.Invalid(f'DRY_RUN must be true or false, not "{dry}"')
     kind = env.get('PACKAGE_SOURCE', '')
     if action == 'undeploy' and kind:
         raise source.Invalid('undeploy takes no package: PACKAGE_SOURCE must be unset')
-    if action == 'deploy':
+    if action in WITH_PACKAGE:
         if kind not in ('url', 'copy'):
             raise source.Invalid(f'PACKAGE_SOURCE must be url or copy, not "{kind}"')
         if kind == 'url':
@@ -141,6 +144,10 @@ def run(env, deps):
     try:
         target, action, dry, kind = _parameters(env)
         result.dry_run = dry
+        requested_by = env.get('REQUESTED_BY', '')[:REQUESTED_BY_LIMIT]
+        if requested_by:
+            result.requested_by = requested_by
+            log(f'kms-deployer: {target} {action} requested by {requested_by}')
         identity = f'{env.get("JOB_NAME", "local")}/{env.get("POD_NAME", "local")}'
         with step('lease'):
             lease = Lease(deps.leases, target, identity).acquire()
@@ -151,7 +158,7 @@ def run(env, deps):
         lease.start_renewing()
 
         verified, tree = None, ''
-        if action == 'deploy':
+        if action in WITH_PACKAGE:
             with step('fetch'):
                 if kind == 'url':
                     archive = source.fetch(env['PACKAGE_URL'], env['PACKAGE_DIGEST'],
@@ -173,7 +180,8 @@ def run(env, deps):
             if target == 'validation':
                 _validation(env, deps, result, action, dry, tree, verified, work)
             else:
-                _model(env, deps, result, action, dry, tree, verified)
+                result.model = import_model(read_model(tree), deps.broker, dry_run=dry,
+                                            log=deps.log)
         check_lease()
         result.outcome = 'succeeded'
     except source.Invalid as exc:
@@ -183,7 +191,7 @@ def run(env, deps):
         result.lease = {'holder': exc.holder, 'since': exc.since}
     except (source.Rejected, ModelRejected) as exc:
         result.fail(current[0], exc, 'rejected')
-    except NothingDeployed as exc:
+    except NoModel as exc:
         result.fail(current[0], exc, 'precondition')
     except StepFailed as exc:
         result.fail(current[0], exc, exc.outcome)
@@ -216,20 +224,6 @@ def _validation(env, deps, result, action, dry, tree, verified, work):
             result.validation = json.load(handle)
     if code != 0:
         raise StepFailed(f'make validation-{action} exited with {code}; see the log above')
-
-
-def _model(env, deps, result, action, dry, tree, verified):
-    record = Record(deps.configmaps)
-    if action == 'deploy':
-        entities = read_model(tree)
-        package = {'name': verified.name, 'version': verified.version, 'digest': verified.digest}
-        result.model = model_deploy(entities, package, record, deps.broker, dry_run=dry,
-                                    log=deps.log, requested_by=env.get('REQUESTED_BY', ''))
-    else:
-        state = record.load()
-        if state is not None:
-            result.package = dict(state.package)
-        result.model = model_undeploy(record, deps.broker, dry_run=dry, log=deps.log)
 
 
 # -- production wiring --------------------------------------------------------

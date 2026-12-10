@@ -137,10 +137,39 @@ env_of() {  # env_of <name>: its value in the created Job, or "unset"
 @test "a dry run is passed on" {
     mkdir "${WORK}/pkg"
     export DRY_RUN=true
-    run bash "${SCRIPT}" model deploy "${WORK}/pkg"
+    run bash "${SCRIPT}" model import "${WORK}/pkg"
     [ "$status" -eq 0 ]
     [ "$(env_of DRY_RUN)" = true ]
     [ "$(env_of TARGET)" = model ]
+}
+
+@test "a model import: the package copied in like a deploy" {
+    mkdir "${WORK}/pkg"
+    run bash "${SCRIPT}" model import "${WORK}/pkg"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(env_of ACTION)" = import ]
+    [ "$(env_of PACKAGE_SOURCE)" = copy ]
+    [ "$(cat "${STATE}/copied.kms.zip")" = archive ]
+    [ -e "${STATE}/marker" ]
+}
+
+@test "the model takes only import, the validation only deploy and undeploy" {
+    run bash "${SCRIPT}" model deploy /x
+    [ "$status" -eq 2 ]
+    run bash "${SCRIPT}" model undeploy
+    [ "$status" -eq 2 ]
+    run bash "${SCRIPT}" validation import /x
+    [ "$status" -eq 2 ]
+    [ "$(grep -c '^kubectl create' "${CALLS}")" -eq 0 ]
+}
+
+@test "who asked: REQUESTED_BY, or make on this host" {
+    run bash "${SCRIPT}" validation undeploy
+    [[ "$(env_of REQUESTED_BY)" == make@* ]]
+    export REQUESTED_BY=alice
+    run bash "${SCRIPT}" validation undeploy
+    [ "$(env_of REQUESTED_BY)" = alice ]
 }
 
 @test "without the chart: says to install it, creates nothing" {

@@ -139,3 +139,10 @@ fuseki:
     size: 5Gi
   realms:
     - iff
+
+# The ServiceAccounts that may start the KMS deployer Job (openspec
+# gh-1328-kms-deployer): the XANA-AI-PDT backend of a local platform.
+kmsDeployer:
+  callers:
+    - name: xana-pdt-backend
+      namespace: xana-pdt

@@ -19,7 +19,7 @@
 One JSON object, written to the termination message, which Kubernetes cuts
 at 4096 bytes without a word: so it holds counts and identities only, never a
 list, and it is shortened here -- message first, then the package's name and
-version -- with `truncated: true`, rather than cut. The complete object is the
+version, then who asked -- with `truncated: true`, rather than cut. The complete object is the
 last line of the log.
 """
 
@@ -39,6 +39,7 @@ class Result:
     dry_run: bool = False
     outcome: str = 'failed'
     package: dict = field(default_factory=dict)
+    requested_by: str = ''
     step: str = ''
     message: str = ''
     validation: dict = field(default_factory=dict)
@@ -55,7 +56,8 @@ class Result:
     def as_dict(self, truncated=False):
         data = {'contract': CONTRACT, 'target': self.target, 'action': self.action,
                 'dryRun': self.dry_run, 'outcome': self.outcome,
-                'package': dict(self.package), 'step': self.step, 'message': self.message}
+                'package': dict(self.package), 'requestedBy': self.requested_by,
+                'step': self.step, 'message': self.message}
         if self.validation:
             data['validation'] = dict(self.validation)
         if self.model:
@@ -87,7 +89,8 @@ def fitted(result):
     if _size(data) <= LIMIT:
         return data
     data = result.as_dict(truncated=True)
-    for key_path in (('message',), ('package', 'name'), ('package', 'version'), ('step',)):
+    for key_path in (('message',), ('package', 'name'), ('package', 'version'), ('requestedBy',),
+                     ('step',)):
         over = _size(data) - LIMIT
         if over <= 0:
             break

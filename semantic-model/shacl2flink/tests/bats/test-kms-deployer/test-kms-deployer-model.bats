@@ -15,10 +15,10 @@
 # limitations under the License.
 #
 # The model target of the KMS deployer Job on a platform (openspec
-# gh-1328-kms-deployer, kms-deployer/model-deployment): the dry-run counts,
-# the deploy, the record of created entities, and the safeguard: an entity
-# the deployer did not create is updated but never deleted. The tests build on
-# each other in file order; the last one undeploys.
+# gh-1328-kms-deployer, kms-deployer/model-import): the dry-run counts, the
+# import as an idempotent upsert of the most recent instance per attribute,
+# an entity a device wrote keeping its other attributes, and no deployment
+# state. The tests build on each other in file order.
 
 # shellcheck disable=SC2030,SC2031  # per-test env is intentionally test-local
 
@@ -27,19 +27,20 @@ bats_require_minimum_version 1.5.0
 NAMESPACE=${NAMESPACE:-iff}
 SHACL2FLINK=$(cd "${BATS_TEST_DIRNAME}/../../.." && pwd)
 E2E_KMS=${E2E_KMS:-${SHACL2FLINK}/tests/e2e-kms}
-# A model of its own, written by setup_file: three entities, so that one can
-# be foreign and the others created.
+# A model of its own, written by setup_file: three entities; the first is
+# also written by "a device" before the import, the last has its state at
+# three times.
 MODEL="${BATS_FILE_TMPDIR:-/tmp}/kms-deployer-model.jsonld"
 KEYCLOAK_URL=${KEYCLOAK_URL:-http://keycloak.local/auth/realms}
 NGSILD_URL=${NGSILD_URL:-http://ngsild.local}
-RECORD=kms-model-deployment
+TYPES=https://industry-fusion.com/types/v0.9
 
 kube() {
     kubectl -n "${NAMESPACE}" "$@"
 }
 
 model_ids() {
-    jq -r 'if type == "array" then .[] else (."@graph" // [.])[] end | .id // ."@id"' "${MODEL}" | sort -u
+    jq -r '.[] | .id' "${MODEL}" | sort -u
 }
 
 token() {
@@ -49,19 +50,22 @@ token() {
         "${KEYCLOAK_URL}/${NAMESPACE}/protocol/openid-connect/token" | jq -r .access_token
 }
 
-entity_status() {  # entity_status <id>: the broker's HTTP status for it
-    curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(token)" \
-        "${NGSILD_URL}/ngsi-ld/v1/entities/$1"
+entity() {  # entity <id>: the broker's entity as key-values, or nothing
+    curl -s -f -H "Authorization: Bearer $(token)" -H 'Accept: application/json' \
+        "${NGSILD_URL}/ngsi-ld/v1/entities/$1?options=keyValues" || true
 }
 
-owned() {  # the ids the record says the deployer created
-    kube get configmap "${RECORD}" -o jsonpath='{.binaryData.owned}' | base64 -d | gunzip
+delete_model_entities() {
+    local id
+    for id in $(model_ids); do
+        curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(token)" "${NGSILD_URL}/ngsi-ld/v1/entities/${id}" || true
+    done
 }
 
-run_model() {  # run_model <log> <action>
+run_model() {  # run_model <log>
     local log=$1 rc=0
     SHACL_FILE="${E2E_KMS}/shacl.ttl" KNOWLEDGE_FILE="${E2E_KMS}/knowledge.ttl" MODEL_FILE="${MODEL}" \
-        NAMESPACE="${NAMESPACE}" "${SHACL2FLINK}/kms_deployer_run.sh" model "$2" > "${log}" 2>&1 || rc=$?
+        NAMESPACE="${NAMESPACE}" REQUESTED_BY=bats "${SHACL2FLINK}/kms_deployer_run.sh" model import > "${log}" 2>&1 || rc=$?
     # as comments: the Job's own bats lines would break this suite's TAP stream
     tail -20 "${log}" | sed 's/^/# /' >&3
     grep '^kms-deployer result: ' "${log}" | tail -1 | sed 's/^kms-deployer result: //' > "${BATS_FILE_TMPDIR}/result.json"
@@ -70,58 +74,57 @@ run_model() {  # run_model <log> <action>
 
 setup_file() {
     export BATS_TEST_TIMEOUT=${BATS_TEST_TIMEOUT:-1800}
-    jq -n '[range(1; 4) | {
+    jq -n --arg t "${TYPES}" '[range(1; 4) | {
         "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
         id: "urn:kms-deployer-test:\(.)",
-        type: "https://industry-fusion.com/types/v0.9/kmsDeployerTest",
-        "https://industry-fusion.com/types/v0.9/state": {type: "Property", value: "ON"}}]' > "${MODEL}"
-    # one entity of the model, created by someone else before the deploy
-    FOREIGN=$(model_ids | head -1)
-    export FOREIGN
-    jq --arg id "${FOREIGN}" '[(if type == "array" then .[] else (."@graph" // [.])[] end) | select((.id // ."@id") == $id)]' \
-        "${MODEL}" > "${BATS_FILE_TMPDIR}/foreign.json"
+        type: "\($t)/kmsDeployerTest",
+        "\($t)/state": {type: "Property", value: "ON"}}]
+      | .[2]["\($t)/state"] = [
+        {type: "Property", value: "AT10", observedAt: "2026-01-01T10:00:00.000Z"},
+        {type: "Property", value: "AT12", observedAt: "2026-01-01T12:00:00.000Z"},
+        {type: "Property", value: "AT11", observedAt: "2026-01-01T11:00:00.000Z"}]' > "${MODEL}"
+    DEVICE=$(model_ids | head -1)
+    export DEVICE
+    delete_model_entities
+    # the device's entity: the same id, an attribute of its own
+    jq -n --arg id "${DEVICE}" --arg t "${TYPES}" '[{
+        "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+        id: $id, type: "\($t)/kmsDeployerTest",
+        "\($t)/temperature": {type: "Property", value: 21}}]' > "${BATS_FILE_TMPDIR}/device.json"
     curl -s -o /dev/null -X POST -H "Authorization: Bearer $(token)" -H "Content-Type: application/ld+json" \
-        --data-binary "@${BATS_FILE_TMPDIR}/foreign.json" "${NGSILD_URL}/ngsi-ld/v1/entityOperations/upsert"
+        --data-binary "@${BATS_FILE_TMPDIR}/device.json" "${NGSILD_URL}/ngsi-ld/v1/entityOperations/upsert"
 }
 
 @test "a dry run counts every entity of the main model and changes nothing" {
-    kube delete configmap "${RECORD}" --ignore-not-found
-    DRY_RUN=true run_model "${BATS_FILE_TMPDIR}/dry.log" deploy
-    n=$(model_ids | wc -l)
-    jq -e --argjson n "${n}" '.outcome == "succeeded" and .dryRun
-        and (.model.create + .model.update + .model.updateForeign) == $n
-        and .model.updateForeign >= 1 and .model.delete == 0' "${BATS_FILE_TMPDIR}/result.json"
-    grep -q "updateForeign ${FOREIGN}" "${BATS_FILE_TMPDIR}/dry.log"
-    [ -z "$(kube get configmap "${RECORD}" --ignore-not-found -o name)" ]
+    DRY_RUN=true run_model "${BATS_FILE_TMPDIR}/dry.log"
+    jq -e '.outcome == "succeeded" and .action == "import" and .dryRun and .requestedBy == "bats"
+        and .model == {entities: 3, create: 2, update: 1}' "${BATS_FILE_TMPDIR}/result.json"
+    grep -q "update ${DEVICE}" "${BATS_FILE_TMPDIR}/dry.log"
+    [ -z "$(entity urn:kms-deployer-test:2)" ]
 }
 
-@test "the deploy: every entity of the model is in the broker, the record holds the created ones" {
-    run_model "${BATS_FILE_TMPDIR}/deploy.log" deploy
-    jq -e '.outcome == "succeeded" and .model.create >= 1' "${BATS_FILE_TMPDIR}/result.json"
+@test "the import: every entity in the broker, the latest instance, the device's attribute kept" {
+    run_model "${BATS_FILE_TMPDIR}/import.log"
+    jq -e '.outcome == "succeeded" and .model == {entities: 3, create: 2, update: 1}' "${BATS_FILE_TMPDIR}/result.json"
     while read -r id; do
-        [ "$(entity_status "${id}")" = 200 ] || { echo "missing: ${id}"; false; }
+        [ -n "$(entity "${id}")" ] || { echo "missing: ${id}"; false; }
     done < <(model_ids)
-    [ "$(kube get configmap "${RECORD}" -o jsonpath='{.data.package\.name}')" = adhoc ]
-    run ! grep -qx "${FOREIGN}" < <(owned)
-    [ "$(owned | wc -l)" -ge 1 ]
+    entity urn:kms-deployer-test:3 | jq -e --arg t "${TYPES}" '.["\($t)/state"] == "AT12"'
+    entity "${DEVICE}" | jq -e --arg t "${TYPES}" '.["\($t)/temperature"] == 21 and .["\($t)/state"] == "ON"'
 }
 
-@test "the same package again: nothing to create, the created ones are updates" {
-    DRY_RUN=true run_model "${BATS_FILE_TMPDIR}/again.log" deploy
-    jq -e '.model.create == 0 and .model.delete == 0 and .model.update >= 1' "${BATS_FILE_TMPDIR}/result.json"
+@test "imported twice: nothing to create, the broker as after one import, no deployment state" {
+    entity urn:kms-deployer-test:2 > "${BATS_FILE_TMPDIR}/before.json"
+    run_model "${BATS_FILE_TMPDIR}/again.log"
+    jq -e '.outcome == "succeeded" and .model == {entities: 3, create: 0, update: 3}' "${BATS_FILE_TMPDIR}/result.json"
+    entity urn:kms-deployer-test:2 | diff - "${BATS_FILE_TMPDIR}/before.json"
+    [ -z "$(kube get configmap kms-model-deployment --ignore-not-found -o name)" ]
 }
 
-@test "the undeploy deletes what the deployer created and keeps the entity it did not create" {
-    owned > "${BATS_FILE_TMPDIR}/owned"
-    run_model "${BATS_FILE_TMPDIR}/undeploy.log" undeploy
-    jq -e '.outcome == "succeeded" and .model.delete >= 1' "${BATS_FILE_TMPDIR}/result.json"
-    while read -r id; do
-        [ "$(entity_status "${id}")" = 404 ] || { echo "left: ${id}"; false; }
-    done < "${BATS_FILE_TMPDIR}/owned"
-    [ "$(entity_status "${FOREIGN}")" = 200 ]
-    [ -z "$(kube get configmap "${RECORD}" --ignore-not-found -o name)" ]
+@test "the model takes no deploy or undeploy" {
+    run -2 env NAMESPACE="${NAMESPACE}" "${SHACL2FLINK}/kms_deployer_run.sh" model undeploy
 }
 
 teardown_file() {
-    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(token)" "${NGSILD_URL}/ngsi-ld/v1/entities/${FOREIGN}" || true
+    delete_model_entities
 }

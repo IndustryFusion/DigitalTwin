@@ -46,24 +46,6 @@ def test_missing_configmap():
     assert Kube('iff', Runner([(0, '', '')])).get('cm') is None
 
 
-def test_put_configmap_applies():
-    runner = Runner([(0, '', '')])
-    Kube('iff', runner).put('cm', {'a': '1'}, {'b': 'eA=='})
-
-    args, stdin = runner.calls[0]
-    assert args == ['-n', 'iff', 'apply', '--server-side', '--force-conflicts',
-                    '--field-manager', 'kms-deployer', '-f', '-']
-    sent = json.loads(stdin)
-    assert sent['kind'] == 'ConfigMap' and sent['data'] == {'a': '1'}
-    assert sent['binaryData'] == {'b': 'eA=='}
-
-
-def test_delete_configmap():
-    runner = Runner([(0, '', '')])
-    Kube('iff', runner).delete('cm')
-    assert runner.calls[0][0] == ['-n', 'iff', 'delete', 'configmap', 'cm', '--ignore-not-found']
-
-
 def test_errors_raise():
     with pytest.raises(KubeError):
         Kube('iff', Runner([(1, '', 'forbidden')])).get('cm')

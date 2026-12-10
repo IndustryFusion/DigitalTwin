@@ -16,11 +16,10 @@
 
 """The context broker, as the model target uses it (contracts/context-broker).
 
-Only operations the contract names: an entity read (200 or 404), batch
-create, batch upsert with options=update, batch delete. Batch results are read
-as the contract states them: 201/204 = every entity succeeded, 207 = those
-under `success` succeeded and every other one was refused. A delete that the
-broker refuses with ResourceNotFound counts as gone.
+Only operations the contract names: an entity read (200 or 404) and the batch
+upsert with options=update. Batch results are read as the contract states
+them: 201/204 = every entity succeeded, 207 = those under `success` succeeded
+and every other one was refused.
 
 The token comes from the deployer's own Keycloak client (client credentials).
 """
@@ -29,8 +28,6 @@ import time
 from urllib.parse import quote
 
 import requests
-
-NOT_FOUND = 'ResourceNotFound'
 
 
 class BrokerError(Exception):
@@ -99,25 +96,9 @@ class Broker:
                 raise BrokerError(f'read {eid}: {answer.status_code} {answer.text[:300]}')
         return found
 
-    def create(self, entities):
-        created = []
-        for batch in self._batches(list(entities)):
-            ids = [e['id'] for e in batch]
-            ok, _ = self._split(ids, self._post('create', batch))
-            created.extend(ok)
-        return created
-
     def upsert_update(self, entities):
         for batch in self._batches(list(entities)):
             ids = [e['id'] for e in batch]
             _, refused = self._split(ids, self._post('upsert', batch, '?options=update'))
             if refused:
                 raise BrokerError('upsert refused: ' + ', '.join(f'{i} ({t})' for i, t in refused.items()))
-
-    def delete(self, ids):
-        gone = []
-        for batch in self._batches(list(ids)):
-            ok, refused = self._split(batch, self._post('delete', batch))
-            gone.extend(ok)
-            gone.extend(i for i, kind in refused.items() if kind.endswith(NOT_FOUND))
-        return gone

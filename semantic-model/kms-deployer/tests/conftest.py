@@ -81,33 +81,16 @@ def prop(value, observed=None, dataset=None):
 
 
 class FakeBroker:
-    """The NGSI-LD operations the model target uses, in memory.
-
-    `entities` maps id -> entity. `fail_create` names ids whose create fails,
-    `crash_after_create` raises after the batch create succeeded, as a killed
-    pod would stop."""
+    """The NGSI-LD operations the model import uses, in memory: an existence
+    read and the batch upsert with options=update. `entities` maps id -> entity."""
 
     def __init__(self, entities=None):
         self.entities = {e['id']: json.loads(json.dumps(e)) for e in (entities or [])}
         self.calls = []
-        self.fail_create = set()
-        self.crash_after_create = False
 
     def existing(self, ids):
         self.calls.append(('existing', sorted(ids)))
         return {i for i in ids if i in self.entities}
-
-    def create(self, entities):
-        self.calls.append(('create', [e['id'] for e in entities]))
-        created = []
-        for e in entities:
-            if e['id'] in self.entities or e['id'] in self.fail_create:
-                continue
-            self.entities[e['id']] = json.loads(json.dumps(e))
-            created.append(e['id'])
-        if self.crash_after_create:
-            raise KeyboardInterrupt('killed')
-        return created
 
     def upsert_update(self, entities):
         self.calls.append(('upsert', [e['id'] for e in entities]))
@@ -115,19 +98,12 @@ class FakeBroker:
             stored = self.entities.setdefault(e['id'], {})
             for key, value in e.items():
                 if key != '@context':
-                    stored[key] = value
-
-    def delete(self, ids):
-        self.calls.append(('delete', sorted(ids)))
-        gone = []
-        for i in ids:
-            self.entities.pop(i, None)
-            gone.append(i)
-        return gone
+                    stored[key] = json.loads(json.dumps(value))
 
 
 class FakeConfigMaps:
-    """ConfigMaps of one namespace, in memory: name -> {'data', 'binaryData'}."""
+    """ConfigMaps of one namespace, in memory, read only: name -> {'data', 'binaryData'}.
+    `put` seeds one for a test."""
 
     def __init__(self):
         self.maps = {}
@@ -138,9 +114,6 @@ class FakeConfigMaps:
 
     def put(self, name, data=None, binary=None):
         self.maps[name] = {'data': dict(data or {}), 'binaryData': dict(binary or {})}
-
-    def delete(self, name):
-        self.maps.pop(name, None)
 
 
 @pytest.fixture
