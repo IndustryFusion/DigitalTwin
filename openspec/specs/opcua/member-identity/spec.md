@@ -27,7 +27,7 @@ A child that is no fixed-name member of its parent's type or declaration, and no
 - **THEN** the instance has the attributes `hasLevel` and `hasLink` of namespace 0, and none of the namespace of `AlphaType`
 
 ### Requirement: Placeholder instances may be in any namespace
-A child SHALL count as an instance of a placeholder member whatever the namespace of its browse name. Its membership SHALL be decided by its name and its type as for a placeholder in its own namespace.
+A child SHALL count as an instance of a placeholder member whatever the namespace of its browse name. Otherwise its membership SHALL be decided as `opcua/instance-declaration-shapes` states in the requirement "Membership of a placeholder is decided by name where the name can decide it".
 
 #### Scenario: A placeholder instance of namespace 0
 - **GIVEN** an `AlphaType` that declares the optional placeholder `1:<Part>` of type `PartType`
