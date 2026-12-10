@@ -363,11 +363,6 @@ def test_assemble_can_carry_the_context_inline(plant, tmp_path):
     assert check(out).ok and len(load(out).model) > 0
 
 
-def test_assemble_refuses_a_plain_package(tmp_path):
-    with pytest.raises(PackageError, match='no components'):
-        assemble(EXAMPLE, str(tmp_path / 'flat'))
-
-
 # -- updating ------------------------------------------------------------------
 
 def test_update_reports_what_the_new_version_does_here(plant, archives):
@@ -724,7 +719,7 @@ def test_the_commands_say_what_went_wrong(tmp_path, archives, versions):
               '--context', 'inline')
     assert out.exit_code == 0 and 'packed' in out.output, out.output
     out = run('assemble', EXAMPLE, '-o', str(tmp_path / 'plain'))
-    assert out.exit_code == 2 and 'no components' in out.output
+    assert out.exit_code == 0 and 'assembled example' in out.output, out.output
 
 
 def test_a_component_from_a_package_directory(tmp_path):

@@ -1,44 +1,45 @@
 # The KMS package to build from: kms/default links to the one used when none
 # is named (openspec gh-939-kms-package). `make KMS=../kms/<name>` picks another.
 KMS ?= ../kms/default
-# A package with components (format 2) is built from its assembled form: the
-# SemForge SDK resolves its components and overrides into a plain package
-# (assemble_kms.sh, again only when the package changed), and KMS names that.
-# Only such a package needs the SDK (`make setup` installs it).
+# Every package is built from its assembled form (openspec
+# gh-1328-kms-deployer): the SemForge SDK verifies it, resolves its roles
+# wherever contracts/kms-package lets a package keep them, and its components
+# and overrides, into one plain package in ONE layout (assemble_kms.sh, again
+# only when the package changed); KMS_BUILD names that. The Makefile knows
+# that layout only: shacl/ and knowledge/ with the files, model-instance.jsonld.
+# KMS itself is never replaced: a nested make (`make helm` after `clean`, which
+# deletes merged-kms) gets the package, not a form that may be gone, and
+# assembles it again.
+# A package that is missing or does not assemble fails only the goals that
+# read it (KMS_UNASSEMBLED): undeploy and resync need none, and the deployer's
+# image has no kms/default. The goals of a fresh checkout skip it, so
+# `make setup` can install the SDK.
 SEMFORGE ?= semforge
-# Where KMS came from, before the assembled form replaces it: shacl-resync
-# refuses a KMS given on the command line.
+# Where KMS came from: shacl-resync refuses a KMS given on the command line.
 KMS_ORIGIN := $(origin KMS)
-ifeq ($(shell grep -qs '^components:' $(KMS)/kms.yaml && echo yes),yes)
-KMS_PACKAGE := $(KMS)
-override KMS := $(shell bash ./assemble_kms.sh '$(KMS_PACKAGE)' '$(SEMFORGE)')
-ifeq ($(KMS),)
-$(error $(KMS_PACKAGE) has components and could not be assembled; is the SemForge SDK installed (make setup)?)
+KMS_UNASSEMBLED := merged-kms/unassembled
+KMS_FREE_GOALS := setup setup-dev lint clean
+KMS_BUILD :=
+ifneq ($(and $(wildcard $(KMS)),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
+KMS_BUILD := $(shell bash ./assemble_kms.sh '$(KMS)' '$(SEMFORGE)')
 endif
-endif
-SHACL:= $(KMS)/shacl.ttl
-KNOWLEDGE := $(KMS)/knowledge.ttl
-MODEL := $(KMS)/model-instance.jsonld
+KMS_BUILD := $(or $(KMS_BUILD),$(KMS_UNASSEMBLED))
+# One file of a role is read as it is, several are merged first.
+SHACL_FILES := $(sort $(wildcard $(KMS_BUILD)/shacl/*.ttl))
+KNOWLEDGE_FILES := $(sort $(wildcard $(KMS_BUILD)/knowledge/*.ttl))
+SHACL_FILES := $(or $(SHACL_FILES),$(KMS_BUILD)/shacl/shacl.ttl)
+KNOWLEDGE_FILES := $(or $(KNOWLEDGE_FILES),$(KMS_BUILD)/knowledge/knowledge.ttl)
+MODEL := $(KMS_BUILD)/model-instance.jsonld
 PYTHON := python3
 LINTER := flake8
 PIP := pip
 OUTPUTDIR := output
-# A KMS package may hold its knowledge and shapes as one file or as a directory
-# of files (contracts/kms-package); shacl2flink reads one file each, so a
-# directory is merged first. Not into $(OUTPUTDIR): `make helm` ships that.
-# One directory per package, so switching KMS never reuses another package's
-# merge.
-MERGEDDIR := merged-kms/$(subst /,_,$(abspath $(KMS)))
-ifeq ($(wildcard $(KMS)/knowledge.ttl),)
-ifneq ($(wildcard $(KMS)/knowledge/*.ttl),)
-KNOWLEDGE := $(MERGEDDIR)/knowledge.ttl
-endif
-endif
-ifeq ($(wildcard $(KMS)/shacl.ttl),)
-ifneq ($(wildcard $(KMS)/shacl/*.ttl),)
-SHACL := $(MERGEDDIR)/shacl.ttl
-endif
-endif
+# shacl2flink reads one file each for the shapes and the knowledge; several
+# are merged first. Not into $(OUTPUTDIR): `make helm` ships that. One
+# directory per package, so switching KMS never reuses another package's merge.
+MERGEDDIR := merged-kms/$(subst /,_,$(abspath $(KMS_BUILD)))
+SHACL := $(if $(word 2,$(SHACL_FILES)),$(MERGEDDIR)/shacl.ttl,$(SHACL_FILES))
+KNOWLEDGE := $(if $(word 2,$(KNOWLEDGE_FILES)),$(MERGEDDIR)/knowledge.ttl,$(KNOWLEDGE_FILES))
 SQLITEDB := $(OUTPUTDIR)/database.db
 SQLITE3 := sqlite3
 HELM_DIR := ../../helm/charts/shacl
@@ -84,14 +85,24 @@ endif
 
 sqlite_files = $(OUTPUTDIR)/core.sqlite $(OUTPUTDIR)/ngsild.sqlite $(OUTPUTDIR)/rdf.sqlite $(OUTPUTDIR)/ngsild-models.sqlite $(OUTPUTDIR)/shacl-validation.sqlite
 
-# Sorted: the merge's blank-node labels and prefixes follow the file order,
-# and make before 4.3 returns wildcard matches unsorted.
-$(MERGEDDIR)/knowledge.ttl: $(sort $(wildcard $(KMS)/knowledge/*.ttl))
+# The three files a build reads (tests/layouts).
+kms-files:
+	@echo SHACL=$(SHACL)
+	@echo KNOWLEDGE=$(KNOWLEDGE)
+	@echo MODEL=$(MODEL)
+
+$(KMS_UNASSEMBLED)/%:
+	@echo "KMS=$(KMS): no package to build from: it does not exist, or the SemForge SDK refused it (its reason is above; make setup installs the SDK)" >&2
+	@exit 2
+
+# Sorted (KNOWLEDGE_FILES): the merge's blank-node labels and prefixes follow
+# the file order.
+$(MERGEDDIR)/knowledge.ttl: $(KNOWLEDGE_FILES)
 	mkdir -p $(MERGEDDIR)
 	$(PYTHON) merge_rdf.py $^ > $@.tmp
 	mv $@.tmp $@
 
-$(MERGEDDIR)/shacl.ttl: $(wildcard $(KMS)/shacl/*.ttl)
+$(MERGEDDIR)/shacl.ttl: $(SHACL_FILES)
 	mkdir -p $(MERGEDDIR)
 	rdfpipe -i ttl -o ttl $^ > $@.tmp
 	mv $@.tmp $@
@@ -193,6 +204,10 @@ test-components:
 	@echo Test a package with components
 	bash tests/components/test.sh
 
+test-layouts:
+	@echo Test the package layouts, built from the assembled form
+	bash tests/layouts/test.sh
+
 
 # Compile every shape the OPC UA generator emits. The kms-constraints fixtures
 # cover its patterns with real data; this covers its actual output, so a
@@ -242,7 +257,9 @@ validation-deploy: clean
 	@echo deploy helm package
 	make helm
 	NAMESPACE=$(NAMESPACE) ./deploy_validation.sh
-	make test-flink-is-deployed
+	@# A dry run deploys nothing, so there is no deployment to test.
+	@if [ "$(DRY_RUN)" = true ]; then echo "dry run: nothing deployed, nothing to test"; \
+	else $(MAKE) test-flink-is-deployed; fi
 
 # flink-deploy and flink-undeploy run the KMS deployer Job, the one deploy path
 # (kms_deployer_run.sh): the package packed, or the loose SHACL, KNOWLEDGE and
@@ -294,7 +311,7 @@ RESTORE_FROM ?=
 # suggest it switches to that package, which it doesn't: it refuses (#1195).
 shacl-resync:
 	@if [ "$(KMS_ORIGIN)" = "command line" ]; then \
-		echo "shacl-resync works on the deployed package and takes no KMS. To deploy another package: make flink-deploy KMS=$(or $(KMS_PACKAGE),$(KMS))" >&2; \
+		echo "shacl-resync works on the deployed package and takes no KMS. To deploy another package: make flink-deploy KMS=$(KMS)" >&2; \
 		exit 2; \
 	fi
 	NAMESPACE=$(NAMESPACE) REPLACE=$(REPLACE) RESTORE_FROM=$(RESTORE_FROM) ./shacl_resync.sh
@@ -488,4 +505,4 @@ fuseki-undeploy-kms:
 clean:
 	@rm -rf $(OUTPUTDIR) merged-kms
 
-.PHONY: clean flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: clean kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

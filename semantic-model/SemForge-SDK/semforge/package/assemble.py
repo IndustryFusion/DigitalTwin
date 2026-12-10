@@ -14,11 +14,12 @@
 # limitations under the License.
 #
 
-"""A package with components, flattened into a plain format-1 package (PoC).
+"""Any package, written in the one layout everything downstream reads.
 
-Nothing downstream knows components: shacl2flink, the dataservice, the
-bridges read knowledge, shapes and a model. So the components are resolved
-here, once, and what they read is an ordinary package:
+Nothing downstream knows components, nor where contracts/kms-package lets a
+package keep its roles: shacl2flink, the dataservice, the bridges read
+knowledge, shapes and a model. So the SDK resolves both here, once, and what
+they read is an ordinary package in a fixed layout:
 
     <out>/
     ├── kms.yaml            format: 1, assembledFrom: every digest
@@ -32,6 +33,10 @@ Every file is copied byte for byte from the components as the package reads
 them: overrides are already applied to their text (components.effective). The examples are not copied: they
 are the composite's tests, run there (`semforge test`); the assembled package
 is what is deployed.
+
+A plain package (no components) is only laid out again: its files are copied,
+its model documents become one model-instance.jsonld, and its entities are
+not changed -- not even their context (openspec gh-1328-kms-deployer).
 """
 
 import json
@@ -67,7 +72,7 @@ def _published(root, components):
     from .context import context_config
 
     own = context_config(root)
-    if own.declared:
+    if own.declared or not components:
         return own.published, own
     published = {context_config(c.root).published for c in components} - {''}
     if len(published) == 1:
@@ -93,12 +98,15 @@ def assemble(root, out, inline_context=False):
     if not report.ok:
         raise PackageError('the package does not verify:\n' +
                            '\n'.join(f'  - {p}' for p in report.problems))
-    if not comp.declares_components(root):
-        raise PackageError(f'{root} has no components; it is already a plain package')
     if os.path.exists(out) and os.listdir(out):
         raise PackageError(f'{out} exists and is not empty')
-    components = comp.resolve(root)
-    _, overrides, _ = comp.declared(root)
+    plain = not comp.declares_components(root)
+    if plain:
+        # Only laid out again: the entities as the package wrote them.
+        components, overrides, inline_context = [], [], False
+    else:
+        components = comp.resolve(root)
+        _, overrides, _ = comp.declared(root)
     # The components as the package reads them: overrides applied to the text.
     applied = comp.effective(root, components, overrides)
     prefixes = comp.declared_prefixes(root)
@@ -135,7 +143,7 @@ def assemble(root, out, inline_context=False):
             owner = next(c for c in components
                          if context_config(c.root).published == published)
             value = local_context_value(owner.root)
-        if value is None:
+        if value is None and not plain:
             raise PackageError('no local context to assemble: declare context.local')
         if own_config is not None:
             # Every entity now names the package's context, so it must say what
@@ -145,11 +153,13 @@ def assemble(root, out, inline_context=False):
             missing = [table[url] for url in table if url not in named]
             if missing:
                 value = _merged(missing + [value])
-        entities = _fold(entities)
-        flat_context = comp.inline_contexts(value, table)
-        with open(os.path.join(out, 'context.jsonld'), 'w', encoding='utf-8') as handle:
-            json.dump({'@context': flat_context}, handle, indent=2)
-            handle.write('\n')
+        if not plain:
+            entities = _fold(entities)
+        if value is not None:
+            flat_context = comp.inline_contexts(value, table)
+            with open(os.path.join(out, 'context.jsonld'), 'w', encoding='utf-8') as handle:
+                json.dump({'@context': flat_context}, handle, indent=2)
+                handle.write('\n')
         if inline_context:
             for entity in entities:
                 value = entity.get('@context') if isinstance(entity, dict) else None
@@ -171,10 +181,9 @@ def assemble(root, out, inline_context=False):
         for component in components:
             namespaces.update(comp.declared_prefixes(component.root))
         namespaces.update(prefixes)
-        data = {
-            'name': report.name, 'version': report.version, 'format': 1,
-            'context': {'local': 'context.jsonld', 'published': published},
-        }
+        data = {'name': report.name, 'version': report.version, 'format': 1}
+        if value is not None:
+            data['context'] = {'local': 'context.jsonld', 'published': published}
         if namespaces:
             data['namespaces'] = namespaces
         if ngsild:
@@ -189,7 +198,8 @@ def assemble(root, out, inline_context=False):
         }
         with open(os.path.join(out, 'kms.yaml'), 'w', encoding='utf-8') as handle:
             handle.write(f'# Assembled by `semforge assemble` from {report.name} '
-                         f'{report.version} and its components. Do not edit:\n'
+                         f'{report.version}{"" if plain else " and its components"}. '
+                         f'Do not edit:\n'
                          f'# change the package and assemble again.\n')
             writer = YAML()
             writer.default_flow_style = False

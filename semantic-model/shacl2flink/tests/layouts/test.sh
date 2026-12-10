@@ -1,0 +1,100 @@
+#!/bin/bash
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# shacl2flink builds every package from the SDK's assembled form, whatever
+# layout contracts/kms-package lets it use (openspec gh-1328-kms-deployer):
+# the Makefile knows one layout, the SDK's, and no package rule of its own.
+# Needs the SemForge SDK (make setup). Run from semantic-model/shacl2flink.
+
+set -euo pipefail
+SEMFORGE=${SEMFORGE:-semforge}
+work=$(mktemp -d)
+trap 'rm -rf "$work" merged-kms/*"${work//\//_}"*' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
+files() { make -s kms-files KMS="$1" SEMFORGE="$SEMFORGE"; }
+ids() { jq -r '.[].id' "$1" | sort; }
+
+copy() {  # copy <target>: kms/example without its local state
+    cp -r ../kms/example "$1"
+    rm -rf "$1/.semforge" "$1/.kms"
+}
+
+# 1. The root layout: one file per role, the shapes and knowledge byte for byte.
+copy "$work/root"
+out=$(files "$work/root")
+model=$(sed -n 's/^MODEL=//p' <<< "$out")
+shacl=$(sed -n 's/^SHACL=//p' <<< "$out")
+[[ "$model" == */merged-kms/assembled-*/model-instance.jsonld ]] || fail "root: MODEL=$model"
+cmp -s "$shacl" "$work/root/shacl.ttl" || fail "root: SHACL=$shacl is not the package's shacl.ttl"
+[ "$(ids "$model")" = "$(ids "$work/root/model-instance.jsonld")" ] || fail "root: other entities"
+
+# 2. The model grouped under model/, with the examples: the layout of the
+#    package that failed the deployer's build ("No rule to make target").
+copy "$work/grouped"
+mkdir "$work/grouped/model"
+mv "$work/grouped/model-instance.jsonld" "$work/grouped/examples" "$work/grouped/model/"
+model=$(files "$work/grouped" | sed -n 's/^MODEL=//p')
+[ "$(ids "$model")" = "$(ids "$work/grouped/model/model-instance.jsonld")" ] || fail "grouped: other entities"
+make build KMS="$work/grouped" SEMFORGE="$SEMFORGE" > "$work/build.log" 2>&1 \
+    || { tail -20 "$work/build.log"; fail "grouped: make build"; }
+
+# 3. A package that does not verify: the SDK says why, before any rule runs.
+copy "$work/nomodel"
+rm "$work/nomodel/model-instance.jsonld"
+if make build KMS="$work/nomodel" SEMFORGE="$SEMFORGE" > "$work/nomodel.log" 2>&1; then
+    fail "nomodel: make build succeeded"
+fi
+grep -q 'model-instance' "$work/nomodel.log" || { cat "$work/nomodel.log"; fail "nomodel: the role is not named"; }
+if grep -q 'No rule to make target' "$work/nomodel.log"; then
+    fail "nomodel: make's own error instead of the SDK's"
+fi
+
+# 4. A goal that reads no package needs no SDK (make setup installs it).
+make -s clean SEMFORGE=false || fail "make clean needs the SDK"
+
+# 5. The deployer's real chain: KMS in the environment, as the Job sets it,
+#    `make validation-deploy` (clean, a nested `make helm`, deploy_validation.sh)
+#    as a dry run of the grouped package, while no validation is deployed.
+#    The cluster and helmfile are stubs that know nothing deployed.
+mkdir -p "$work/stub/bin" "$work/stub/helm"
+cat > "$work/stub/bin/kubectl" <<'EOF'
+#!/bin/bash
+echo "kubectl $*" >> "${STUB_CALLS}"
+case "$*" in
+    *" get configmap "*|*" get beamsqlstatementset "*" --ignore-not-found -o name") ;;
+    *) echo "unexpected: kubectl $*" >&2; exit 1 ;;
+esac
+EOF
+cat > "$work/stub/helm/helmfile" <<'EOF'
+#!/bin/bash
+echo "helmfile $*" >> "${STUB_CALLS}"
+case "$*" in *" template") echo "rendered" ;; *) exit 1 ;; esac
+EOF
+chmod +x "$work/stub/bin/kubectl" "$work/stub/helm/helmfile"
+: > "$work/calls"
+if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/stub/helm" \
+        KMS="$work/grouped" SEMFORGE="$SEMFORGE" DRY_RUN=true NAMESPACE=iff \
+        KMS_DEPLOYER_VALIDATION_RESULT="$work/result.json" \
+        make validation-deploy HELM_DIR="$work/chart" > "$work/chain.log" 2>&1; then
+    tail -20 "$work/chain.log"; fail "chain: make validation-deploy as a dry run"
+fi
+[ "$(jq -r .decision "$work/result.json")" = replace ] || fail "chain: decision $(cat "$work/result.json")"
+grep -q 'dry run: replace' "$work/chain.log" || fail "chain: no dry-run decision"
+if grep -q -v -e ' get configmap ' -e ' get beamsqlstatementset ' "$work/calls" | grep -q kubectl; then
+    fail "chain: a dry run wrote to the cluster: $(cat "$work/calls")"
+fi
+
+echo "layouts: ok"

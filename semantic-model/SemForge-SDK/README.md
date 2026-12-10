@@ -135,8 +135,11 @@ make -C ../shacl2flink build KMS=$PWD/plant                  # assembles it itse
   a report, unless `--force`.
 - Coverage (and `publish`) count the package's own constraints; the
   component's are tested where the component is published.
-- shacl2flink's `make build` assembles a package with components itself, the
-  context inline unless `kms.yaml` says `assemble: {context: published}`.
+- shacl2flink's `make build` assembles every package itself: a package with
+  components with the context inline unless `kms.yaml` says
+  `assemble: {context: published}`; a plain one is only laid out again (its
+  roles where shacl2flink reads them, its entities unchanged), so shacl2flink
+  never has to know where a package may keep its roles.
 
 Not yet: nested components, a component fetched by URL.
 

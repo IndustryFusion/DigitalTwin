@@ -260,10 +260,12 @@ def _number(text):
               default='published', show_default=True,
               help='without --context and without `assemble: {context: …}` in kms.yaml')
 def assemble_command(path, out, and_pack, context, default_context):
-    """Write the package and its components as one plain (format 1) package.
+    """Write the package, with its components, as one plain (format 1) package.
 
-    That is what shacl2flink and the platform read; shacl2flink's `make build`
-    does it itself for a package with components.
+    In the one layout shacl2flink and the platform read, whatever layout the
+    package uses; shacl2flink's `make build` does it itself for every package.
+    A package without components is only laid out again: its entities are
+    not changed.
     """
     from ..package.assemble import assemble, context_setting
 
