@@ -71,12 +71,11 @@ async def updates(stopped, patch, logger, body, spec, status, **kwargs):
         # sometimes if it is not ready, deployments are failing and
         # this leads to LONG timeout until all is running again
         if check_readiness(body) == 0:
-            return
+            return None
         job_id = create_job(body, spec, update_status["jarId"])
-        if job_id is not None:
-            return {"jobCreated": True, "jobId": job_id}
-        # something is wrong, so try everything again
-        return {"deployed": False, "jobCreated": False}
+        # no job id: something is wrong, so try everything again
+        return ({"jobCreated": True, "jobId": job_id} if job_id is not None
+                else {"deployed": False, "jobCreated": False})
 
     # check if job exists. If it exists, check whether the state is FAILED
     # all other states should be handled by jobmanager
@@ -121,7 +120,7 @@ async def updates(stopped, patch, logger, body, spec, status, **kwargs):
         patch.status['state'] = job_status
 
     patch.status['state'] = job_status
-    # return {"jobStatus": job_status.json().get("state")}
+    return None
 
 
 @kopf.on.delete("industry-fusion.com", "v1", "beamservices")
