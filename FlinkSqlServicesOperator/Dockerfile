@@ -1,5 +1,5 @@
 FROM python:3.12 as precheck
-RUN pip3 install kubernetes==35.0.0 kopf==1.37.3 oisp pycodestyle pylint coverage aiounittest pytimeparse
+RUN pip3 install kubernetes==35.0.0 kopf==1.37.3 oisp pycodestyle==2.15.0 pylint==4.2.0 astroid==4.4.1 coverage aiounittest pytimeparse
 ADD test/requirements.txt /opt/test/
 RUN cd /opt/test && pip3 install -r requirements.txt
 ADD *.py /opt/
