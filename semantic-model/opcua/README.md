@@ -533,6 +533,10 @@ one that a declaration adds:
   instances. A child of another type is not an instance, and it is **not** reported as a wrong
   instance: from the data it cannot be told apart from an unrelated child. Only counts can show such
   a case, for example a mandatory placeholder without any instance of its type.
+- A member with a fixed name takes precedence: a child named `Inner`, where the type declares a member
+  `Inner`, is that member and never an instance of a placeholder, even when `Inner`'s type has no rules.
+- Of several placeholders that take in a child, the one of the most specific type wins: with `<Group>` of
+  `GroupType` and `<Part>` of its subtype `PartType`, a child of `PartType` is an instance of `<Part>` only.
 
 Each instance of a placeholder is a separate instance of the attribute, keyed by its `datasetId`, and
 counts are counts of distinct `datasetId`s. This is a limitation of OPC UA placeholders, which stand
