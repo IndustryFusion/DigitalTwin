@@ -101,6 +101,35 @@ describe('The attribute editor', () => {
     await until(async () => (await forms(api)).forms.length === 1, 'one form again');
   });
 
+  it('"Change it" on a list adds a value and keeps the list’s values (gh-1352)', async () => {
+    const api = await semforge();
+    // The sh:in condition anywhere in the value's first form, as the server reads it.
+    const inList = async () => {
+      const find = (node) => (node.conditions || []).find((c) => c.parameter === 'sh:in') ||
+        (node.children || []).map(find).find(Boolean);
+      const now = await forms(api);
+      return now.ok && now.forms.length && find(now.forms[0].expression);
+    };
+    await api.pages.attribute.receive({ command: 'edit',
+      action: { op: 'set', form: 0, node: [0], parameter: 'sh:in', value: '5, 7' } });
+    assert.strictEqual(api.pages.attribute.error, '', api.pages.attribute.error);
+    const before = await until(inList, 'the list to be written');
+    assert.ok(/^\(\s*5\s+7\s*\)$/.test(before.value), before.value);
+    // "Change it" opens its field with the chip's value, the list as Turtle;
+    // one more value is typed after it.
+    await api.pages.attribute.receive({ command: 'edit',
+      action: { op: 'set', form: 0, node: [0], parameter: 'sh:in', value: `${before.value}, 9` } });
+    assert.strictEqual(api.pages.attribute.error, '', api.pages.attribute.error);
+    const after = await until(async () => {
+      const now = await inList();
+      return now && now.value !== before.value && now;
+    }, 'the longer list');
+    assert.ok(/^\(\s*5\s+7\s+9\s*\)$/.test(after.value), after.value);
+    await api.pages.attribute.receive({ command: 'edit',
+      action: { op: 'unset', form: 0, node: [0], parameter: 'sh:in' } });
+    await until(async () => !(await inList()), 'the list to be gone again');
+  });
+
   it('Presence and Severity run the page’s own pickers on its row', async () => {
     const api = await semforge();
     let session = answering([{ kind: 'pick', label: 'Required' }]);

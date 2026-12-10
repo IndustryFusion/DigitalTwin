@@ -652,6 +652,44 @@ def list_items(text):
     return [item for item in LIST_ITEM.findall(inner) if not item.startswith('#')]
 
 
+QUOTED = re.compile(r'"""(?:[^"\\]|\\.|"(?!""))*"""|\'\'\'(?:[^\'\\]|\\.|\'(?!\'\'))*\'\'\''
+                    r'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'')
+LITERAL = re.compile(r'(' + QUOTED.pattern + r')(@[A-Za-z0-9-]+|\^\^(.+))?', re.S)
+
+
+def _text_items(value):
+    """The items of an sh:in list sent as one text (gh-1352): separated by
+    commas outside quotes and parentheses; an item that is a Turtle list --
+    the attribute editor prefills the field with one -- stands for its items.
+    `( "a, b" "c" ), d` -> ['"a, b"', '"c"', 'd']."""
+    parts, current, depth, at = [], '', 0, 0
+    while at < len(value):
+        quoted = QUOTED.match(value, at)
+        if quoted:
+            current += quoted.group()
+            at = quoted.end()
+            continue
+        char = value[at]
+        at += 1
+        if char == ',' and depth == 0:
+            parts.append(current)
+            current = ''
+            continue
+        if char == '(':
+            depth += 1
+        elif char == ')' and depth:
+            depth -= 1
+        current += char
+    parts.append(current)
+    items = []
+    for part in (p.strip() for p in parts):
+        if part.startswith('(') and part.endswith(')'):
+            items.extend(list_items(part))
+        else:
+            items.append(part)
+    return items
+
+
 def _list_value(package, text, value, datatype=None):
     """An sh:in list as Turtle. Items come as a list, or one text separated by
     commas; each is a number, true/false, a "quoted" text, or a prefixed name
@@ -663,20 +701,26 @@ def _list_value(package, text, value, datatype=None):
     has one, else as xsd:double. A whole number stays as written, as a JSON
     whole number arrives (xsd:integer), unless the datatype says otherwise."""
     if isinstance(value, str):
-        items = [i.strip() for i in re.findall(r'"(?:[^"\\]|\\.)*"|[^,]+', value)]
+        items = _text_items(value)
     else:
         items = [str(i).strip() for i in value or []]
     rendered = []
     for item in items:
         if not item:
             continue
-        if NUMBER.fullmatch(item):
+        literal = LITERAL.fullmatch(item)
+        if literal and literal.group(3):
+            # "20.5"^^xsd:double: the datatype as this file writes it
+            term = f'{literal.group(1)}^^{_term(package, text, literal.group(3).strip())}'
+        elif literal:
+            # "text", 'text', """text""" or "Pumpe"@de, as written
+            term = item
+        elif NUMBER.fullmatch(item):
             whole = re.fullmatch(r'[-+]?\d+', item) is not None
             typed = datatype if datatype and datatype not in ('xsd:integer', 'xsd:int') \
                 else (None if whole else 'xsd:double')
             term = f'"{item}"^^{_term(package, text, typed)}' if typed else item
-        elif item in ('true', 'false') or \
-                (item.startswith('"') and item.endswith('"') and len(item) > 1):
+        elif item in ('true', 'false'):
             term = item
         elif item.startswith('<') or re.fullmatch(r'[A-Za-z][\w.-]*:[^\s"]+', item):
             term = _term(package, text, item)
