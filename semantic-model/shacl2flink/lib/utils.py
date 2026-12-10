@@ -137,6 +137,10 @@ constraint_table = [
     # 1 for a circuit node over the values of one attribute: it is judged per
     # attribute instance (#1106). 0 for leaves and for nodes over the entity.
     {"instanceScoped": "INTEGER"},
+    # For such a node, a leaf below it: its attribute path gives the
+    # instances the node is judged for when it fires on the ABSENCE of a
+    # violation (NOT, XONE; #1176). NULL for every other row.
+    {"scopeConstraintId": "INTEGER"},
     {"targetClass": "STRING"},
 ] + [
     {column: "STRING"} for column in path_columns()
@@ -388,6 +392,11 @@ def create_yaml_table_cdc(name, connector, table, primary_key, cdc):
     return yaml_table
 
 
+def postgres_type(ftype):
+    """The Postgres type of a schema type: it has neither STRING nor INTEGER."""
+    return ftype.replace('STRING', 'TEXT').replace('INTEGER', 'BIGINT')
+
+
 def create_sql_table(name, table, primary_key, dialect=SQL_DIALECT. SQL):
     if dialect in [SQL_DIALECT.SQL, SQL_DIALECT.SQLITE]:
         sqltable = f'DROP TABLE IF EXISTS `{name}`;\n'
@@ -425,8 +434,8 @@ def create_sql_table(name, table, primary_key, dialect=SQL_DIALECT. SQL):
                 # compared differently by the two dialects.
                 ftype = ftype.replace('STRING', 'TEXT')
             if dialect == SQL_DIALECT.POSTGRES:
-                ftype = ftype.replace('INTEGER', 'BIGINT')
                 # Postgres does not have INTEGER
+                ftype = postgres_type(ftype)
             if dialect in [SQL_DIALECT.SQL, SQL_DIALECT.SQLITE]:
                 sqltable += f'`{fname}` {ftype}'
             elif dialect == SQL_DIALECT.POSTGRES:
@@ -1324,7 +1333,17 @@ def add_table_values(values, table, sqldialect, table_name, max_size=500):
 schema {table}.")
                     datatype = "STRING"
                 if sqldialect == SQL_DIALECT.POSTGRES:
+                    # A NULL is cast to the column's own Postgres type, as
+                    # create_sql_table declares it: Postgres has no assignment
+                    # cast from text to bigint, so a `CAST (NULL as TEXT)` in
+                    # an INTEGER column failed the whole INSERT (#1176). Other
+                    # values stay quoted literals, which Postgres coerces to
+                    # the column type.
+                    null_type = postgres_type(datatype)
                     datatype = "TEXT"
+                    if v is None:
+                        lcheck[k] = f'CAST (NULL as {null_type})'
+                        continue
                 if v is None:
                     lcheck[k] = f'CAST (NULL as {datatype})'
                 else:
@@ -1400,6 +1419,7 @@ def init_constraint_check():
     check["operation"] = None
     check["circuit_level"] = 0
     check["instanceScoped"] = 0
+    check["scopeConstraintId"] = None
     check["targetClass"] = None
     for column in path_columns():
         check[column] = None

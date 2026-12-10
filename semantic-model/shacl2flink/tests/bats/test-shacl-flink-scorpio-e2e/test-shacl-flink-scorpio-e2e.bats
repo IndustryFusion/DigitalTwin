@@ -181,6 +181,10 @@ BARE_CASES=(
     "c|hasE2EPlain|{\"type\":\"Property\",\"value\":{\"@value\":\"NaN\",\"@type\":\"${XSD}double\"}}||${BARE_DC}[0]"
     "c|hasE2ENotFive|{\"type\":\"Property\",\"value\":6.5}||${BARE_DC}[0] NotConstraintComponent"
     "c|hasE2EFlag|{\"type\":\"Property\",\"value\":\"abc\"}|${BARE_DC}[0]|"
+    # sh:not judged per instance (#1176): the default instance is 5 and violates it, the other
+    # one does not. Judged over both together, as before, the NOT raised nothing. 5 is an
+    # integer, so its instance fails the datatype too, as in b; 6.5 meets both.
+    "d|hasE2ENotFive|[{\"type\":\"Property\",\"value\":5},{\"type\":\"Property\",\"value\":6.5,\"datasetId\":\"${BARE_DS}\"}]|${BARE_DC}[0] NotConstraintComponent|${BARE_DC}[${BARE_DS}]"
 )
 
 # Forms of SPARQL constraints (#1107): name|shapes that alert|attributes. Every
@@ -770,7 +774,7 @@ bare_event() {
     # Scorpio passes all of these values on unchanged. Each entity carries many attributes, so
     # several verdicts cost one creation; the silent ones are checked last, as above.
     local entity members ent attr value loud silent component code
-    for entity in a b c; do
+    for entity in a b c d; do
         members=""
         for spec in "${BARE_CASES[@]}"; do
             IFS='|' read -r ent attr value loud silent <<< "${spec}"

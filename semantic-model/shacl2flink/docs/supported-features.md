@@ -1520,11 +1520,13 @@ violates it. A count of the attribute is about all of its instances, so it
 counts for each of them. The alert is one per entity and connective, as for a
 single instance. A connective on a node shape is judged for the entity.
 
-Not judged per instance are `sh:not` and `sh:xone`: they are judged over all
-instances of the attribute together, so an `sh:not` over two instances of
-which one violates it raises no alert, and an `sh:xone` may raise one that no
-instance violates or miss one. An entity that lacks the attribute has no
-values to judge, and both raise an alert for it nevertheless.
+`sh:not` and `sh:xone` are judged per instance too (#1176): an `sh:not` over
+two instances of which one violates it raises its alert, and an `sh:xone`
+alerts for an instance that meets no branch or more than one. They fire on
+the absence of a violation, so they range over the attribute's live
+instances: an entity that lacks the attribute has no value to judge and gets
+no alert from them, as in SHACL. A count beside them still reports the
+missing attribute.
 
 > Value-level connectives other than `sh:or` used to produce no constraint at
 > all — the extractor descended only into `sh:or`, so the branches were never

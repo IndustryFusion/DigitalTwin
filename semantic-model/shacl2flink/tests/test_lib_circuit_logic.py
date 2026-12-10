@@ -28,7 +28,7 @@ from jinja2 import Template
 
 import lib.utils as utils
 from lib.shacl_properties_to_sql import sql_combine_logic, sql_insert_constraint_in_alerts, \
-    ABSENCE_FIRING_OPERATIONS
+    ABSENCE_FIRING_OPERATIONS, attribute_level_context
 
 
 DDL = """
@@ -37,7 +37,12 @@ CREATE VIEW entities_view AS SELECT id, `type`, `deleted` FROM entities;
 
 CREATE TABLE constraint_table (
     id INTEGER, operation TEXT, circuit_level INTEGER, targetClass TEXT,
-    severity TEXT, eventName TEXT, instanceScoped INTEGER DEFAULT 0);
+    severity TEXT, eventName TEXT, instanceScoped INTEGER DEFAULT 0,
+    scopeConstraintId INTEGER, propertyPath TEXT, subpropertyPath TEXT, subpropertyPath2 TEXT);
+
+CREATE TABLE attributes (id TEXT, entityId TEXT, name TEXT, parentId TEXT,
+    datasetId TEXT, `deleted` BOOLEAN);
+CREATE VIEW attributes_view AS SELECT * FROM attributes;
 
 CREATE TABLE constraint_combination_table (
     member_constraint_id INTEGER, operation TEXT, target_constraint_id INTEGER);
@@ -103,7 +108,7 @@ def _run_level(conn, level, operations):
             level=level,
             needs_universe=needs_universe,
             split_by_operation=split,
-            sqlite=True)
+            sqlite=True, **attribute_level_context(filter_deleted=True))
         conn.executescript(utils.process_sql_dialect(sql, True))
 
 
@@ -385,3 +390,64 @@ def test_agreed_message_of_members():
     assert agreed_message(checks, [1, 3]) is None
     assert agreed_message(checks, [4]) is None
     assert agreed_message(checks, [9]) is None
+
+
+# NOT and XONE over the values of an attribute (#1176): leaves 40 and 41 are
+# value checks of `level`; 50 = NOT(40) and 51 = XONE(40, 41) are judged per
+# instance, their universe the instances of `level` (scopeConstraintId 40).
+CIRCUIT_ABSENCE_PER_INSTANCE = """
+INSERT INTO constraint_table (id, operation, circuit_level, targetClass, severity, eventName,
+                              instanceScoped, scopeConstraintId, propertyPath) VALUES
+    (40, NULL, 0, 'Cutter', 'warning', 'Max(40)', 0, NULL, 'level'),
+    (41, NULL, 0, 'Cutter', 'warning', 'Min(41)', 0, NULL, 'level'),
+    (50, 'NOT', 1, 'Cutter', 'critical', 'Not(50)', 1, 40, NULL),
+    (51, 'XONE', 1, 'Cutter', 'critical', 'Xone(51)', 1, 40, NULL);
+
+INSERT INTO constraint_combination_table VALUES
+    (40, 'NOT', 50), (40, 'XONE', 51), (41, 'XONE', 51),
+    (50, 'PUBLISH', -1), (51, 'PUBLISH', -1);
+
+-- e1 has two instances of level, e2 none, e3 one that is deleted.
+INSERT INTO entities VALUES ('e1','Cutter',0), ('e2','Cutter',0), ('e3','Cutter',0);
+INSERT INTO attributes VALUES
+    ('a0', 'e1', 'level', NULL, 'urn:ds:0', 0),
+    ('a1', 'e1', 'level', NULL, 'urn:ds:1', 0),
+    ('a2', 'e3', 'level', NULL, 'urn:ds:0', 1);
+
+-- Leaf 40 fails for the instance urn:ds:0 of e1 alone.
+INSERT INTO constraint_trigger_table (resource, event, constraint_id, triggered, severity, text, ts, instance) VALUES
+    ('e1','Max(40)',40,1,'warning','40 fails',NULL,'[urn:ds:0]');
+"""
+
+
+def _evaluate_absence_per_instance():
+    conn = sqlite3.connect(':memory:')
+    conn.executescript(DDL)
+    conn.executescript(CIRCUIT_ABSENCE_PER_INSTANCE)
+    _run_level(conn, 1, ('NOT', 'XONE'))
+    rows = conn.execute(
+        'SELECT resource, constraint_id, instance, triggered FROM constraint_trigger_table '
+        'WHERE constraint_id >= 50').fetchall()
+    conn.close()
+    return {(r, c, i): bool(t) for r, c, i, t in rows}
+
+
+def test_not_over_the_values_is_judged_per_instance():
+    result = _evaluate_absence_per_instance()
+    # The instance whose member failed satisfies the NOT; the other violates it.
+    assert result[('e1', 50, '[urn:ds:0]')] is False
+    assert result[('e1', 50, '[urn:ds:1]')] is True
+
+
+def test_xone_over_the_values_is_judged_per_instance():
+    result = _evaluate_absence_per_instance()
+    # [urn:ds:0] meets exactly one branch (41); [urn:ds:1] meets both.
+    assert result[('e1', 51, '[urn:ds:0]')] is False
+    assert result[('e1', 51, '[urn:ds:1]')] is True
+
+
+def test_not_and_xone_give_no_verdict_without_a_live_instance():
+    """An entity without the attribute, or with it deleted, has no value to judge (#1176)."""
+    result = _evaluate_absence_per_instance()
+    assert not {key for key in result if key[0] in ('e2', 'e3')}
+    assert {i for (r, c, i) in result} == {'[urn:ds:0]', '[urn:ds:1]'}

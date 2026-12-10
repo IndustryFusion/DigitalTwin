@@ -44,6 +44,15 @@ iff:SiblingShape a sh:NodeShape ;
         sh:property [ sh:path ngsild:hasValue ; sh:maxInclusive 10 ] ;
         sh:property [ sh:path ngsild:hasValue ; sh:minInclusive 0 ] ] .
 
+# sh:xone over the values of an attribute, judged per instance (#1176): each
+# instance meets exactly one branch, or the shape is violated for it.
+iff:XoneShape a sh:NodeShape ;
+    sh:targetClass iff:xoneTest ;
+    sh:property [
+        sh:path iff:level ;
+        sh:property [ sh:path ngsild:hasValue ;
+                      sh:xone ( [ sh:maxInclusive 10 ] [ sh:minInclusive 5 ] ) ] ] .
+
 # Point 4: the datatypes of a shape with sh:nodeKind sh:Literal.
 iff:ListShape a sh:NodeShape ;
     sh:targetClass iff:listTest ;
