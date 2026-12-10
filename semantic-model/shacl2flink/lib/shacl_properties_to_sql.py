@@ -2,6 +2,7 @@ from rdflib import Graph, Literal, RDF, RDFS, BNode, URIRef
 from rdflib.collection import Collection
 from rdflib.namespace import SH
 import decimal
+import hashlib
 import math
 import os
 import ruamel.yaml
@@ -2295,6 +2296,22 @@ def node_shape_cycles(g):
     return problems
 
 
+def stable_bnode(g, origin):
+    """
+    A blank node for the compiler's own shapes, labelled after the node it stems from.
+
+    The parser labels blank nodes with one random prefix per parse and a counter in document order, so
+    they sort in document order; an rdflib BNode() is random. The label is the origin's with the first
+    serial not yet in the graph, so it sorts next to its origin and is the same in every build. An IRI
+    origin is replaced by a digest of it, which makes a plain label.
+    """
+    stem = origin if isinstance(origin, BNode) else 'u' + hashlib.sha256(str(origin).encode()).hexdigest()[:32]
+    serial = 0
+    while (BNode(f'{stem}c{serial}'), None, None) in g:
+        serial += 1
+    return BNode(f'{stem}c{serial}')
+
+
 def clone_shape_node(g, node, mapping):
     """
     Copy a shape subtree, minting a fresh blank node for every blank node.
@@ -2307,12 +2324,15 @@ def clone_shape_node(g, node, mapping):
     second one is not hypothetical -- it silently reparented a hasValueList
     count from `hasVariable ==> hasValueList` to a top-level `hasValueList`,
     which then fired on every valid scalar.
+
+    The copy is labelled after its original (stable_bnode): ids are handed out in the order of the
+    stringified rows, so a random label numbered the same package differently in every build.
     """
     if not isinstance(node, BNode):
         return node
     if node in mapping:
         return mapping[node]
-    fresh = BNode()
+    fresh = stable_bnode(g, node)
     mapping[node] = fresh
     for predicate, obj in sorted(g.predicate_objects(node), key=str):
         g.add((fresh, predicate, clone_shape_node(g, obj, mapping)))
@@ -2634,7 +2654,7 @@ def unit_code_value_shapes(g):
             continue
         if list(g.objects(shape, SH.property)):
             continue
-        value_shape = BNode()
+        value_shape = stable_bnode(g, shape)
         g.add((shape, SH.property, value_shape))
         g.add((value_shape, SH.path, URIRef(str(NGSILD) + 'hasValue')))
         for parameter in UNIT_CODE_VALUE_PARAMETERS:
