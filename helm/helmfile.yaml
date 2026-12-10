@@ -203,3 +203,15 @@ releases:
   - keycloak
   values:
   - values.yaml.gotmpl
+# The KMS deployer (openspec gh-1328-kms-deployer): its Job template, rights
+# and admission policy. `make flink-deploy` and a GUI start its Job.
+- name: kms-deployer
+  labels:
+    app: kms-deployer
+    order: third
+  chart: ./charts/kms-deployer
+  namespace: {{ .Values.namespace }}
+  needs:
+  - keycloak
+  values:
+  - values.yaml.gotmpl

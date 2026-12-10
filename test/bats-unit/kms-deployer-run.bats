@@ -52,6 +52,7 @@ case "${args}" in
         if [ "$n" -le 1 ]; then echo " "; else echo "${name}-abcde Running"; fi ;;
     "exec "*"-abcde -c kms-deployer -- mkdir -p /package/incoming") ;;
     "cp "*" iff/"*"-abcde:/package/incoming/package.kms.zip -c kms-deployer")
+        [ -z "${STUB_ENDED:-}" ] || { echo 'error: container not found' >&2; exit 1; }
         set -- ${args}
         cp "$2" "${STATE}/copied.kms.zip" ;;
     "exec "*"-abcde -c kms-deployer -- touch /package/incoming/.complete")
@@ -164,4 +165,13 @@ env_of() {  # env_of <name>: its value in the created Job, or "unset"
     [ "$status" -eq 2 ]
     run bash "${SCRIPT}" validation redeploy /x
     [ "$status" -eq 2 ]
+}
+
+@test "a Job that ends before the archive is in: its exit code, not kubectl's" {
+    mkdir "${WORK}/pkg"
+    export STUB_ENDED=1 STUB_EXIT=4
+    run bash "${SCRIPT}" validation deploy "${WORK}/pkg"
+    echo "${output}"
+    [ "$status" -eq 4 ]
+    [[ "${output}" == *"the Job ended before the package was copied in"* ]]
 }

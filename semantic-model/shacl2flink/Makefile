@@ -264,9 +264,9 @@ flink-deploy:
 deploy-install:
 	make submit-postgres-tables
 	make disable-strimzi || echo "Can fail"
-	kubectl -n $(NAMESPACE) delete -f output/ngsild-kafka.yaml --ignore-not-found || { make enable-strimzi; exit 1; }
-	kubectl -n $(NAMESPACE) delete -f output/rdf-kafka.yaml --ignore-not-found || { make enable-strimzi; exit 1; }
-	cd ../../helm && ./helmfile -f helmfile-shacl.yaml sync || { make enable-strimzi; exit 1; }
+	kubectl -n $(NAMESPACE) delete -f output/ngsild-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
+	kubectl -n $(NAMESPACE) delete -f output/rdf-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
+	cd ../../helm && ./helmfile -f helmfile-shacl.yaml sync || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
 	make enable-strimzi
 
 
@@ -341,7 +341,10 @@ test-full-flink-deployment:
 # with no validation deployed: an entity created before the first deployment
 # must be validated after it, and so must the entities after a deployment over
 # the running validation (#1114, #1165). It deploys seven times, about an hour,
-# so it is a CI shard of its own (flink-deploy, #1202).
+# so it is a CI shard of its own (flink-deploy, #1202). test-kms-deployer
+# then checks the KMS deployer Job itself (openspec gh-1328-kms-deployer): its
+# chart and admission policy, the result, a dry run, the Lease, and the model
+# target's safeguard.
 #
 # test-flink-e2e deploys the KMS once and runs the other suites against it.
 # test-shacl-flink-e2e drives Kafka directly, so a failure there is Flink's or
@@ -391,7 +394,7 @@ endif
 		exit $$rc
 
 test-flink-deploy-e2e:
-	( cd tests/bats && bats test-shacl-flink-deploy ); rc=$$?; \
+	( cd tests/bats && bats test-shacl-flink-deploy test-kms-deployer ); rc=$$?; \
 		$(MAKE) flink-undeploy $(E2E_KMS_VARS); \
 		exit $$rc
 

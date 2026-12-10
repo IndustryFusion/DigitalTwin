@@ -4,6 +4,7 @@
 {{- $ngsildupdatessecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-ngsild-updates") -}}
 {{- $realmusersecret := (lookup "v1" "Secret" .Release.Namespace "credential-iff-realm-user-iff") -}}
 {{- $fusekisecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-fuseki") -}}
+{{- $kmsdeployersecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-kms-deployer") -}}
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakRealmImport
 metadata:
@@ -626,6 +627,19 @@ spec:
         secret: {{ $ngsildupdatessecret.data.CLIENT_SECRET | b64dec }}
         {{ else }}
         secret: {{ .Values.keycloak.ngsildUpdates.clientSecret }}
+        {{ end }}
+      - id: 3c9f1a52-6d0e-4b7a-9e15-0a8d2f4c7b61
+        clientId: {{ .Values.keycloak.kmsDeployer.client }}
+        publicClient: False
+        serviceAccountsEnabled: True
+        defaultClientScopes:
+          - roles
+          - factory-admin
+          - type
+        {{ if $kmsdeployersecret }}
+        secret: {{ $kmsdeployersecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.kmsDeployer.clientSecret }}
         {{ end }}
       - id: 56707dab-c91b-4c6e-99b8-718b29d7506d
         clientId: {{ .Values.keycloak.oisp.mqttBroker.client }}

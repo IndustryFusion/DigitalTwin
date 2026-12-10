@@ -372,12 +372,28 @@ jobs:
           ../../semantic-model/shacl2flink/deploy_validation.sh \
           ../../semantic-model/shacl2flink/restart_connect.sh \
           ../../semantic-model/shacl2flink/validation_job.sh \
+          ../../semantic-model/shacl2flink/fuseki_kms.sh \
+          ../../semantic-model/shacl2flink/kms_deployer_run.sh \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-resync/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-unitcode/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-deploy/*.bats \
+          ../../semantic-model/shacl2flink/tests/bats/test-kms-deployer/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/*.bats
     - name: Run the bats suites without a cluster
       run: bats test/bats-unit
+
+  # The KMS deployer's Job logic (openspec gh-1328-kms-deployer), against the
+  # SemForge SDK of this commit; the image itself is built by build-images.
+  kms-deployer:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Lint and test the KMS deployer
+      run: |
+        cd semantic-model/kms-deployer && make setup lint test
 
   # Does a Debezium snapshot of the large knowledge table fit the Connect heap
   # the chart deploys? Needs only Docker: Kafka, Postgres and the platform's

@@ -1,0 +1,38 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The context of the KMS deployer image is the repository root; only these go in.
+*
+!helm
+!test/bats/lib
+!semantic-model/shacl2flink
+!semantic-model/kms-deployer
+!semantic-model/SemForge-SDK
+
+helm/helmfile
+helm/charts/shacl/templates
+semantic-model/shacl2flink/output
+semantic-model/shacl2flink/merged-kms
+semantic-model/shacl2flink/tests
+# the deploy check of validation-deploy (make test-flink-is-deployed)
+!semantic-model/shacl2flink/tests/bats
+semantic-model/shacl2flink/tests/bats/lib
+semantic-model/SemForge-SDK/vscode
+semantic-model/SemForge-SDK/tests
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.coverage
+**/*.egg-info

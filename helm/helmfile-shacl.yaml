@@ -33,6 +33,9 @@ releases:
     app: shacl
   chart: ./charts/shacl
   namespace: {{ .Values.namespace }}
+  # The platform's namespace exists; the KMS deployer Job may not create one
+  # (a fresh install with --create-namespace would).
+  createNamespace: false
   values:
   - values.yaml.gotmpl
   # A validation deployed before #1038 owns iff.ngsild.entities; the chart no

@@ -44,3 +44,10 @@ services:
     image: ${DOCKER_PREFIX:-ibn40}/fuseki:${DOCKER_TAG}
     build:
       context: ./Fuseki
+  # The KMS deployer's Job (openspec gh-1328-kms-deployer), built from the
+  # repository root (semantic-model/kms-deployer/Dockerfile.dockerignore).
+  kms-deployer:
+    image: ${DOCKER_PREFIX:-ibn40}/kms-deployer:${DOCKER_TAG}
+    build:
+      context: .
+      dockerfile: semantic-model/kms-deployer/Dockerfile

@@ -1,0 +1,135 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The admission policy (design decision 6). A "create jobs" right would
+# otherwise let a caller run any code with the deployer's rights, or with
+# another ServiceAccount of the namespace:
+# - a Job or Pod running as kms-deployer is admitted only as the template
+#   makes it: its image and command, one container, emptyDir and projected
+#   volumes only, nothing privileged, no added capabilities, no host namespaces;
+# - a Job created by one of kmsDeployer.callers runs as kms-deployer.
+# The policies are cluster objects, named after the namespace, and bound to it.
+{{- $image := include "kms-deployer.image" . }}
+{{- $command := include "kms-deployer.command" . | fromJsonArray }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kms-deployer-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        resources: ["jobs"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["CREATE", "UPDATE"]
+  matchConditions:
+    - name: runs-as-the-deployer
+      expression: >-
+        object.kind == 'Job'
+        ? (has(object.spec.template.spec.serviceAccountName) && object.spec.template.spec.serviceAccountName == 'kms-deployer')
+        : (has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'kms-deployer')
+  variables:
+    - name: spec
+      expression: "object.kind == 'Job' ? object.spec.template.spec : object.spec"
+  validations:
+    - expression: >-
+        size(variables.spec.containers) == 1
+        && !has(variables.spec.initContainers)
+        && !has(variables.spec.ephemeralContainers)
+      message: "the KMS deployer runs one container, kms-deployer, and nothing else"
+    - expression: >-
+        variables.spec.containers[0].image == '{{ $image }}'
+      message: "the KMS deployer runs only the image of its chart, {{ $image }}"
+    - expression: >-
+        has(variables.spec.containers[0].command)
+        && variables.spec.containers[0].command == {{ toJson $command }}
+      message: "the KMS deployer runs only its own entrypoint"
+    - expression: >-
+        !has(variables.spec.volumes)
+        || variables.spec.volumes.all(v, has(v.emptyDir) || has(v.projected))
+      message: "the KMS deployer has emptyDir and projected volumes only"
+    - expression: >-
+        variables.spec.containers.all(c, !has(c.securityContext)
+          || ((!has(c.securityContext.privileged) || !c.securityContext.privileged)
+              && (!has(c.securityContext.capabilities) || !has(c.securityContext.capabilities.add))))
+      message: "the KMS deployer runs unprivileged and adds no capability"
+    - expression: >-
+        !(has(variables.spec.hostNetwork) && variables.spec.hostNetwork)
+        && !(has(variables.spec.hostPID) && variables.spec.hostPID)
+        && !(has(variables.spec.hostIPC) && variables.spec.hostIPC)
+      message: "the KMS deployer shares no host namespace"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kms-deployer-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  policyName: kms-deployer-{{ .Release.Namespace }}
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- if .Values.kmsDeployer.callers }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kms-deployer-callers-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        resources: ["jobs"]
+        operations: ["CREATE", "UPDATE"]
+  matchConditions:
+    - name: created-by-a-caller
+      expression: >-
+        request.userInfo.username in [
+        {{- range $i, $c := .Values.kmsDeployer.callers }}{{ if $i }}, {{ end }}'system:serviceaccount:{{ $c.namespace | default $.Release.Namespace }}:{{ $c.name }}'{{ end -}}
+        ]
+  validations:
+    - expression: >-
+        has(object.spec.template.spec.serviceAccountName)
+        && object.spec.template.spec.serviceAccountName == 'kms-deployer'
+      message: "a caller of the KMS deployer starts only the KMS deployer's Job"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kms-deployer-callers-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  policyName: kms-deployer-callers-{{ .Release.Namespace }}
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

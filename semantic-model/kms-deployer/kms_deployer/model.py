@@ -64,8 +64,8 @@ def _merge(into, other):
         if key in ('id', '@id', '@context'):
             continue
         if key in ('type', '@type'):
-            types = _as_list(into.get(key, [])) + [t for t in _as_list(value)
-                                                    if t not in _as_list(into.get(key, []))]
+            known = _as_list(into.get(key, []))
+            types = known + [t for t in _as_list(value) if t not in known]
             into[key] = types[0] if len(types) == 1 else types
         elif key in into:
             into[key] = _as_list(into[key]) + _as_list(value)

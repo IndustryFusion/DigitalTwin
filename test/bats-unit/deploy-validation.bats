@@ -404,3 +404,12 @@ package_env() {
     [ "$(calls "resync")" -eq 0 ]
     [ -e "${STATE}/fp" ]
 }
+
+@test "a failed install brings Strimzi's entity operator back from shacl2flink, not from helm/" {
+    run rule_of deploy-install
+    echo "${output}"
+    # every fallback names shacl2flink's Makefile; the helmfile line runs in helm/
+    [ "$(grep -c 'enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
+    # shellcheck disable=SC2016  # the Makefile's text
+    [ "$(grep -cF '$(MAKE) -C $(CURDIR) enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
+}

@@ -392,7 +392,15 @@ keycloak:
     clientSecret: {{ .StateValues.ngsildUpdatesClientSecret }}
     realm: iff
     client: ngsild-updates
+    # the role the realm's factory-admin client scope maps; the kms-deployer
+    # client gets it through that scope too
     serviceRole: scorpio.Factory-Admin
+  # The KMS deployer's own client (openspec gh-1328-kms-deployer): writes the
+  # main model to the broker as Factory-Admin (the factory-admin scope).
+  kmsDeployer:
+    clientSecret: {{ .StateValues.kmsDeployerClientSecret }}
+    realm: iff
+    client: kms-deployer
   realmTestUser:
     username: "realm_user"
     password: {{ .StateValues.keycloakRealmTestUser }}
@@ -532,3 +540,8 @@ fuseki:
   auth:
     clientId: fuseki
     clientSecret: {{ .StateValues.fusekiClientSecret }}
+
+kmsDeployer:
+  helmfileEnvironment: {{ .Environment.Name }}
+  keycloakTokenUrl: {{ printf "%s//%s%srealms/iff/protocol/openid-connect/token" .StateValues.keycloak.externalAuthService.protocol .StateValues.keycloak.externalAuthService.domainname .StateValues.keycloak.externalAuthService.path }}
+  ngsildUrl: http://scorpio-all-in-one-runner:9090

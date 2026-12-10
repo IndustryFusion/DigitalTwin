@@ -116,6 +116,11 @@ shards_for() {
             echo flink-throughput ;;
         # the Flink chart renders the profile
         helm/charts/flink/*) echo flink flink-deploy flink-throughput ;;
+        # the KMS deployer's Job deploys the validation of every shard that
+        # deploys one (gh-1328); its unit tests run in Build only
+        semantic-model/kms-deployer/tests/*) ;;
+        semantic-model/kms-deployer/*|helm/charts/kms-deployer/*)
+            echo flink flink-deploy flink-throughput ;;
         FlinkSqlGateway/*|FlinkOperatorWithCoreServices/*|FlinkSqlServicesOperator/*|\
         semantic-model/shacl2flink/*|helm/charts/sql-core/*)
             echo flink flink-deploy ;;

@@ -195,6 +195,16 @@ select_for() {
     [ "${output}" = '["broker","flink","flink-deploy"]' ]
 }
 
+@test "a KMS deployer change runs every shard that deploys a validation through its Job (gh-1328)" {
+    for path in semantic-model/kms-deployer/kms_deployer/main.py semantic-model/kms-deployer/Dockerfile \
+                helm/charts/kms-deployer/templates/rbac.yaml; do
+        run select_for "${path}"
+        [ "${output}" = '["flink","flink-deploy","flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
+    done
+    run select_for semantic-model/kms-deployer/tests/test_main.py
+    [ "${output}" = '[]' ]
+}
+
 @test "a Flink component or chart change runs only the flink and flink-deploy shards" {
     for path in FlinkSqlGateway/Dockerfile FlinkOperatorWithCoreServices/pom.xml \
                 FlinkSqlServicesOperator/beamsqlstatementsetoperator.py helm/charts/sql-core/values.yaml; do

@@ -99,8 +99,8 @@ def handler_for(stand):
                 return
             refused = [i for i in ids if i not in ok]
             if refused:
-                self._send(207, {'success': ok, 'errors': [{'entityId': i, 'error': {'type': 'X'}}
-                                                          for i in refused]})
+                errors = [{'entityId': i, 'error': {'type': 'X'}} for i in refused]
+                self._send(207, {'success': ok, 'errors': errors})
             elif op == 'create':
                 self._send(201, ok)
             else:

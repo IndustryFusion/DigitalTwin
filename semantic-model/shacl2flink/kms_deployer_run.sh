@@ -109,10 +109,14 @@ while true; do
 done
 
 if [ "$ACTION" = deploy ] && [ "$phase" = Running ]; then
-    kube exec "$pod" -c "$CONTAINER" -- mkdir -p /package/incoming
-    kube cp "$archive" "${NAMESPACE}/${pod}:/package/incoming/package.kms.zip" -c "$CONTAINER"
-    # the marker last: the Job takes the archive only once it is complete
-    kube exec "$pod" -c "$CONTAINER" -- touch /package/incoming/.complete
+    # A Job that ends before (busy, invalid) has said why in its log and exit
+    # code, which follow; kubectl's error would hide them.
+    if ! { kube exec "$pod" -c "$CONTAINER" -- mkdir -p /package/incoming \
+        && kube cp "$archive" "${NAMESPACE}/${pod}:/package/incoming/package.kms.zip" -c "$CONTAINER" \
+        && kube exec "$pod" -c "$CONTAINER" -- touch /package/incoming/.complete; }; then
+        # (the marker last: the Job takes the archive only once it is complete)
+        echo "the Job ended before the package was copied in; its log and exit code follow"
+    fi
 fi
 
 kube logs -f "$pod" -c "$CONTAINER" || true

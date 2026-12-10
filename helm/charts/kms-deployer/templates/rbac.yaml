@@ -1,0 +1,174 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The Job's ServiceAccount and Role (design decision 6): namespaced, the rules
+# enumerated from what the deploy scripts call. No pods/portforward: in the pod
+# Alerta, Flink REST and Fuseki are reached at their service addresses.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kms-deployer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kms-deployer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+  # helm keeps its releases in Secrets; the Flink database user's password
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+  - apiGroups: ["industry-fusion.com"]
+    resources: ["beamsqlstatementsets", "beamsqltables", "beamsqlviews", "flinkpythonudfs"]
+    verbs: ["*"]
+  - apiGroups: ["flink.apache.org"]
+    resources: ["flinksessionjobs"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["kafka.strimzi.io"]
+    resources: ["kafkatopics"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["endpoints", "services"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get"]
+  # the watchdog's run after a resync
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["kms-deployer-validation", "kms-deployer-model"]
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: {{ toJson .Values.kmsDeployer.execPods }}
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kms-deployer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kms-deployer
+subjects:
+  - kind: ServiceAccount
+    name: kms-deployer
+    namespace: {{ .Release.Namespace }}
+---
+# For a GUI backend: start the Job, follow it, read what is deployed. No
+# pods/exec, so such a caller uses the url source.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kms-deployer-caller
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["kms-deployer-job", "shacl-validation-fingerprint", "kms-model-deployment"]
+    verbs: ["get"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["kms-deployer-validation", "kms-deployer-model"]
+    verbs: ["get"]
+{{- if .Values.kmsDeployer.callers }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kms-deployer-caller
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kms-deployer-caller
+subjects:
+{{- range .Values.kmsDeployer.callers }}
+  - kind: ServiceAccount
+    name: {{ .name }}
+    namespace: {{ .namespace | default $.Release.Namespace }}
+{{- end }}
+{{- end }}
+---
+# The one cluster-scoped read: the charts it deploys (shacl, the kafka
+# connector) test with lookup of the Namespace kube-system whether they are
+# rendered against a cluster. Nothing else outside the namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kms-deployer-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["kube-system"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kms-deployer-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kms-deployer-{{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: kms-deployer
+    namespace: {{ .Release.Namespace }}
