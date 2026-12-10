@@ -50,11 +50,11 @@ case "$*" in
         exit 1
         ;;
     *"get pods"*"component=jobmanager"*)
-        [ -n "${MOCK_JM_STARTED_AGO}" ] && date -u -d "-${MOCK_JM_STARTED_AGO} seconds" +%Y-%m-%dT%H:%M:%SZ
+        [ -n "${MOCK_JM_STARTED_AGO}" ] && date -u -d "@$(( RESTARTER_NOW - MOCK_JM_STARTED_AGO ))" +%Y-%m-%dT%H:%M:%SZ
         ;;
     *"get pods"*"creationTimestamp"*)
         [ "${MOCK_CONNECT_CREATED_AGO}" = "ERROR" ] && exit 1
-        [ -n "${MOCK_CONNECT_CREATED_AGO}" ] && date -u -d "-${MOCK_CONNECT_CREATED_AGO} seconds" +%Y-%m-%dT%H:%M:%SZ
+        [ -n "${MOCK_CONNECT_CREATED_AGO}" ] && date -u -d "@$(( RESTARTER_NOW - MOCK_CONNECT_CREATED_AGO ))" +%Y-%m-%dT%H:%M:%SZ
         ;;
     *"get pods"*)
         printf '%s' "${MOCK_PODS}"
@@ -66,7 +66,7 @@ case "$*" in
         printf '{"status":{"connectorStatus":{"connector":{"state":"%s"},"tasks":[{"id":0,"state":"%s"}]}}}' "${connector}" "${task}"
         ;;
     *"get pod "*)
-        date -u -d "-${MOCK_POD_AGE_S} seconds" +%Y-%m-%dT%H:%M:%SZ
+        date -u -d "@$(( RESTARTER_NOW - MOCK_POD_AGE_S ))" +%Y-%m-%dT%H:%M:%SZ
         ;;
     *"delete pod"*)
         echo "DELETE $*" >> "${MOCK_LOG}"
@@ -76,6 +76,12 @@ exit 0
 EOF
     chmod +x "${WORK}/bin/kubectl"
     export PATH="${WORK}/bin:${PATH}"
+    # One clock for the whole test: the restarter takes its "now" from
+    # RESTARTER_NOW, and every time the mocks and helpers fabricate is derived
+    # from it, so a second boundary between two reads cannot shift a result
+    # (gh-1297).
+    RESTARTER_NOW=$(date +%s)
+    export RESTARTER_NOW
     export MOCK_PODS="kafka-connect-connect-0"
     export MOCK_POD_AGE_S=100000
     # without a state ttl: the newest Connect pod is 3000 s old
@@ -146,9 +152,9 @@ start_flink() {
 # job <started s ago> [<state> [<tasks running> <tasks total>]]: the
 # validation job in /jobs/overview, beside another job
 job() {
-    local start=$(( ($(date +%s) - $1) * 1000 ))
+    local start=$(( (RESTARTER_NOW - $1) * 1000 ))
     printf '{"jobs":[{"jid":"0123abcd","name":"iff/core-services","state":"RUNNING","start-time":%d,"tasks":{"running":1,"total":1}},{"jid":"5ca51a5f","name":"iff/shacl-validation","state":"%s","start-time":%d,"tasks":{"running":%d,"total":%d}}]}' \
-        $(( ($(date +%s) - 1) * 1000 )) "${2:-RUNNING}" "${start}" "${3:-4}" "${4:-4}" > "${WORK}/flink/overview.json"
+        $(( (RESTARTER_NOW - 1) * 1000 )) "${2:-RUNNING}" "${start}" "${3:-4}" "${4:-4}" > "${WORK}/flink/overview.json"
 }
 
 @test "threshold is ttl/2 minus the safety net (ttl 600 -> 240s)" {
@@ -256,7 +262,7 @@ job() {
 @test "without a state ttl a failover without a checkpoint restarts kafka-connect" {
     start_flink
     job 5000
-    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( $(date +%s) - 300 )) > "${WORK}/flink/exceptions.json"
+    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( RESTARTER_NOW - 300 )) > "${WORK}/flink/exceptions.json"
     MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
     [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f failed over without a checkpoint"* ]]
     grep -q "DELETE" "${MOCK_LOG}"
@@ -265,8 +271,8 @@ job() {
 @test "without a state ttl a failover restored from a checkpoint restarts nothing" {
     start_flink
     job 5000
-    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( $(date +%s) - 300 )) > "${WORK}/flink/exceptions.json"
-    printf '{"counts":{"completed":3,"restored":1},"latest":{"restored":{"restore_timestamp":%d000}}}' $(( $(date +%s) - 290 )) > "${WORK}/flink/checkpoints.json"
+    printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( RESTARTER_NOW - 300 )) > "${WORK}/flink/exceptions.json"
+    printf '{"counts":{"completed":3,"restored":1},"latest":{"restored":{"restore_timestamp":%d000}}}' $(( RESTARTER_NOW - 290 )) > "${WORK}/flink/checkpoints.json"
     MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
     [[ "${output}" == *"nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
@@ -327,4 +333,45 @@ job() {
     [[ "${output}" == *"Nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
     run ! grep -q "kafkaconnectors" "${MOCK_LOG}"
+}
+
+# clock_moves_on: from now on, every read of the current time is one second
+# later than the read before, as if a second boundary fell between any two
+# reads (gh-1297). Converting a given time (date -d @<epoch>, a timestamp)
+# is unchanged.
+clock_moves_on() {
+    cat > "${WORK}/bin/date" <<'SHIM'
+#!/bin/bash
+calls=$(cat "${WORK}/date.calls" 2>/dev/null || echo 0)
+args=("$@")
+for i in "${!args[@]}"; do
+    if [ "${args[$i]}" = "-d" ]; then
+        if [[ "${args[$((i + 1))]}" =~ ^-([0-9]+)\ seconds$ ]]; then
+            echo $(( calls + 1 )) > "${WORK}/date.calls"
+            args[$((i + 1))]="@$(( $(/usr/bin/date +%s) + calls - BASH_REMATCH[1] ))"
+        fi
+        exec /usr/bin/date "${args[@]}"
+    fi
+done
+echo $(( calls + 1 )) > "${WORK}/date.calls"
+exec /usr/bin/date -d "@$(( $(/usr/bin/date +%s) + calls ))" "$@"
+SHIM
+    chmod +x "${WORK}/bin/date"
+}
+
+@test "a second boundary between the reads of the clock does not change how long after the Connect pod the job started" {
+    clock_moves_on
+    start_flink
+    job 600
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f started 2400s after the newest kafka-connect pod was created"* ]]
+}
+
+@test "the clock that moves on does move on between two reads" {
+    clock_moves_on
+    first=$(date +%s)
+    second=$(date +%s)
+    [ "${second}" -gt "${first}" ]
+    [ "$(date -u -d "@0" +%s)" -eq 0 ]
 }
