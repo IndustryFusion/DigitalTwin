@@ -65,6 +65,14 @@ POLL=${VALIDATION_POLL:-5}
 # shellcheck disable=SC2034
 KUBECTL_TIMEOUT=${VALIDATION_KUBECTL_TIMEOUT:-120}
 POSTGRES_FILES="rdf.postgres ngsild.postgres shacl-constraints.postgres"
+# Set by the KMS deployer (openspec gh-1328-kms-deployer): the package, kept
+# beside the fingerprint; a dry run that only says what it would do; where its
+# decision goes.
+PACKAGE_NAME=${KMS_DEPLOYER_PACKAGE_NAME:-}
+PACKAGE_VERSION=${KMS_DEPLOYER_PACKAGE_VERSION:-}
+PACKAGE_DIGEST=${KMS_DEPLOYER_PACKAGE_DIGEST:-}
+DRY_RUN=${DRY_RUN:-false}
+RESULT_FILE=${KMS_DEPLOYER_VALIDATION_RESULT:-}
 
 WORK=$(mktemp -d)
 # shellcheck disable=SC1091
@@ -89,6 +97,24 @@ fingerprint() {
     sha256sum "${WORK}/render" | cut -d' ' -f1
 }
 
+# keep_fingerprint <job>: the fingerprint for that job, with the package it
+# came from (gh-1328: what is deployed can be read without a Job)
+keep_fingerprint() {
+    local literals=(--from-literal=fingerprint="$NEW" --from-literal=job="$1")
+    [ -z "$PACKAGE_NAME" ] || literals+=(--from-literal=package.name="$PACKAGE_NAME")
+    [ -z "$PACKAGE_VERSION" ] || literals+=(--from-literal=package.version="$PACKAGE_VERSION")
+    [ -z "$PACKAGE_DIGEST" ] || literals+=(--from-literal=package.digest="$PACKAGE_DIGEST")
+    kube create configmap "$FINGERPRINT_CONFIGMAP" "${literals[@]}" \
+        --dry-run=client -o yaml | kube apply -f - >/dev/null \
+        || fail "the fingerprint can't be written to the ConfigMap ${FINGERPRINT_CONFIGMAP}"
+}
+
+# report <decision> <job>: for the KMS deployer's result
+report() {
+    [ -n "$RESULT_FILE" ] || return 0
+    jq -n --arg d "$1" --arg j "$2" --arg f "$NEW" '{decision: $d, job: $j, fingerprint: $f}' > "$RESULT_FILE"
+}
+
 NEW=$(fingerprint)
 kept=$(kube get configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found -o json) \
     || fail "the ConfigMap ${FINGERPRINT_CONFIGMAP} can't be read"
@@ -106,10 +132,18 @@ echo "fingerprint of the validation to deploy: ${NEW}"
 echo "kept: ${KEPT:-none}${KEPT_JOB:+ for the job ${KEPT_JOB}}; running: ${running:-no job with all its tasks}"
 
 if [ -n "$KEPT" ] && [ "$KEPT" = "$NEW" ] && [ -n "$running" ] && [ "$KEPT_JOB" = "$running" ]; then
+    if [ "$DRY_RUN" = true ]; then
+        echo "dry run: unchanged, the job ${running} would keep running; nothing is changed"
+        report unchanged "$running"
+        exit 0
+    fi
     echo "unchanged: the job ${running} keeps running, no table is written"
     (cd "$HELM_TOP" && "$HELMFILE" -f helmfile-shacl.yaml apply) || fail "the shacl release can't be applied"
     "$MAKE" fuseki-deploy-kms || fail "the Fuseki graphs can't be deployed"
     "$MAKE" restart-connect || fail "Kafka Connect not restarted"
+    # the same validation, perhaps under another package name or version
+    keep_fingerprint "$running"
+    report unchanged "$running"
     exit 0
 fi
 
@@ -122,6 +156,11 @@ elif [ -z "$running" ]; then
 else
     echo "replace: the kept fingerprint belongs to the job ${KEPT_JOB}, not to the running ${running}"
 fi
+if [ "$DRY_RUN" = true ]; then
+    echo "dry run: replace, the validation would be replaced through the resync; nothing is changed"
+    report replace "$running"
+    exit 0
+fi
 # None is left that a failed or interrupted replacement could be taken for.
 kube delete configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found >/dev/null \
     || fail "the ConfigMap ${FINGERPRINT_CONFIGMAP} can't be deleted"
@@ -131,7 +170,6 @@ NAMESPACE=$NAMESPACE REPLACE=package RESYNC_INSTALL="${MAKE} deploy-install" "${
 job=$(kube get beamsqlstatementset "$STATEMENTSET" -o jsonpath='{.status.job_id}') \
     || fail "the statementset ${STATEMENTSET} can't be read"
 [ -n "$job" ] || fail "the statementset ${STATEMENTSET} reports no job"
-kube create configmap "$FINGERPRINT_CONFIGMAP" --from-literal=fingerprint="$NEW" --from-literal=job="$job" \
-    --dry-run=client -o yaml | kube apply -f - >/dev/null \
-    || fail "the fingerprint can't be written to the ConfigMap ${FINGERPRINT_CONFIGMAP}"
+keep_fingerprint "$job"
+report replace "$job"
 echo "the validation is replaced: the job ${job} runs the new package; its fingerprint is kept"

@@ -35,26 +35,41 @@ REALM=${3:?realm}
 GRAPH_BASE=${4:?graph base}
 SERVICE=${FUSEKI_SERVICE:-svc/fuseki}
 REMOTE_PORT=${FUSEKI_PORT:-3030}
+# In a pod of the cluster (the KMS deployer Job) the service is reached at its
+# address, which needs no port-forward right; elsewhere through a port-forward.
+SERVICE_ACCESS=${SERVICE_ACCESS:-$([ -n "${KUBERNETES_SERVICE_HOST:-}" ] && echo direct || echo forward)}
 
-# A free local port, so parallel deploys don't collide.
-LOCAL_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+case "$SERVICE_ACCESS" in
+    direct)
+        BASE="http://${SERVICE#svc/}.${NAMESPACE}.svc:${REMOTE_PORT}"
+        curl -s -o /dev/null "$BASE/\$/ping" || { echo "ERROR: Fuseki did not answer at $BASE" >&2; exit 1; }
+        ;;
+    forward)
+        # A free local port, so parallel deploys don't collide.
+        LOCAL_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 
-kubectl -n "$NAMESPACE" port-forward "$SERVICE" "$LOCAL_PORT:$REMOTE_PORT" >/dev/null 2>&1 &
-FORWARD=$!
-trap 'kill $FORWARD 2>/dev/null || true' EXIT
+        kubectl -n "$NAMESPACE" port-forward "$SERVICE" "$LOCAL_PORT:$REMOTE_PORT" >/dev/null 2>&1 &
+        FORWARD=$!
+        trap 'kill $FORWARD 2>/dev/null || true' EXIT
 
-BASE="http://127.0.0.1:$LOCAL_PORT"
-for _ in $(seq 1 30); do
-    if curl -s -o /dev/null "$BASE/\$/ping"; then
-        break
-    fi
-    if ! kill -0 "$FORWARD" 2>/dev/null; then
-        echo "ERROR: port-forward to $SERVICE in $NAMESPACE failed" >&2
-        exit 1
-    fi
-    sleep 1
-done
-curl -s -o /dev/null "$BASE/\$/ping" || { echo "ERROR: Fuseki did not answer through the port-forward" >&2; exit 1; }
+        BASE="http://127.0.0.1:$LOCAL_PORT"
+        for _ in $(seq 1 30); do
+            if curl -s -o /dev/null "$BASE/\$/ping"; then
+                break
+            fi
+            if ! kill -0 "$FORWARD" 2>/dev/null; then
+                echo "ERROR: port-forward to $SERVICE in $NAMESPACE failed" >&2
+                exit 1
+            fi
+            sleep 1
+        done
+        curl -s -o /dev/null "$BASE/\$/ping" || { echo "ERROR: Fuseki did not answer through the port-forward" >&2; exit 1; }
+        ;;
+    *)
+        echo "SERVICE_ACCESS must be direct or forward, not '$SERVICE_ACCESS'" >&2
+        exit 2
+        ;;
+esac
 
 GSP="$BASE/$REALM/data"
 

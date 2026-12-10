@@ -375,9 +375,9 @@ EOF
     [[ "${output}" == *"Cannot read the manifest of release shacl"* ]]
 }
 
-@test "make flink-undeploy checks the shacl release before destroying it" {
+@test "make validation-undeploy (the Job's flink-undeploy) checks the shacl release before destroying it" {
     makefile="${BATS_TEST_DIRNAME}/../../semantic-model/shacl2flink/Makefile"
-    recipe=$(awk '/^flink-undeploy:/ {grab = 1; next} grab && /^[^\t#]/ {exit} grab' "${makefile}")
+    recipe=$(awk '/^validation-undeploy:/ {grab = 1; next} grab && /^[^\t#]/ {exit} grab' "${makefile}")
     echo "${recipe}"
     # shellcheck disable=SC2016 # the Makefile's own $(NAMESPACE)
     check=$(grep -nF 'check-release-keeps-topics.sh $(NAMESPACE) shacl iff.ngsild.entities' <<<"${recipe}" | cut -d: -f1)

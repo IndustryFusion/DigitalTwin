@@ -55,16 +55,18 @@ case "${args}" in
         [ ! -e "${STATE}/fp" ] || jq -n --arg f "$(cat "${STATE}/fp")" --arg j "$(cat "${STATE}/fp_job")" \
             '{data: {fingerprint: $f, job: $j}}' ;;
     "delete configmap shacl-validation-fingerprint --ignore-not-found")
-        rm -f "${STATE}/fp" "${STATE}/fp_job" ;;
+        rm -f "${STATE}/fp" "${STATE}/fp_job" "${STATE}/fp.yaml" ;;
     "create configmap shacl-validation-fingerprint --from-literal=fingerprint="*)
-        f=${args#*fingerprint=}; f=${f%% *}
-        j=${args#*job=}; j=${j%% *}
-        printf 'data:\n  fingerprint: %s\n  job: %s\n' "$f" "$j" ;;
+        printf 'data:\n'
+        for a in "$@"; do
+            case "$a" in --from-literal=*) kv=${a#--from-literal=}; printf '  %s: %s\n' "${kv%%=*}" "${kv#*=}" ;; esac
+        done ;;
     "apply -f -")
         [ -z "${STUB_APPLY_FAIL:-}" ] || exit 1
         y=$(cat)
-        awk '/fingerprint:/ { print $2 }' <<<"$y" > "${STATE}/fp"
-        awk '/job:/ { print $2 }' <<<"$y" > "${STATE}/fp_job" ;;
+        echo "$y" > "${STATE}/fp.yaml"
+        awk '$1 == "fingerprint:" { print $2 }' <<<"$y" > "${STATE}/fp"
+        awk '$1 == "job:" { print $2 }' <<<"$y" > "${STATE}/fp_job" ;;
     "get beamsqlstatementset shacl-validation --ignore-not-found -o name")
         [ ! -e "${STATE}/ss_job" ] || echo "beamsqlstatementset.industry-fusion.com/shacl-validation" ;;
     "get beamsqlstatementset shacl-validation -o jsonpath={.status.state} {.status.job_id}")
@@ -306,9 +308,99 @@ rule_of() {  # rule_of <target>: its rule line and recipe
     [[ "${output}" != *"helmfile-shacl.yaml apply"* ]]
 }
 
-@test "flink-deploy decides with deploy_validation.sh, and flink-undeploy deletes the fingerprint" {
-    run rule_of flink-deploy
+@test "validation-deploy decides with deploy_validation.sh, and validation-undeploy deletes the fingerprint" {
+    run rule_of validation-deploy
     [[ "${output}" == *"./deploy_validation.sh"* ]]
-    run rule_of flink-undeploy
+    run rule_of validation-undeploy
     [[ "${output}" == *"delete configmap shacl-validation-fingerprint"* ]]
+}
+
+@test "flink-deploy and flink-undeploy run the KMS deployer Job (gh-1328)" {
+    run rule_of flink-deploy
+    [[ "${output}" == *"./kms_deployer_run.sh validation deploy"* ]]
+    [[ "${output}" != *"deploy_validation.sh"* ]]
+    run rule_of flink-undeploy
+    [[ "${output}" == *"./kms_deployer_run.sh validation undeploy"* ]]
+    [[ "${output}" != *"helmfile"* ]]
+}
+
+@test "flink-deploy hands the e2e files and the build settings to the Job" {
+    cd "${SRC}"
+    run "$(PATH=/usr/local/bin:/usr/bin:/bin command -v make)" -n flink-deploy SHACL=/e/shacl.ttl KNOWLEDGE=/e/knowledge.ttl MODEL=/e/model-instance.jsonld SHARED_JOINS=true
+    echo "${output}"
+    [[ "${output}" == *"SHACL_FILE=/e/shacl.ttl"* ]]
+    [[ "${output}" == *"KNOWLEDGE_FILE=/e/knowledge.ttl"* ]]
+    [[ "${output}" == *"MODEL_FILE=/e/model-instance.jsonld"* ]]
+    [[ "${output}" == *"SHARED_JOINS=true"* ]]
+    run "$(PATH=/usr/local/bin:/usr/bin:/bin command -v make)" -n flink-deploy KMS=../kms/example
+    [[ "${output}" != *"SHACL_FILE="* ]]
+    [[ "${output}" == *"validation deploy ../kms/example"* ]]
+}
+
+# ---------------------------------------------------------------- the KMS deployer (openspec gh-1328-kms-deployer)
+
+package_env() {
+    export KMS_DEPLOYER_PACKAGE_NAME=example KMS_DEPLOYER_PACKAGE_VERSION=1.2.0 \
+        KMS_DEPLOYER_PACKAGE_DIGEST=sha256:abc KMS_DEPLOYER_VALIDATION_RESULT="${WORK}/result.json"
+}
+
+@test "after a completed deploy the fingerprint names the package" {
+    package_env
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qx '  package.name: example' "${STATE}/fp.yaml"
+    grep -qx '  package.version: 1.2.0' "${STATE}/fp.yaml"
+    grep -qx '  package.digest: sha256:abc' "${STATE}/fp.yaml"
+    [ "$(jq -r .decision "${WORK}/result.json")" = replace ]
+    [ "$(jq -r .job "${WORK}/result.json")" = ss-new ]
+    [ "$(jq -r .fingerprint "${WORK}/result.json")" = "$(cat "${STATE}/fp")" ]
+}
+
+@test "after a failed deploy neither the fingerprint nor the new package is kept" {
+    package_env
+    keep_current
+    echo "INSERT shacl-constraints 2" > "${WORK}/sf/output/shacl-constraints.postgres"
+    export STUB_RESYNC_FAIL=1
+    deploy
+    [ "$status" -ne 0 ]
+    [ ! -e "${STATE}/fp.yaml" ]
+}
+
+@test "unchanged: the kept fingerprint names the package deployed again" {
+    keep_current
+    package_env
+    deploy
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"unchanged:"* ]]
+    grep -qx '  package.digest: sha256:abc' "${STATE}/fp.yaml"
+    [ "$(cat "${STATE}/fp_job")" = ss-0 ]
+    [ "$(jq -r .decision "${WORK}/result.json")" = unchanged ]
+    [ "$(jq -r .job "${WORK}/result.json")" = ss-0 ]
+}
+
+@test "a dry run over the same package says unchanged and changes nothing" {
+    keep_current
+    package_env
+    export DRY_RUN=true
+    deploy
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"dry run: unchanged"* ]]
+    [ "$(jq -r .decision "${WORK}/result.json")" = unchanged ]
+    [ "$(calls "helmfile -f helmfile-shacl.yaml apply")" -eq 0 ]
+    [ "$(calls "make ")" -eq 0 ]
+    [ "$(calls "apply -f -")" -eq 0 ]
+}
+
+@test "a dry run over another package says replace and changes nothing" {
+    keep_current
+    package_env
+    echo "INSERT shacl-constraints 2" > "${WORK}/sf/output/shacl-constraints.postgres"
+    export DRY_RUN=true
+    deploy
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"dry run: replace"* ]]
+    [ "$(jq -r .decision "${WORK}/result.json")" = replace ]
+    [ "$(calls "delete configmap")" -eq 0 ]
+    [ "$(calls "resync")" -eq 0 ]
+    [ -e "${STATE}/fp" ]
 }

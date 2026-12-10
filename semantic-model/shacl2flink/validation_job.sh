@@ -90,8 +90,19 @@ forward() {  # forward <name> <service> <remote port> <probe path>
     done
 }
 
-base_url() {  # base_url <name>: the local URL of a live port-forward, started when needed
+# In a pod of the cluster (the KMS deployer Job) a service is reached at its
+# address, which needs no port-forward right; elsewhere through a port-forward.
+SERVICE_ACCESS=${SERVICE_ACCESS:-$([ -n "${KUBERNETES_SERVICE_HOST:-}" ] && echo direct || echo forward)}
+
+base_url() {  # base_url <name>: the service's URL, or the local URL of a live port-forward, started when needed
     local pid="" port=""
+    if [ "$SERVICE_ACCESS" = direct ]; then
+        case "$1" in
+            alerta) echo "http://${ALERTA_SERVICE#svc/}.${NAMESPACE}.svc:${ALERTA_PORT}" ;;
+            flink) echo "http://${FLINK_SERVICE#svc/}.${NAMESPACE}.svc:${FLINK_PORT}" ;;
+        esac
+        return 0
+    fi
     if [ -f "${WORK}/forward.${1}" ]; then read -r pid port < "${WORK}/forward.${1}"; fi
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
         case "$1" in

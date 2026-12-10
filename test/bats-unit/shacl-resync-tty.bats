@@ -92,6 +92,12 @@ EOF
             grep -q '^kafka_feed() {' "${SHACL2FLINK}/shacl_resync.sh"
             continue
         fi
+        # inside kafka_delete_records, whose every caller pipes into it
+        # shellcheck disable=SC2016 # the script's text, literally
+        if [[ "${line}" == *'kube exec -i "$KAFKA_POD" -- sh -c "cat > /tmp/shacl-resync-offsets.json'* ]]; then
+            grep -q '^kafka_delete_records() {' "${SHACL2FLINK}/shacl_resync.sh"
+            continue
+        fi
         [[ "${line}" =~ \|[[:space:]]*kube[[:space:]]+exec[[:space:]]+-i ]] || { echo "not fed: ${line}"; false; }
     done <<< "${output}"
     # every call of kafka_feed has a pipe into it
@@ -99,6 +105,12 @@ EOF
     while IFS= read -r line; do
         [[ "${line}" == *'kafka_feed() {'* ]] && continue
         [[ "${line}" =~ \|[[:space:]]*kafka_feed ]] || { echo "kafka_feed without a pipe: ${line}"; false; }
+    done <<< "${output}"
+    run grep -n 'kafka_delete_records' "${SHACL2FLINK}/shacl_resync.sh"
+    while IFS= read -r line; do
+        [[ "${line}" == *'kafka_delete_records() {'* ]] && continue
+        [[ "${line}" == *'#'*'kafka_delete_records'* ]] && continue
+        [[ "${line}" =~ \|[[:space:]]*kafka_delete_records ]] || { echo "kafka_delete_records without a pipe: ${line}"; false; }
     done <<< "${output}"
 }
 

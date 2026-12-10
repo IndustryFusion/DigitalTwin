@@ -71,6 +71,14 @@
 #                              runs again (~/.local/state/shacl-resync)
 #   RESYNC_FORCE               true: start although another resync is marked
 #                              as running
+#   KAFKA_MODE                 where the Kafka clients run (#1325): direct runs
+#                              them here against KAFKA_BOOTSTRAP, exec inside the
+#                              broker pod, auto (default) direct when the
+#                              clients are installed (KAFKA_BIN) and the
+#                              bootstrap service answers, else exec
+#   KAFKA_BOOTSTRAP            my-cluster-kafka-bootstrap:9092
+#   KAFKA_BIN                  ${KAFKA_HOME:-/opt/kafka}/bin
+#   KAFKA_HEAP_OPTS            -Xmx384M for a client run here
 
 set -euo pipefail
 # The work directory holds Alerta's key, the state directory the stopped
@@ -104,6 +112,10 @@ CORE_SERVICES=${CORE_SERVICES:-core-services-job}
 CORE_SERVICES_NAME=${CORE_SERVICES_NAME:-Core Services}
 CONNECTORS=${CONNECTORS:-entity-table-connector rdf-table-connector}
 KAFKA_POD=${KAFKA_POD:-my-cluster-nodes-0}
+KAFKA_MODE=${KAFKA_MODE:-auto}
+KAFKA_BOOTSTRAP=${KAFKA_BOOTSTRAP:-my-cluster-kafka-bootstrap:9092}
+KAFKA_BIN=${KAFKA_BIN:-${KAFKA_HOME:-/opt/kafka}/bin}
+KAFKA_CLIENT_HEAP=${KAFKA_HEAP_OPTS:--Xmx384M}
 # The topics the validation job writes and reads back (helm/values.yaml.gotmpl,
 # kafkaBridge.flink.*Topic).
 JOB_TOPICS=${JOB_TOPICS:-iff.ngsild.flink.constraint_table iff.ngsild.flink.constraint_combination_table iff.ngsild.flink.constraint_trigger_table}
@@ -167,6 +179,37 @@ EOF
         echo "resync refused before step 1: REPLACE must be none, fresh, package or checkpoint, not '${REPLACE}'. Nothing has been changed." >&2
         exit 2 ;;
 esac
+
+# Where the Kafka clients run (#1325). Inside the broker their memory counts
+# against the broker's limit: a large knowledge switch's tombstones OOM-killed
+# it at 800Mi. So they run here whenever they can, and in the broker only as
+# the fallback of a machine without them.
+kafka_reachable() {
+    [ -x "${KAFKA_BIN}/kafka-broker-api-versions.sh" ] \
+        && KAFKA_HEAP_OPTS="${KAFKA_CLIENT_HEAP}" timeout 60 \
+            "${KAFKA_BIN}/kafka-broker-api-versions.sh" --bootstrap-server "${KAFKA_BOOTSTRAP}" \
+            </dev/null >/dev/null 2>&1
+}
+case "$KAFKA_MODE" in
+    auto)
+        if kafka_reachable; then KAFKA_RUN=direct; else KAFKA_RUN="exec"; fi ;;
+    direct)
+        if ! kafka_reachable; then
+            echo "resync refused before step 1: KAFKA_MODE=direct, but no Kafka client in ${KAFKA_BIN} reaches ${KAFKA_BOOTSTRAP}. Nothing has been changed." >&2
+            exit 2
+        fi
+        KAFKA_RUN=direct ;;
+    exec)
+        KAFKA_RUN="exec" ;;
+    *)
+        echo "resync refused before step 1: KAFKA_MODE must be auto, direct or exec, not '${KAFKA_MODE}'. Nothing has been changed." >&2
+        exit 2 ;;
+esac
+if [ "$KAFKA_RUN" = direct ]; then
+    echo "Kafka clients: run here against ${KAFKA_BOOTSTRAP}"
+else
+    echo "Kafka clients: run inside the broker pod ${KAFKA_POD}"
+fi
 
 WORK=$(mktemp -d)
 RESYNC_BASE="${WORK}/base.core"
@@ -237,9 +280,17 @@ fmt() {
     date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# The Kafka tools run in the broker pod with a small heap, one at a time, as
-# tools/ttl_test.py runs them. Standard input goes to the tool.
+# The Kafka tools, one at a time: here against the bootstrap service
+# (KAFKA_RUN=direct), or in the broker pod with a small heap, as
+# tools/ttl_test.py runs them. The arguments are one string, read by sh as in
+# the pod, so that quoted separators mean the same both ways. Standard input
+# goes to the tool.
 kafka_tool() {  # kafka_tool <tool> <arguments>: a tool that reads no input
+    if [ "${KAFKA_RUN:-exec}" = direct ]; then
+        KAFKA_HEAP_OPTS="${KAFKA_CLIENT_HEAP}" timeout "$KUBECTL_TIMEOUT" \
+            sh -c "\"${KAFKA_BIN}/$1\" --bootstrap-server ${KAFKA_BOOTSTRAP} $2" </dev/null
+        return
+    fi
     # No -i, and no stdin at all. With -i, kubectl got the resync's own stdin,
     # a terminal when run by hand; timeout runs it in a background process
     # group, so the kernel stopped it with SIGTTIN and the resync hung (#1195).
@@ -247,7 +298,22 @@ kafka_tool() {  # kafka_tool <tool> <arguments>: a tool that reads no input
 }
 
 kafka_feed() {  # <input> | kafka_feed <tool> <arguments>: a tool that reads the piped input
+    if [ "${KAFKA_RUN:-exec}" = direct ]; then
+        KAFKA_HEAP_OPTS="${KAFKA_CLIENT_HEAP}" timeout "$KUBECTL_TIMEOUT" \
+            sh -c "\"${KAFKA_BIN}/$1\" --bootstrap-server ${KAFKA_BOOTSTRAP} $2"
+        return
+    fi
     kube exec -i "$KAFKA_POD" -- sh -c "KAFKA_HEAP_OPTS='-Xmx192M' bin/$1 --bootstrap-server localhost:9092 $2"
+}
+
+kafka_delete_records() {  # <offsets json> | kafka_delete_records
+    if [ "${KAFKA_RUN:-exec}" = direct ]; then
+        cat > "${WORK}/offsets.json"
+        kafka_tool kafka-delete-records.sh "--offset-json-file ${WORK}/offsets.json"
+        return
+    fi
+    # The file goes to the pod through standard input; the tool reads it there.
+    kube exec -i "$KAFKA_POD" -- sh -c "cat > /tmp/shacl-resync-offsets.json && KAFKA_HEAP_OPTS='-Xmx192M' bin/kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file /tmp/shacl-resync-offsets.json; rc=\$?; rm -f /tmp/shacl-resync-offsets.json; exit \$rc"
 }
 
 # offsets <topic> <time>: "<partition> <offset>" per partition, -1 the end,
@@ -424,9 +490,7 @@ empty_topic() {  # empty_topic <topic>
     json=$(awk -v t="$1" '$2 > 0 { printf "%s{\"topic\":\"%s\",\"partition\":%d,\"offset\":%d}", (n++ ? "," : ""), t, $1, $2 }' \
         "${WORK}/ends")
     if [ -n "$json" ]; then
-        # The file goes to the pod through standard input; the tool reads it there.
-        printf '{"version":1,"partitions":[%s]}' "$json" \
-            | kube exec -i "$KAFKA_POD" -- sh -c "cat > /tmp/shacl-resync-offsets.json && KAFKA_HEAP_OPTS='-Xmx192M' bin/kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file /tmp/shacl-resync-offsets.json; rc=\$?; rm -f /tmp/shacl-resync-offsets.json; exit \$rc" >/dev/null \
+        printf '{"version":1,"partitions":[%s]}' "$json" | kafka_delete_records >/dev/null \
             || fail "the records of $1 can't be deleted"
     fi
     wait_until 60 "$1 emptied" topic_emptied "$1" "${WORK}/ends"

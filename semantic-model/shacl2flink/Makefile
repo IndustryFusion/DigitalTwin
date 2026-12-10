@@ -236,11 +236,25 @@ enable-strimzi:
 # running job writes nothing and keeps the job; anything else replaces the
 # validation through `make shacl-resync REPLACE=package`, with deploy-install
 # as its install. See deploy_validation.sh.
-flink-deploy: clean
+# The deploy of the validation, as the KMS deployer Job runs it in the cluster
+# (openspec gh-1328-kms-deployer).
+validation-deploy: clean
 	@echo deploy helm package
 	make helm
 	NAMESPACE=$(NAMESPACE) ./deploy_validation.sh
 	make test-flink-is-deployed
+
+# flink-deploy and flink-undeploy run the KMS deployer Job, the one deploy path
+# (kms_deployer_run.sh): the package packed, or the loose SHACL, KNOWLEDGE and
+# MODEL the e2e targets give, with the build settings; the Job's log and exit
+# code. The Job runs validation-deploy or validation-undeploy.
+KMS_DEPLOYER_FILES = $(if $(filter command line,$(origin SHACL)),SHACL_FILE=$(abspath $(SHACL)) KNOWLEDGE_FILE=$(abspath $(KNOWLEDGE)) MODEL_FILE=$(abspath $(MODEL)))
+KMS_DEPLOYER_SETTINGS = NAMESPACE=$(NAMESPACE) SPARQL_ENGINE=$(SPARQL_ENGINE) CHECKPOINT=$(CHECKPOINT) \
+	NOROCKSDB=$(NOROCKSDB) SHARED_JOINS=$(SHARED_JOINS) AGGREGATE_HORIZON=$(AGGREGATE_HORIZON) \
+	AGGREGATE_VERSIONS=$(AGGREGATE_VERSIONS)
+
+flink-deploy:
+	$(KMS_DEPLOYER_SETTINGS) $(KMS_DEPLOYER_FILES) ./kms_deployer_run.sh validation deploy $(KMS)
 
 # The install of a new package, run by the resync while no validation job
 # reads the tables: the tables, then the release. The KafkaTopic resources are
@@ -287,6 +301,9 @@ shacl-resync:
 
 
 flink-undeploy:
+	NAMESPACE=$(NAMESPACE) ./kms_deployer_run.sh validation undeploy
+
+validation-undeploy:
 	@echo undeploy helm package
 	# A validation deployed before #1038 declares the platform's entity topic
 	# without keep, and destroying it would delete the topic: refuse instead.
@@ -348,8 +365,10 @@ test-full-flink-deployment:
 # With SPARQL_ENGINE=ladder (alpha) test-flink-e2e deploys the same KMS
 # without the shapes the ladder refuses; the suites skip what those raise, and
 # test-shacl-flink-ladder checks that the job runs the ladder, joined as often
-# as the build says.
-E2E_KMS = $(if $(filter ladder,$(SPARQL_ENGINE)),$(CURDIR)/e2e-kms-ladder,$(CURDIR)/tests/e2e-kms)
+# as the build says. The deployer's Job builds in its own pod, so the same
+# package is built here too, with the same settings (a build is
+# reproducible), for the counts those two suites compare the job with.
+E2E_KMS =$(if $(filter ladder,$(SPARQL_ENGINE)),$(CURDIR)/e2e-kms-ladder,$(CURDIR)/tests/e2e-kms)
 E2E_KMS_VARS = SHACL=$(E2E_KMS)/shacl.ttl KNOWLEDGE=$(E2E_KMS)/knowledge.ttl MODEL=$(E2E_KMS)/model-instance.jsonld
 
 test-flink-e2e: export SPARQL_ENGINE := $(SPARQL_ENGINE)
@@ -360,6 +379,7 @@ ifeq ($(SPARQL_ENGINE),ladder)
 endif
 	$(MAKE) flink-deploy $(E2E_KMS_VARS); rc=$$?; \
 		if [ $$rc -eq 0 ]; then \
+			$(MAKE) build $(E2E_KMS_VARS) || rc=1; \
 			ln -fs ../../../../test/bats/lib tests/bats/lib || echo 'Bats framework not installed'; \
 			( cd tests/bats && bats test-shacl-flink-ladder test-shacl-flink-shared-joins test-shacl-flink-e2e test-shacl-flink-scorpio-e2e \
 				test-shacl-flink-unitcode test-shacl-flink-resync ) || rc=1; \
@@ -465,4 +485,4 @@ fuseki-undeploy-kms:
 clean:
 	@rm -rf $(OUTPUTDIR) merged-kms
 
-.PHONY: clean restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: clean flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

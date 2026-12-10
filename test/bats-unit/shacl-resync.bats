@@ -39,7 +39,9 @@ setup() {
 #!/bin/bash
 args="$*"
 args=${args#-n iff }
-echo "kubectl ${args}" >> "${CALLS}"
+# the local Kafka clients of KAFKA_MODE=direct reuse the broker's tool stubs
+# below without being logged as an exec into the broker
+[ -n "${STUB_DIRECT:-}" ] || echo "kubectl ${args}" >> "${CALLS}"
 echo "$(date +%s.%N) kubectl ${args}" >> "${STATE}/times.log"
 count() { local n; n=$(( $(cat "${STATE}/count.$1" 2>/dev/null || echo 0) + 1 )); echo "$n" > "${STATE}/count.$1"; echo "$n"; }
 stamp() { date -u -d "@$1" '+%Y-%m-%d %H:%M:%S'; }
@@ -1477,4 +1479,122 @@ EOF
     run bash "${SCRIPT}"
     short=$(grep -o '"resync_deadline":"[0-9]*"' "${STATE}/marks.log" | head -1 | grep -o '[0-9]*')
     [ $(( deadline - short )) -ge 4990 ]
+}
+
+# ---------------------------------------------------------------- where the Kafka clients run (#1325)
+
+# direct_clients: Kafka's command-line clients installed here (KAFKA_BIN),
+# reaching the bootstrap service. They log "direct <tool> <args>" and answer
+# like the tools in the broker pod, which the kubectl stub plays.
+direct_clients() {
+    mkdir -p "${WORK}/kafka/bin"
+    cat > "${WORK}/kafka/bin/tool" <<'EOF'
+#!/bin/bash
+tool=$(basename "$0")
+echo "direct ${tool} $*" >> "${CALLS}"
+echo "${KAFKA_HEAP_OPTS:-}" > "${STATE}/direct_heap"
+if [ "${tool}" = kafka-broker-api-versions.sh ]; then
+    [ -z "${STUB_BOOTSTRAP_DOWN:-}" ] || exit 1
+    exit 0
+fi
+if [ "$1" != --bootstrap-server ] || [ "$2" != "${STUB_EXPECT_BOOTSTRAP:-my-cluster-kafka-bootstrap:9092}" ]; then
+    echo "wrong bootstrap: $1 $2" >&2
+    exit 9
+fi
+shift 2
+if [ "${tool}" = kafka-delete-records.sh ]; then
+    file=$(sed -n 's/.*--offset-json-file \([^ ]*\).*/\1/p' <<<"$*")
+    STUB_DIRECT=1 exec kubectl -n iff exec -i my-cluster-nodes-0 -- sh -c "bin/${tool} --offset-json-file x" < "${file}"
+fi
+STUB_DIRECT=1 exec kubectl -n iff exec -i my-cluster-nodes-0 -- sh -c "bin/${tool} $*"
+EOF
+    chmod +x "${WORK}/kafka/bin/tool"
+    local t
+    for t in kafka-broker-api-versions.sh kafka-get-offsets.sh kafka-topics.sh kafka-delete-records.sh \
+        kafka-consumer-groups.sh kafka-console-consumer.sh kafka-console-producer.sh; do
+        ln -s tool "${WORK}/kafka/bin/${t}"
+    done
+    export KAFKA_BIN="${WORK}/kafka/bin"
+}
+
+tombstone_case() {
+    package_install
+    printf '%s\n' '{"subject" : "s1", "predicate" : "p", "index" : 0}' > "${STATE}/rdf.table"
+    printf '%s\t%s\n' '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' \
+        '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' > "${STATE}/rdf.topic"
+    rdf_offsets
+}
+
+@test "direct clients: a new package's tombstones, the deletions and the marker are written from here, nothing runs in the broker (#1325)" {
+    tombstone_case
+    direct_clients
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"Kafka clients: run here against my-cluster-kafka-bootstrap:9092"* ]]
+    # said before the first step
+    [ "$(grep -n -m1 'Kafka clients:' <<<"${output}" | cut -d: -f1)" -lt "$(grep -n -m1 '^step 1/' <<<"${output}" | cut -d: -f1)" ]
+    [ "$(calls "exec my-cluster-nodes-0")" -eq 0 ]
+    [ "$(calls "exec -i my-cluster-nodes-0")" -eq 0 ]
+    [ "$(calls "direct kafka-console-producer.sh --bootstrap-server my-cluster-kafka-bootstrap:9092 --topic iff.rdf")" -eq 1 ]
+    [ "$(calls "direct kafka-console-producer.sh --bootstrap-server my-cluster-kafka-bootstrap:9092 --topic iff.alerts")" -eq 1 ]
+    [ "$(calls "direct kafka-delete-records.sh")" -ge 1 ]
+    [ "$(cat "${STATE}/rdf.tombstones")" = "$(printf '%s\t%s' '{"subject":"s3","predicate":"p","index":0}' '__shacl_resync_tombstone__')" ]
+    [ "$(cat "${STATE}/direct_heap")" = "-Xmx384M" ]
+}
+
+@test "auto with a bootstrap service that doesn't answer: the clients run in the broker, and it says so" {
+    direct_clients
+    export STUB_BOOTSTRAP_DOWN=1
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"Kafka clients: run inside the broker pod my-cluster-nodes-0"* ]]
+    [ "$(calls "direct kafka-get-offsets.sh")" -eq 0 ]
+    [ "$(calls "exec my-cluster-nodes-0")" -ge 1 ]
+}
+
+@test "without the clients: they run in the broker, and it says so" {
+    export KAFKA_BIN="${WORK}/no-kafka/bin"
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"Kafka clients: run inside the broker pod my-cluster-nodes-0"* ]]
+}
+
+@test "KAFKA_MODE=direct with a bootstrap service that doesn't answer: refused before the first step, nothing changed" {
+    direct_clients
+    export STUB_BOOTSTRAP_DOWN=1 KAFKA_MODE=direct
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 2 ]
+    [[ "${output}" == *"resync refused before step 1"*"my-cluster-kafka-bootstrap:9092"* ]]
+    [ "$(calls "patch configmap")" -eq 0 ]
+    [ ! -s "${STATE}/marks.log" ]
+}
+
+@test "KAFKA_MODE=exec keeps the clients in the broker even when they are here" {
+    direct_clients
+    export KAFKA_MODE=exec
+    run bash "${SCRIPT}"
+    [ "$status" -eq 0 ]
+    [ "$(calls "direct ")" -eq 0 ]
+    [ "$(calls "exec my-cluster-nodes-0")" -ge 1 ]
+}
+
+@test "an unknown KAFKA_MODE is refused and calls nothing" {
+    export KAFKA_MODE=sometimes
+    run bash "${SCRIPT}"
+    [ "$status" -eq 2 ]
+    [[ "${output}" == *"KAFKA_MODE must be auto, direct or exec"* ]]
+    [ ! -s "${CALLS}" ]
+}
+
+@test "direct clients: KAFKA_BOOTSTRAP and KAFKA_HEAP_OPTS are honoured" {
+    direct_clients
+    export KAFKA_MODE=direct KAFKA_BOOTSTRAP=kafka.example:9093 STUB_EXPECT_BOOTSTRAP=kafka.example:9093 KAFKA_HEAP_OPTS=-Xmx256M
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(cat "${STATE}/direct_heap")" = "-Xmx256M" ]
 }

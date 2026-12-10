@@ -260,12 +260,12 @@ line() {  # the number of the first line of the calls log matching it, 0 if none
     done < "${STATE}/forwards"
 }
 
-@test "flink-deploy restarts Kafka Connect through restart-connect only, after the deployment" {
+@test "validation-deploy (the Job's flink-deploy) restarts Kafka Connect through restart-connect only, after the deployment" {
     # Since #1165 flink-deploy decides in deploy_validation.sh: over an
     # unchanged validation it restarts Connect through restart-connect, after
     # the chart and the Fuseki graphs; a replacement restarts it in the
     # resync's re-snapshot (deploy-validation.bats).
-    recipe=$(awk '/^flink-deploy:/ { on = 1; next } on && /^[^\t]/ { exit } on' "${MAKEFILE}")
+    recipe=$(awk '/^validation-deploy:/ { on = 1; next } on && /^[^\t]/ { exit } on' "${MAKEFILE}")
     echo "${recipe}"
     [ "$(grep -c "delete pod" <<<"${recipe}")" -eq 0 ]
     grep -q "./deploy_validation.sh" <<<"${recipe}"
