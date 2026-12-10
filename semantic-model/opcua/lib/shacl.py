@@ -622,7 +622,8 @@ class Shacl:
             shacl_rule['datatype'] = None
             shacl_rule['isAbstract'] = None
 
-    def get_modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None):
+    def get_modelling_rule_and_path(self, name, target_class, attributeclass, prefix, shape=None, bridge=None,
+                                    fixed_member=False):
         """Modelling rule and path of the member `name` in the shape of `target_class`, or in `shape`
         when given (a declaration shape, which has no target class). An inherited member is found in the
         shape of the superclass (supertype or interface) which declares it; the class's own shape is asked
@@ -631,6 +632,10 @@ class Shacl:
         The members of all these shapes are matched together, so that a fixed-name member of a superclass
         takes precedence over a placeholder of the class, as it did when one shape held both. Of the
         declarations of one path, the nearest (the class's own, then its superclasses in order) is used.
+
+        `fixed_member` says that a declaration of the child's parent declares a member with the child's fixed
+        name (its semantic bridge). Such a child is no instance of a placeholder, also when that member gets
+        no property, e.g. because its type has no rules.
 
         See _modelling_rule_and_path for how a member is matched."""
         try:
@@ -644,9 +649,9 @@ class Shacl:
                     paths.update(row[0] for row in own)
         except Exception:
             return True, True, None
-        return self._modelling_rule_and_path(name, target_class, prefix, rows, attributeclass)
+        return self._modelling_rule_and_path(name, target_class, prefix, rows, attributeclass, fixed_member)
 
-    def _modelling_rule_and_path(self, name, target_class, prefix, rows, attributeclass):
+    def _modelling_rule_and_path(self, name, target_class, prefix, rows, attributeclass, fixed_member=False):
         """Modelling rule and path of the member `name` from the matching `rows` (see _member_rows).
 
         A BrowseName is a QualifiedName: its namespace is part of it. `bridge` is the member's own semantic
@@ -660,13 +665,13 @@ class Shacl:
         the whole browse name decides, whatever the child's class, so that the shape's sh:class reports a
         wrong type. Where the whole browse name is the placeholder (<Part>), every name matches, so only
         children of its class or a subclass count as instances. A fixed-name member of the type, or of the
-        declaration, takes precedence over a placeholder."""
+        declaration, takes precedence over a placeholder, also when only `fixed_member` knows it."""
         optional = True
         array = True
         path = None
         warn_message = None
         try:
-            results = self._placeholder_members(rows, attributeclass)
+            results = self._placeholder_members(rows, attributeclass, fixed_member)
             if len(results) > 1:  # try similarity between options
                 warn_message = "Warning: found ambigous path match. Most likely due to use of generic FolderType \
 or placeholders or both. Will try to guess the right value, but this can go wrong."
@@ -765,15 +770,17 @@ or placeholders or both. Will try to guess the right value, but this can go wron
                 cache[pattern] = None
         return cache[pattern]
 
-    def _placeholder_members(self, results, attributeclass):
+    def _placeholder_members(self, results, attributeclass, fixed_member=False):
         """The matches of get_modelling_rule_and_path that the child of class `attributeclass` is a member of.
 
-        A fixed-name match takes precedence over placeholders. A fully generic placeholder (<Part>) takes in
-        a child only when the child's class is the placeholder's class or a subclass of it. Of several
-        placeholders that take in the child, the one of the most specific class is kept, e.g. Pumps'
-        <Vibration> of VibrationMeasurementType rather than DI's <GroupIdentifier> of FunctionalGroupType."""
+        A fixed-name match takes precedence over placeholders; a child that a declaration names as a fixed-name
+        member (`fixed_member`) is no instance of a placeholder even without such a match. A fully generic
+        placeholder (<Part>) takes in a child only when the child's class is the placeholder's class or a
+        subclass of it. Of several placeholders that take in the child, the one of the most specific class is
+        kept, e.g. Pumps' <Vibration> of VibrationMeasurementType rather than DI's <GroupIdentifier> of
+        FunctionalGroupType."""
         fixed = [result for result in results if len(result) > 1 and result[1] is None]
-        if fixed:
+        if fixed or fixed_member:
             return fixed
         _, generic_pattern = utils.normalize_angle_bracket_name('<x>')
 

@@ -66,6 +66,7 @@ TESTNODESETS=(
     test_browsename_namespaces.NodeSet2,${TESTURI}AlphaType
     test_browsename_namespaces_deep.NodeSet2,${TESTURI}AlphaType
     test_placeholder_membership.NodeSet2,${TESTURI}AlphaType
+    test_placeholder_precedence.NodeSet2,${TESTURI}AlphaType
     test_declaring_type_shapes.NodeSet2,${TESTURI}AlphaType
     test_enum_array_default.NodeSet2,${TESTURI}AlphaType
     test_folder_redeclaration.NodeSet2,${TESTURI}AlphaType,,,,FOLDER_INCONSISTENCY
@@ -199,7 +200,8 @@ UNCOVERED_ALLOWED=" test_object_types.NodeSet2 test_references_to_typedefinition
 test_variable_enum.NodeSet2 test_object_wrong.NodeSet2 test_reference_types_properties.Nodeset2 \
 test_variable_arrays_vrs.NodeSet2 test_variable_arrays.NodeSet2 test_declaration_additions.NodeSet2 \
 test_declaration_additions_violations.NodeSet2 test_browsename_namespaces.NodeSet2 \
-test_browsename_namespaces_deep.NodeSet2 test_placeholder_membership.NodeSet2 "
+test_browsename_namespaces_deep.NodeSet2 test_placeholder_membership.NodeSet2 \
+test_placeholder_precedence.NodeSet2 "
 
 # Terms the warning has to name, per case: a member only the instance adds, a declaration addition more than one
 # relationship deep, an Organizes reference only the instance has.

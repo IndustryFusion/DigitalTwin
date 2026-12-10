@@ -844,6 +844,23 @@ def member_declarations(declarations, parent, member, classtype):
     return result
 
 
+def declares_fixed_member(declarations, bridge):
+    """Whether one of `declarations` (the nodes declaring the children of a parent, see member_declarations)
+    declares a member with the semantic bridge `bridge`, i.e. the same QualifiedName, that is no placeholder.
+    A child with that name is this member and never an instance of a placeholder (#1348), also when the member
+    gets no property in the shape because its type has no rules. A name in angle brackets (<Drive>) is a
+    placeholder's, whatever the modelling rule of a declaration with that name, as in scan_type_recursive."""
+    if bridge is None or utils.contains_both_angle_brackets(urllib.parse.unquote(str(bridge))):
+        return False
+    bridge = URIRef(bridge)
+    for declaration in declarations or []:
+        for child in g.objects(declaration, bridge):
+            _, is_placeholder = rdfutils.get_modelling_rule(g, child, None, None)
+            if not is_placeholder:
+                return True
+    return False
+
+
 def declared_eu_range(declarations):
     """The non-empty EURange of the nearest of `declarations` that has one, or None: an empty declaration does
     not hide a range further away (openspec gh-1300-opcua-rulesets, decision 11)."""
@@ -1042,10 +1059,12 @@ def scan_entity_recursive(node, id, instance, node_id, o, type=None, is_property
     attributename = rdfutils.get_semantic_bridge(g, node, o)
 
     original_attributename = None
+    fixed_member = declares_fixed_member(declarations, attributename)
     if type is not None:
         optional, array, path = shaclg.get_modelling_rule_and_path(browse_name, URIRef(type),
                                                                    classtype, attribute_prefix,
-                                                                   bridge=attributename)
+                                                                   bridge=attributename,
+                                                                   fixed_member=fixed_member)
     else:
         optional, array, path = (None, None, None)
     if path is None and declaration_shape is not None and rdfutils.isObjectNodeClass(nodeclass):
@@ -1055,7 +1074,8 @@ def scan_entity_recursive(node, id, instance, node_id, o, type=None, is_property
         # type or a subtype, as a placeholder that a type defines does (see get_modelling_rule_and_path).
         optional, array, path = shaclg.get_modelling_rule_and_path(browse_name, None, classtype,
                                                                    attribute_prefix, shape=declaration_shape,
-                                                                   bridge=attributename)
+                                                                   bridge=attributename,
+                                                                   fixed_member=fixed_member)
     if path is not None:
         original_attributename = urllib.parse.quote(browse_name)
         attributename = path

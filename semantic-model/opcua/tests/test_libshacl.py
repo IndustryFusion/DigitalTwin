@@ -1324,3 +1324,44 @@ class TestTypePlaceholderMembership(unittest.TestCase):
         self.assertEqual(path, self.has_part)
         _, _, path = self.path_of("Group1", group_type)
         self.assertEqual(path, has_group)
+
+    def test_a_declared_fixed_name_member_without_a_property_is_no_placeholder_instance(self):
+        """A fixed-name member whose type has no rules gets no property in the shape (#1348): only the
+        declaration of the type can tell that a child Inner is that member, not an instance of <Part>."""
+        beta = URIRef(self.EX + "BetaType")
+        shape = self.sh.create_shacl_type(beta)
+        self.sh.create_shacl_property(shape, self.has_part, True, True, False, True, self.part_type, None,
+                                      is_subcomponent=True, placeholder_pattern="[a-zA-Z0-9_-]+")
+        bridge = URIRef(self.EX + "hasInner")
+        _, _, path = self.sh.get_modelling_rule_and_path("Inner", beta, self.part_type, 'has', bridge=bridge)
+        self.assertEqual(path, self.has_part)  # a child no declaration names: the placeholder takes it in
+        optional, _, path = self.sh.get_modelling_rule_and_path("Inner", beta, self.part_type, 'has',
+                                                                bridge=bridge, fixed_member=True)
+        self.assertIsNone(path)
+        self.assertTrue(optional)
+
+    def test_a_declared_fixed_name_member_keeps_its_property(self):
+        optional, array, path = self.sh.get_modelling_rule_and_path("Inner", self.alpha, self.part_type, 'has',
+                                                                    bridge=self.has_inner, fixed_member=True)
+        self.assertEqual(path, self.has_inner)
+        self.assertFalse(optional)
+        self.assertFalse(array)
+
+    def test_a_declared_fixed_name_member_is_no_instance_of_a_named_pattern(self):
+        _, _, path = self.path_of("Item3", self.item_type)
+        self.assertEqual(path, self.has_item)
+        _, _, path = self.sh.get_modelling_rule_and_path("Item3", self.alpha, self.item_type, 'has',
+                                                         bridge=URIRef(self.EX + "hasItem3"), fixed_member=True)
+        self.assertIsNone(path)
+
+    def test_a_declared_fixed_name_member_is_no_placeholder_instance_in_a_declaration_shape(self):
+        decl = self.sh.get_declaration_shape_name(self.alpha, "Link")
+        self.sh.create_declaration_shape(decl)
+        self.sh.create_shacl_property(decl, self.has_part, True, True, False, True, self.part_type, None,
+                                      is_subcomponent=True, placeholder_pattern="[a-zA-Z0-9_-]+")
+        _, _, path = self.sh.get_modelling_rule_and_path("Inner", None, self.part_type, 'has', shape=decl,
+                                                         bridge=URIRef(self.EX + "hasInner"))
+        self.assertEqual(path, self.has_part)
+        _, _, path = self.sh.get_modelling_rule_and_path("Inner", None, self.part_type, 'has', shape=decl,
+                                                         bridge=URIRef(self.EX + "hasInner"), fixed_member=True)
+        self.assertIsNone(path)
