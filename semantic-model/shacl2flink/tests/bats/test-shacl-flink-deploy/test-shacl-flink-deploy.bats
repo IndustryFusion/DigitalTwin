@@ -555,10 +555,14 @@ assert_closed() {  # assert_closed <resource> <event>
     new=$(job_of)
     [ "${new}" != "${old}" ]
     assert_rows_read_once "${new}"
-    # The knowledge triple the changed package dropped ends in a tombstone, so
-    # the job's upsert view of iff.rdf no longer has it (#1165 D6).
+    # The knowledge triple the changed package dropped is gone from iff.rdf:
+    # a package replace empties the topic (gh-1328), and a record of it sent
+    # again after that ends in a tombstone (#1165 D6). Either way the job's
+    # upsert view of iff.rdf no longer has it.
     grep -qE "of them removed by a tombstone" "${BATS_FILE_TMPDIR}/deploy.log"
-    [ "$(rdf_last base_entities/ owl#versionInfo)" = "null" ]
+    dropped=$(rdf_last base_entities/ owl#versionInfo)
+    progress "the dropped triple's last record in iff.rdf: '${dropped}'"
+    [ -z "${dropped}" ] || [ "${dropped}" = "null" ]
     progress "the dropped knowledge triple is a tombstone in iff.rdf: $(grep -o '[0-9]* live keys in iff.rdf, [0-9]* of them removed by a tombstone' "${BATS_FILE_TMPDIR}/deploy.log" | tail -1)"
     assert_closed "${LINKED_TWO}" "${COUNT_CONSTRAINT}"
     assert_open "${LINKED_THREE}" "${COUNT_CONSTRAINT}"

@@ -37,7 +37,7 @@ setup() {
     # the resync: replaces the statementset's job, as REPLACE=package does
     cat > "${WORK}/sf/shacl_resync.sh" <<'EOF'
 #!/bin/bash
-echo "resync REPLACE=${REPLACE} RESYNC_INSTALL=${RESYNC_INSTALL}" >> "${CALLS}"
+echo "resync REPLACE=${REPLACE} RESYNC_INSTALL_TABLES=${RESYNC_INSTALL_TABLES:-} RESYNC_INSTALL=${RESYNC_INSTALL}" >> "${CALLS}"
 [ -z "${STUB_RESYNC_FAIL:-}" ] || exit 1
 echo "ss-new" > "${STATE}/ss_job"
 echo RUNNING > "${STATE}/ss_state"
@@ -215,7 +215,7 @@ fingerprint_of_run() {
     deploy
     [ "$status" -eq 0 ]
     [[ "${output}" == *"replace: the validation to deploy differs from the deployed one"* ]]
-    [ "$(line "delete configmap shacl-validation-fingerprint")" -lt "$(line "resync REPLACE=package RESYNC_INSTALL=make deploy-install")" ]
+    [ "$(line "delete configmap shacl-validation-fingerprint")" -lt "$(line "resync REPLACE=package RESYNC_INSTALL_TABLES=make deploy-install-tables RESYNC_INSTALL=make deploy-install-chart")" ]
     [ "$(line "resync REPLACE=package")" -lt "$(line "make fuseki-deploy-kms")" ]
     [ "$(line "make fuseki-deploy-kms")" -lt "$(line "apply -f -")" ]
     [ "$(cat "${STATE}/fp_job")" = ss-new ]
@@ -306,7 +306,13 @@ rule_of() {  # rule_of <target>: its rule line and recipe
 
 @test "the install writes the tables, then syncs the release, not applies it" {
     run rule_of deploy-install
+    [[ "${output}" == *"deploy-install-tables"* ]]
+    [[ "${output}" == *"deploy-install-chart"* ]]
+    run rule_of deploy-install-tables
     [[ "${output}" == *"make submit-postgres-tables"* ]]
+    [[ "${output}" != *"helmfile"* ]]
+    run rule_of deploy-install-chart
+    [[ "${output}" != *"submit-postgres-tables"* ]]
     [[ "${output}" == *"helmfile-shacl.yaml sync"* ]]
     [[ "${output}" != *"helmfile-shacl.yaml apply"* ]]
 }
@@ -409,7 +415,7 @@ package_env() {
 }
 
 @test "a failed install brings Strimzi's entity operator back from shacl2flink, not from helm/" {
-    run rule_of deploy-install
+    run rule_of deploy-install-chart
     echo "${output}"
     # every fallback names shacl2flink's Makefile; the helmfile line runs in helm/
     [ "$(grep -c 'enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]

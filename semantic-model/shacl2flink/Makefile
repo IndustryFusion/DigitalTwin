@@ -285,8 +285,17 @@ flink-deploy:
 # deleted while Strimzi's entity operator is held back, so that the topics
 # themselves stay; `sync` recreates the statementset the resync's stop
 # deleted, also when the chart is unchanged.
+# The resync runs the two parts apart (RESYNC_INSTALL_TABLES): the tables
+# while Core Services restarts, the chart, which creates the statementset,
+# only after it reads again.
 deploy-install:
+	make deploy-install-tables
+	make deploy-install-chart
+
+deploy-install-tables:
 	make submit-postgres-tables
+
+deploy-install-chart:
 	make disable-strimzi || echo "Can fail"
 	kubectl -n $(NAMESPACE) delete -f output/ngsild-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
 	kubectl -n $(NAMESPACE) delete -f output/rdf-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
@@ -531,4 +540,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

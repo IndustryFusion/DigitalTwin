@@ -32,12 +32,14 @@
 #
 #   mark the validation degraded     the watchdog's ValidationConsistency warns
 #   stop the job, empty its topics   REPLACE=fresh or package: nothing is replayed
+#                                    package: iff.rdf too, its history unread
 #   close the SHACL alerts           service "SHACL Validator", nothing else
 #   reset Core Services              its alerts filter forwards unchanged raises
 #   install the new package          REPLACE=package only: its tables and chart
 #   start the validation job         REPLACE=fresh: the stopped statementset;
 #                                    package: the one the install created
-#   trigger a complete re-snapshot   the Connect pods are deleted
+#   trigger a complete re-snapshot   the Connect pods are deleted; REPLACE=package
+#                                    first drops the knowledge the package removed
 #   wait until it is processed       quiet consumers, then a marker in Alerta
 #   end the degraded state           the watchdog judges again
 #
@@ -54,8 +56,13 @@
 #   RESYNC_INSTALL             REPLACE=package: the command that installs the new
 #                              package (writes its tables, creates its statementset);
 #                              `make flink-deploy` passes it (#1165)
-#   RESYNC_INSTALL_TIMEOUT     900  the install command
+#   RESYNC_INSTALL_TABLES      REPLACE=package, optional: the part of the install
+#                              that writes the new package's tables, run while
+#                              Core Services restarts; RESYNC_INSTALL then only
+#                              creates its statementset, after the restart
+#   RESYNC_INSTALL_TIMEOUT     900  the install command (and the tables' part)
 #   RESYNC_STOP_TIMEOUT        300  the statementset and its job gone
+#   RESYNC_EMPTY_TIMEOUT       60   the stopped job's topics start at their end
 #   RESYNC_SETTLE              30   no SHACL alert received after a stop
 #   RESYNC_SETTLE_TIMEOUT      600  limit of the wait for the settle time
 #   RESYNC_CLOSE_TIMEOUT       300  closing the SHACL alerts
@@ -89,6 +96,7 @@ NAMESPACE=${NAMESPACE:-iff}
 REPLACE=${REPLACE:-none}
 RESTORE_FROM=${RESTORE_FROM:-}
 STOP_TIMEOUT=${RESYNC_STOP_TIMEOUT:-300}
+EMPTY_TIMEOUT=${RESYNC_EMPTY_TIMEOUT:-60}
 SETTLE=${RESYNC_SETTLE:-30}
 SETTLE_TIMEOUT=${RESYNC_SETTLE_TIMEOUT:-600}
 CLOSE_TIMEOUT=${RESYNC_CLOSE_TIMEOUT:-300}
@@ -103,6 +111,7 @@ POLL=${RESYNC_POLL:-5}
 KUBECTL_TIMEOUT=${RESYNC_KUBECTL_TIMEOUT:-120}
 FORCE=${RESYNC_FORCE:-false}
 INSTALL=${RESYNC_INSTALL:-}
+INSTALL_TABLES=${RESYNC_INSTALL_TABLES:-}
 INSTALL_TIMEOUT=${RESYNC_INSTALL_TIMEOUT:-900}
 
 STATEMENTSET=${STATEMENTSET:-shacl-validation}
@@ -258,7 +267,7 @@ plan_steps() {
         + PROCESSED_TIMEOUT + 2 * KUBECTL_TIMEOUT \
         + KUBECTL_TIMEOUT + 300 ))
     if [ "$REPLACE" = fresh ] || [ "$REPLACE" = package ]; then
-        DEADLINE=$(( DEADLINE + 2 * STOP_TIMEOUT + 3 * (60 + 3 * KUBECTL_TIMEOUT) + SETTLE_TIMEOUT \
+        DEADLINE=$(( DEADLINE + 2 * STOP_TIMEOUT + 3 * (EMPTY_TIMEOUT + 3 * KUBECTL_TIMEOUT) + SETTLE_TIMEOUT \
             + 2 * START_TIMEOUT + 2 * KUBECTL_TIMEOUT ))
     fi
     if [ "$REPLACE" = package ]; then
@@ -278,6 +287,16 @@ fail() {
 
 fmt() {
     date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
+}
+
+# stop_tables: ends the writer of a new package's tables that step_reset left
+# running (timeout passes the TERM on to it).
+TABLES_PID=""
+stop_tables() {
+    [ -n "$TABLES_PID" ] || return 0
+    kill "$TABLES_PID" 2>/dev/null || true
+    wait "$TABLES_PID" 2>/dev/null || true
+    TABLES_PID=""
 }
 
 # timed <what>: when a part of a step ended, so the log shows where a step's
@@ -485,39 +504,63 @@ job_stopped() {  # job_stopped <job id>
     esac
 }
 
-topic_emptied() {  # topic_emptied <topic> <file of "<partition> <end>">
-    local starts p end start left=""
-    starts=$(offsets "$1" -2) || { echo "the start offsets of $1 can't be read"; return 1; }
-    while read -r p end; do
+# topic_offsets <time> <topic>...: "<topic> <partition> <offset>" per
+# partition of these topics, -1 the end, -2 the start. One call for all: every
+# Kafka tool is a JVM start of seconds. --topic is a regex Kafka matches
+# against whole names; the output keeps only the names asked for.
+topic_offsets() {
+    local time=$1 out
+    shift
+    out=$(kafka_tool kafka-get-offsets.sh "--topic '$(IFS='|'; echo "$*")' --time ${time}" 2>/dev/null) || return 1
+    awk -F: -v ts="$*" 'BEGIN { n = split(ts, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
+        NF >= 3 { t = $1; for (i = 2; i <= NF - 2; i++) t = t ":" $i; if (t in want) print t, $(NF-1), $NF }' <<<"$out"
+}
+
+topics_emptied() {  # topics_emptied <file of "<topic> <partition> <end>">
+    local starts t p end start left=""
+    # shellcheck disable=SC2046  # the topic names are words
+    starts=$(topic_offsets -2 $(awk '!seen[$1]++ { print $1 }' "$1")) || { echo "the start offsets can't be read"; return 1; }
+    while read -r t p end; do
         [ -n "$p" ] || continue
-        start=$(awk -v p="$p" '$1 == p { print $2 }' <<<"$starts")
-        if [ -z "$start" ] || [ "$start" -lt "$end" ]; then left="${left} $1-${p} starts at ${start:-?}, not ${end};"; fi
-    done < "$2"
+        start=$(awk -v t="$t" -v p="$p" '$1 == t && $2 == p { print $3 }' <<<"$starts")
+        if [ -z "$start" ] || [ "$start" -lt "$end" ]; then left="${left} ${t}-${p} starts at ${start:-?}, not ${end};"; fi
+    done < "$1"
     [ -z "$left" ] || { echo "records left:${left}"; return 1; }
 }
 
-topic_exists() {  # topic_exists <topic>: it is in Kafka
-    local list
-    list=$(kafka_tool kafka-topics.sh "--list" 2>/dev/null) || fail "the topics can't be listed from ${KAFKA_POD}"
-    grep -qxF "$1" <<<"$list"
-}
-empty_topic() {  # empty_topic <topic>
-    local ends json
-    ends=$(offsets "$1" -1) || fail "the end offsets of $1 can't be read"
-    [ -n "$ends" ] || fail "the topic $1 has no partitions in Kafka"
-    echo "$ends" > "${WORK}/ends"
-    json=$(awk -v t="$1" '$2 > 0 { printf "%s{\"topic\":\"%s\",\"partition\":%d,\"offset\":%d}", (n++ ? "," : ""), t, $1, $2 }' \
+# empty_topics <topic>...: deletes the records of every partition up to its
+# end offset, and waits until each starts there. The end offsets, the
+# deletion and each check are one call for all topics; a topic without
+# partitions, a failed deletion or records left in one topic fail the step.
+empty_topics() {
+    local ends json t names all
+    [ $# -gt 0 ] || return 0
+    all="$*"
+    ends=$(topic_offsets -1 "$@") || fail "the end offsets of ${all// /, } can't be read"
+    : > "${WORK}/ends"
+    for t in "$@"; do
+        awk -v t="$t" '$1 == t' <<<"$ends" >> "${WORK}/ends"
+        awk -v t="$t" '$1 == t { found = 1 } END { exit !found }' "${WORK}/ends" \
+            || fail "the end offsets of ${t} can't be read: it has no partitions in Kafka"
+    done
+    timed "the end offsets read"
+    json=$(awk '$3 > 0 { printf "%s{\"topic\":\"%s\",\"partition\":%d,\"offset\":%d}", (n++ ? "," : ""), $1, $2, $3 }' \
         "${WORK}/ends")
     if [ -n "$json" ]; then
+        names=$(awk '$3 > 0 && !seen[$1]++ { printf "%s%s", (n++ ? ", " : ""), $1 }' "${WORK}/ends")
         printf '{"version":1,"partitions":[%s]}' "$json" | kafka_delete_records >/dev/null \
-            || fail "the records of $1 can't be deleted"
+            || fail "the records of ${names} can't be deleted"
     fi
-    wait_until 60 "$1 emptied" topic_emptied "$1" "${WORK}/ends"
-    if [ -n "$json" ]; then
-        echo "  $1: the records $(awk '$2 > 0 { printf "%sof partition %s up to %s", (n++ ? ", " : ""), $1, $2 }' "${WORK}/ends") deleted"
-    else
-        echo "  $1: no records"
-    fi
+    timed "the records deleted"
+    wait_until "$EMPTY_TIMEOUT" "the topics emptied" topics_emptied "${WORK}/ends"
+    timed "the topics checked empty"
+    for t in "$@"; do
+        if awk -v t="$t" '$1 == t && $3 > 0 { found = 1 } END { exit !found }' "${WORK}/ends"; then
+            echo "  ${t}: the records $(awk -v t="$t" '$1 == t && $3 > 0 { printf "%sof partition %s up to %s", (n++ ? ", " : ""), $2, $3 }' "${WORK}/ends") deleted"
+        else
+            echo "  ${t}: no records"
+        fi
+    done
 }
 
 step_stop() {
@@ -565,15 +608,36 @@ step_stop() {
         fi
         echo "  the job ${job:-none} of ${STATEMENTSET} is stopped; the statementset is kept in ${SAVED}"
     fi
+    timed "the old job is stopped"
+    local topics=() list="" rdf=false
+    if [ "$REPLACE" = package ]; then
+        list=$(kafka_tool kafka-topics.sh "--list" 2>/dev/null) || fail "the topics can't be listed from ${KAFKA_POD}"
+    fi
     for topic in $JOB_TOPICS; do
         # A first deploy installs the validation's topics only in the install
         # step: one that doesn't exist yet holds nothing to replay.
-        if [ "$REPLACE" = package ] && ! topic_exists "$topic"; then
+        if [ "$REPLACE" = package ] && ! grep -qxF "$topic" <<<"$list"; then
             echo "  ${topic}: not created yet, nothing to empty"
             continue
         fi
-        empty_topic "$topic"
+        topics+=("$topic")
     done
+    # A new package's job reads RDF_TOPIC from its earliest offset. The topic
+    # keeps every record any earlier package and re-snapshot wrote (it is not
+    # compacted), so that read grew with every replace (gh-1328: 4.45 M
+    # records for a 5.6 k-triple package, minutes in the wait step). The old
+    # job is stopped and nothing else reads the topic's history: the new
+    # package's knowledge comes with its tables and the re-snapshot, and keys
+    # a Connect restart re-sends meanwhile still get their tombstones. A
+    # first package leaves the topic alone: no job ran on it.
+    if [ "$REPLACE" = package ] && [ ! -e "${WORK}/nothing_deployed" ] && grep -qxF "$RDF_TOPIC" <<<"$list"; then
+        topics+=("$RDF_TOPIC")
+        rdf=true
+    fi
+    empty_topics "${topics[@]}"
+    if [ "$rdf" = true ]; then
+        echo "  ${RDF_TOPIC}: emptied; the new package's knowledge comes with the re-snapshot"
+    fi
 }
 
 # ---------------------------------------------------------------- close the SHACL alerts
@@ -672,6 +736,21 @@ step_reset() {
     kube patch flinksessionjob "$CORE_SERVICES" --type merge -p "{\"spec\":{\"restartNonce\":${nonce}}}" >/dev/null \
         || fail "the restart nonce of ${CORE_SERVICES} can't be set"
     timed "the restart of Core Services requested"
+    # A new package's tables need no Core Services: they are written while it
+    # restarts. Its statementset is created only in the next step, so no new
+    # job can raise anything before Core Services reads again.
+    local tables_pid=""
+    if [ "$REPLACE" = package ] && [ -n "$INSTALL_TABLES" ]; then
+        timeout --kill-after=30 "$INSTALL_TIMEOUT" bash -c "$INSTALL_TABLES" > "${WORK}/tables.log" 2>&1 &
+        tables_pid=$!
+        # A step that fails or is stopped before it joins the writer stops it
+        # (the step runs in its own subshell): a deploy run again must not
+        # write the same tables beside it.
+        TABLES_PID=$tables_pid
+        trap 'stop_tables' EXIT
+        trap 'stop_tables; exit 143' TERM INT
+        timed "the tables of the new package are being written meanwhile"
+    fi
     wait_until "$RESET_TIMEOUT" "one new ${CORE_SERVICES_NAME} job running" core_services_restarted "$old"
     echo "  ${CORE_SERVICES_NAME}: job ${old:-none} replaced by $(cat "${WORK}/cs_job")"
     timed "the new Core Services job runs"
@@ -682,6 +761,16 @@ step_reset() {
         sources_placed "$(cat "${WORK}/cs_job")" "$CORE_LATEST_SOURCES"
     echo "  its reader of ${CORE_LATEST_SOURCES// /, } is placed"
     timed "its reader is placed"
+    if [ -n "$tables_pid" ]; then
+        local rc=0
+        wait "$tables_pid" || rc=$?
+        trap - EXIT TERM INT
+        TABLES_PID=""
+        sed 's/^/  | /' "${WORK}/tables.log"
+        [ "$rc" -ne 124 ] || fail "the tables of the new package were not written within ${INSTALL_TIMEOUT}s"
+        [ "$rc" -eq 0 ] || fail "the tables of the new package could not be written (exit ${rc})"
+        timed "the tables of the new package are written"
+    fi
     # What was in iff.alerts.bulk before the reader was placed is not left for
     # it to read; its sources report no offset until they read a record.
     : > "$RESYNC_BASE"
@@ -710,8 +799,6 @@ step_install() {
     [ "$rc" -ne 124 ] || fail "the install of the new package did not end within ${INSTALL_TIMEOUT}s"
     [ "$rc" -eq 0 ] || fail "the install of the new package failed (exit ${rc})"
     echo "  the new package is installed"
-    drop_removed_knowledge
-    timed "the removed knowledge is dropped"
 }
 
 # The keys of the rdf table as JSON, one per line, sorted: what the new
@@ -886,6 +973,15 @@ snapshots_done() {
 
 step_snapshot() {
     local deleted c
+    # A new package's knowledge removes keys from iff.rdf: written now, while
+    # the validation catches up and is still marked degraded, the running job
+    # drops them as a new one would (gh-1328: the deploy reports the
+    # validation running ~25 s earlier). Before the re-snapshot, so the read
+    # of iff.rdf ends at an offset no snapshot writes to yet.
+    if [ "$REPLACE" = package ]; then
+        drop_removed_knowledge
+        timed "the removed knowledge is dropped"
+    fi
     # As restart_connect.sh does. The kafka-connect-restart CronJob stays as it is:
     # a snapshot it starts after the resync began counts as well.
     kube delete pod -l app.kubernetes.io/instance=kafka-connect --wait=false >/dev/null \

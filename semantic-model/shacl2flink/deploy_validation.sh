@@ -28,8 +28,9 @@
 #               Connect restarted once the job reads (restart_connect.sh).
 #   replace     anything else: the fingerprint is deleted, and the resync
 #               replaces the validation by the new package (REPLACE=package,
-#               whose install is `make deploy-install`: the tables and
-#               `helmfile sync`). Then the Fuseki graphs, then the fingerprint
+#               whose install is `make deploy-install-tables`, the tables,
+#               written while Core Services restarts, then
+#               `make deploy-install-chart`, `helmfile sync`). Then the Fuseki graphs, then the fingerprint
 #               with the new job.
 #
 # The fingerprint is not an annotation of the statementset: the operator
@@ -214,7 +215,7 @@ fi
 # None is left that a failed or interrupted replacement could be taken for.
 kube delete configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found >/dev/null \
     || fail "the ConfigMap ${FINGERPRINT_CONFIGMAP} can't be deleted"
-NAMESPACE=$NAMESPACE REPLACE=package RESYNC_INSTALL="${MAKE} deploy-install" "${HERE}/shacl_resync.sh" \
+NAMESPACE=$NAMESPACE REPLACE=package RESYNC_INSTALL_TABLES="${MAKE} deploy-install-tables" RESYNC_INSTALL="${MAKE} deploy-install-chart" "${HERE}/shacl_resync.sh" \
     || fail "the resync with the new package failed; after removing its cause, run make flink-deploy again"
 "$MAKE" fuseki-deploy-kms || fail "the Fuseki graphs can't be deployed"
 job=$(kube get beamsqlstatementset "$STATEMENTSET" -o jsonpath='{.status.job_id}') \

@@ -114,7 +114,14 @@ case "${args}" in
         cat "${STATE}/cs_nonce" 2>/dev/null || true ;;
     "patch flinksessionjob core-services-job --type merge -p "*)
         echo "${args##* }" > "${STATE}/cs_patch"
-        [ -n "${STUB_CS_STUCK:-}" ] || echo "cs-$(count cs_jobs)" > "${STATE}/cs_job"
+        if [ -n "${STUB_CS_SLOW:-}" ]; then
+            # the new job appears only after a while, as on a cluster
+            next="cs-$(count cs_jobs)"
+            ( sleep "${STUB_CS_SLOW}"; echo "${next}" > "${STATE}/cs_job"
+              echo "stub: core services restarted" >> "${CALLS}" ) >/dev/null 2>&1 &
+        else
+            [ -n "${STUB_CS_STUCK:-}" ] || echo "cs-$(count cs_jobs)" > "${STATE}/cs_job"
+        fi
         # the periodic restart of the Connect pods comes now
         [ -z "${STUB_CRON_SNAPSHOT:-}" ] || snapshot "$(date +%s)" ;;
     "get pods -l app.kubernetes.io/instance=kafka-connect -o jsonpath="*)
@@ -148,20 +155,29 @@ case "${args}" in
     "exec my-cluster-nodes-0 -- sh -c "*|"exec -i my-cluster-nodes-0 -- sh -c "*)
         cmd=${*: -1}
         topic=$(sed -n 's/.*--topic \([^ ]*\).*/\1/p' <<<"${cmd}")
+        topic=${topic//\'/}
         case "${cmd}" in
             *kafka-get-offsets.sh*)
                 [ -z "${STUB_KAFKA_DOWN:-}" ] || exit 1
+                echo "stub: get-offsets of ${topic}" >> "${STATE}/offsets.log"
                 if [ "${topic}" = iff.alerts ]; then
                     for p in $(seq 0 $(( ${STUB_ALERTS_PARTITIONS:-1} - 1 ))); do echo "iff.alerts:${p}:40"; done
                     exit 0
                 fi
-                if [ ! -e "${STATE}/topics/${topic}.end" ]; then
+                if [[ "${cmd}" == *"--time -2"* ]]; then f=start; else f=end; fi
+                # --topic is a regex: the topics of an alternation that exist,
+                # an error only if none does, as in Kafka
+                found=0
+                for t in ${topic//|/ }; do
+                    [ -e "${STATE}/topics/${t}.end" ] || continue
+                    found=1
+                    [ -e "${STATE}/topics/${t}.${f}" ] || echo "0 0" > "${STATE}/topics/${t}.${f}"
+                    awk -v t="${t}" '{ print t ":" $1 ":" $2 }' "${STATE}/topics/${t}.${f}"
+                done
+                if [ "${found}" = 0 ]; then
                     echo "Error occurred: Could not match any topic-partitions with the specified filters" >&2
                     exit 1
-                fi
-                if [[ "${cmd}" == *"--time -2"* ]]; then f=start; else f=end; fi
-                [ -e "${STATE}/topics/${topic}.${f}" ] || echo "0 0" > "${STATE}/topics/${topic}.${f}"
-                awk -v t="${topic}" '{ print t ":" $1 ":" $2 }' "${STATE}/topics/${topic}.${f}" ;;
+                fi ;;
             *kafka-topics.sh*--list*)
                 echo iff.alerts
                 for f in "${STATE}"/topics/*.end; do f=${f##*/}; echo "${f%.end}"; done ;;
@@ -170,7 +186,16 @@ case "${args}" in
                 json=$(cat)
                 echo "${json}" >> "${STATE}/deleted.log"
                 for t in $(jq -r '.partitions[].topic' <<<"${json}" | sort -u); do
+                    # a topic whose deletion Kafka reports per partition and
+                    # doesn't do; the tool still exits 0
+                    [ "$t" != "${STUB_DELETE_IGNORED:-}" ] || continue
                     jq -r --arg t "$t" '.partitions[] | select(.topic == $t) | "\(.partition) \(.offset)"' <<<"${json}" > "${STATE}/topics/${t}.start"
+                    # iff.rdf's records before the new start are gone, as in Kafka
+                    if [ "$t" = iff.rdf ] && [ -e "${STATE}/rdf.topic" ]; then
+                        keep=$(( $(awk '{ print $2 }' "${STATE}/topics/iff.rdf.end") - $(awk '{ print $2 }' "${STATE}/topics/iff.rdf.start") ))
+                        if [ "${keep}" -gt 0 ]; then tail -n "${keep}" "${STATE}/rdf.topic" > "${STATE}/rdf.topic.kept"; else : > "${STATE}/rdf.topic.kept"; fi
+                        mv "${STATE}/rdf.topic.kept" "${STATE}/rdf.topic"
+                    fi
                 done ;;
             *kafka-consumer-groups.sh*)
                 n=$(count lag_polls)
@@ -581,7 +606,7 @@ with_sqlsettings() {
     [ "$(jq -c '.partitions[]' "${STATE}/deleted.log")" = '{"topic":"iff.ngsild.flink.constraint_table","partition":0,"offset":50}
 {"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}' ]
     # the empty one needs no deletion, every one is checked
-    [ "$(calls "--topic iff.ngsild.flink.constraint_combination_table --time -2")" -ge 1 ]
+    grep -qxF "stub: get-offsets of iff.ngsild.flink.constraint_table|iff.ngsild.flink.constraint_combination_table|iff.ngsild.flink.constraint_trigger_table" "${STATE}/offsets.log"
     [ "$(grep -cE 'kafka-topics.sh.*--(delete|create|alter)' "${CALLS}" || true)" -eq 0 ]
     [ "$(calls "delete kafkatopic")" -eq 0 ]
     [ "$(cat "${STATE}/topics/iff.ngsild.entities.start")" = "0 0" ]
@@ -1026,7 +1051,16 @@ with_sqlsettings() {
     export REPLACE=fresh STUB_DELETE_FAIL=1
     run --separate-stderr bash "${SCRIPT}"
     [ "$status" -ne 0 ]
-    [[ "${stderr}" == *"resync failed in step 2/8 stop the validation job and empty its topics: the records of iff.ngsild.flink.constraint_table can't be deleted"* ]]
+    [[ "${stderr}" == *"resync failed in step 2/8 stop the validation job and empty its topics: the records of iff.ngsild.flink.constraint_table, iff.ngsild.flink.constraint_trigger_table can't be deleted"* ]]
+    [ "$(calls "curl PUT")" -eq 0 ]
+}
+
+@test "one topic whose records stay fails the stop step, naming it, and closes nothing" {
+    export REPLACE=fresh STUB_DELETE_IGNORED=iff.ngsild.flink.constraint_trigger_table RESYNC_EMPTY_TIMEOUT=1
+    run --separate-stderr bash "${SCRIPT}"
+    [ "$status" -ne 0 ]
+    [[ "${stderr}" == *"resync failed in step 2/8 stop the validation job and empty its topics: the topics emptied not reached within 1s: records left: iff.ngsild.flink.constraint_trigger_table-0 starts at 0, not 50;"* ]]
+    [[ "${stderr}" != *"iff.ngsild.flink.constraint_table-0"* ]]
     [ "$(calls "curl PUT")" -eq 0 ]
 }
 
@@ -1317,14 +1351,43 @@ EOF
     [[ "${output}" == *"job ss-0 replaced by ss-1"* ]]
 }
 
-@test "a new package: the three topics are emptied, no topic is deleted" {
+@test "a new package: the three topics and iff.rdf are emptied, no topic is deleted" {
     package_install
     run bash "${SCRIPT}"
     [ "$status" -eq 0 ]
     [ "$(jq -c '.partitions[]' "${STATE}/deleted.log")" = '{"topic":"iff.ngsild.flink.constraint_table","partition":0,"offset":50}
-{"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}' ]
+{"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}
+{"topic":"iff.rdf","partition":0,"offset":2}' ]
     [ "$(grep -cE 'kafka-topics.sh.*--(delete|create|alter)' "${CALLS}" || true)" -eq 0 ]
     [ "$(calls "delete kafkatopic")" -eq 0 ]
+}
+
+# step2_calls <pattern>: the calls of the stop step matching it, from the
+# statementset's deletion to the next step's mark
+step2_calls() {
+    sed -n "$(line "kubectl delete beamsqlstatementset shacl-validation --wait=false"),\$p" "${CALLS}" \
+        | sed '/"resync_step":"[0-9]*\/[0-9]* close the SHACL alerts"/q' | grep -c -F -- "$1" || true
+}
+
+@test "a new package: the stop step lists, reads, deletes and checks all four topics with one call each" {
+    package_install
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(step2_calls "kafka-topics.sh --bootstrap-server localhost:9092 --list")" -eq 1 ]
+    [ "$(step2_calls "kafka-get-offsets.sh")" -eq 2 ]
+    [ "$(step2_calls "--topic 'iff.ngsild.flink.constraint_table|iff.ngsild.flink.constraint_combination_table|iff.ngsild.flink.constraint_trigger_table|iff.rdf' --time -1")" -eq 1 ]
+    [ "$(step2_calls "--topic 'iff.ngsild.flink.constraint_table|iff.ngsild.flink.constraint_combination_table|iff.ngsild.flink.constraint_trigger_table|iff.rdf' --time -2")" -eq 1 ]
+    [ "$(step2_calls "kafka-delete-records.sh")" -eq 1 ]
+    # every topic says what was deleted, in the step's output
+    [[ "${output}" == *"  iff.ngsild.flink.constraint_table: the records of partition 0 up to 50 deleted"* ]]
+    [[ "${output}" == *"  iff.ngsild.flink.constraint_combination_table: no records"* ]]
+    [[ "${output}" == *"  iff.ngsild.flink.constraint_trigger_table: the records of partition 0 up to 50 deleted"* ]]
+    [[ "${output}" == *"  iff.rdf: emptied; the new package's knowledge comes with the re-snapshot"* ]]
+    # and when each part of it ended
+    for part in "the old job is stopped" "the end offsets read" "the records deleted" "the topics checked empty"; do
+        grep -qE "^  [0-9]{2}:[0-9]{2}:[0-9]{2}Z ${part}$" <<<"${output}"
+    done
 }
 
 @test "a new package with no validation deployed: nothing to stop, installed and started" {
@@ -1373,19 +1436,22 @@ EOF
     [ "$(jq -c .spec.tables "${STATE}/ss.json")" = '["t2"]' ]
 }
 
-@test "a new package: each live key of iff.rdf its knowledge lacks gets a tombstone, after the install (#1165 D6)" {
+@test "a new package: each live key of iff.rdf its knowledge lacks gets a tombstone, once its job runs (#1165 D6)" {
     package_install
     # s3 is in iff.rdf but not in the new table: removed by the package.
     # s4 is a tombstone already; s5 was one and is live again, and in the table.
     printf '%s\n' '{"subject" : "s1", "predicate" : "p", "index" : 0}' '{"subject" : "s5", "predicate" : "p", "index" : 0}' > "${STATE}/rdf.table"
+    # The step 2 empties iff.rdf; these records arrive after it, as a Connect
+    # restart re-sends them before the old table is dropped (gh-1328).
     printf '%s\t%s\n' '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' \
         '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' \
         '{"subject":"s4","predicate":"p","index":0}' '{"object":"o4"}' \
         '{"subject":"s4","predicate":"p","index":0}' 'null' \
         '{"subject":"s5","predicate":"p","index":0}' 'null' \
-        '{"subject":"s5","predicate":"p","index":0}' '{"object":"o5"}' > "${STATE}/rdf.topic"
-    # The topic's earliest offset is no longer 0 (retention): it is read from
-    # there, all of it.
+        '{"subject":"s5","predicate":"p","index":0}' '{"object":"o5"}' > "${STATE}/resend"
+    resend_on_install
+    # The topic's earliest offset is not 0 (retention, the emptying): it is
+    # read from there, all of it.
     RDF_START=1200 rdf_offsets
     run bash "${SCRIPT}"
     echo "${output}"
@@ -1393,14 +1459,26 @@ EOF
     # exactly s3, with its key's own bytes and the null marker
     [ "$(cat "${STATE}/rdf.tombstones")" = "$(printf '%s\t%s' '{"subject":"s3","predicate":"p","index":0}' '__shacl_resync_tombstone__')" ]
     [[ "${output}" == *"2 triples in the new package; 3 live keys in iff.rdf, 1 of them removed by a tombstone"* ]]
-    # after the tables are written, before the new job is started
+    # after the tables are written and the new job runs, before the re-snapshot,
+    # while the validation is still marked degraded: the running job drops the
+    # keys (gh-1328 (b): the deploy reports the validation running earlier)
     [ "$(line "install: write the tables")" -lt "$(line "stub: tombstones written to iff.rdf")" ]
+    [ "$(line "stub: tombstones written to iff.rdf")" -lt "$(line "kubectl delete pod -l app.kubernetes.io/instance=kafka-connect")" ]
+    [ "$(line "stub: tombstones written to iff.rdf")" -lt "$(last_line '"resync_since":null')" ]
+    started=$(grep -n "^step 6/9 start the new package's validation job: done" <<<"${output}" | cut -d: -f1)
+    dropped=$(grep -n "1 of them removed by a tombstone" <<<"${output}" | cut -d: -f1)
+    snapshot=$(grep -n '^step 7/9 trigger a complete re-snapshot: done' <<<"${output}" | cut -d: -f1)
+    [ "${started}" -lt "${dropped}" ]
+    [ "${dropped}" -lt "${snapshot}" ]
 }
 
-@test "a read of iff.rdf that ends before its end offset writes no tombstone: the install step fails" {
+@test "a read of iff.rdf that ends before its end offset writes no tombstone: the re-snapshot step fails" {
     package_install
-    # The end offset promises more records than the consumer returns.
-    echo "0 9" > "${STATE}/topics/iff.rdf.end"
+    # After the emptying, the end offset promises more records than the
+    # consumer returns.
+    cp "${STATE}/rdf.topic" "${STATE}/resend"
+    resend_on_install
+    export RESEND_GAP=7
     run bash "${SCRIPT}"
     echo "${output}"
     [ "$status" -ne 0 ]
@@ -1410,6 +1488,9 @@ EOF
 
 @test "the same knowledge again: no tombstone is written" {
     package_install
+    # the package's own keys, re-sent after the emptying
+    cp "${STATE}/rdf.topic" "${STATE}/resend"
+    resend_on_install
     run bash "${SCRIPT}"
     echo "${output}"
     [ "$status" -eq 0 ]
@@ -1417,7 +1498,7 @@ EOF
     [[ "${output}" == *"2 live keys in iff.rdf, 0 of them removed by a tombstone"* ]]
 }
 
-@test "an empty or unreadable rdf table removes no knowledge: the install step fails" {
+@test "an empty or unreadable rdf table removes no knowledge: the re-snapshot step fails" {
     package_install
     : > "${STATE}/rdf.table"
     run bash "${SCRIPT}"
@@ -1521,8 +1602,8 @@ tombstone_case() {
     package_install
     printf '%s\n' '{"subject" : "s1", "predicate" : "p", "index" : 0}' > "${STATE}/rdf.table"
     printf '%s\t%s\n' '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' \
-        '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' > "${STATE}/rdf.topic"
-    rdf_offsets
+        '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' > "${STATE}/resend"
+    resend_on_install
 }
 
 @test "direct clients: a new package's tombstones, the deletions and the marker are written from here, nothing runs in the broker (#1325)" {
@@ -1647,4 +1728,161 @@ progress_lines() {
             "the install began" "the install ended" "the removed knowledge is dropped"; do
         grep -q -E "^  [0-9]{2}:[0-9]{2}:[0-9]{2}Z ${part}" <<<"${output}" || { echo "no time for: ${part}"; return 1; }
     done
+}
+
+# ---------------------------------------------------------------- the tables while Core Services restarts
+
+# package_install_split: the install in two commands, the tables and the chart
+package_install_split() {
+    package_install
+    cat > "${WORK}/bin/install-tables" <<'EOF'
+#!/bin/bash
+if [ -n "${STUB_TABLES_SLOW:-}" ]; then
+    echo $$ > "${STATE}/tables.pid"
+    sleep "${STUB_TABLES_SLOW}"
+fi
+echo "tables: written" >> "${CALLS}"
+echo "the tables' output"
+[ -z "${STUB_TABLES_FAIL:-}" ] || exit 4
+EOF
+    cat > "${WORK}/bin/install-chart" <<'EOF'
+#!/bin/bash
+jq -n '{apiVersion: "industry-fusion.com/v1alpha4", kind: "BeamSqlStatementSet",
+    metadata: {name: "shacl-validation", namespace: "iff",
+        labels: {"app.kubernetes.io/managed-by": "Helm"},
+        annotations: {"meta.helm.sh/release-name": "shacl", "meta.helm.sh/release-namespace": "iff"}},
+    spec: {tables: ["t2"], updateStrategy: "none"}}' | kubectl -n iff create -f -
+echo "install: the statementset created" >> "${CALLS}"
+EOF
+    chmod +x "${WORK}/bin/install-tables" "${WORK}/bin/install-chart"
+    export RESYNC_INSTALL_TABLES=install-tables RESYNC_INSTALL=install-chart
+}
+
+@test "a new package: its tables are written while Core Services restarts, its statementset only after" {
+    package_install_split
+    export STUB_CS_SLOW=1 RESYNC_RESET_TIMEOUT=20
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(grep '^step ' <<<"${output}")" = "${STEPS_PACKAGE}" ]
+    stopped=$(line "stub: the statementset is gone")
+    patch=$(line "kubectl patch flinksessionjob")
+    tables=$(line "tables: written")
+    restarted=$(line "stub: core services restarted")
+    created=$(line "install: the statementset created")
+    # after the old job is gone and the restart was asked for, before it is done
+    [ "${stopped}" -lt "${tables}" ]
+    [ "${patch}" -lt "${tables}" ]
+    [ "${tables}" -lt "${restarted}" ]
+    # the invariant: no statementset before Core Services runs again
+    [ "${restarted}" -lt "${created}" ]
+    [ "$(calls "tables: written")" -eq 1 ]
+    [[ "${output}" == *"the tables' output"* ]]
+    [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-1" ]
+}
+
+@test "a new package: tables that fail end the reset, and no statementset is created" {
+    package_install_split
+    export STUB_TABLES_FAIL=1
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -ne 0 ]
+    [[ "${output}" == *"RESYNC FAILED in step 4/9"* ]] || [[ "$(consistency_posts)" == *"RESYNC FAILED in step 4/9"* ]]
+    [[ "$(consistency_posts)" == *"the tables of the new package could not be written (exit 4)"* ]]
+    [ "$(calls "install: the statementset created")" -eq 0 ]
+}
+
+@test "a new package: a reset that fails stops the tables still being written" {
+    package_install_split
+    export STUB_CS_STUCK=1 RESYNC_RESET_TIMEOUT=3 STUB_TABLES_SLOW=60
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -ne 0 ]
+    [ -s "${STATE}/tables.pid" ]
+    sleep 1
+    pid=$(cat "${STATE}/tables.pid")
+    if kill -0 "${pid}" 2>/dev/null; then
+        kill "${pid}"
+        echo "the tables were still being written after the resync failed" >&2
+        false
+    fi
+    [ "$(calls "tables: written")" -eq 0 ]
+    [ "$(calls "install: the statementset created")" -eq 0 ]
+}
+
+@test "a new package with one install command: as before, the tables after the reset" {
+    package_install
+    run bash "${SCRIPT}"
+    [ "$status" -eq 0 ]
+    [ "$(line "kubectl patch flinksessionjob")" -lt "$(line "install: write the tables")" ]
+}
+
+
+# ------------------------------------- iff.rdf emptied on a package replace (gh-1328)
+
+# resend_on_install: the install appends ${STATE}/resend to iff.rdf, as a
+# Connect restart re-sends the old rdf table after the emptying and before
+# the drop. RESEND_GAP: records the end offset promises beyond them.
+resend_on_install() {
+    cat >> "${WORK}/bin/install-package" <<'EOF2'
+cat "${STATE}/resend" >> "${STATE}/rdf.topic"
+echo "0 $(( $(awk '{ print $2 }' "${STATE}/topics/iff.rdf.end") + $(grep -c . "${STATE}/resend") + ${RESEND_GAP:-0} ))" > "${STATE}/topics/iff.rdf.end"
+EOF2
+}
+
+@test "a new package: iff.rdf is emptied after the old job stopped, before the new tables and job" {
+    package_install
+    printf '%s\t%s\n' '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' >> "${STATE}/rdf.topic"
+    rdf_offsets
+    end=$(awk '{ print $2 }' "${STATE}/topics/iff.rdf.end")
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    grep -q '"topic":"iff.rdf","partition":0,"offset":'"${end}" "${STATE}/deleted.log"
+    [ "$(line "stub: the job ss-0 is cancelled")" -lt "$(line "install: write the tables")" ]
+    emptied=$(grep -n "^  iff.rdf: emptied; the new package's knowledge comes with the re-snapshot" <<<"${output}" | cut -d: -f1)
+    stopped=$(grep -n "^step 2/9 .*: done" <<<"${output}" | cut -d: -f1)
+    [ -n "${emptied}" ]
+    [ "${emptied}" -lt "${stopped}" ]
+    # the old key s3 went with the records: the new job never reads it, so
+    # no tombstone is needed
+    [ ! -e "${STATE}/rdf.tombstones" ]
+    [[ "${output}" == *"0 live keys in iff.rdf, 0 of them removed by a tombstone"* ]]
+    [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-1" ]
+}
+
+@test "a new package: keys a Connect restart re-sends after the emptying still get their tombstones" {
+    package_install
+    resend_on_install
+    # the old table's s3 and the new package's s1, re-sent before the drop
+    printf '%s\t%s\n' '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' \
+        '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' > "${STATE}/resend"
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(cat "${STATE}/rdf.tombstones")" = "$(printf '%s\t%s' '{"subject":"s3","predicate":"p","index":0}' '__shacl_resync_tombstone__')" ]
+    [[ "${output}" == *"2 live keys in iff.rdf, 1 of them removed by a tombstone"* ]]
+}
+
+@test "a fresh job or a resync without replacement leaves iff.rdf alone" {
+    printf '%s\t%s\n' '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' > "${STATE}/rdf.topic"
+    rdf_offsets
+    for replace in fresh none; do
+        export REPLACE=${replace}
+        run bash "${SCRIPT}"
+        echo "${output}"
+        [ "$status" -eq 0 ]
+        if grep -q '"topic":"iff.rdf"' "${STATE}/deleted.log" 2>/dev/null; then false; fi
+        [[ "${output}" != *"iff.rdf: emptied"* ]]
+    done
+}
+
+@test "a first package leaves iff.rdf alone: no job ran on it" {
+    package_install
+    rm -f "${STATE}/ss.json" "${STATE}"/topics/iff.ngsild.flink.*
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    if grep -q '"topic":"iff.rdf"' "${STATE}/deleted.log" 2>/dev/null; then false; fi
+    [[ "${output}" != *"iff.rdf: emptied"* ]]
 }
