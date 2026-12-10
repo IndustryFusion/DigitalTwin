@@ -32,10 +32,13 @@
 #                              (the e2e targets), packed as `adhoc 0.0.0`
 #   DRY_RUN                    true: the Job only says what it would do
 #   REQUESTED_BY               who asks (default make@<host>), logged by the Job
-#   the build settings of make flink-deploy (PASSED below) are handed on
+#   the build settings of make flink-deploy (PASSED below) and every
+#   VALIDATION_* and RESYNC_* variable are handed on
 #   KMS_PACK                   the packer (python3 -m kms_deployer.pack)
 #   KMS_DEPLOYER_POD_TIMEOUT   600  the pod running (an image pull included)
 #   KMS_DEPLOYER_POLL          2
+#   KMS_DEPLOYER_END_MARGIN    120  seconds past the Job's activeDeadlineSeconds
+#                              that make waits for it to end
 
 set -euo pipefail
 
@@ -97,7 +100,10 @@ env_json=$(jq -n --arg t "$TARGET" --arg a "$ACTION" --arg dry "${DRY_RUN:-false
     '[{name: "TARGET", value: $t}, {name: "ACTION", value: $a}, {name: "DRY_RUN", value: $dry},
       {name: "REQUESTED_BY", value: $who}]')
 [ "$WITH_PACKAGE" != true ] || env_json=$(jq '. + [{name: "PACKAGE_SOURCE", value: "copy"}]' <<<"$env_json")
-for var in $PASSED; do
+# The deploy's and the resync's timeouts and switches (VALIDATION_*, RESYNC_*),
+# as make flink-deploy honoured them before it ran the Job; the Job passes the
+# same prefixes on. Kafka's address stays the Job's own.
+for var in $PASSED $(compgen -e | grep -E '^(VALIDATION|RESYNC)_' || true); do
     if [ -n "${!var:-}" ]; then
         env_json=$(jq --arg n "$var" --arg v "${!var}" '. + [{name: $n, value: $v}]' <<<"$env_json")
     fi
@@ -133,12 +139,22 @@ if [ "$WITH_PACKAGE" = true ] && [ "$phase" = Running ]; then
     fi
 fi
 
-kube logs -f "$pod" -c "$CONTAINER" || true
-code=""
-deadline=$(( $(date +%s) + 120 ))
-while [ -z "$code" ]; do
+# The log stream can end while the Job still runs (a rotated container log, a
+# dropped connection): follow it again from where it ended, until the
+# container has ended or the Job's own deadline has passed.
+job_deadline=$(jq -r '.spec.activeDeadlineSeconds // 7200' <<<"$template")
+deadline=$(( $(date +%s) + job_deadline + ${KMS_DEPLOYER_END_MARGIN:-120} ))
+since="" code=""
+while true; do
+    if [ -z "$since" ]; then
+        kube logs -f "$pod" -c "$CONTAINER" || true
+    else
+        kube logs -f "$pod" -c "$CONTAINER" --since-time="$since" || true
+    fi
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     code=$(kube get pod "$pod" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}' 2>/dev/null || true)
-    [ -n "$code" ] || [ "$(date +%s)" -lt "$deadline" ] || { echo "the Job ${name} did not end" >&2; exit 1; }
-    [ -n "$code" ] || sleep "$POLL"
+    [ -z "$code" ] || break
+    [ "$(date +%s)" -lt "$deadline" ] || { echo "the Job ${name} did not end" >&2; exit 1; }
+    sleep "$POLL"
 done
 exit "$code"

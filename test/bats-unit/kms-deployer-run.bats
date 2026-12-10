@@ -60,8 +60,13 @@ case "${args}" in
         touch "${STATE}/marker" ;;
     "logs -f "*"-abcde -c kms-deployer")
         echo "2026-12-07T10:00:00Z kms-deployer: deploy started"
-        echo "kms-deployer result: {\"outcome\":\"x\"}" ;;
+        [ -n "${STUB_END_AFTER:-}" ] || echo "kms-deployer result: {\"outcome\":\"x\"}" ;;
+    "logs -f "*"-abcde -c kms-deployer --since-time="*)
+        echo "followed again" ;;
     "get pod "*"-abcde -o jsonpath={.status.containerStatuses[0].state.terminated.exitCode}")
+        # STUB_END_AFTER: the log stream ends early, the container that many polls later
+        n=$(( $(cat "${STATE}/ends" 2>/dev/null || echo 0) + 1 )); echo "$n" > "${STATE}/ends"
+        [ "$n" -ge "${STUB_END_AFTER:-1}" ] || exit 0
         echo "${STUB_EXIT:-0}" ;;
     *) echo "unexpected kubectl ${args}" >&2; exit 1 ;;
 esac
@@ -114,6 +119,36 @@ env_of() {  # env_of <name>: its value in the created Job, or "unset"
     export STUB_EXIT=3
     run bash "${SCRIPT}" validation deploy "${WORK}/pkg"
     [ "$status" -eq 3 ]
+}
+
+@test "the deploy's timeouts reach the Job: RESYNC_* and VALIDATION_*, not the host's Kafka address" {
+    mkdir "${WORK}/pkg"
+    export RESYNC_PROCESSED_TIMEOUT=1 VALIDATION_START_TIMEOUT=1200 KAFKA_BOOTSTRAP=localhost:9092
+    run bash "${SCRIPT}" validation deploy "${WORK}/pkg"
+    [ "$status" -eq 0 ]
+    [ "$(env_of RESYNC_PROCESSED_TIMEOUT)" = 1 ]
+    [ "$(env_of VALIDATION_START_TIMEOUT)" = 1200 ]
+    [ "$(env_of KAFKA_BOOTSTRAP)" = unset ]
+}
+
+@test "a log stream that ends while the Job runs is followed again, and the Job's exit code is make's" {
+    mkdir "${WORK}/pkg"
+    export STUB_END_AFTER=4 STUB_EXIT=3
+    run bash "${SCRIPT}" validation deploy "${WORK}/pkg"
+    echo "${output}"
+    [ "$status" -eq 3 ]
+    [[ "${output}" == *"followed again"* ]]
+    [ "$(grep -c -- '--since-time=' "${CALLS}")" -ge 1 ]
+}
+
+@test "a Job that does not end: make gives up after the template's deadline" {
+    mkdir "${WORK}/pkg"
+    jq '.spec.activeDeadlineSeconds = 1' "${STATE}/template.json" > "${STATE}/t" && mv "${STATE}/t" "${STATE}/template.json"
+    export STUB_END_AFTER=1000000 KMS_DEPLOYER_END_MARGIN=1
+    run bash "${SCRIPT}" validation deploy "${WORK}/pkg"
+    echo "${output}"
+    [ "$status" -eq 1 ]
+    [[ "${output}" == *"did not end"* ]]
 }
 
 @test "the e2e files: packed as one package from SHACL, KNOWLEDGE and MODEL" {
