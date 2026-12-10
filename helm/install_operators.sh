@@ -84,22 +84,29 @@ printf "\033[1mWait up to 5 minutes for cert-manager to settle\n"
 kubectl -n cert-manager wait --timeout=300s --for=condition=ready pod -l app=cert-manager
 kubectl -n cert-manager wait --timeout=300s --for=condition=ready pod -l app=cainjector
 kubectl -n cert-manager wait --timeout=300s --for=condition=ready pod -l app=webhook
-loop=0
-while [ $loop -lt 10 ]; do
-  printf "\033[1mNow installing\n"
+# One attempt. Every step is chained with &&: the function runs as the
+# condition of the retry loop, where set -e does not stop at a failed step.
+install_emqx_operator() {
   if [ "$OFFLINE" = "true" ]; then
     ( cd ${OFFLINE_DIR}/emqx-operator && helm -n ${EMQX_OPERATOR_NAMESPACE} upgrade --install --atomic emqx-operator ./deploy/charts/emqx-operator \
       --set image.repository=${REGISTRY}/emqx/emqx-operator-controller )
   else
-    helm repo add emqx https://repos.emqx.io/charts
-    helm repo update
+    helm repo add emqx https://repos.emqx.io/charts &&
+    helm repo update &&
     helm upgrade --install emqx-operator emqx/emqx-operator --namespace ${EMQX_OPERATOR_NAMESPACE} --create-namespace --version ${EMQX_OPERATOR_VERSION}
   fi
-  if [ $? -eq 0 ];then
-    break;
-  loop=$((loop+1))
-fi
-sleep 10
+}
+EMQX_OPERATOR_ATTEMPTS=10
+attempt=1
+printf "\033[1mNow installing\n"
+until install_emqx_operator; do
+  if [ $attempt -ge $EMQX_OPERATOR_ATTEMPTS ]; then
+    printf "\033[1mInstalling the EMQX operator failed in all %s attempts\033[0m\n" "$EMQX_OPERATOR_ATTEMPTS" >&2
+    exit 1
+  fi
+  printf "\033[1mInstalling the EMQX operator failed (attempt %s of %s), trying again in 10 s\n" "$attempt" "$EMQX_OPERATOR_ATTEMPTS"
+  attempt=$((attempt+1))
+  sleep 10
 done
 
 
