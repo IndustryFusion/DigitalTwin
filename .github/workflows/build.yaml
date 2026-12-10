@@ -262,6 +262,8 @@ jobs:
 
   opcua-tools:
     runs-on: ubuntu-24.04
+    # Four attempts of at most 75 min and three waits of 5 min, plus the setup (see below)
+    timeout-minutes: 330
     steps:
     - uses: actions/checkout@v4
     - name: Setup Miniconda with Python 3.10
@@ -298,18 +300,14 @@ jobs:
         # opcfoundation.org at build time, and GitHub Pages intermittently
         # serves 503 to Actions runners while answering 200 elsewhere --
         # measured five consecutive failures over four hours, each a 503 on
-        # an owl:imports fetch. Retry with spacing instead of failing the
-        # whole build on the first throttled edge; a genuine test failure
-        # still fails every attempt. 3x90s proved too short against a
-        # sustained throttle window (two consecutive builds died on the same
-        # fetch), so the loop now rides out ~25 minutes. Vendoring the
-        # ontologies would remove this failure class entirely.
-        for attempt in 1 2 3 4 5 6; do
-          make test && break
-          [ "$attempt" = "6" ] && exit 1
-          echo "make test failed (attempt $attempt), retrying in 300s"
-          sleep 300
-        done
+        # an owl:imports fetch. A failed download is retried with spacing
+        # (300s between attempts; 3x90s proved too short), and any other
+        # failure -- a test that fails -- fails the job at once (#1353).
+        # Vendoring the ontologies would remove this failure class entirely.
+        # `make test` takes about 45 min; an attempt that hangs is stopped
+        # after 75 min and, being no download, not retried. Four attempts
+        # keep every retry within the job's timeout-minutes.
+        bash ../../.github/scripts/retry-downloads.sh 4 300 timeout 75m make test
     - name: Setup tmate session
       if: ${{ failure() && (contains(github.event.pull_request.labels.*.name, 'ci-debug') || inputs.debug) }}
       uses: mxschmitt/action-tmate@v3

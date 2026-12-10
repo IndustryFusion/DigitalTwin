@@ -36,8 +36,14 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
 for ((attempt = 1; ; attempt++)); do
-    "$@" 2>&1 | tee "$log"
-    status=${PIPESTATUS[0]}
+    # The output goes to the log, not through a pipe, and is streamed from there:
+    # a process the command leaves running (a test server) keeps the log open,
+    # but only the command is waited for. A pipe to tee would stay open with it.
+    "$@" > "$log" 2>&1 &
+    pid=$!
+    tail -n +1 -s 0.2 -f --pid="$pid" "$log"
+    wait "$pid"
+    status=$?
     if [ "$status" -eq 0 ]; then
         exit 0
     fi
