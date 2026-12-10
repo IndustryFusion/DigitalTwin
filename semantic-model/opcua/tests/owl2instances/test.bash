@@ -83,11 +83,12 @@ SHACL=shacl.ttl
 ENTITIES_FILE=entities.ttl
 INSTANCES=instances.jsonld
 SPARQLQUERY=query.py
-SERVE_CONTEXT=serve_context.py
-SERVE_CONTEXT_PORT=8099
 TEST_CONTEXT_FILE=context.jsonld.test
 CONTEXT_FILE=context.jsonld
-LOCAL_CONTEXT=http://localhost:${SERVE_CONTEXT_PORT}/${CONTEXT_FILE}
+EXPECTED_INSTANCES=$(mktemp --suffix=.jsonld)
+# shellcheck source=context_server.bash
+source ./context_server.bash
+trap 'stop_context_server; rm -f "${EXPECTED_INSTANCES}"' EXIT
 PYSHACL_RESULT=pyshacl.ttl
 OWL2INSTANCES="../../owl2instances.py"
 COMPARE_GRAPHS="./compare_graphs.py"
@@ -124,15 +125,15 @@ function ask() {
 }
 
 function startstop_context_server() {
+    # This run's own server on a free port; stopping it stops no other run's server (gh-1327)
     echo $1
     start=$2
     if [ "$start" = "true" ]; then
-        (python3 ${SERVE_CONTEXT} -p ${SERVE_CONTEXT_PORT} ${TEST_CONTEXT_FILE} &)
+        start_context_server ${TEST_CONTEXT_FILE} || exit 1
+        echo "Context server on port ${CONTEXT_SERVER_PORT}"
     else
-        pkill -f ${SERVE_CONTEXT} || echo "Server not running anyway"
-        sleep 1
+        stop_context_server
     fi
-    sleep 1
 }
 
 function checkqueries() {
@@ -332,7 +333,9 @@ for tuple in "${TESTNODESETS[@]}"; do IFS=","
         echo "min_${SHACL} was written. Exiting with error."
         exit 1
     fi
-    mydiff "Compare instances" "${nodeset}.instances" "${INSTANCES}" "json-ld"
+    # The expected instances name the context at port 8099; compare with this run's context
+    expected_with_local_context "${nodeset}.instances" "${EXPECTED_INSTANCES}"
+    mydiff "Compare instances" "${EXPECTED_INSTANCES}" "${INSTANCES}" "json-ld"
     checkqueries "Check basic entities structure" ${nodeset}
     checkqueries "Check the shapes" ${nodeset} shaclquery ${SHACL}
     LOCAL_IMPORTS=()

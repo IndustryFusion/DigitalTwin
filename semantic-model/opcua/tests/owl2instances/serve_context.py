@@ -38,7 +38,14 @@ class GracefulTCPServer(socketserver.TCPServer):
         self._shutdown_event.set()
         super().shutdown()
 
-def run_server(port, file_to_serve):
+def write_port(port_file, port):
+    """Write the port the server listens on to port_file, all at once (gh-1327)."""
+    partial = f'{port_file}.partial'
+    with open(partial, 'w') as f:
+        f.write(f'{port}\n')
+    os.replace(partial, port_file)
+
+def run_server(port, file_to_serve, port_file=None):
     handler = lambda *args, **kwargs: SingleFileRequestHandler(*args, file_to_serve=file_to_serve, **kwargs)
     
     with GracefulTCPServer(("", port), handler) as httpd:
@@ -54,7 +61,10 @@ def run_server(port, file_to_serve):
         signal.signal(signal.SIGINT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
 
-        print(f"Serving {file_to_serve} on port {port}")
+        port = httpd.server_address[1]
+        if port_file:
+            write_port(port_file, port)
+        print(f"Serving {file_to_serve} on port {port}", flush=True)
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
@@ -63,7 +73,9 @@ def run_server(port, file_to_serve):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Minimal web server to serve a single file.")
     parser.add_argument('file', help="The file to be served")
-    parser.add_argument('-p', '--port', type=int, default=8000, help="Port number to serve the file on (default: 8000)")
+    parser.add_argument('-p', '--port', type=int, default=8000,
+                        help="Port number to serve the file on (default: 8000; 0: a free port)")
+    parser.add_argument('--port-file', help="Write the port the server listens on to this file once it listens")
     
     args = parser.parse_args()
 
@@ -71,4 +83,4 @@ if __name__ == "__main__":
         print(f"Error: {args.file} is not a valid file.")
         exit(1)
 
-    run_server(args.port, args.file)
+    run_server(args.port, args.file, args.port_file)

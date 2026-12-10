@@ -374,6 +374,7 @@ jobs:
           ../../semantic-model/shacl2flink/validation_job.sh \
           ../../semantic-model/shacl2flink/fuseki_kms.sh \
           ../../semantic-model/shacl2flink/kms_deployer_run.sh \
+          ../../semantic-model/opcua/tests/owl2instances/context_server.bash \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-resync/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-unitcode/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-deploy/*.bats \
