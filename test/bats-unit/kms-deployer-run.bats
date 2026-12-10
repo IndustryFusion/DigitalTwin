@@ -204,3 +204,38 @@ env_of() {  # env_of <name>: its value in the created Job, or "unset"
     [ "$status" -eq 4 ]
     [[ "${output}" == *"the Job ended before the package was copied in"* ]]
 }
+
+@test "the build key after an image-only update: a package build-key Job, nothing copied" {
+    run bash "${SCRIPT}" package build-key
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(env_of TARGET)" = package ]
+    [ "$(env_of ACTION)" = build-key ]
+    [ "$(env_of PACKAGE_SOURCE)" = unset ]
+    [[ "$(jq -r .metadata.name "${STATE}/job.json")" == kms-deployer-package-build-key-* ]]
+    [ "$(grep -c '^kubectl cp ' "${CALLS}")" -eq 0 ]
+    [ "$(grep -c '^pack ' "${CALLS}")" -eq 0 ]
+    export STUB_EXIT=1
+    run bash "${SCRIPT}" package build-key
+    [ "$status" -eq 1 ]
+}
+
+@test "make kms-deployer-build-key runs the build-key Job" {
+    run make -s -C "${BATS_TEST_DIRNAME}/../../semantic-model/shacl2flink" kms-deployer-build-key
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(env_of TARGET)" = package ]
+    [ "$(env_of ACTION)" = build-key ]
+    [ "$(grep -c '^pack ' "${CALLS}")" -eq 0 ]
+}
+
+@test "the package target takes only build-key, without a package or a dry run" {
+    run bash "${SCRIPT}" package verify /x
+    [ "$status" -eq 2 ]
+    run bash "${SCRIPT}" package build-key /x
+    [ "$status" -eq 2 ]
+    export DRY_RUN=true
+    run bash "${SCRIPT}" package build-key
+    [ "$status" -eq 2 ]
+    [ "$(grep -c '^kubectl create' "${CALLS}")" -eq 0 ]
+}

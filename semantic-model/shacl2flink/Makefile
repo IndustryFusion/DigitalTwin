@@ -13,12 +13,13 @@ KMS ?= ../kms/default
 # A package that is missing or does not assemble fails only the goals that
 # read it (KMS_UNASSEMBLED): undeploy and resync need none, and the deployer's
 # image has no kms/default. The goals of a fresh checkout skip it, so
-# `make setup` can install the SDK.
+# `make setup` can install the SDK, and so do the goals that read no package
+# (KMS_FREE_GOALS; tests/layouts).
 SEMFORGE ?= semforge
 # Where KMS came from: shacl-resync refuses a KMS given on the command line.
 KMS_ORIGIN := $(origin KMS)
 KMS_UNASSEMBLED := merged-kms/unassembled
-KMS_FREE_GOALS := setup setup-dev lint clean distclean
+KMS_FREE_GOALS := setup setup-dev lint clean distclean flink-undeploy shacl-resync kms-deployer-build-key
 # A prepared build (validation-prepare; the deployer passes PREPARED in the
 # environment): a deploy reads it as it is, and nothing is assembled or built.
 PREPARED ?=
@@ -347,6 +348,13 @@ shacl-resync:
 flink-undeploy:
 	NAMESPACE=$(NAMESPACE) ./kms_deployer_run.sh validation undeploy
 
+# Records the current image's build key in kms-deployer-prepared, where a GUI
+# reads it. The chart's hook does this on every install or upgrade; an image
+# pushed again under the same tag without a chart upgrade needs this target
+# (helm/charts/kms-deployer/README.md).
+kms-deployer-build-key:
+	NAMESPACE=$(NAMESPACE) ./kms_deployer_run.sh package build-key
+
 validation-undeploy:
 	@echo undeploy helm package
 	# A validation deployed before #1038 declares the platform's entity topic
@@ -540,4 +548,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

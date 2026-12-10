@@ -64,6 +64,16 @@ fi
 
 # 4. A goal that reads no package needs no SDK (make setup installs it).
 make -s clean SEMFORGE=false || fail "make clean needs the SDK"
+# Nor do the goals the Job runs without a package, or that act on what is
+# deployed: they never call the SDK (their recipes run no nested make, so
+# `make -n` only evaluates the Makefile).
+printf '#!/bin/bash\ntouch "%s/sdk-called"\nexit 1\n' "$work" > "$work/semforge-marker"
+chmod +x "$work/semforge-marker"
+copy "$work/unread"   # never assembled, so no cache answers for the SDK
+for goal in flink-undeploy shacl-resync kms-deployer-build-key; do
+    make -n "$goal" KMS="$work/unread" SEMFORGE="$work/semforge-marker" > /dev/null 2>&1 || true
+    [ ! -e "$work/sdk-called" ] || fail "make $goal assembles a package it does not read"
+done
 
 # 5. The deployer's real chain: KMS in the environment, as the Job sets it,
 #    `make validation-deploy` (clean, a nested `make helm`, deploy_validation.sh)

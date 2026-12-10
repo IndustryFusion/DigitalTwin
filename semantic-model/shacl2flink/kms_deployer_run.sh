@@ -24,6 +24,7 @@
 #
 # Usage: kms_deployer_run.sh validation <deploy|undeploy> [package dir]
 #        kms_deployer_run.sh model import <package dir>
+#        kms_deployer_run.sh package build-key   (records the image's build key)
 #
 # Environment:
 #   NAMESPACE                  iff
@@ -52,7 +53,13 @@ PASSED="SPARQL_ENGINE SHARED_JOINS AGGREGATE_HORIZON AGGREGATE_VERSIONS NOROCKSD
 case "$TARGET" in
     validation) case "$ACTION" in deploy|undeploy) ;; *) echo "the action of the validation must be deploy or undeploy, not '${ACTION}'" >&2; exit 2 ;; esac ;;
     model) [ "$ACTION" = import ] || { echo "the action of the model must be import, not '${ACTION}'" >&2; exit 2; } ;;
-    *) echo "the target must be validation or model, not '${TARGET}'" >&2; exit 2 ;;
+    package)
+        # Only the build key: after an image update without the chart, no hook
+        # Job recorded the new image's key (helm/charts/kms-deployer/README.md).
+        [ "$ACTION" = build-key ] || { echo "the action of the package here must be build-key, not '${ACTION}'" >&2; exit 2; }
+        [ -z "$PACKAGE" ] || { echo "build-key takes no package" >&2; exit 2; }
+        [ "${DRY_RUN:-false}" = false ] || { echo "build-key has no dry run" >&2; exit 2; } ;;
+    *) echo "the target must be validation, model or package, not '${TARGET}'" >&2; exit 2 ;;
 esac
 WITH_PACKAGE=false
 case "$ACTION" in deploy|import) WITH_PACKAGE=true ;; esac

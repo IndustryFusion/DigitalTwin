@@ -101,6 +101,19 @@ EOF
     [ "${secrets}" = no ]
 }
 
+@test "make kms-deployer-build-key: the Job records the image's build key, takes no Lease" {
+    log="${BATS_FILE_TMPDIR}/build-key.log" rc=0
+    make -s -C "${SHACL2FLINK}" kms-deployer-build-key NAMESPACE="${NAMESPACE}" > "${log}" 2>&1 || rc=$?
+    tail -20 "${log}" | sed 's/^/# /' >&3
+    [ "${rc}" -eq 0 ]
+    grep -o 'the Job [a-z0-9-]* deploys' "${log}" | awk '{ print $3 }' > "${BATS_FILE_TMPDIR}/job"
+    message=$(termination_message)
+    echo "${message}"
+    jq -e '.outcome == "succeeded" and .target == "package" and .action == "build-key" and (.build | length > 0)' <<<"${message}"
+    [ "$(kube get configmap kms-deployer-prepared -o jsonpath='{.data.build}')" = "$(jq -r .build <<<"${message}")" ]
+    [ "$(grep -c 'kms-deployer: lease started' "${log}")" -eq 0 ]
+}
+
 @test "the admission policy: the template is admitted, another image, a hostPath or a second container is not" {
     run admitted '.'
     echo "${output}"

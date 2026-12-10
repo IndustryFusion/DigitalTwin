@@ -17,8 +17,9 @@
 {{- /* The current build key (openspec gh-1328-kms-deployer, design 15): after
      an install or upgrade, the Job template's own Job records it in the
      ConfigMap kms-deployer-prepared, where a GUI reads it to prepare its
-     packages again. Every other Job of the deployer records it too, so an
-     image pushed under the same tag is caught at the next Job. */ -}}
+     packages again. Every other Job of the deployer records it too; an image
+     pushed under the same tag without a chart upgrade needs
+     `make kms-deployer-build-key` (README.md). */ -}}
 {{- $job := include "kms-deployer.job" . | fromYaml }}
 {{- $_ := set $job.metadata "name" "kms-deployer-build-key" }}
 {{- $_ := set $job.metadata "annotations" (dict
