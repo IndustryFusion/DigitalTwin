@@ -128,6 +128,44 @@ def test_a_plain_package_keeps_its_entities_contexts(plain, tmp_path):
     assert comp._descriptor(out)['assembledFrom']['context'] == 'published'
 
 
+def test_the_package_is_parsed_once_and_its_assembled_form_not_again(plain, tmp_path, monkeypatch):
+    """Parsing is nearly all of an assembly's time: the package is checked with
+    its documents parsed, the assembled form, derived from it, only for its
+    layout (openspec gh-1328-kms-deployer)."""
+    from semforge.package import assemble as module
+
+    calls = []
+    real = module.check
+
+    def counting(root, *args, **kwargs):
+        calls.append((os.path.abspath(root), kwargs.get('parse', True)))
+        return real(root, *args, **kwargs)
+
+    monkeypatch.setattr(module, 'check', counting)
+    out = str(tmp_path / 'flat')
+    assemble(plain, out)
+    parsed = [root for root, parse in calls if parse]
+    assert parsed == [os.path.abspath(plain)]
+    assert (os.path.abspath(out), False) in calls
+
+
+def test_a_broken_assembled_form_is_still_refused(plain, tmp_path, monkeypatch):
+    """The layout check of the assembled form stays."""
+    from semforge.package import assemble as module
+
+    real = module.check
+
+    def broken_out(root, *args, **kwargs):
+        report = real(root, *args, **kwargs)
+        if os.path.abspath(root) == os.path.abspath(str(tmp_path / 'flat')):
+            report.problems.append('a planted problem')
+        return report
+
+    monkeypatch.setattr(module, 'check', broken_out)
+    with pytest.raises(Exception, match='a planted problem'):
+        assemble(plain, str(tmp_path / 'flat'))
+
+
 def test_the_command_assembles_a_plain_package(plain, tmp_path):
     out = CliRunner().invoke(cli, ['assemble', plain, '-o', str(tmp_path / 'flat'),
                                    '--default-context', 'inline'])

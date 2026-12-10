@@ -45,6 +45,12 @@
 #   VALIDATION_CONNECT_TIMEOUT   30   a port-forward answering
 #   VALIDATION_POLL              5
 #   VALIDATION_KUBECTL_TIMEOUT   120  one kubectl call
+#   KNOWN_ONLY                   false; true (with DRY_RUN=true): the dry-run
+#                                cache. Answers `unchanged` without a build when
+#                                the deployed package (KMS_DEPLOYER_PACKAGE_DIGEST)
+#                                was built from the same inputs
+#                                (KMS_DEPLOYER_BUILD_KEY) and its job runs with
+#                                all its tasks; else exits 3, "not known".
 
 set -euo pipefail
 umask 077
@@ -73,6 +79,10 @@ PACKAGE_VERSION=${KMS_DEPLOYER_PACKAGE_VERSION:-}
 PACKAGE_DIGEST=${KMS_DEPLOYER_PACKAGE_DIGEST:-}
 DRY_RUN=${DRY_RUN:-false}
 RESULT_FILE=${KMS_DEPLOYER_VALIDATION_RESULT:-}
+# What the build depended on besides the package, kept beside the fingerprint
+# for the dry-run cache (gh-1328-kms-deployer).
+BUILD_KEY=${KMS_DEPLOYER_BUILD_KEY:-}
+KNOWN_ONLY=${KNOWN_ONLY:-false}
 
 WORK=$(mktemp -d)
 # shellcheck disable=SC1091
@@ -104,16 +114,45 @@ keep_fingerprint() {
     [ -z "$PACKAGE_NAME" ] || literals+=(--from-literal=package.name="$PACKAGE_NAME")
     [ -z "$PACKAGE_VERSION" ] || literals+=(--from-literal=package.version="$PACKAGE_VERSION")
     [ -z "$PACKAGE_DIGEST" ] || literals+=(--from-literal=package.digest="$PACKAGE_DIGEST")
+    [ -z "$BUILD_KEY" ] || literals+=(--from-literal=build="$BUILD_KEY")
     kube create configmap "$FINGERPRINT_CONFIGMAP" "${literals[@]}" \
         --dry-run=client -o yaml | kube apply -f - >/dev/null \
         || fail "the fingerprint can't be written to the ConfigMap ${FINGERPRINT_CONFIGMAP}"
 }
 
-# report <decision> <job>: for the KMS deployer's result
+# report <decision> <job> [cached]: for the KMS deployer's result; cached:
+# answered by the dry-run cache, without a build
 report() {
     [ -n "$RESULT_FILE" ] || return 0
-    jq -n --arg d "$1" --arg j "$2" --arg f "$NEW" '{decision: $d, job: $j, fingerprint: $f}' > "$RESULT_FILE"
+    jq -n --arg d "$1" --arg j "$2" --arg f "$NEW" --argjson c "${3:-false}" \
+        '{decision: $d, job: $j, fingerprint: $f, cached: $c}' > "$RESULT_FILE"
 }
+
+# The dry-run cache: nothing is rendered, built or changed.
+if [ "$KNOWN_ONLY" = true ]; then
+    [ "$DRY_RUN" = true ] || { echo "KNOWN_ONLY=true is for a dry run only" >&2; exit 2; }
+    not_known() {
+        echo "not known: $*"
+        exit 3
+    }
+    { [ -n "$PACKAGE_DIGEST" ] && [ -n "$BUILD_KEY" ]; } || not_known "no package digest or build key"
+    kept=$(kube get configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found -o json) \
+        || not_known "the ConfigMap ${FINGERPRINT_CONFIGMAP} can't be read"
+    [ -n "$kept" ] || not_known "no validation is recorded as deployed"
+    [ "$(jq -r '.data["package.digest"] // empty' <<<"$kept")" = "$PACKAGE_DIGEST" ] \
+        || not_known "the package differs from the deployed one"
+    [ "$(jq -r '.data.build // empty' <<<"$kept")" = "$BUILD_KEY" ] \
+        || not_known "built from other inputs than the deployed package"
+    KEPT_JOB=$(jq -r '.data.job // empty' <<<"$kept")
+    NEW=$(jq -r '.data.fingerprint // empty' <<<"$kept")
+    why=$(validation_running "") || not_known "$why"
+    running=$(cat "${WORK}/ss_job")
+    { [ -n "$KEPT_JOB" ] && [ "$KEPT_JOB" = "$running" ]; } \
+        || not_known "the fingerprint was kept for the job ${KEPT_JOB:-none}, ${running} runs"
+    echo "dry run: unchanged, from the cache: the deployed package, built from the same inputs; the job ${running} would keep running; nothing is built or changed"
+    report unchanged "$running" true
+    exit 0
+fi
 
 NEW=$(fingerprint)
 kept=$(kube get configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found -o json) \

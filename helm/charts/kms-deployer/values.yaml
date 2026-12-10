@@ -33,12 +33,15 @@ kmsDeployer:
     - acid-cluster-0
     - acid-cluster-1
     - my-cluster-nodes-0
-  # The Python build of a large package needs more than the Kafka clients.
+  # The Python build of a large package needs more than the Kafka clients,
+  # and is CPU-bound: with a quarter CPU on a busy node it took three times
+  # as long. An environment may set others (kmsDeployer.resources).
   resources:
     requests:
-      cpu: 250m
+      cpu: "1"
       memory: 512Mi
     limits:
+      cpu: "2"
       memory: 2Gi
   kafkaHeapOpts: -Xmx384M
   kafkaBootstrap: my-cluster-kafka-bootstrap:9092

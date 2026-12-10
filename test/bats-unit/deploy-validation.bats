@@ -53,7 +53,10 @@ echo "kubectl ${args}" >> "${CALLS}"
 case "${args}" in
     "get configmap shacl-validation-fingerprint --ignore-not-found -o json")
         [ ! -e "${STATE}/fp" ] || jq -n --arg f "$(cat "${STATE}/fp")" --arg j "$(cat "${STATE}/fp_job")" \
-            '{data: {fingerprint: $f, job: $j}}' ;;
+            --argjson kept "$(awk '/^  [^ ]+: / { k = $1; sub(/:$/, "", k); print k "\t" $2 }' \
+                "${STATE}/fp.yaml" 2>/dev/null | jq -R -s 'split("\n") | map(select(. != "") | split("\t")
+                | {(.[0]): .[1]}) | add // {}')" \
+            '{data: ($kept + {fingerprint: $f, job: $j})}' ;;
     "delete configmap shacl-validation-fingerprint --ignore-not-found")
         rm -f "${STATE}/fp" "${STATE}/fp_job" "${STATE}/fp.yaml" ;;
     "create configmap shacl-validation-fingerprint --from-literal=fingerprint="*)
@@ -412,4 +415,84 @@ package_env() {
     [ "$(grep -c 'enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
     # shellcheck disable=SC2016  # the Makefile's text
     [ "$(grep -cF '$(MAKE) -C $(CURDIR) enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
+}
+
+# ------------------------------------------------- the dry-run cache (gh-1328)
+
+# known_setup: the package deployed with the build key sha256:b1, its job
+# ss-0 running with all its tasks; then a dry run asks KNOWN_ONLY, without a
+# build (no table file is there).
+known_setup() {
+    package_env
+    export KMS_DEPLOYER_BUILD_KEY=sha256:b1
+    keep_current
+    rm -f "${WORK}/sf/output/"*.postgres "${WORK}/result.json"
+    export DRY_RUN=true KNOWN_ONLY=true
+}
+
+@test "a deploy keeps the build key beside the fingerprint, and its result says it was built" {
+    package_env
+    export KMS_DEPLOYER_BUILD_KEY=sha256:b1
+    deploy
+    [ "$status" -eq 0 ]
+    grep -qx '  build: sha256:b1' "${STATE}/fp.yaml"
+    [ "$(jq -r .cached "${WORK}/result.json")" = false ]
+}
+
+@test "known: a dry run of the deployed package and build answers unchanged without a build" {
+    known_setup
+    deploy
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"dry run: unchanged, from the cache"* ]]
+    [ "$(jq -r .decision "${WORK}/result.json")" = unchanged ]
+    [ "$(jq -r .job "${WORK}/result.json")" = ss-0 ]
+    [ "$(jq -r .cached "${WORK}/result.json")" = true ]
+    [ "$(jq -r .fingerprint "${WORK}/result.json")" = "$(cat "${STATE}/fp")" ]
+    [ "$(calls "helmfile")" -eq 0 ]
+    [ "$(calls "apply -f -")" -eq 0 ]
+}
+
+@test "known: another package is not known, and nothing is rendered or changed" {
+    known_setup
+    export KMS_DEPLOYER_PACKAGE_DIGEST=sha256:other
+    deploy
+    [ "$status" -eq 3 ]
+    [[ "${output}" == *"not known: the package differs"* ]]
+    [ ! -e "${WORK}/result.json" ]
+    [ "$(calls "helmfile")" -eq 0 ]
+}
+
+@test "known: another build key is not known" {
+    known_setup
+    export KMS_DEPLOYER_BUILD_KEY=sha256:b2
+    deploy
+    [ "$status" -eq 3 ]
+    [[ "${output}" == *"not known: built from other inputs"* ]]
+}
+
+@test "known: the kept job not running with all its tasks is not known" {
+    known_setup
+    export STUB_TASKS_DOWN=1
+    deploy
+    [ "$status" -eq 3 ]
+    [[ "${output}" == *"not known: "*"all its tasks"* ]]
+}
+
+@test "known: without a build key or a package nothing is known" {
+    known_setup
+    unset KMS_DEPLOYER_BUILD_KEY
+    deploy
+    [ "$status" -eq 3 ]
+    known_setup
+    unset KMS_DEPLOYER_PACKAGE_DIGEST
+    deploy
+    [ "$status" -eq 3 ]
+}
+
+@test "known: only for a dry run" {
+    known_setup
+    export DRY_RUN=false
+    deploy
+    [ "$status" -eq 2 ]
+    [ "$(calls "helmfile")" -eq 0 ]
 }

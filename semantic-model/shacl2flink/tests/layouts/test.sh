@@ -85,6 +85,8 @@ case "$*" in *" template") echo "rendered" ;; *) exit 1 ;; esac
 EOF
 chmod +x "$work/stub/bin/kubectl" "$work/stub/helm/helmfile"
 : > "$work/calls"
+# Not assembled yet, so the chain shows how often it assembles.
+rm -rf merged-kms/assembled-"${work//\//_}"_grouped
 if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/stub/helm" \
         KMS="$work/grouped" SEMFORGE="$SEMFORGE" DRY_RUN=true NAMESPACE=iff \
         KMS_DEPLOYER_VALIDATION_RESULT="$work/result.json" \
@@ -93,8 +95,27 @@ if ! env PATH="$work/stub/bin:$PATH" STUB_CALLS="$work/calls" HELM_TOP="$work/st
 fi
 [ "$(jq -r .decision "$work/result.json")" = replace ] || fail "chain: decision $(cat "$work/result.json")"
 grep -q 'dry run: replace' "$work/chain.log" || fail "chain: no dry-run decision"
-if grep -q -v -e ' get configmap ' -e ' get beamsqlstatementset ' "$work/calls" | grep -q kubectl; then
+if grep -v -e ' get configmap ' -e ' get beamsqlstatementset ' "$work/calls" | grep -q kubectl; then
     fail "chain: a dry run wrote to the cluster: $(cat "$work/calls")"
 fi
+# Once: `clean` keeps the assembled form, so the nested `make helm` reuses it.
+n=$(grep -c '^assembled ' "$work/chain.log")
+[ "$n" -eq 1 ] || fail "chain: assembled $n times"
+
+# 6. `clean` keeps the assembled form and its stamp: an unchanged package is
+#    not assembled again; a changed, an added and a deleted file are.
+assembles() {  # the times the SDK assembled the package for one make
+    make -s kms-files KMS="$1" SEMFORGE="$SEMFORGE" 2>&1 >/dev/null | grep -c '^assembled ' || true
+}
+make -s clean
+ls merged-kms/assembled-"${work//\//_}"_root/.assembled > /dev/null || fail "clean: the stamp is gone"
+[ "$(assembles "$work/root")" -eq 0 ] || fail "clean: an unchanged package was assembled again"
+echo "more" >> "$work/root/README.md"
+[ "$(assembles "$work/root")" -eq 1 ] || fail "a changed file was not assembled again"
+echo "notes" > "$work/root/NOTES.md"
+[ "$(assembles "$work/root")" -eq 1 ] || fail "an added file was not assembled again"
+rm "$work/root/NOTES.md"
+[ "$(assembles "$work/root")" -eq 1 ] || fail "a deleted file was not assembled again"
+[ "$(assembles "$work/root")" -eq 0 ] || fail "assembled again without a change"
 
 echo "layouts: ok"

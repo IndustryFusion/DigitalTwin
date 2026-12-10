@@ -18,7 +18,7 @@ SEMFORGE ?= semforge
 # Where KMS came from: shacl-resync refuses a KMS given on the command line.
 KMS_ORIGIN := $(origin KMS)
 KMS_UNASSEMBLED := merged-kms/unassembled
-KMS_FREE_GOALS := setup setup-dev lint clean
+KMS_FREE_GOALS := setup setup-dev lint clean distclean
 KMS_BUILD :=
 ifneq ($(and $(wildcard $(KMS)),$(if $(MAKECMDGOALS),$(filter-out $(KMS_FREE_GOALS),$(MAKECMDGOALS)),build)),)
 KMS_BUILD := $(shell bash ./assemble_kms.sh '$(KMS)' '$(SEMFORGE)')
@@ -502,7 +502,15 @@ fuseki-undeploy-kms:
 	echo "WARNING: the KMS graphs could not be removed from Fuseki"
 
 
+# clean keeps the assembled packages (merged-kms/assembled-*): validation-deploy
+# runs clean before its nested `make helm`, which would assemble again. Their
+# stamp (assemble_kms.sh) assembles a package again once a file of it changed.
+# distclean removes them too.
 clean:
-	@rm -rf $(OUTPUTDIR) merged-kms
+	@rm -rf $(OUTPUTDIR)
+	@find merged-kms -mindepth 1 -maxdepth 1 ! -name 'assembled-*' -exec rm -rf {} + 2>/dev/null || true
 
-.PHONY: clean kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+distclean: clean
+	@rm -rf merged-kms
+
+.PHONY: clean distclean kms-files test-layouts flink-deploy flink-undeploy validation-deploy validation-undeploy restart-connect deploy-install shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

@@ -209,7 +209,9 @@ def assemble(root, out, inline_context=False):
         shutil.rmtree(out, ignore_errors=True)
         raise
 
-    flat = check(out)
+    # Its layout, not its documents again: they are the package's, parsed by
+    # the check above (parsing is nearly all of an assembly's time).
+    flat = check(out, parse=False)
     if not flat.ok:
         problems = '\n'.join(f'  - {p}' for p in flat.problems)
         shutil.rmtree(out, ignore_errors=True)

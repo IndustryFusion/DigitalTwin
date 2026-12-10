@@ -314,3 +314,82 @@ def test_a_lost_lease_fails_the_run(world, monkeypatch):
     assert main.run(world.env, world.deps) == 1
     assert 'Lease' in world.result()['message']
     assert world.deps.make.calls == []
+
+
+# -- the dry-run cache: a dry run of the deployed package answers at once -------
+
+CACHED = {'decision': 'unchanged', 'job': 'j1', 'fingerprint': 'f1', 'cached': True}
+
+
+class FakeKnown(FakeMake):
+    """deploy_validation.sh KNOWN_ONLY: called with the environment only."""
+
+    def __call__(self, env):
+        return super().__call__('known', env)
+
+
+def _cache(world, code=0, result=None, build_id='build-1'):
+    world.deps.build_id = build_id
+    world.deps.known = FakeKnown(code=code, result=result)
+
+
+def test_a_dry_run_of_the_deployed_package_answers_from_the_cache(world):
+    """Scenario: A dry run of what is deployed."""
+    world.copy_in()
+    _cache(world, result=CACHED)
+
+    assert main.run(dict(world.env, DRY_RUN='true'), world.deps) == 0
+    assert world.deps.make.calls == []
+    _, env = world.deps.known.calls[0]
+    assert env['KMS_DEPLOYER_PACKAGE_DIGEST'] == world.packed.digest
+    assert env['KMS_DEPLOYER_BUILD_KEY'] == main.build_key(world.env, 'build-1')
+    assert env['DRY_RUN'] == 'true'
+    result = world.result()
+    assert result['outcome'] == 'succeeded' and result['validation'] == CACHED
+    assert any('from the cache' in line for line in world.lines)
+
+
+@pytest.mark.parametrize('code', [3, 1])
+def test_a_dry_run_of_anything_else_builds(world, code):
+    """Not known (3), or the check failed (1): built as without a cache."""
+    world.copy_in()
+    _cache(world, code=code)
+
+    assert main.run(dict(world.env, DRY_RUN='true'), world.deps) == 0
+    target, env = world.deps.make.calls[0]
+    assert target == 'validation-deploy'
+    assert env['KMS_DEPLOYER_BUILD_KEY'] == main.build_key(world.env, 'build-1')
+    assert world.result()['validation'] == {'decision': 'replace', 'job': 'j1', 'fingerprint': 'f1'}
+
+
+def test_a_real_deploy_always_builds_and_records_the_build_key(world):
+    """A real deploy of an unchanged package re-applies the release (the repair
+    path), which needs the build; it records the key for later dry runs."""
+    world.copy_in()
+    _cache(world, result=CACHED)
+
+    assert main.run(world.env, world.deps) == 0
+    assert world.deps.known.calls == []
+    assert world.deps.make.calls[0][1]['KMS_DEPLOYER_BUILD_KEY'] == main.build_key(world.env, 'build-1')
+
+
+def test_without_a_build_id_there_is_no_cache(world):
+    world.copy_in()
+    _cache(world, result=CACHED, build_id='')
+
+    assert main.run(dict(world.env, DRY_RUN='true'), world.deps) == 0
+    assert world.deps.known.calls == []
+    assert 'KMS_DEPLOYER_BUILD_KEY' not in world.deps.make.calls[0][1]
+
+
+def test_the_build_key_names_the_build_inputs():
+    """The image's build inputs and every setting that changes the build;
+    not what only changes how it is deployed."""
+    env = {'SPARQL_ENGINE': 'classic', 'KAFKA_HEAP_OPTS': '-Xmx1G'}
+    key = main.build_key(env, 'build-1')
+    assert key.startswith('sha256:') and key == main.build_key(dict(env), 'build-1')
+    assert key != main.build_key(env, 'build-2')
+    assert key != main.build_key(dict(env, SPARQL_ENGINE='ladder'), 'build-1')
+    assert key != main.build_key(dict(env, HELMFILE_ENVIRONMENT='production'), 'build-1')
+    assert key == main.build_key(dict(env, KAFKA_HEAP_OPTS='-Xmx2G'), 'build-1')
+    assert main.build_key(env, '') == ''

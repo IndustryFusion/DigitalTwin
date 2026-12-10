@@ -61,3 +61,16 @@ arg() {  # arg <name>: its default in the Dockerfile
 @test "the shacl release creates no namespace: the Job may not, and the platform's exists" {
     awk '/^- name: shacl$/ { on = 1 } on' "${ROOT}/helm/helmfile-shacl.yaml" | grep -q '^  createNamespace: false$'
 }
+
+@test "the image records the hash of its build inputs where the deployer reads it (dry-run cache)" {
+    line=$(grep -n 'BUILD_ID$' "${DOCKERFILE}" | cut -d: -f1)
+    [ -n "${line}" ]
+    copies=$(grep -n '^COPY' "${DOCKERFILE}" | tail -1 | cut -d: -f1)
+    user=$(grep -n '^USER' "${DOCKERFILE}" | cut -d: -f1)
+    [ "${line}" -gt "${copies}" ] && [ "${line}" -lt "${user}" ]
+    for input in helm semantic-model/shacl2flink semantic-model/SemForge-SDK; do
+        sed -n "$((line - 3)),${line}p" "${DOCKERFILE}" | grep -q " ${input}"
+    done
+    grep -q "BUILD_ID_FILE = '/opt/kms-deployer/BUILD_ID'" "${ROOT}/semantic-model/kms-deployer/kms_deployer/main.py"
+}
+

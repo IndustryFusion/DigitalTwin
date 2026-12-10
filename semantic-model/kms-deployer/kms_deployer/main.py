@@ -33,6 +33,7 @@ or 5 for a package without a main model), then the result in the termination mes
 code. The Lease is released whatever happened.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -59,7 +60,17 @@ PASSED = ('SPARQL_ENGINE', 'SHARED_JOINS', 'AGGREGATE_HORIZON', 'AGGREGATE_VERSI
           'NOROCKSDB', 'CHECKPOINT', 'HELMFILE_ENVIRONMENT', 'KAFKA_BOOTSTRAP',
           'KAFKA_HEAP_OPTS')
 PASSED_PREFIXES = ('VALIDATION_', 'RESYNC_')
+# The settings that change what is built or rendered (the build key); the
+# others only change how it is deployed.
+BUILD_SETTINGS = ('SPARQL_ENGINE', 'SHARED_JOINS', 'AGGREGATE_HORIZON', 'AGGREGATE_VERSIONS',
+                  'NOROCKSDB', 'CHECKPOINT', 'HELMFILE_ENVIRONMENT')
 SHACL2FLINK = '/opt/kms-deployer/semantic-model/shacl2flink'
+# The SHA-256 of the image's build inputs (shacl2flink, the SDK, helm), written
+# when the image is built (Dockerfile).
+BUILD_ID_FILE = '/opt/kms-deployer/BUILD_ID'
+# deploy_validation.sh with KNOWN_ONLY=true: 0 known (the decision written),
+# 3 not known.
+NOT_KNOWN = 3
 
 
 class StepFailed(Exception):
@@ -76,6 +87,8 @@ class Deps:
     make: object
     log: object = print
     work: str = ''
+    known: object = None      # the dry-run cache's check (deploy_validation.sh KNOWN_ONLY)
+    build_id: str = ''        # the image's build inputs; '' = no cache
 
 
 def _stamp():
@@ -105,10 +118,21 @@ def _parameters(env):
     return target, action, dry == 'true', kind
 
 
-def _make_env(env, tree, verified, dry, result_file):
+def build_key(env, build_id):
+    """What a build depends on besides the package: the image's build inputs
+    and the settings that change the build. '' without a build id."""
+    if not build_id:
+        return ''
+    lines = [build_id] + [f'{k}={env.get(k, "")}' for k in BUILD_SETTINGS]
+    return 'sha256:' + hashlib.sha256('\n'.join(lines).encode()).hexdigest()
+
+
+def _make_env(env, tree, verified, dry, result_file, key=''):
     passed = {k: v for k, v in env.items()
               if k in PASSED or k.startswith(PASSED_PREFIXES)}
     passed.update({'KAFKA_MODE': 'direct', 'KMS_DEPLOYER_VALIDATION_RESULT': result_file})
+    if key:
+        passed['KMS_DEPLOYER_BUILD_KEY'] = key
     if tree:
         passed.update({'KMS': tree, 'KMS_DEPLOYER_PACKAGE_NAME': verified.name,
                        'KMS_DEPLOYER_PACKAGE_VERSION': verified.version,
@@ -218,7 +242,22 @@ def _validation(env, deps, result, action, dry, tree, verified, work):
         result.message = 'would undeploy this validation' if kept else 'no validation is recorded as deployed'
         return
     result_file = os.path.join(work, 'validation-result.json')
-    code = deps.make(f'validation-{action}', _make_env(env, tree, verified, dry, result_file))
+    key = build_key(env, deps.build_id) if action == 'deploy' else ''
+    make_env = _make_env(env, tree, verified, dry, result_file, key)
+    if dry and key and deps.known is not None:
+        # The dry-run cache: the deployed package, built from the same inputs,
+        # its job running with all tasks -- unchanged, without a build.
+        known = deps.known(make_env)
+        if known == 0 and os.path.exists(result_file):
+            with open(result_file, encoding='utf-8') as handle:
+                result.validation = json.load(handle)
+            deps.log('kms-deployer: unchanged, answered from the cache without a build')
+            return
+        deps.log('kms-deployer: not answered from the cache' +
+                 ('' if known == NOT_KNOWN else f' (its check exited with {known})') + '; building')
+        if os.path.exists(result_file):
+            os.remove(result_file)
+    code = deps.make(f'validation-{action}', make_env)
     if os.path.exists(result_file):
         with open(result_file, encoding='utf-8') as handle:
             result.validation = json.load(handle)
@@ -230,7 +269,9 @@ def _validation(env, deps, result, action, dry, tree, verified, work):
 
 SYSTEM_ENV = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'KUBERNETES_SERVICE_HOST',
               'KUBERNETES_SERVICE_PORT', 'NAMESPACE', 'PYTHONPATH', 'JAVA_HOME', 'KAFKA_HOME',
-              'XDG_STATE_HOME')
+              'XDG_STATE_HOME',
+              # where the image keeps the helm-diff plugin `helmfile apply` needs
+              'HELM_PLUGINS')
 
 
 def make_runner(directory=SHACL2FLINK):
@@ -240,6 +281,25 @@ def make_runner(directory=SHACL2FLINK):
         sys.stdout.flush()
         return subprocess.run(['make', '-C', directory, target], env=full).returncode
     return make
+
+
+def known_runner(directory=SHACL2FLINK):
+    """deploy_validation.sh with KNOWN_ONLY=true: answers without a build."""
+    def known(env):
+        full = {k: os.environ[k] for k in SYSTEM_ENV if k in os.environ}
+        full.update(env, KNOWN_ONLY='true')
+        sys.stdout.flush()
+        return subprocess.run(['bash', os.path.join(directory, 'deploy_validation.sh')],
+                              env=full, cwd=directory).returncode
+    return known
+
+
+def read_build_id(path=BUILD_ID_FILE):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            return handle.read().strip()
+    except OSError:
+        return ''
 
 
 class _LazyBroker:
@@ -263,7 +323,9 @@ def production(env):
     kube = Kube(env.get('NAMESPACE', 'iff'))
     return Deps(leases=kube.leases, configmaps=kube, broker=_LazyBroker(env),
                 make=make_runner(env.get('SHACL2FLINK_DIR', SHACL2FLINK)),
-                log=lambda line: print(line, flush=True))
+                log=lambda line: print(line, flush=True),
+                known=known_runner(env.get('SHACL2FLINK_DIR', SHACL2FLINK)),
+                build_id=read_build_id())
 
 
 def cli():               # pragma: no cover - the image's entrypoint
