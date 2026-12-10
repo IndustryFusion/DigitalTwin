@@ -34,6 +34,7 @@ checking a package never fetches anything.
 import hashlib
 import json
 import os
+import pathlib
 import re
 from dataclasses import dataclass, field
 
@@ -243,8 +244,13 @@ def _parses(report, root, path, suffix):
     rel = _rel(root, path)
     try:
         if suffix == '.ttl':
-            from rdflib import Graph
-            Graph().parse(path, format='turtle')
+            # Oxigraph: about forty times faster than rdflib on a large
+            # package, and it refuses IRIs and terms rdflib only warns about
+            # (tests/unit/test_conformance_turtle.py).
+            import pyoxigraph
+            for _ in pyoxigraph.parse(path=path, format=pyoxigraph.RdfFormat.TURTLE,
+                                      base_iri=pathlib.Path(path).absolute().as_uri()):
+                pass
         else:
             with open(path, encoding='utf-8') as handle:
                 document = json.load(handle)

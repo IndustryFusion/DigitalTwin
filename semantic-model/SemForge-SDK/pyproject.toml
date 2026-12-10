@@ -30,6 +30,7 @@ requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 dependencies = [
     "rdflib==7.1.1",
+    "pyoxigraph==0.4.11",
     "pyshacl==0.29.0",
     "ruamel.yaml==0.17.21",
     "click==8.1.3",

@@ -1,6 +1,8 @@
 # Pinned to shacl2flink's versions on purpose: a second RDF stack in one repo
 # is a support burden with no upside. See implementation-plan.md section 2.
 rdflib==7.1.1
+# The package check parses Turtle with it (conformance.py); shacl2flink's pin.
+pyoxigraph==0.4.11
 pyshacl==0.29.0
 ruamel.yaml==0.17.21
 click==8.1.3
