@@ -280,6 +280,25 @@ fmt() {
     date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ
 }
 
+# timed <what>: when a part of a step ended, so the log shows where a step's
+# time goes
+timed() {
+    echo "  $(date -u +%H:%M:%SZ) $*"
+}
+
+# progress <phase>: for the kms-deployer (KMS_DEPLOYER_PROGRESS=true), a line
+# it passes on: from the catching up on, the validation runs, and the rest of
+# the resync brings its alerts in line (contracts/kms-deployer).
+PROGRESS_STEP=0
+progress() {
+    [ "${KMS_DEPLOYER_PROGRESS:-}" = true ] || return 0
+    local job
+    job=$(cat "${WORK}/progress_job" 2>/dev/null) || job=""
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) kms-deployer progress: $(jq -nc --arg phase "$1" --arg job "$job" \
+        --argjson step "$PROGRESS_STEP" --argjson steps "$TOTAL" \
+        '{phase: $phase, validation: "running", job: $job, step: $step, steps: $steps}')"
+}
+
 # The Kafka tools, one at a time: here against the bootstrap service
 # (KAFKA_RUN=direct), or in the broker pod with a small heap, as
 # tools/ttl_test.py runs them. The arguments are one string, read by sh as in
@@ -652,14 +671,17 @@ step_reset() {
     nonce=$(( ${nonce:-0} + 1 ))
     kube patch flinksessionjob "$CORE_SERVICES" --type merge -p "{\"spec\":{\"restartNonce\":${nonce}}}" >/dev/null \
         || fail "the restart nonce of ${CORE_SERVICES} can't be set"
+    timed "the restart of Core Services requested"
     wait_until "$RESET_TIMEOUT" "one new ${CORE_SERVICES_NAME} job running" core_services_restarted "$old"
     echo "  ${CORE_SERVICES_NAME}: job ${old:-none} replaced by $(cat "${WORK}/cs_job")"
+    timed "the new Core Services job runs"
     # RUNNING is not yet reading: its reader of iff.alerts.bulk starts at the
     # latest offset when it gets its split, as the validation's readers do
     # (step 5). Raises written before that would never be forwarded.
     wait_until "$RESET_TIMEOUT" "the reader of ${CORE_LATEST_SOURCES// /, } of the new ${CORE_SERVICES_NAME} job placed" \
         sources_placed "$(cat "${WORK}/cs_job")" "$CORE_LATEST_SOURCES"
     echo "  its reader of ${CORE_LATEST_SOURCES// /, } is placed"
+    timed "its reader is placed"
     # What was in iff.alerts.bulk before the reader was placed is not left for
     # it to read; its sources report no offset until they read a record.
     : > "$RESYNC_BASE"
@@ -679,14 +701,17 @@ step_reset() {
 # the step.
 step_install() {
     local rc
+    timed "the install began"
     set +e
     timeout --kill-after=30 "$INSTALL_TIMEOUT" bash -c "$INSTALL"
     rc=$?
     set -e
+    timed "the install ended"
     [ "$rc" -ne 124 ] || fail "the install of the new package did not end within ${INSTALL_TIMEOUT}s"
     [ "$rc" -eq 0 ] || fail "the install of the new package failed (exit ${rc})"
     echo "  the new package is installed"
     drop_removed_knowledge
+    timed "the removed knowledge is dropped"
 }
 
 # The keys of the rdf table as JSON, one per line, sorted: what the new
@@ -786,6 +811,7 @@ step_start() {
     if [ "$REPLACE" = package ]; then
         old=$(cat "${WORK}/stopped_job" 2>/dev/null || true)
         wait_until "$START_TIMEOUT" "the new package's statementset created" statementset_exists
+        timed "the statementset exists"
     else
         [ -s "$SAVED" ] || fail "the stopped statementset is not kept in ${SAVED}"
         old=$(jq -r '.metadata.annotations["shacl-resync/stopped-job"] // empty' "$SAVED")
@@ -796,6 +822,7 @@ step_start() {
     fi
     touch "${WORK}/started"
     wait_until "$START_TIMEOUT" "the ${STATEMENTSET} job running with all its tasks" validation_running "$old"
+    timed "the job runs with all its tasks"
     rm -f "$SAVED"
     echo "  ${STATEMENTSET}: job ${old:-none} replaced by $(cat "${WORK}/ss_job")"
     # RUNNING is not yet reading: a reader resolves the latest offset of its
@@ -1029,6 +1056,8 @@ step_processed() {
     deadline=$(( $(date +%s) + PROCESSED_TIMEOUT ))
     remaining() { echo $(( deadline - $(date +%s) > 0 ? deadline - $(date +%s) : 0 )); }
     wait_until "$(remaining)" "a completed snapshot of every connector after the resync began" snapshots_done
+    timed "every connector's snapshot is complete"
+    progress snapshots-done
     job=$(kube get beamsqlstatementset "$STATEMENTSET" -o jsonpath='{.status.job_id}') || job=""
     [ -n "$job" ] || fail "the statementset ${STATEMENTSET} reports no job"
     echo "$job" > "${WORK}/job.validation"
@@ -1039,6 +1068,7 @@ step_processed() {
     echo "  sources, as Flink names them: $(source_topics "${WORK}"/sources.validation "${WORK}"/sources.core | tr '\n' ' ')"
     wait_until "$(remaining)" "the debezium-bridge, the validation job and Core Services quiet for ${QUIET}s" quiet_period
     echo "  the consumers were quiet for ${QUIET}s $(( $(date +%s) - T0 ))s after the resync began"
+    progress consumers-quiet
     # The marker goes behind Core Services' records. The alerta-bridge posts
     # the one partition in order and gets a record again after a failed post,
     # so once Alerta has the marker it has every alert written before it. It
@@ -1055,6 +1085,7 @@ step_processed() {
     written=$(date +%s)
     echo "  the marker ${MARKER} is written to ${ALERTS_TOPIC}"
     wait_until "$(remaining)" "the marker in Alerta" marker_in_alerta
+    progress alerts-posted
     echo "  the marker reached Alerta $(( $(date +%s) - written ))s after it was written, $(jq -r '.status' "${WORK}/marker")"
 }
 
@@ -1147,6 +1178,7 @@ run_step() {
     fi
     step="${n}/${TOTAL} ${STEPS[$(( n - 1 ))]}"
     CUR_STEP=$step
+    PROGRESS_STEP=$n
     echo "step ${step}: started"
     started=$(date +%s)
     set +e
@@ -1174,8 +1206,10 @@ run_step() {
         step_failed "$step" "interrupted by SIG${SIGNAL}"
     fi
     if [ "$rc" -eq 0 ]; then
+        local ended
+        ended=$(date +%s)
         echo "step ${step}: done"
-        echo "  took $(( $(date +%s) - started ))s"
+        echo "  took $(( ended - started ))s ($(date -u -d "@${started}" +%H:%M:%SZ) to $(date -u -d "@${ended}" +%H:%M:%SZ))"
         return 0
     fi
     reason=$(cat "${WORK}/reason")
@@ -1197,6 +1231,12 @@ STEP_FNS+=(step_close step_reset)
 STEP_FNS+=(step_snapshot step_processed step_end)
 # a stop by an earlier run counts, so the settle time and the note apply
 for i in "${!STEP_FNS[@]}"; do
+    if [ "${STEP_FNS[$i]}" = step_snapshot ]; then
+        kube get beamsqlstatementset "$STATEMENTSET" -o jsonpath='{.status.job_id}' \
+            > "${WORK}/progress_job" 2>/dev/null || : > "${WORK}/progress_job"
+        PROGRESS_STEP=$(( i + 1 ))
+        progress catching-up
+    fi
     run_step $(( i + 1 )) "${STEP_FNS[$i]}"
 done
 echo "resync done in $(( $(date +%s) - T0 ))s: the SHACL alerts are those of the constraints violated now"

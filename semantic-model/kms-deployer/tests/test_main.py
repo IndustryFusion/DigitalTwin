@@ -373,6 +373,17 @@ def test_a_real_deploy_always_builds_and_records_the_build_key(world):
     assert world.deps.make.calls[0][1]['KMS_DEPLOYER_BUILD_KEY'] == main.build_key(world.env, 'build-1')
 
 
+@pytest.mark.parametrize('dry, progress', [('false', 'true'), ('true', None)])
+def test_a_real_deploy_asks_the_resync_for_its_progress(world, dry, progress):
+    """The resync's `kms-deployer progress:` lines say when the validation
+    runs and catches up (contracts/kms-deployer); a dry run has none."""
+    world.copy_in()
+    _cache(world, code=3)
+
+    assert main.run(dict(world.env, DRY_RUN=dry), world.deps) == 0
+    assert world.deps.make.calls[0][1].get('KMS_DEPLOYER_PROGRESS') == progress
+
+
 def test_without_a_build_id_there_is_no_cache(world):
     world.copy_in()
     _cache(world, result=CACHED, build_id='')

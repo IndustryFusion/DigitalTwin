@@ -139,6 +139,9 @@ def _make_env(env, tree, verified, dry, result_file, key=''):
                        'KMS_DEPLOYER_PACKAGE_DIGEST': verified.digest})
     if dry:
         passed['DRY_RUN'] = 'true'
+    else:
+        # the resync's progress lines: when the validation runs and catches up
+        passed['KMS_DEPLOYER_PROGRESS'] = 'true'
     return passed
 
 

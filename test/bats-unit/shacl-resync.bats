@@ -1598,3 +1598,53 @@ tombstone_case() {
     [ "$status" -eq 0 ]
     [ "$(cat "${STATE}/direct_heap")" = "-Xmx256M" ]
 }
+
+# ---------------------------------------------------------------- progress for the deployer
+
+# progress_lines: the deployer's progress lines of the output, without their time
+progress_lines() {
+    grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z kms-deployer progress: ' <<<"${output}" \
+        | sed 's/^[^ ]* kms-deployer progress: //'
+}
+
+@test "a new package: once its job runs, the deployer hears that the validation catches up" {
+    package_install
+    export KMS_DEPLOYER_PROGRESS=true
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    first=$(progress_lines | head -1)
+    jq -e '.phase == "catching-up" and .validation == "running" and .job == "ss-1"
+        and .step == 7 and .steps == 9' <<<"${first}"
+    # after the new job runs, before the re-snapshot
+    at=$(grep -n -m1 'kms-deployer progress: ' <<<"${output}" | cut -d: -f1)
+    started=$(grep -n "^step 6/9 start the new package's validation job: done" <<<"${output}" | cut -d: -f1)
+    snapshot=$(grep -n '^step 7/9 trigger a complete re-snapshot: started' <<<"${output}" | cut -d: -f1)
+    [ "${started}" -lt "${at}" ]
+    [ "${at}" -lt "${snapshot}" ]
+    # the catching up, in its order, all within the steps 7 to 9
+    [ "$(progress_lines | jq -r .phase | tr '\n' ' ')" = "catching-up snapshots-done consumers-quiet alerts-posted " ]
+    [ "$(progress_lines | jq -r .job | sort -u)" = "ss-1" ]
+}
+
+@test "without a replacement: the job keeps running, so the catching up starts after the reset" {
+    export KMS_DEPLOYER_PROGRESS=true
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    jq -e '.phase == "catching-up" and .job == "ss-0" and .step == 4 and .steps == 6' <<<"$(progress_lines | head -1)"
+}
+
+@test "progress lines only for the deployer; every step says when it began and ended" {
+    package_install
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ -z "$(progress_lines)" ]
+    [ "$(grep -c -E '^  took [0-9]+s \(([0-9]{2}:){2}[0-9]{2}Z to ([0-9]{2}:){2}[0-9]{2}Z\)$' <<<"${output}")" -eq 9 ]
+    # the steps 4 and 5 say when their parts ended
+    for part in "the restart of Core Services requested" "the new Core Services job runs" \
+            "the install began" "the install ended" "the removed knowledge is dropped"; do
+        grep -q -E "^  [0-9]{2}:[0-9]{2}:[0-9]{2}Z ${part}" <<<"${output}" || { echo "no time for: ${part}"; return 1; }
+    done
+}
