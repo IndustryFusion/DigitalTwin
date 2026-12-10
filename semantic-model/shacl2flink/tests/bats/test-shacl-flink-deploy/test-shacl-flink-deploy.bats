@@ -352,11 +352,18 @@ changed_package() {
     awk '/hasE2ECartridge/ { cartridge = 1 }
          cartridge && /sh:maxCount 1 ;/ { sub(/sh:maxCount 1 ;/, "sh:maxCount 2 ;"); cartridge = 0 }
          { print }' "${E2E_KMS}/shacl.ttl" > "$1/shacl.ttl"
-    ! cmp -s "${E2E_KMS}/shacl.ttl" "$1/shacl.ttl"
+    # Explicit failures: a bare `! cmd` never fails a function under set -e (#1339)
+    if cmp -s "${E2E_KMS}/shacl.ttl" "$1/shacl.ttl"; then
+        echo "changed_package: no sh:maxCount 1 of hasE2ECartridge to change, the shapes are unchanged" >&2
+        return 1
+    fi
     # It also drops one knowledge triple no constraint reads, the ontology's
     # version: the new job must no longer see it (#1165 D6).
     sed 's/^: a owl:Ontology ;$/: a owl:Ontology ./; /^    owl:versionInfo "e2e"^^xsd:string \.$/d' "${E2E_KMS}/knowledge.ttl" > "$1/knowledge.ttl"
-    ! grep -q 'owl:versionInfo' "$1/knowledge.ttl"
+    if grep -q 'owl:versionInfo' "$1/knowledge.ttl"; then
+        echo "changed_package: the ontology's owl:versionInfo is still in the knowledge" >&2
+        return 1
+    fi
 }
 
 # rdf_last <subject substring> <predicate substring>: the last record of the
