@@ -82,7 +82,8 @@ header button {
     margin: 100px auto 0px;
 }
 
-.wrapper input[type=email] {
+.wrapper input[type=email],
+.wrapper input[type=text] {
     display: block;
     width: 100%;
     height: 14px;
@@ -168,4 +169,24 @@ header button {
 .alert.alert-info {
     background-color: #E4F3FA;
     border-color: #5994B2;
+}
+
+/* Keycloak's standard pages (update password, reset credentials, error, ...)
+   render in template.ftl; kcFormCardClass puts them in a card as wide as the
+   login form. */
+.fusion-card {
+    width: 416px;
+    max-width: 100%;
+    margin: 60px auto 0;
+}
+
+.fusion-card header {
+    padding: 0;
+    height: auto;
+}
+
+.fusion-card #kc-page-title {
+    font-size: 24px;
+    font-weight: bolder;
+    color: black;
 }

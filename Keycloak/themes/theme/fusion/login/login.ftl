@@ -63,7 +63,7 @@ under the License.
                                 <span class="kc-feedback-text">${kcSanitize(message.summary)?no_esc}</span>
                             </div>
                         </#if>
-                        <input type="email" name="username" placeholder="Email">
+                        <input type="text" name="username" placeholder="Username or email" autocomplete="username">
                         <input type="password" name="password" placeholder="Password">
 
                         <p class="forgot">Forgot your password?</p>
