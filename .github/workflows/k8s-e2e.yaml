@@ -130,6 +130,8 @@ jobs:
     - uses: actions/checkout@v4
     - name: Start the resource monitor
       run: |
+        # the shard's start, for its duration against timeout-minutes (#1207)
+        bash "$GITHUB_WORKSPACE/.github/scripts/shard-duration.sh" mark start
         nohup bash -c 'while true; do
           echo "$(date +%T) $(free -m | awk "/Mem:/{print \"mem_used=\"\$3}") $(df -m / | awk "NR==2{print \"disk_free=\"\$4}") load=$(cut -d" " -f1 /proc/loadavg)"
           sleep 30; done' > "$RUNNER_TEMP/resources.log" 2>&1 &
@@ -148,10 +150,15 @@ jobs:
       run: |
         bash test/platform-images.sh load "$RUNNER_TEMP/platform-images.tar.zst"
         rm -f "$RUNNER_TEMP/platform-images.tar.zst"
+        bash "$GITHUB_WORKSPACE/.github/scripts/shard-duration.sh" mark images loaded
     - name: Install from local registry
-      run: cd test && bash ./install-platform.sh -l -e "$PLATFORM_PROFILE" -c all
+      run: |
+        (cd test && bash ./install-platform.sh -l -e "$PLATFORM_PROFILE" -c all)
+        bash "$GITHUB_WORKSPACE/.github/scripts/shard-duration.sh" mark platform installed
     - name: Wait until the Flink jobs run every task
-      run: bash test/wait-for-flink-jobs.sh 600
+      run: |
+        bash test/wait-for-flink-jobs.sh 600
+        bash "$GITHUB_WORKSPACE/.github/scripts/shard-duration.sh" mark flink jobs running
     - name: Run the suites of the shard
       # flink-deploy, flink-ladder and flink-throughput have no suites of their own: shacl2flink's targets only
       if: matrix.shard != 'flink-deploy' && matrix.shard != 'flink-ladder' && matrix.shard != 'flink-throughput'
@@ -180,6 +187,14 @@ jobs:
         HELMFILE_ENVIRONMENT: ${{ env.PLATFORM_PROFILE }}
       run: |
         cd semantic-model/shacl2flink && make setup && make "$E2E_TARGET"
+    - name: Shard duration
+      # The duration and its phases in the job summary; a shard close to its
+      # limit is flagged as a warning and does not fail (#1207).
+      if: always()
+      env:
+        SHARD_LIMIT_MINUTES: 120
+        SHARD_WARN_MINUTES: 100
+      run: bash "$GITHUB_WORKSPACE/.github/scripts/shard-duration.sh" report "${{ matrix.shard }}"
     - name: Resources used
       if: always()
       run: |
