@@ -236,6 +236,25 @@ test-layouts:
 	@echo Test the package layouts, built from the assembled form
 	bash tests/layouts/test.sh
 
+# Loads the Postgres files of the e2e KMS and of kms/example, built with each
+# SPARQL engine, into a real Postgres, as the deploy does (#1364). The server
+# comes from the PG* environment. SQLite takes any type in any column: an
+# INSERT only Postgres refuses leaves its table empty on the platform, and the
+# validation then raises nothing, without an error anywhere (#1176).
+POSTGRES_LOAD_KMS := tests/e2e-kms ../kms/example
+test-postgres-load:
+	@for engine in classic ladder; do for kms in $(POSTGRES_LOAD_KMS); do \
+		dir=$$kms; \
+		if [ $$engine = ladder ] && [ $$kms = tests/e2e-kms ]; then \
+			dir=$(CURDIR)/e2e-kms-ladder; \
+			$(PYTHON) tests/e2e-kms/without_shapes.py tests/e2e-kms $$dir $(LADDER_REFUSED_E2E) || exit 1; \
+		fi; \
+		echo "Load the Postgres files of $$kms, SPARQL_ENGINE=$$engine"; \
+		$(MAKE) -s build SPARQL_ENGINE=$$engine SHACL=$$dir/shacl.ttl KNOWLEDGE=$$dir/knowledge.ttl \
+			MODEL=$$dir/model-instance.jsonld > /dev/null || exit 1; \
+		$(PYTHON) tests/postgres_load.py $$(basename $$kms)-$$engine $(OUTPUTDIR) || exit 1; \
+	done; done
+
 
 # Compile every shape the OPC UA generator emits. The kms-constraints fixtures
 # cover its patterns with real data; this covers its actual output, so a
@@ -568,4 +587,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts test-postgres-load flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

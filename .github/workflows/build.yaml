@@ -57,6 +57,26 @@ jobs:
 
   shacl2flink:
     runs-on: ubuntu-24.04
+    # A real Postgres, the platform's major version
+    # (helm/charts/postgres/templates/minimal-postgres-manifest.yaml): the
+    # generated Postgres files must load there, which SQLite cannot show
+    # (make test-postgres-load, tests/test_postgres_load.py).
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+        - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      # the tests that need the server fail without it instead of skipping
+      POSTGRES_LOAD_REQUIRED: "true"
     steps:
     - uses: actions/checkout@v4
     # Use conda-incubator to install Miniconda
@@ -75,6 +95,11 @@ jobs:
         source $CONDA/bin/activate
         conda activate py310
         cd semantic-model/shacl2flink && make setup && make lint test build test-kms test-components test-layouts test-opcua-shapes test-pyshacl-compare
+    - name: Load the generated Postgres files into Postgres
+      run: |
+        source $CONDA/bin/activate
+        conda activate py310
+        cd semantic-model/shacl2flink && make test-postgres-load
     - name: Setup tmate session
       if: ${{ failure() && (contains(github.event.pull_request.labels.*.name, 'ci-debug') || inputs.debug) }}
       uses: mxschmitt/action-tmate@v3

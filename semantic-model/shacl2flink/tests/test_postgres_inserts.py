@@ -29,9 +29,14 @@ import re
 import tempfile
 
 import pytest
+import rdflib
 
+import create_rdf_table
 import lib.shacl_properties_to_sql as props
 import lib.utils as utils
+from lib import sparql_ladder_sql
+from tests import test_e2e_without_shapes as e2e
+from tests import test_sparql_ladder as ladder
 from tests.test_zero_valued_parameters import PREFIXES
 
 FIXTURE = os.path.join(os.path.dirname(__file__), 'sql-tests', 'kms-constraints', 'test33')
@@ -130,3 +135,47 @@ def test_the_generated_postgres_rows_load(tmp_path):
             assert_nulls_typed_as_columns(line, POSTGRES_TABLES[match.group(1)])
     assert seen == set(POSTGRES_TABLES)
     assert re.search(r"'NOT'|'XONE'", postgres), 'test33 lost its NOT/XONE nodes'
+
+
+# The ladder's rows go to Postgres in shacl-constraints.postgres too, as triples of the rdf
+# table, written by sparql_ladder_sql.insert_rows rather than add_table_values (#1364).
+RDF_TABLE = create_rdf_table.create_table(utils.SQL_DIALECT.POSTGRES)
+
+
+def assert_fields_typed_as_columns(statement, table):
+    """Every field loads into its column: a quoted text only into text, a NULL cast to its type"""
+    assert_nulls_typed_as_columns(statement, table)
+    values = statement[statement.index('VALUES') + len('VALUES'):].rstrip().rstrip(';')
+    for row in fields_of(values):
+        for (name, typ), field in zip(schema_types(table), row):
+            if NULL.fullmatch(field):
+                continue
+            if utils.postgres_type(typ) == 'TEXT':
+                assert field.startswith("'") and field.endswith("'"), f'{name}: {field} is not text'
+            else:
+                assert re.fullmatch(r'-?\d+', field), f'{name} {typ}: {field} does not load into ' \
+                    f'{utils.postgres_type(typ)}'
+
+
+def ladder_postgres(tmp_path):
+    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
+    shacl, knowledgefile = str(tmp_path / 'kms' / 'shacl.ttl'), str(tmp_path / 'kms' / 'knowledge.ttl')
+    _, _, postgres = sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile),
+                                                 ladder.PREFIXES)
+    return postgres
+
+
+def test_the_ladder_rows_load_into_the_rdf_table(tmp_path):
+    """The rows of the e2e KMS's ladder: three texts and an integer index each"""
+    postgres = ladder_postgres(tmp_path)
+    statements = [line for line in postgres.replace(';\n', ';\0').split('\0') if 'INSERT INTO' in line]
+    assert statements, 'the e2e KMS put no ladder rows into Postgres'
+    for statement in statements:
+        assert statement.lstrip().startswith('INSERT INTO "rdf" VALUES'), statement[:80]
+        assert_fields_typed_as_columns(statement.strip(), RDF_TABLE)
+
+
+def test_the_typing_check_refuses_a_text_in_the_index():
+    statement = "INSERT INTO \"rdf\" VALUES\n('<a>', '<b>', '{}', '0');"
+    with pytest.raises(AssertionError, match='index'):
+        assert_fields_typed_as_columns(statement, RDF_TABLE)
