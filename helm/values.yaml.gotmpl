@@ -503,6 +503,13 @@ mqtt:
   bridge:
     port: 3025
     url: mqtt-bridge
+    # The only topics outside Sparkplug a client with a Factory-* token may
+    # subscribe and publish on: notifications/<its realm>/... (KafkaBridge
+    # README, "MQTT topics"). The legacy prefixes carry no realm and stay
+    # only until XANA's live updates have moved under the prefix.
+    notificationTopicPrefix: notifications
+    legacyNotificationTopicPrefixes:
+    - xana/explorer/
   kafka:
     linger: 50
     partitioner: "defaultPartitioner"

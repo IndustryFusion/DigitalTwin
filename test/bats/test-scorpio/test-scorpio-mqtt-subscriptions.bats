@@ -11,6 +11,11 @@ CLIENT_ID=scorpio
 KEYCLOAK_URL=http://keycloak.local/auth/realms
 MQTT_URL=emqx-listeners:1883
 MQTT_TOPIC_NAME="scorpio-test"
+# the only non-Sparkplug topics a Factory-* token may use (KafkaBridge README, "MQTT topics")
+MQTT_NOTIFY_TOPIC="notifications/${NAMESPACE}/bats-test"
+MQTT_OTHER_REALM_NOTIFY_TOPIC="notifications/other-realm/bats-test"
+FACTORY_SUB_ID=urn:subscription-test:factory
+FACTORY_SUBSCRIPTION=/tmp/FACTORY_SUBSCRIPTION
 MQTT_SUB=/tmp/MQTT_SUB
 MQTT_FACTORY_SUB=/tmp/MQTT_FACTORY_SUB
 MQTT_SPB_TOPIC="spBv1.0/${NAMESPACE}/DDATA/testgateway/testdevice"
@@ -381,37 +386,99 @@ check_no_delete_notification() {
     [ ! -s "${MQTT_FACTORY_SUB}" ]
 }
 
-@test "verify factory user can subscribe to non-SparkplugB topic" {
+# factory_pub_sub <publisher url> <subscriber url>: publishes the factory message, the subscriber's output in MQTT_FACTORY_SUB
+factory_pub_sub() {
+    : > "${MQTT_FACTORY_SUB}"
+    (exec stdbuf -oL mosquitto_sub -L "$2" >"${MQTT_FACTORY_SUB}") &
+    sleep 2
+    mosquitto_pub -L "$1" -m "${MQTT_FACTORY_MSG}"
+    sleep 2
+    killall mosquitto_sub 2>/dev/null || true
+}
+
+@test "verify factory user can subscribe to a notification topic of its realm" {
     $SKIP
     admin_password=$(get_adminPassword | tr -d '"')
     admin_username=$(get_adminUsername | tr -d '"')
     password=$(get_password)
     token=$(get_token)
-    : > "${MQTT_FACTORY_SUB}"
-    (exec stdbuf -oL mosquitto_sub -L "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_TOPIC_NAME}" >"${MQTT_FACTORY_SUB}") &
-    sleep 2
-    mosquitto_pub -L "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_TOPIC_NAME}" -m "${MQTT_FACTORY_MSG}"
-    sleep 2
-    killall mosquitto_sub 2>/dev/null || true
+    factory_pub_sub "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
+        "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}"
 
     run grep -q "factory_test" "${MQTT_FACTORY_SUB}"
     [ "$status" -eq 0 ]
 }
 
-@test "verify factory user can publish to non-SparkplugB topic" {
+@test "verify factory user can publish to a notification topic of its realm" {
     $SKIP
     admin_password=$(get_adminPassword | tr -d '"')
     admin_username=$(get_adminUsername | tr -d '"')
     password=$(get_password)
     token=$(get_token)
-    : > "${MQTT_FACTORY_SUB}"
-    (exec stdbuf -oL mosquitto_sub -L "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_TOPIC_NAME}" >"${MQTT_FACTORY_SUB}") &
-    sleep 2
-    mosquitto_pub -L "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_TOPIC_NAME}" -m "${MQTT_FACTORY_MSG}"
-    sleep 2
-    killall mosquitto_sub 2>/dev/null || true
+    factory_pub_sub "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
+        "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}"
 
     run grep -q "factory_test" "${MQTT_FACTORY_SUB}"
+    [ "$status" -eq 0 ]
+}
+
+@test "verify factory user cannot publish to an arbitrary non-SparkplugB topic" {
+    $SKIP
+    admin_password=$(get_adminPassword | tr -d '"')
+    admin_username=$(get_adminUsername | tr -d '"')
+    password=$(get_password)
+    token=$(get_token)
+    factory_pub_sub "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_TOPIC_NAME}" \
+        "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_TOPIC_NAME}"
+
+    # EMQX deny_action=ignore drops the publish; the admin subscriber receives nothing
+    [ ! -s "${MQTT_FACTORY_SUB}" ]
+}
+
+@test "verify factory user cannot subscribe to an arbitrary non-SparkplugB topic" {
+    $SKIP
+    admin_password=$(get_adminPassword | tr -d '"')
+    admin_username=$(get_adminUsername | tr -d '"')
+    password=$(get_password)
+    token=$(get_token)
+    factory_pub_sub "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_TOPIC_NAME}" \
+        "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_TOPIC_NAME}"
+
+    [ ! -s "${MQTT_FACTORY_SUB}" ]
+}
+
+@test "verify factory user cannot publish to the notification topic of another realm" {
+    $SKIP
+    admin_password=$(get_adminPassword | tr -d '"')
+    admin_username=$(get_adminUsername | tr -d '"')
+    password=$(get_password)
+    token=$(get_token)
+    factory_pub_sub "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_OTHER_REALM_NOTIFY_TOPIC}" \
+        "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_OTHER_REALM_NOTIFY_TOPIC}"
+
+    [ ! -s "${MQTT_FACTORY_SUB}" ]
+}
+
+@test "verify a subscription with the factory user's token in its MQTT endpoint delivers under the notification prefix" {
+    $SKIP
+    password=$(get_password)
+    token=$(get_token)
+    delete_ngsild "$token" "$PLASMACUTTER_ID" || echo "Could not delete $PLASMACUTTER_ID. But that is okay."
+    # Scorpio publishes the notification with the token the endpoint carries, as for XANA's live updates
+    jq --arg id "${FACTORY_SUB_ID}" --arg uri "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
+        '.id = $id | .notification.endpoint.uri = $uri' "${SUBSCRIPTION}" > "${FACTORY_SUBSCRIPTION}"
+    : > "${MQTT_FACTORY_SUB}"
+    (exec stdbuf -oL mosquitto_sub -L "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" >"${MQTT_FACTORY_SUB}") &
+    sleep 2
+    create_subscription "$token" "${FACTORY_SUBSCRIPTION}"
+    sleep 2
+    create_ngsild "$token" "$CUTTER"
+    sleep 2
+    killall mosquitto_sub 2>/dev/null || true
+    delete_subscription "$token" "${FACTORY_SUB_ID}"
+    delete_ngsild "$token" "$PLASMACUTTER_ID" || true
+
+    run grep -q "${PLASMACUTTER_ID}" "${MQTT_FACTORY_SUB}"
     [ "$status" -eq 0 ]
 }
 

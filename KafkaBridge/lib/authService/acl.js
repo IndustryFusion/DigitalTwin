@@ -78,13 +78,35 @@ class Acl {
     } else {
       if (action === 'subscribe' || action === 'publish') {
         const factoryRealm = await this.cache.getValue(`_factory_reader/${clientid}`, 'realm');
-        if (factoryRealm !== undefined) {
+        if (factoryRealm !== undefined && this.isNotificationTopic(topic, factoryRealm)) {
           return res.status(200).json({ result: 'allow' });
         }
       }
-      this.logger.warn('Topic structure not valid.');
+      this.logger.warn('Topic not permitted: ' + topic);
       return res.status(200).json({ result: 'deny' });
     }
+  }
+
+  /*
+   * The topics of NGSI-LD subscription notifications, the only topics outside
+   * the Sparkplug namespace that a client with a Factory-* token may use, for
+   * subscribe and publish (Scorpio publishes a notification with the token of
+   * the subscription): notifications/<the token's realm>/<one or more levels>.
+   * Wildcards are allowed only below the realm. During XANA's move to that
+   * prefix, the legacy prefixes (mqtt.legacyNotificationTopicPrefixes, default
+   * xana/explorer/) are allowed too, but only for a topic without wildcards,
+   * since they carry no realm. See README.md, "MQTT topics".
+   */
+  isNotificationTopic (topic, realm) {
+    const prefix = this.config.mqtt.notificationTopicPrefix || 'notifications';
+    const levels = topic.split('/');
+    if (levels.length >= 3 && levels[0] === prefix && levels[1] === realm &&
+        levels.slice(2).every(level => level !== '')) {
+      return true;
+    }
+    const legacy = this.config.mqtt.legacyNotificationTopicPrefixes || ['xana/explorer/'];
+    return legacy.some(legacyPrefix => legacyPrefix !== '' && topic.startsWith(legacyPrefix) &&
+      topic.length > legacyPrefix.length && !/[#+]/.test(topic) && !topic.includes('//'));
   }
 }
 

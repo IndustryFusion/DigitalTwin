@@ -80,6 +80,8 @@ data:
                 "adminPassword": {{ .Values.mqtt.broker.adminPassword | quote}},
                 "clientSecretVariable": "MQTT_CLIENT_SECRET",
                 "authServicePort": {{ .Values.mqtt.bridge.port }},
+                "notificationTopicPrefix": {{ .Values.mqtt.bridge.notificationTopicPrefix | quote }},
+                "legacyNotificationTopicPrefixes": {{ .Values.mqtt.bridge.legacyNotificationTopicPrefixes | toJson }},
                 "sparkplug": {
                         "spBKafkaProduce": false,
                         "spBkafKaTopic": "sparkplugB",

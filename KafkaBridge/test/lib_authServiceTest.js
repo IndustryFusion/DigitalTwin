@@ -981,7 +981,7 @@ describe(fileToTest, function () {
     acl.acl(req, res);
   });
 
-  it('Factory user shall be allowed to subscribe to non-SparkplugB topic', function (done) {
+  it('Factory user shall be denied to subscribe to an arbitrary non-SparkplugB topic', function (done) {
     const Cache = class {
       constructor () {}
       async getValue (key, valueKey) {
@@ -1009,14 +1009,14 @@ describe(fileToTest, function () {
         return this;
       },
       json: function (resultObj) {
-        resultObj.should.deep.equal({ result: 'allow' });
+        resultObj.should.deep.equal({ result: 'deny' });
         done();
       }
     };
     acl.acl(req, res);
   });
 
-  it('Factory user shall be allowed to publish to non-SparkplugB topic', function (done) {
+  it('Factory user shall be denied to publish to an arbitrary non-SparkplugB topic', function (done) {
     const Cache = class {
       constructor () {}
       async getValue (key, valueKey) {
@@ -1044,7 +1044,7 @@ describe(fileToTest, function () {
         return this;
       },
       json: function (resultObj) {
-        resultObj.should.deep.equal({ result: 'allow' });
+        resultObj.should.deep.equal({ result: 'deny' });
         done();
       }
     };
@@ -1081,5 +1081,96 @@ describe(fileToTest, function () {
       }
     };
     acl.acl(req, res);
+  });
+});
+
+describe(fileToTest + ': the topics of subscription notifications (#1369)', function () {
+  const ToTest = rewire(fileToTest);
+  class Logger {
+    info () {}
+    debug () {}
+    warn () {}
+  };
+  // a client signed in with a Factory-* token of realm iff, and a device client
+  class Cache {
+    async getValue (key, valueKey) {
+      if (key === '_factory_reader/factory-client' && valueKey === 'realm') return 'iff';
+      if (key === 'iff/testdevice' && valueKey === 'acl') return 'device-client';
+      return undefined;
+    }
+  };
+  ToTest.__set__('Logger', Logger);
+  ToTest.__set__('Cache', Cache);
+  const Acl = ToTest.__get__('Acl');
+
+  function decide (topic, action, mqtt = {}, clientid = 'factory-client') {
+    const acl = new Acl({ mqtt: Object.assign({ adminUsername: 'superuser' }, mqtt) });
+    return new Promise((resolve) => {
+      const res = {
+        status (status) {
+          assert.equal(status, 200, 'Received wrong status');
+          return this;
+        },
+        json (resultObj) { resolve(resultObj.result); }
+      };
+      acl.acl({ query: { username: 'realm_user', clientid, action, topic } }, res);
+    });
+  }
+
+  const cases = [
+    // Sparkplug: unchanged
+    ['subscribe', 'spBv1.0/iff/DDATA/testgateway/testdevice', 'allow', 'Sparkplug subscribe in its own realm'],
+    ['subscribe', 'spBv1.0/other/DDATA/testgateway/testdevice', 'deny', 'Sparkplug subscribe in another realm'],
+    ['publish', 'spBv1.0/iff/DDATA/testgateway/testdevice', 'deny', 'Sparkplug publish'],
+    // the notification prefix of its own realm
+    ['publish', 'notifications/iff/xana-explorer/0123abcd', 'allow', 'publish on a notification topic of its realm'],
+    ['subscribe', 'notifications/iff/xana-explorer/0123abcd', 'allow', 'subscribe to a notification topic of its realm'],
+    ['subscribe', 'notifications/iff/#', 'allow', 'subscribe with a wildcard below its realm'],
+    ['subscribe', 'notifications/iff/+/0123abcd', 'allow', 'subscribe with a level wildcard below its realm'],
+    // anything else
+    ['publish', 'scorpio-test', 'deny', 'publish on an arbitrary topic'],
+    ['subscribe', 'scorpio-test', 'deny', 'subscribe to an arbitrary topic'],
+    ['subscribe', 'iff/notifications/x', 'deny', 'subscribe outside the notification prefix'],
+    ['publish', 'notifications/other/xana-explorer/0123abcd', 'deny', 'publish on the notification topic of another realm'],
+    ['subscribe', 'notifications/other/#', 'deny', 'subscribe to the notifications of another realm'],
+    ['subscribe', 'notifications/+/x', 'deny', 'a wildcard in place of the realm'],
+    ['subscribe', 'notifications/#', 'deny', 'a wildcard over every realm'],
+    ['publish', 'notifications/iff', 'deny', 'the realm level alone, with no topic below it'],
+    ['publish', 'notifications/iff/', 'deny', 'an empty level below the realm'],
+    ['publish', 'notifications/iff//x', 'deny', 'an empty level inside the topic'],
+    ['subscribe', 'notifications', 'deny', 'the prefix alone'],
+    ['publish', 'notification/iff/x', 'deny', 'a prefix that only resembles it'],
+    // the legacy prefix during XANA's move: exact topics only
+    ['publish', 'xana/explorer/0123abcd0123abcd0123abcd0123abcd', 'allow', 'publish on a legacy notification topic'],
+    ['subscribe', 'xana/explorer/0123abcd0123abcd0123abcd0123abcd', 'allow', 'subscribe to a legacy notification topic'],
+    ['subscribe', 'xana/explorer/#', 'deny', 'a wildcard under the legacy prefix (it carries no realm)'],
+    ['subscribe', 'xana/explorer/+', 'deny', 'a level wildcard under the legacy prefix'],
+    ['publish', 'xana/explorer/', 'deny', 'the legacy prefix alone'],
+    ['publish', 'xana/explorerx/0123abcd', 'deny', 'a topic that only starts like the legacy prefix'],
+    // an action that is neither
+    [undefined, 'notifications/iff/x', 'deny', 'no action']
+  ];
+  for (const [action, topic, expected, what] of cases) {
+    it(`a Factory-* client: ${what} (${action} ${topic}) is ${expected === 'allow' ? 'allowed' : 'denied'}`, async function () {
+      (await decide(topic, action)).should.equal(expected);
+    });
+  }
+
+  it('a device client gets no notification topic', async function () {
+    (await decide('notifications/iff/x', 'subscribe', {}, 'device-client')).should.equal('deny');
+  });
+
+  it('the prefix and the legacy prefixes come from the configuration', async function () {
+    const mqtt = { notificationTopicPrefix: 'ngsild', legacyNotificationTopicPrefixes: ['old/'] };
+    (await decide('ngsild/iff/x', 'publish', mqtt)).should.equal('allow');
+    (await decide('notifications/iff/x', 'publish', mqtt)).should.equal('deny');
+    (await decide('old/x', 'publish', mqtt)).should.equal('allow');
+    (await decide('xana/explorer/x', 'publish', mqtt)).should.equal('deny');
+  });
+
+  it('an empty legacy list leaves only the notification prefix', async function () {
+    const mqtt = { legacyNotificationTopicPrefixes: [] };
+    (await decide('xana/explorer/0123abcd', 'publish', mqtt)).should.equal('deny');
+    (await decide('notifications/iff/x', 'publish', mqtt)).should.equal('allow');
   });
 });

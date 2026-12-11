@@ -109,3 +109,22 @@ tsdb=# select * from attributes;
 (3 rows)
  
 ```
+
+## MQTT Bridge: MQTT topics
+
+The MQTT bridge answers EMQX's authentication (`/auth`) and authorization (`/acl`) requests. What a client may do depends on how it signed in:
+
+| Client | Sparkplug topics `spBv1.0/<realm>/…` | Other topics |
+|---|---|---|
+| The broker admin (`mqtt.adminUsername`) | all | all |
+| A device (a device token, user name = device id) | publish and subscribe for its own device | denied |
+| A user with a `Factory-Admin` or `Factory-Reader` role on the `scorpio` client | subscribe in the token's realm only; publish denied | only the notification topics below |
+
+### Notification topics
+
+An NGSI-LD subscription can notify over MQTT: its endpoint is `mqtt://<user>:<token>@<broker>/<topic>`, and Scorpio publishes each notification to `<topic>` with that token. So a factory user's subscription needs the right to publish, and the user needs the right to subscribe, on the same topic. These are the only topics outside Sparkplug a factory user may use:
+
+- `notifications/<realm>/<topic>`: `<realm>` must be the realm of the token (the last segment of its issuer), and `<topic>` has one level or more. Wildcards (`+`, `#`) are allowed only below the realm, e.g. `notifications/iff/#`. A topic in another realm, a wildcard in place of the realm, or any other topic is denied.
+- During the transition only: the legacy prefixes in `mqtt.legacyNotificationTopicPrefixes` (chart value `mqtt.bridge.legacyNotificationTopicPrefixes`, default `xana/explorer/`), which XANA's live updates use today. They carry no realm, so they are allowed only for a topic without wildcards. The list is removed once XANA has moved under `notifications/<realm>/`.
+
+The prefix is `mqtt.notificationTopicPrefix` (chart value `mqtt.bridge.notificationTopicPrefix`, default `notifications`). Factory-Admin and Factory-Reader get the same rights here.
