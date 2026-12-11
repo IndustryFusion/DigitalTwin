@@ -245,6 +245,18 @@ helm uninstall reads the resource policy from the release's stored manifest, not
 
 Rolling `sql-core` or `shacl` back (`helm rollback`) to a revision from before this ownership is not supported: helm fails with `no KafkaTopic with the name … found`. To go back to older charts, run `helmfile apply` from the older checkout instead. That is an upgrade, and the `keep` on the live KafkaTopics stops it from deleting the topics the older charts leave out. A validation from an older checkout declares `iff.ngsild.entities` again: its `make flink-deploy` deletes the platform's entity topic and recreates it under the `shacl` release, as it did before this ownership.
 
+## Fuseki Access on Upgrade
+
+Since #1370, Fuseki is reachable in the cluster only as [helm/charts/fuseki/README.md](charts/fuseki/README.md) describes. Port 3030 serves only queries; updates and graph writes go to 3031. A NetworkPolicy admits only the ingress controller, the KMS deployer and the listed readers. Before upgrading a platform, check its in-cluster Fuseki clients:
+
+- **XANA:** its backend in the namespace `xana-pdt` keeps reading on 3030 through the default `fuseki.networkPolicy.readers` entry. If XANA runs in another namespace, or its backend pods have other labels, add a matching entry. Otherwise label the pods `fuseki-access: read`, or XANA's value hints stop working.
+- **Any other client that reads** at `fuseki:3030` needs the label or a `readers` entry.
+- **Any client that writes** moves to port 3031 and labels its pods `fuseki-access: write`.
+
+Clients through the ingress (`https://<fuseki host>/…`) are unaffected.
+
+**A new pod's first connections.** k3s admits a new pod under a NetworkPolicy a moment after the pod starts. So every in-cluster client's first connections to Fuseki may be refused for about a second after its pod starts. `fuseki_kms.sh` (the KMS deployer) waits up to `FUSEKI_WAIT` seconds (30) for Fuseki to answer. XANA's backend has no retry for its Fuseki calls: a value hint asked for in that first second fails once. This is a known effect for readers, and asking again answers. A client of your own should retry a refused connection briefly.
+
 # High-throughput profile
 
 The SHACL validation job keeps its state in **RocksDB by default**. RocksDB runs stable with little memory, which matters on test systems, but it is disk-bound: about 70-120 attribute records/s on k3d.

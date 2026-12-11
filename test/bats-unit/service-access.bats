@@ -46,6 +46,11 @@ for a in "$@"; do case "$a" in http*) url=$a ;; esac; done
 prev=""
 for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
 echo "curl ${url}" >> "${CALLS}"
+# A pod the NetworkPolicy does not admit yet: the first pings get no answer.
+if [[ "${url}" == *'/$/ping' ]] && [ -n "${PING_FAILS:-}" ]; then
+    n=$(grep -c '/\$/ping$' "${CALLS}")
+    [ "${n}" -gt "${PING_FAILS}" ] || exit 7
+fi
 case "${url}" in
     */query) printf '{"results":{"bindings":[{"n":{"value":"3"}}]}}' ;;
     *) [ "${out}" = /dev/null ] || : ; [[ " $* " == *" -w "* ]] && printf 200 ;;
@@ -71,7 +76,24 @@ teardown() {
     cat "${CALLS}"
     [ "$status" -eq 0 ]
     run ! grep -q port-forward "${CALLS}"
-    grep -q "^curl http://fuseki.iff.svc:3030/iff/data?graph=http://fuseki.local/iff/shacl.ttl" "${CALLS}"
+    grep -q "^curl http://fuseki.iff.svc:3031/iff/data?graph=http://fuseki.local/iff/shacl.ttl" "${CALLS}"
+}
+
+@test "fuseki_kms.sh in a pod waits until Fuseki answers: a new pod's first seconds" {
+    export KUBERNETES_SERVICE_HOST=10.43.0.1 PING_FAILS=2
+    run bash "${DIR}/fuseki_kms.sh" deploy iff iff http://fuseki.local/iff "${WORK}/shacl.ttl" "${WORK}/knowledge.ttl"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '/\$/ping$' "${CALLS}")" -ge 3 ]
+    grep -q "^curl http://fuseki.iff.svc:3031/iff/data?graph=http://fuseki.local/iff/shacl.ttl" "${CALLS}"
+}
+
+@test "fuseki_kms.sh in a pod gives up when Fuseki never answers" {
+    export KUBERNETES_SERVICE_HOST=10.43.0.1 PING_FAILS=1000 FUSEKI_WAIT=2
+    run bash "${DIR}/fuseki_kms.sh" deploy iff iff http://fuseki.local/iff "${WORK}/shacl.ttl" "${WORK}/knowledge.ttl"
+    [ "$status" -eq 1 ]
+    [[ "${output}" == *"Fuseki did not answer at http://fuseki.iff.svc:3031"* ]]
+    run ! grep -q "/iff/data" "${CALLS}"
 }
 
 @test "fuseki_kms.sh outside the cluster: a port-forward, as before" {

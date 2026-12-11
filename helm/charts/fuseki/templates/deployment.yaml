@@ -16,6 +16,8 @@ spec:
     metadata:
       labels:
         app: fuseki
+      annotations:
+        checksum/proxy: {{ include (print $.Template.BasePath "/configmap-proxy.yaml") . | sha256sum }}
     spec:
       # The image runs as the non-root fuseki user (uid 100, gid 101); fsGroup
       # makes the PVC mounted at /fuseki/databases writable for it.
@@ -27,30 +29,62 @@ spec:
       containers:
         - name: fuseki
           image: '{{ .Values.mainRegistry }}/{{ .Values.mainRepo }}/fuseki:{{ .Values.mainVersion }}'
-          ports:
-            - containerPort: 3030
-              name: http
+          # Only on the pod's loopback: the proxy below is the way in (#1370).
           env:
             - name: JVM_ARGS
               value: "-Xmx2048m -Xms512m"
             - name: FUSEKI_REALMS
               value: {{ .Values.fuseki.realms | join " " | quote }}
+            - name: FUSEKI_PORT
+              value: {{ .Values.fuseki.port | quote }}
+            - name: FUSEKI_LOCALHOST
+              value: "true"
           volumeMounts:
             - name: fuseki-data
               mountPath: /fuseki/databases
+          # Fuseki answers on loopback only, and its image has no HTTP client:
+          # its health is asked through the proxy's read-only port. By number:
+          # the kubelet resolves a named port in the probe's own container only.
           livenessProbe:
             httpGet:
               path: /$/ping
-              port: 3030
+              port: {{ .Values.fuseki.proxy.readPort }}
             initialDelaySeconds: 30
             periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /$/ping
-              port: 3030
+              port: {{ .Values.fuseki.proxy.readPort }}
             initialDelaySeconds: 15
             periodSeconds: 5
+        - name: proxy
+          image: {{ .Values.fuseki.proxy.image | quote }}
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - containerPort: {{ .Values.fuseki.proxy.readPort }}
+              name: read
+            - containerPort: {{ .Values.fuseki.proxy.writePort }}
+              name: write
+          volumeMounts:
+            - name: fuseki-proxy
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+          livenessProbe:
+            tcpSocket:
+              port: write
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
       volumes:
+        - name: fuseki-proxy
+          configMap:
+            name: fuseki-proxy
         - name: fuseki-data
           persistentVolumeClaim:
             claimName: fuseki-data

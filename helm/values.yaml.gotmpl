@@ -544,6 +544,24 @@ fuseki:
     size: {{ .StateValues.fuseki.storage.size }}
   realms:
 {{ .StateValues.fuseki.realms | toYaml | indent 4 }}
+  # Who reaches Fuseki in the cluster (#1370; helm/charts/fuseki/README.md):
+  # pods labelled fuseki-access=read|write, the ingress controller, and these
+  # readers. XANA's backend is one by default, until its pods carry the label.
+  networkPolicy:
+    enabled: true
+    ingressNamespaces:
+      - kube-system
+      - ingress-nginx
+    readers:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
+  proxy:
+    image: nginx:1.31-alpine
+    readPort: 3030
+    writePort: 3031
+  port: 3032
   auth:
     clientId: fuseki
     clientSecret: {{ .StateValues.fusekiClientSecret }}

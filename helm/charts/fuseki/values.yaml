@@ -4,6 +4,26 @@ fuseki:
   storage:
     size: 5Gi
   realms: []
+  # Fuseki's own port, on the pod's loopback only (#1370).
+  port: 3032
+  # The way in: read-only and full ports, see templates/configmap-proxy.yaml.
+  proxy:
+    image: nginx:1.31-alpine
+    readPort: 3030
+    writePort: 3031
+  # Who reaches which port, see templates/networkpolicy.yaml.
+  networkPolicy:
+    enabled: true
+    # Where the ingress controller runs (traefik in k3s, ingress-nginx).
+    ingressNamespaces:
+      - kube-system
+      - ingress-nginx
+    # Readers whose pods carry no fuseki-access label: a namespace and a pod selector.
+    readers:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
   auth:
     clientId: fuseki
     clientSecret: ""

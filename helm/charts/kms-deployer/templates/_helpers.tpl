@@ -39,6 +39,8 @@ spec:
     metadata:
       labels:
         app: kms-deployer
+        # Writes the KMS graphs: Fuseki's NetworkPolicy lets it in on the full port (#1370).
+        fuseki-access: write
     spec:
       serviceAccountName: kms-deployer
       restartPolicy: Never

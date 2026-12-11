@@ -6,7 +6,12 @@ metadata:
 spec:
   selector:
     app: fuseki
+  # read: queries only; write: everything (#1370). Who may reach which: the
+  # NetworkPolicy fuseki.
   ports:
-    - name: http
-      port: 3030
-      targetPort: 3030
+    - name: read
+      port: {{ .Values.fuseki.proxy.readPort }}
+      targetPort: read
+    - name: write
+      port: {{ .Values.fuseki.proxy.writePort }}
+      targetPort: write

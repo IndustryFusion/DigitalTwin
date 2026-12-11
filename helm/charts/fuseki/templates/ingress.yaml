@@ -32,7 +32,8 @@ spec:
               service:
                 name: fuseki
                 port:
-                  number: 3030
+                  # fuseki-auth checks every request: reads and, for Factory-Admin, writes.
+                  name: write
             {{- if eq .Values.ingressType "nginx" }}
             path: /(.*)
             {{- else }}

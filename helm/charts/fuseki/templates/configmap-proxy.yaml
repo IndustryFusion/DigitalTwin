@@ -1,0 +1,59 @@
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The only ways into Fuseki, which listens on the pod's loopback (#1370):
+#   {{ .Values.fuseki.proxy.readPort }}: read-only -- SPARQL queries and graph reads of the realms, and the ping.
+#         Every update and graph write is refused here.
+#   {{ .Values.fuseki.proxy.writePort }}: everything -- for the ingress (fuseki-auth checks the token) and the
+#         platform's writers (the KMS deployer). The NetworkPolicy says who reaches which port.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fuseki-proxy
+  namespace: {{ .Release.Namespace }}
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log stderr warn;
+    events { worker_connections 512; }
+    http {
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      access_log off;
+      proxy_read_timeout 600s;
+      proxy_send_timeout 600s;
+      upstream fuseki { server 127.0.0.1:{{ .Values.fuseki.port }}; }
+      server {
+        listen {{ .Values.fuseki.proxy.readPort }};
+        client_max_body_size 1m;
+        location = /$/ping { proxy_pass http://fuseki; }
+        # The query endpoints answer only queries: an update sent to them is
+        # refused by Fuseki itself. Only GET, HEAD and POST reach them.
+        location ~ ^/({{ .Values.fuseki.realms | join "|" }})/(query|sparql|get)$ {
+          limit_except GET HEAD POST { deny all; }
+          proxy_pass http://fuseki;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen {{ .Values.fuseki.proxy.writePort }};
+        client_max_body_size 0;
+        proxy_request_buffering off;
+        location / { proxy_pass http://fuseki; }
+      }
+    }

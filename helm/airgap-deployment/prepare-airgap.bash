@@ -53,6 +53,7 @@ if [ "${REGISTRY}" = "docker.io" ]; then
       docker.io/ibn40/flink-sql-gateway:${DOCKER_TAG}
       docker.io/ibn40/debezium-postgresql-connector:${DOCKER_TAG}
       docker.io/curlimages/curl:8.11.1
+      docker.io/nginx:1.31-alpine
  )
 else
   IMAGES=(
@@ -83,6 +84,7 @@ else
       docker.io/rancher/mirrored-library-traefik:2.11.18
       docker.io/rancher/mirrored-library-busybox:1.36.1
       docker.io/curlimages/curl:8.11.1
+      docker.io/nginx:1.31-alpine
   )
 fi
 for image in ${IMAGES[@]}; do 

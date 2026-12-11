@@ -34,7 +34,8 @@ NAMESPACE=${2:?namespace}
 REALM=${3:?realm}
 GRAPH_BASE=${4:?graph base}
 SERVICE=${FUSEKI_SERVICE:-svc/fuseki}
-REMOTE_PORT=${FUSEKI_PORT:-3030}
+# Fuseki's full port: 3030 is read-only (#1370, helm/charts/fuseki/README.md).
+REMOTE_PORT=${FUSEKI_PORT:-3031}
 # In a pod of the cluster (the KMS deployer Job) the service is reached at its
 # address, which needs no port-forward right; elsewhere through a port-forward.
 SERVICE_ACCESS=${SERVICE_ACCESS:-$([ -n "${KUBERNETES_SERVICE_HOST:-}" ] && echo direct || echo forward)}
@@ -42,6 +43,11 @@ SERVICE_ACCESS=${SERVICE_ACCESS:-$([ -n "${KUBERNETES_SERVICE_HOST:-}" ] && echo
 case "$SERVICE_ACCESS" in
     direct)
         BASE="http://${SERVICE#svc/}.${NAMESPACE}.svc:${REMOTE_PORT}"
+        # A pod's first seconds: the NetworkPolicy may not admit it yet (#1370).
+        for _ in $(seq 1 "${FUSEKI_WAIT:-30}"); do
+            curl -s -o /dev/null "$BASE/\$/ping" && break
+            sleep 1
+        done
         curl -s -o /dev/null "$BASE/\$/ping" || { echo "ERROR: Fuseki did not answer at $BASE" >&2; exit 1; }
         ;;
     forward)
