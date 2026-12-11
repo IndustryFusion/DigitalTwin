@@ -42,9 +42,14 @@ async function check(name, Pages) {
   pages.page = { verdicts: { state: 'evaluating' } };
 
   // 1. An edit of the extension's (a picker) is under way: the refresh waits.
+  // A click may first wait for the page to settle (#1197, at most a second):
+  // the picker is under way once handle() runs.
   let finish;
-  pages.handle = () => new Promise((resolve) => { finish = resolve; });
+  let started;
+  const handling = new Promise((resolve) => { started = resolve; });
+  pages.handle = () => new Promise((resolve) => { finish = resolve; started(); });
   const editing = pages.receive({ command: 'presence' });
+  await handling;
   pages.verdictsArrived();
   const duringPicker = renders;
   finish();

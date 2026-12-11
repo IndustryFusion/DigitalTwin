@@ -132,6 +132,47 @@ describe('editing from the Main page', () => {
     }, 'the sh:class violation on the page');
   });
 
+  it('a relationship picked right after an edit waits until the page has settled (#1197)', async () => {
+    const api = await semforge();
+    const page = await mainPage(api);
+    const value = address(page, 'urn:filter:1', 'hasStrength');
+    const relationship = address(page, 'urn:filter:1', 'hasCartridge');
+    // The Main page itself. How it was when the relationship's click reached
+    // its handler: a picker opened before the page settled could close by itself.
+    const one = api.pages.case.last;
+    const seen = [];
+    one.handle = async function (message) {
+      if (message && message.command === 'edit' && message.at === relationship.at) {
+        const verdicts = one.page && one.page.verdicts;
+        seen.push({ verdicts: verdicts ? verdicts.state : 'none', refreshPending: !!one.refreshPending,
+          drawn: !one.draws || one.loaded === one.draws });
+      }
+      return Object.getPrototypeOf(one).handle.call(one, message);
+    };
+    let session;
+    try {
+      session = await withAnswers([{ kind: 'input', value: '0.5' },
+        { kind: 'quickPick', type: 'urn:pump:7', labelStarts: '$(edit) Use' }], async () => {
+        // Straight to the page, not through the suites' wait for a settled
+        // page: right after the edit, as a person choosing quickly.
+        await one.receive({ command: 'edit', at: value.at });
+        await one.receive({ command: 'edit', at: relationship.at });
+      });
+    } finally {
+      delete one.handle;
+    }
+    assert.strictEqual(seen.length, 1, 'the relationship\'s click was handled');
+    assert.ok(['ready', 'failed', 'none'].includes(seen[0].verdicts) && !seen[0].refreshPending &&
+      seen[0].drawn,
+      `the click was handled before the page settled: ${JSON.stringify(seen[0])}`);
+    assert.strictEqual(stored('urn:filter:1', value.row.node.path), 0.5);
+    await until(() => stored('urn:filter:1', relationship.row.node.path) === 'urn:pump:7',
+      'urn:pump:7 written').catch((error) => {
+      throw new Error(`${error.message}; asked ${JSON.stringify(session.asked).slice(0, 600)}, ` +
+        `left ${session.left()}`);
+    });
+  });
+
   it('+ Entity on a file', async () => {
     const api = await semforge();
     await mainPage(api);

@@ -1326,12 +1326,18 @@ ${BUSY_SCRIPT}
     }
     else { vscode.postMessage({ command: 'refresh' }); }
   });
+  // Drawn: a click waits for this before it opens a picker (#1197).
+  vscode.postMessage({ command: 'loaded', draw: ${Number(options && options.draw) || 0} });
 </script>
 </body></html>`;
 }
 
 // The model's own data has no case file; this stands in for one.
 const MODEL = '@model';
+// The longest a click on a page waits for the page to settle (#1197).
+const SETTLE_LIMIT_MS = 1000;
+// What a page tells the extension about itself, not something a person does.
+const NOTICES = new Set(['editing', 'landed', 'idle', 'loaded']);
 
 class CasePages {
   constructor(clientHolder) {
@@ -1430,8 +1436,9 @@ class CasePages {
     this.page = page;
     this.panel.title = page.kind === 'model'
       ? 'Entities: Main' : `Test case: ${page.name.replace(/\.jsonld$/, '')}`;
+    this.draws = (this.draws || 0) + 1;
     this.panel.webview.html = renderCasePage(page,
-      { nonce: crypto.randomBytes(16).toString('base64'), focus: this.current.focus,
+      { draw: this.draws, nonce: crypto.randomBytes(16).toString('base64'), focus: this.current.focus,
         attribute: this.current.attribute, only: this.current.only,
         reveal: this.current.reveal, asked: this.current.asked,
         hideComponents: readonly.state.hidden });
@@ -1461,6 +1468,10 @@ class CasePages {
       this.flushRefresh();
       return;
     }
+    if (message && message.command === 'loaded') {
+      this.loaded = message.draw;      // the page's latest HTML has run its script
+      return;
+    }
     if (message && message.command === 'landed') {
       this.landed = message;           // where a jump ended: read by the e2e tests
       this.trace(`${{ list: 'list click', reveal: 'path', kept: 'path kept' }[message.from] || 'opened'} -> ${message.entity}` +
@@ -1468,6 +1479,12 @@ class CasePages {
         `${message.inView ? 'in view' : 'NOT in view'} (top ${message.top} of ${message.height}, ` +
         `scrolled ${message.scrollY} of ${message.page})`);
       return;
+    }
+    // A click of a person's waits until the page has settled after what came
+    // before; one the page's own code sends from inside a message it handles
+    // goes straight through, as waiting there would wait on itself.
+    if (!this.busy && !(message && NOTICES.has(message.command))) {
+      await this.settled();
     }
     this.busy = (this.busy || 0) + 1;
     try {
@@ -1483,6 +1500,35 @@ class CasePages {
       }
       this.flushRefresh();
     }
+  }
+
+  /**
+   * Resolves once the page has settled after what came before: its verdicts
+   * in (or failed), no click being handled, no refresh waiting. Or after
+   * `limit` ms at the latest, so a click is never held up for long. A picker
+   * opened while the page still settles after an edit can lose the window
+   * focus to the page's webview and close by itself before anything is chosen
+   * (#1197). Whether it waited, and how long, goes to the SemForge output.
+   */
+  async settled(limit = SETTLE_LIMIT_MS) {
+    const verdicts = () => this.page && this.page.verdicts;
+    // A redraw loads the page's webview again, and a webview that loads takes
+    // the focus: the latest draw must have loaded too.
+    const drawn = () => !this.draws || this.loaded === this.draws;
+    const done = () => !this.busy && !this.refreshPending && drawn() &&
+      (!verdicts() || ['ready', 'failed'].includes(verdicts().state));
+    if (done()) {
+      return true;
+    }
+    const start = Date.now();
+    while (!done() && Date.now() - start < limit) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const ok = done();
+    this.trace(`click waited ${Date.now() - start} ms for the page to settle` +
+      `${ok ? '' : ` -- not settled (verdicts ${verdicts() && verdicts().state}, busy ${this.busy || 0}, ` +
+        `refresh pending ${!!this.refreshPending}, drawn ${drawn()}), went on`}`);
+    return ok;
   }
 
   /**
@@ -2014,4 +2060,4 @@ function register(context, clientHolder, session) {
   return pages;
 }
 
-module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage };
+module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage, SETTLE_LIMIT_MS };

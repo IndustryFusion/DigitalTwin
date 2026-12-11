@@ -163,7 +163,8 @@ def test_a_click_on_a_time_opens_the_picker_and_set_sends_it():
         'Set | Now | Just after the latest | Remove | ×' in out.stdout
     # The picker says when it opens and closes, so results arriving meanwhile
     # wait for it instead of redrawing the page under it.
-    assert 'posted: [{"command":"editing","open":true},' \
+    # (First the page says it has loaded, #1197.)
+    assert 'posted: [{"command":"loaded","draw":0},{"command":"editing","open":true},' \
         '{"command":"stamp","at":"0.0.0","value":"2026-03-04T05:06:07.890Z"},' \
         '{"command":"editing","open":false}]' in out.stdout
     # What the time is written to says so until the page is drawn again.
