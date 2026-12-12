@@ -107,6 +107,59 @@ jobs:
       with:
         limit-access-to-actor: true
 
+  # Flink plans every validation statement of the e2e KMS, both SPARQL
+  # engines, with the settings of the environments default and highthroughput
+  # (make test-flink-plan, #1236, #1271): a statement Flink can't plan fails
+  # here with the planner's message, not 75 minutes into a K8s shard. The
+  # planner is FlinkSqlGateway/Dockerfile's stage plan: Flink 1.20, the
+  # ladder's functions and the connector jars, without the gateway.
+  flink-plan:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Maven repository from the cache
+      uses: ./.github/actions/maven-cache
+      with:
+        mode: restore
+        name: flink-plan
+        hash: ${{ hashFiles('FlinkSqlGateway/Dockerfile') }}
+    - name: Build the planner's image
+      run: make -C semantic-model/shacl2flink flink-plan-image
+    - name: Maven repository into the cache
+      if: success()
+      uses: ./.github/actions/maven-cache
+      with:
+        mode: save
+        name: flink-plan
+        hash: ${{ hashFiles('FlinkSqlGateway/Dockerfile') }}
+    - name: Setup Miniconda with Python 3.10
+      uses: conda-incubator/setup-miniconda@v2
+      with:
+        python-version: "3.10"
+        auto-activate-base: false
+        use-mamba: true
+    - name: Create a new Conda environment
+      run: conda create --name py310 python=3.10 -y
+    - name: Install sqlite3 with the PCRE extension
+      run: bash .github/scripts/install-sqlite-pcre.sh
+    # the helmfile the platform installs with; helm is on the runner image
+    - name: Install helmfile
+      run: |
+        wget -q -P "$RUNNER_TEMP" https://github.com/helmfile/helmfile/releases/download/v0.149.0/helmfile_0.149.0_linux_amd64.tar.gz
+        tar xzf "$RUNNER_TEMP/helmfile_0.149.0_linux_amd64.tar.gz" -C "$RUNNER_TEMP" helmfile
+        "$RUNNER_TEMP/helmfile" --version
+    - name: Let Flink plan the validation statements
+      run: |
+        source $CONDA/bin/activate
+        conda activate py310
+        cd semantic-model/shacl2flink && make setup && make test-flink-plan FLINK_PLAN_HELMFILE="$RUNNER_TEMP/helmfile"
+    - name: Setup tmate session
+      if: ${{ failure() && (contains(github.event.pull_request.labels.*.name, 'ci-debug') || inputs.debug) }}
+      uses: mxschmitt/action-tmate@v3
+      timeout-minutes: 30
+      with:
+        limit-access-to-actor: true
+
   dataservice:
     runs-on: ubuntu-24.04
     steps:

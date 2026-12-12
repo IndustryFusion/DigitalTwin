@@ -68,7 +68,7 @@ jobs:
   # The repository's caches share 10 GB, evicted least recently used first:
   # what main no longer restores, and what closed pull requests left, goes,
   # so that the Maven caches keep one entry per name on main (compose 311 MB,
-  # platform with Scorpio's dependencies on top).
+  # platform with Scorpio's dependencies on top, flink-plan two jars).
   prune:
     needs: platform
     if: always()
@@ -86,4 +86,6 @@ jobs:
         # the keys the jobs save; hashFiles is not available in a workflow's env
         COMPOSE_KEY: maven-compose-${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile') }}
         PLATFORM_KEY: maven-platform-${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
-      run: bash .github/scripts/maven-cache.sh prune "$COMPOSE_KEY" "$PLATFORM_KEY"
+        # Build's job flink-plan: the two connector jars of the plan check
+        FLINK_PLAN_KEY: maven-flink-plan-${{ hashFiles('FlinkSqlGateway/Dockerfile') }}
+      run: bash .github/scripts/maven-cache.sh prune "$COMPOSE_KEY" "$PLATFORM_KEY" "$FLINK_PLAN_KEY"

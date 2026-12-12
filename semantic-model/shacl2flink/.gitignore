@@ -7,6 +7,7 @@ __pycache__/
 output/
 merged-kms/
 e2e-kms-ladder/
+flink-plan/
 
 # Compile artifacts from the opcua shape check
 tests/opcua-shapes/output/

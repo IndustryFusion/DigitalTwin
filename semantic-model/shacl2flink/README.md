@@ -300,6 +300,28 @@ version once it is older than the horizon and retracts it; plain SQL has none, a
 make test-sqlite
 ```
 
+## Let Flink plan the validation
+
+SQLite accepts SQL that Flink can't plan, such as a reserved word as an alias or a subquery Flink can't decorrelate.
+On the platform such a statement fails only when the validation is deployed, as `DEPLOYMENT_FAILURE`, without the
+planner's message. `make test-flink-plan` (in the Build workflow's job `flink-plan`) lets Flink plan every validation
+statement of `tests/e2e-kms` first:
+- with both SPARQL engines (the ladder without the shapes it refuses);
+- with the settings of the helm environments `default` (RocksDB) and `highthroughput` (HashMap).
+
+It renders the releases with helmfile, as the deploy does. The operator's code (`FlinkSqlServicesOperator/tables_and_views.py`)
+turns the tables and views into DDL (`tests/flink_plan/plan_sql.py`). Then Flink's `sql-client.sh` runs every
+statement as `EXPLAIN`, embedded in the image of the stage `plan` of `FlinkSqlGateway/Dockerfile`
+(`tests/flink_plan/run_plan.py`). A statement Flink can't plan fails the check, which names the statement and prints
+the planner's message. A `state.backend` Flink does not know fails it too, since `EXPLAIN` takes any name there.
+
+```bash
+make flink-plan-image   # once, and after a change of FlinkSqlGateway/Dockerfile
+make test-flink-plan    # FLINK_PLAN_HELMFILE=<path> for a helmfile other than the one on the PATH
+```
+
+The platform installs with helmfile 0.149; newer helmfile releases refuse the repository's helmfiles.
+
 # Deploy Flink Jobs
 
 ## Deploy SHACL rules to Flink

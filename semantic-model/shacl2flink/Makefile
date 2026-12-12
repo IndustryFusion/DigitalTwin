@@ -255,6 +255,52 @@ test-postgres-load:
 		$(PYTHON) tests/postgres_load.py $$(basename $$kms)-$$engine $(OUTPUTDIR) || exit 1; \
 	done; done
 
+# Lets Flink plan every validation statement of the e2e KMS, built with each
+# SPARQL engine (the ladder without the shapes it refuses), with each
+# environment's settings: default (RocksDB) and highthroughput (HashMap,
+# #1271). A statement Flink can't plan otherwise shows only when a K8s shard
+# deploys it, as DEPLOYMENT_FAILURE without the planner's message (#1236).
+# The tables and views come from the operator's code, the settings and the
+# statements from the rendered releases (tests/flink_plan/plan_sql.py); Flink
+# 1.20's sql-client runs every statement as EXPLAIN, embedded in the image of
+# FlinkSqlGateway/Dockerfile's stage plan (tests/flink_plan/run_plan.py). The
+# check of the check: a statement with the reserved alias `one` must fail.
+FLINK_PLAN_IMAGE ?= iff-flink-plan
+FLINK_PLAN_HELMFILE ?= helmfile
+FLINK_PLAN_ENVIRONMENTS := default highthroughput
+FLINK_PLAN_DIR := $(CURDIR)/flink-plan
+flink-plan-image:
+	DOCKER_BUILDKIT=1 docker build -q --target plan -t $(FLINK_PLAN_IMAGE) ../../FlinkSqlGateway
+test-flink-plan:
+	@mkdir -p $(FLINK_PLAN_DIR)
+	@echo "Check that the plan check fails on a statement Flink can't plan"
+	@printf 'EXPLAIN SELECT 1 AS one;\n' > $(FLINK_PLAN_DIR)/known-failure.sql
+	@echo '[{"label": "a reserved word as alias", "sql": "EXPLAIN SELECT 1 AS one"}]' \
+		> $(FLINK_PLAN_DIR)/known-failure.sql.json
+	@$(PYTHON) tests/flink_plan/run_plan.py $(FLINK_PLAN_DIR)/known-failure.sql --image $(FLINK_PLAN_IMAGE) \
+		--expect-failure 'Encountered "one"'
+	@(cd ../../helm && $(FLINK_PLAN_HELMFILE) -f helmfile.yaml -l app=sql-core template) \
+		> $(FLINK_PLAN_DIR)/sql-core.yaml 2> $(FLINK_PLAN_DIR)/sql-core.err \
+		|| { cat $(FLINK_PLAN_DIR)/sql-core.err; exit 1; }
+	@for engine in classic ladder; do \
+		dir=tests/e2e-kms; \
+		if [ $$engine = ladder ]; then \
+			dir=$(CURDIR)/e2e-kms-ladder; \
+			$(PYTHON) tests/e2e-kms/without_shapes.py tests/e2e-kms $$dir $(LADDER_REFUSED_E2E) || exit 1; \
+		fi; \
+		$(MAKE) -s helm SPARQL_ENGINE=$$engine SHACL=$$dir/shacl.ttl KNOWLEDGE=$$dir/knowledge.ttl \
+			MODEL=$$dir/model-instance.jsonld > /dev/null || exit 1; \
+		for environment in $(FLINK_PLAN_ENVIRONMENTS); do \
+			name=$(FLINK_PLAN_DIR)/$$engine-$$environment; \
+			echo "Plan the validation of the e2e KMS, SPARQL_ENGINE=$$engine, environment $$environment"; \
+			(cd ../../helm && $(FLINK_PLAN_HELMFILE) -f helmfile-shacl.yaml -e $$environment template) \
+				> $$name.yaml 2> $$name.err || { cat $$name.err; exit 1; }; \
+			$(PYTHON) tests/flink_plan/plan_sql.py $$name.yaml $(FLINK_PLAN_DIR)/sql-core.yaml -o $$name.sql \
+				|| exit 1; \
+			$(PYTHON) tests/flink_plan/run_plan.py $$name.sql --image $(FLINK_PLAN_IMAGE) || exit 1; \
+		done; \
+	done
+
 
 # Compile every shape the OPC UA generator emits. The kms-constraints fixtures
 # cover its patterns with real data; this covers its actual output, so a
@@ -587,4 +633,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts test-postgres-load flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts test-postgres-load test-flink-plan flink-plan-image flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

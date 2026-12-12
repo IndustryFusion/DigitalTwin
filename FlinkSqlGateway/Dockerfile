@@ -21,6 +21,17 @@ ADD sparql-udf/ /sparql-udf
 WORKDIR /sparql-udf
 RUN ./build.sh /flink-lib sparql-udf.jar
 
+# The planner of the Build's plan check (shacl2flink's make test-flink-plan,
+# #1236): this Flink, the ladder's functions and the connector jars of the
+# validation's tables, without the gateway, Node.js or PyFlink.
+# docker build --target plan; the image below doesn't use this stage.
+FROM flink AS plan
+COPY --from=sparqludf /sparql-udf/sparql-udf.jar /opt/flink/lib/
+RUN --mount=type=cache,id=maven-repo,target=/root/.m2/repository,sharing=locked \
+    --mount=type=bind,source=maven-jar.sh,target=/usr/local/bin/maven-jar.sh \
+    sh /usr/local/bin/maven-jar.sh org/apache/flink flink-sql-connector-kafka 3.3.0-1.20 /opt/flink/lib && \
+    sh /usr/local/bin/maven-jar.sh org/apache/flink flink-sql-connector-postgres-cdc 3.4.0 /opt/flink/lib
+
 FROM flink
 COPY --from=sparqludf /sparql-udf/sparql-udf.jar /opt/flink/lib/
 

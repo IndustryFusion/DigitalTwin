@@ -272,8 +272,10 @@ EOF
     grep -qF "COMPOSE_KEY: maven-compose-\${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile') }}" "${wf}"
     grep -qF "hash: \${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile') }}" "${REPO}/.github/workflows/build.yaml"
     grep -qF "PLATFORM_KEY: maven-platform-\${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}" "${wf}"
+    grep -qF "FLINK_PLAN_KEY: maven-flink-plan-\${{ hashFiles('FlinkSqlGateway/Dockerfile') }}" "${wf}"
+    grep -qF "hash: \${{ hashFiles('FlinkSqlGateway/Dockerfile') }}" "${REPO}/.github/workflows/build.yaml"
     # shellcheck disable=SC2016 # the workflow's literal text
-    grep -qF 'maven-cache.sh prune "$COMPOSE_KEY" "$PLATFORM_KEY"' "${wf}"
+    grep -qF 'maven-cache.sh prune "$COMPOSE_KEY" "$PLATFORM_KEY" "$FLINK_PLAN_KEY"' "${wf}"
     grep -qF 'actions: write' "${wf}"
 }
 
