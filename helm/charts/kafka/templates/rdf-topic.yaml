@@ -1,0 +1,57 @@
+{{- /*
+Copyright (c) 2026 IndustryFusion Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+iff.rdf, the knowledge topic: the rdf-table-connector of this chart copies
+the Postgres table rdf into it, keyed by the table's primary key (subject,
+predicate, index). Before #1331 no chart declared it, and the broker created
+it on the first write with its defaults (delete, log.retention.hours, 7-day
+segments).
+
+The validation job reads it from the earliest offset and sets no state TTL,
+so a triple is re-sent only by a resync or a Connect restart: deleting
+records by age would lose knowledge a job that starts without state still
+needs. The topic is compacted instead, so Kafka keeps the newest record of
+each key and drops the older copies of re-snapshots.
+
+cleanup.policy is "compact,delete" with retention.ms -1, not "compact"
+alone: Kafka refuses DeleteRecords on a topic that is only compacted
+(POLICY_VIOLATION, measured on Kafka 3.9.0), and the package replace of
+shacl_resync.sh (#1328) empties iff.rdf with kafka-delete-records. With
+retention.ms -1 the delete policy removes nothing by age. Do not change it
+back to "compact".
+
+The open segment is never compacted, so it rolls after rdfTopicSegmentMs.
+A tombstone stays rdfTopicDeleteRetentionMs, for a job that catches up.
+
+helm.sh/resource-policy keep: uninstalling this release must not make
+Strimzi delete the topic (test/bats-unit/kafka-topic-ownership.bats).
+*/}}
+---
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaTopic
+metadata:
+  name: {{ .Values.kafka.connect.rdfTopicName }}
+  labels:
+    strimzi.io/cluster: {{ .Values.kafka.name }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  partitions: 1
+  replicas: 1
+  config:
+    cleanup.policy: compact,delete
+    retention.ms: -1
+    segment.ms: {{ .Values.kafka.connect.rdfTopicSegmentMs | int64 }}
+    delete.retention.ms: {{ .Values.kafka.connect.rdfTopicDeleteRetentionMs | int64 }}

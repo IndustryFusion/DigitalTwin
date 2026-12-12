@@ -137,7 +137,7 @@ FORCE:
 
 build: $(SHACL) $(KNOWLEDGE) $(MODEL)
 	@echo Build tables
-	$(PYTHON) create_rdf_table.py $(KNOWLEDGE) $(KAFKA_TOPICS)
+	$(PYTHON) create_rdf_table.py $(KNOWLEDGE)
 	$(PYTHON) create_core_tables.py
 	${PYTHON} create_udfs.py
 	$(PYTHON) create_ngsild_tables.py $(KAFKA_TOPICS)
@@ -384,7 +384,6 @@ deploy-install-tables:
 deploy-install-chart:
 	make disable-strimzi || echo "Can fail"
 	kubectl -n $(NAMESPACE) delete -f output/ngsild-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
-	kubectl -n $(NAMESPACE) delete -f output/rdf-kafka.yaml --ignore-not-found || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
 	cd ../../helm && ./helmfile -f helmfile-shacl.yaml sync || { $(MAKE) -C $(CURDIR) enable-strimzi; exit 1; }
 	make enable-strimzi
 
@@ -444,7 +443,7 @@ validation-undeploy:
 	@echo undeploy helm package
 	# A validation deployed before #1038 declares the platform's entity topic
 	# without keep, and destroying it would delete the topic: refuse instead.
-	cd ../../helm && bash ./check-release-keeps-topics.sh $(NAMESPACE) shacl iff.ngsild.entities
+	cd ../../helm && bash ./check-release-keeps-topics.sh $(NAMESPACE) shacl iff.ngsild.entities iff.rdf
 	cd ../../helm && ./helmfile -f helmfile-shacl.yaml destroy
 	make test-flink-is-undeployed
 	cd ../../helm && ./helmfile -f helmfile-shacl.yaml destroy # undeploy a scnd time to make sure that there are no kafkatopics left

@@ -91,4 +91,4 @@ def test_main(mock_utils, mock_configs, mock_create_table, mock_rdflib,
 
     assert os.path.exists(os.path.join(tmp_path, 'rdf.yaml')) is True
     assert os.path.exists(os.path.join(tmp_path, 'rdf.sqlite')) is True
-    assert os.path.exists(os.path.join(tmp_path, 'rdf-kafka.yaml')) is True
+    assert os.path.exists(os.path.join(tmp_path, 'rdf-kafka.yaml')) is False

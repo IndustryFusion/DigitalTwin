@@ -622,10 +622,14 @@ step_stop() {
         fi
         topics+=("$topic")
     done
-    # A new package's job reads RDF_TOPIC from its earliest offset. The topic
-    # keeps every record any earlier package and re-snapshot wrote (it is not
-    # compacted), so that read grew with every replace (gh-1328: 4.45 M
-    # records for a 5.6 k-triple package, minutes in the wait step). The old
+    # A new package's job reads RDF_TOPIC from its earliest offset. Before
+    # #1331 the topic kept every record any earlier package and re-snapshot
+    # wrote, so that read grew with every replace (gh-1328: 4.45 M records for
+    # a 5.6 k-triple package, minutes in the wait step). Compacted, it still
+    # keeps the keys and tombstones of every earlier package. Kafka takes
+    # DeleteRecords on it only because its policy includes delete (compact,
+    # delete with retention.ms -1; a compact-only topic answers
+    # POLICY_VIOLATION, helm/charts/kafka/templates/rdf-topic.yaml). The old
     # job is stopped and nothing else reads the topic's history: the new
     # package's knowledge comes with its tables and the re-snapshot, and keys
     # a Connect restart re-sends meanwhile still get their tombstones. A

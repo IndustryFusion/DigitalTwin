@@ -158,7 +158,6 @@ As a result, there must be a new directory `output` with the following files inc
 - **ngsild-models.sqlite** - translated model-instance.ttl for SQLite (only for SQLite needed)
 - **ngsild.sqlite** - SQL tables for the concrete SHACL rules generated for SQLite
 - **ngsild.yaml** - SQL tables for the concrete SHACL rules generated for Flink
-- **rdf-kafka.yaml** - Kafka topic for rdf data
 - **rdf-maps.yaml** - RDF data add-on when data is too much to fit into **rdf.yaml**
 - **udf.yaml** - User Defined Functions (UDF) for Flink SQL
 
@@ -388,6 +387,32 @@ job emptied its state (its start, a failover or a JobManager restart, each
 without a checkpoint) more than 60 s after the newest Connect pod was created
 and runs with all its tasks, or when a connector of the validation is FAILED or
 UNASSIGNED.
+
+### The knowledge topic `iff.rdf`
+
+`iff.rdf` carries the knowledge table to the validation job. The kafka chart
+declares it (`helm/charts/kafka/templates/rdf-topic.yaml`), next to the
+rdf-table-connector that writes it; the generated shacl chart has no topic
+for it. Its records are keyed by the table's primary key (subject, predicate,
+index), and the topic is compacted, so Kafka keeps the newest record of each
+triple and drops the older copies that every re-snapshot writes. A job that
+starts without state reads each live triple once.
+
+Nothing is deleted by age: the job has no state TTL, so the knowledge is not
+re-sent periodically, and a job starting later must still find it. The policy
+is `compact,delete` with `retention.ms=-1` rather than `compact` alone,
+because Kafka refuses DeleteRecords on a topic that is only compacted
+(`POLICY_VIOLATION`), and a package replace (`make flink-deploy` of a changed
+package) empties `iff.rdf` that way. The open segment rolls hourly
+(`segment.ms`), since Kafka never compacts it, and a removed triple's
+tombstone stays a day (`delete.retention.ms`) for a job that catches up.
+
+**Upgrade.** Before this change no chart declared `iff.rdf`: the broker
+created it on the first write with its defaults (delete, `log.retention.hours`
+of the environment, 7-day segments). The next `helmfile sync` of the platform
+installs the KafkaTopic with the kafka release, and the Strimzi topic operator
+adopts the existing topic and changes its config in place, keeping the topic
+and its records (`test-shacl-flink-resync.bats` tests this on a test topic).
 
 ## Resync the SHACL alerts
 

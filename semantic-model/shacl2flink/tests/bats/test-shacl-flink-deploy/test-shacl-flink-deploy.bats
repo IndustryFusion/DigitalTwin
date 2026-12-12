@@ -547,7 +547,7 @@ assert_closed() {  # assert_closed <resource> <event>
 }
 
 @test "a changed package over the running validation: a satisfied relationship count closes, a violated one stays" {
-    local old new
+    local old new rdf_policy
     old=$(job_of)
     # Two machines with two and three cartridges, against [1, 1].
     [ "$(create_linked "${LINKED_TWO}" 2)" = "201" ]
@@ -562,6 +562,14 @@ assert_closed() {  # assert_closed <resource> <event>
     new=$(job_of)
     [ "${new}" != "${old}" ]
     assert_rows_read_once "${new}"
+    # The package replace emptied iff.rdf with DeleteRecords on the compacted
+    # topic (#1331): Kafka takes it because the policy is compact,delete, and
+    # refuses it on a compact-only topic (POLICY_VIOLATION).
+    grep -q "iff.rdf: emptied; the new package's knowledge comes with the re-snapshot" "${BATS_FILE_TMPDIR}/deploy.log"
+    rdf_policy=$(k exec my-cluster-nodes-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 --describe \
+        --entity-type topics --entity-name iff.rdf </dev/null 2>/dev/null | grep -oE 'cleanup.policy=[^ ]*' | head -1)
+    progress "iff.rdf, emptied by the package replace: ${rdf_policy}"
+    [ "${rdf_policy}" = "cleanup.policy=compact,delete" ]
     # The knowledge triple the changed package dropped is gone from iff.rdf:
     # a package replace empties the topic (gh-1328), and a record of it sent
     # again after that ends in a tombstone (#1165 D6). Either way the job's

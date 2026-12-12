@@ -46,13 +46,20 @@ for path in sorted(pathlib.Path(sys.argv[1]).glob('*/templates/*.y*ml')):
             continue
         found += 1
         name = re.search(r'^  name: (.*)$', doc, flags=re.M).group(1)
+        if re.search(r'^    cleanup\.policy: compact', doc, flags=re.M):
+            # a compacted topic (iff.rdf) deletes nothing by age, and its open
+            # segment, which is never compacted, rolls at a set interval
+            if not (re.search(r'^    retention\.ms: -1$', doc, flags=re.M)
+                    and re.search(r'^    segment\.ms: \S', doc, flags=re.M)):
+                errors.append(f'{path.name} {name}: compacted without retention.ms -1 and segment.ms')
+            continue
         retention = re.findall(r'^    retention\.ms: (.*)$', doc, flags=re.M)
         segment = re.findall(r'^    segment\.ms: (.*)$', doc, flags=re.M)
         expected = [re.sub(r"^'?\{\{\s*(\.Values\.[\w.]+)\s*\}\}'?$", r'{{ max 3600000 (int64 \1) }}', r)
                     for r in retention]
         if retention == [] or segment != expected:
             errors.append(f'{path.name} {name}: retention.ms {retention} segment.ms {segment}')
-assert found >= 16, f'only {found} KafkaTopic resources found'
+assert found >= 17, f'only {found} KafkaTopic resources found'
 assert not errors, '\n'.join(errors)
 EOF
     echo "${output}"
@@ -131,6 +138,41 @@ EOF
     [ "${status}" -eq 0 ]
     echo "${output}" > "${WORK}/rendered.yaml"
     run check "${WORK}/rendered.yaml" 3600000
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+}
+
+@test "iff.rdf is compacted, deletes nothing by age and still takes DeleteRecords (#1331)" {
+    # The kafka chart declares iff.rdf, with the defaults of
+    # helm/values.yaml.gotmpl. cleanup.policy must be compact,delete with
+    # retention.ms -1: Kafka refuses DeleteRecords on a compact-only topic
+    # (POLICY_VIOLATION), and the package replace of shacl_resync.sh empties
+    # iff.rdf with kafka-delete-records.
+    command -v helm >/dev/null || skip "helm is not installed"
+    mkdir -p "${WORK}/chart/templates"
+    printf 'apiVersion: v2\nname: kafka\nversion: 0.1.0\n' > "${WORK}/chart/Chart.yaml"
+    cp "${CHARTS}/kafka/templates/rdf-topic.yaml" "${WORK}/chart/templates/"
+    {
+        printf 'kafka:\n  name: my-cluster\n  connect:\n'
+        grep -E '^    rdfTopic(Name|SegmentMs|DeleteRetentionMs):' "${CHARTS}/../values.yaml.gotmpl"
+    } > "${WORK}/values.yaml"
+    run helm template t "${WORK}/chart" -f "${WORK}/values.yaml"
+    [ "${status}" -eq 0 ]
+    echo "${output}" > "${WORK}/rendered.yaml"
+    run python3 - "${WORK}/rendered.yaml" <<'PY'
+import sys, yaml
+topics = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d['kind'] == 'KafkaTopic']
+assert [t['metadata']['name'] for t in topics] == ['iff.rdf'], topics
+t = topics[0]
+assert t['metadata']['labels'] == {'strimzi.io/cluster': 'my-cluster'}, t['metadata']
+assert t['metadata']['annotations'] == {'helm.sh/resource-policy': 'keep'}, t['metadata']
+assert t['spec']['config'] == {
+    'cleanup.policy': 'compact,delete',
+    'retention.ms': -1,
+    'segment.ms': 3600000,
+    'delete.retention.ms': 86400000,
+}, t['spec']['config']
+PY
     echo "${output}"
     [ "${status}" -eq 0 ]
 }

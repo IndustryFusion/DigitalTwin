@@ -51,6 +51,10 @@ render_topics() {
     cat > "${WORK}/values.yaml" <<'EOF'
 kafka:
   name: my-cluster
+  connect:
+    rdfTopicName: iff.rdf
+    rdfTopicSegmentMs: 3600000
+    rdfTopicDeleteRetentionMs: 86400000
 aaio:
   enabled: true
 kafkaBridge:
@@ -88,7 +92,7 @@ EOF
         overrides+=(-f "${values}")
     done
     for chart in sql-core:core-kafka-topics.yaml kafka-bridges:bridge-topics.yaml \
-                 scorpio:scorpio-aaio-topics.yaml; do
+                 scorpio:scorpio-aaio-topics.yaml kafka:rdf-topic.yaml; do
         name=${chart%%:*}
         mkdir -p "${WORK}/${name}/templates"
         printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\n' "${name}" > "${WORK}/${name}/Chart.yaml"
@@ -97,14 +101,14 @@ EOF
     done
 }
 
-@test "sql-core and kafka-bridges render every topic with resource-policy keep, each in one chart" {
+@test "sql-core, kafka-bridges and kafka render every topic with resource-policy keep, each in one chart" {
     command -v helm >/dev/null || skip "helm is not installed"
     render_topics
     run python3 - "${WORK}" <<'EOF'
 import sys, yaml
 work = sys.argv[1]
 owners = {}
-for chart in ('sql-core', 'kafka-bridges', 'scorpio'):
+for chart in ('sql-core', 'kafka-bridges', 'scorpio', 'kafka'):
     for doc in yaml.safe_load_all(open(f'{work}/{chart}.yaml')):
         if not doc or doc['kind'] != 'KafkaTopic':
             continue
@@ -123,6 +127,7 @@ assert platform == {
     'iff.ngsild.public.entity': 'kafka-bridges',
     'iff.ngsild.attributes': 'kafka-bridges',
     'iff.ngsild.entities': 'kafka-bridges',
+    'iff.rdf': 'kafka',
 }, platform
 EOF
     echo "${output}"

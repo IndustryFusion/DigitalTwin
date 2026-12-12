@@ -65,10 +65,16 @@ def test_ngsild_topics_roll_at_their_retention(tmp_path):
     _assert_segments_roll_within_retention(topics)
 
 
-def test_rdf_topic_rolls_at_its_retention(tmp_path):
+def test_the_rdf_generator_writes_no_kafka_topic(tmp_path):
+    """iff.rdf is declared once, by the kafka chart next to the connector that
+    writes it (helm/charts/kafka/templates/rdf-topic.yaml, gh-1331). The
+    generator's KafkaTopic was never deployed (the Makefile passed no -t), so
+    the broker created the topic with its defaults; a second source would
+    only drift from the chart again."""
     knowledge = tmp_path / 'knowledge.ttl'
     knowledge.write_text('<http://example.com/a> <http://example.com/b> <http://example.com/c> .\n')
-    create_rdf_table.main(str(knowledge), 'iff', str(tmp_path / 'out'), create_kafka_topic=True)
-    topics = _topics(os.path.join(tmp_path, 'out', 'rdf-kafka.yaml'))
-    assert [t['spec']['topicName'] for t in topics] == ['iff.rdf']
-    _assert_segments_roll_within_retention(topics)
+    out = tmp_path / 'out'
+    create_rdf_table.main(str(knowledge), 'iff', str(out))
+    assert (out / 'rdf.yaml').exists()
+    assert not (out / 'rdf-kafka.yaml').exists()
+    assert not any(_topics(str(f)) for f in out.glob('*.yaml'))

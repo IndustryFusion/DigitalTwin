@@ -52,7 +52,6 @@ kafka_topic_constraint_combination_table_name = "{{.Values.kafkaBridge.flink.con
 kafka_topic_constraint_combination_table_object = \
     "{{.Values.kafkaBridge.flink.constraintCombinationTopic.objectName}}" if \
     helm else "iff.ngsild.flink.constraint-combination-table"
-rdf_retention_ms = 86400000
 kafka_topic_object_label = ['strimzi.io/cluster', 'my-cluster']
 iff_namespace = 'https://industry-fusion.com/types/v0.9/'
 

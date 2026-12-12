@@ -418,9 +418,11 @@ package_env() {
     run rule_of deploy-install-chart
     echo "${output}"
     # every fallback names shacl2flink's Makefile; the helmfile line runs in helm/
-    [ "$(grep -c 'enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
+    [ "$(grep -c 'enable-strimzi; exit 1' <<<"${output}")" -eq 2 ]
     # shellcheck disable=SC2016  # the Makefile's text
-    [ "$(grep -cF '$(MAKE) -C $(CURDIR) enable-strimzi; exit 1' <<<"${output}")" -eq 3 ]
+    [ "$(grep -cF '$(MAKE) -C $(CURDIR) enable-strimzi; exit 1' <<<"${output}")" -eq 2 ]
+    # iff.rdf is the kafka chart's KafkaTopic, nothing of the package's to delete (#1331)
+    [[ "${output}" != *"rdf-kafka.yaml"* ]]
 }
 
 # ------------------------------------------------- the dry-run cache (gh-1328)

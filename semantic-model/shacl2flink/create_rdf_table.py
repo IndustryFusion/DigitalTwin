@@ -70,8 +70,6 @@ def parse_args(args=sys.argv[1:]):
     parser.add_argument('--namespace', help='namespace for configmaps', default='iff')
     parser.add_argument('-c', '--create-yaml-statementsets', action="store_true", default=False,
                         help="Create YAML statement sets (default is to use Postgres).")
-    parser.add_argument('-t', '--create-kafka-topic', action="store_true", default=False,
-                        help="Create Kafka topic.")
     parsed_args = parser.parse_args(args)
     return parsed_args
 
@@ -126,7 +124,7 @@ def create_statementset(graph):
     return statementsets
 
 
-def main(knowledgefile, namespace, output_folder='output', create_yaml_statementsets=False, create_kafka_topic=False):
+def main(knowledgefile, namespace, output_folder='output', create_yaml_statementsets=False):
     yaml = ruamel.yaml.YAML()
 
     utils.create_output_folder(output_folder)
@@ -156,9 +154,8 @@ def main(knowledgefile, namespace, output_folder='output', create_yaml_statement
     sqlstatementsets = list(map(lambda statementset: f'INSERT INTO `{spec_name}` VALUES\n' +
                             statementset, statementsets))
 
-    # Kafka topic object for RDF
-    config = {}
-    config['retention.ms'] = configs.rdf_retention_ms
+    # The KafkaTopic of iff.rdf is declared by the kafka chart, next to the
+    # connector that writes it (helm/charts/kafka/templates/rdf-topic.yaml).
 
     # populate sqlite file
     with open(os.path.join(output_folder, "rdf.sqlite"), "w") as fp:
@@ -176,7 +173,6 @@ def main(knowledgefile, namespace, output_folder='output', create_yaml_statement
         fp.write(postgresstatements)
 
     with open(os.path.join(output_folder, "rdf.yaml"), "w") as fp, \
-            open(os.path.join(output_folder, "rdf-kafka.yaml"), "w") as fk, \
             open(os.path.join(output_folder, "rdf-maps.yaml"), "w") as fm:
 
         num = 0
@@ -191,12 +187,6 @@ def main(knowledgefile, namespace, output_folder='output', create_yaml_statement
             fp.write("---\n")
             yaml.dump(utils.create_statementmap('rdf-statements', [table_name],
                                                 [], statementmap, use_rocksdb=False), fp)
-        if create_kafka_topic:
-            fk.write("---\n")
-            yaml.dump(utils.create_kafka_topic(utils.class_to_obj_name(configs.rdf_topic),
-                                               configs.rdf_topic,
-                                               configs.kafka_topic_object_label,
-                                               config), fk)
         fp.write('---\n')
         value = {'format': 'json',
                  'json.fail-on-missing-field': False,
@@ -218,5 +208,4 @@ if __name__ == '__main__':
     knowledgefile = args.knowledgefile
     namespace = args.namespace
     cys = args.create_yaml_statementsets
-    ckt = args.create_kafka_topic
-    main(knowledgefile, namespace, create_yaml_statementsets=cys, create_kafka_topic=ckt)
+    main(knowledgefile, namespace, create_yaml_statementsets=cys)

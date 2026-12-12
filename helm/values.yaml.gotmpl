@@ -221,9 +221,10 @@ kafka:
     rdfTable: public.rdf
     rdfTopicPrefix: iff
     rdfTopicName: iff.rdf
-    rdfTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.listenTopicRetention | quote}}
-      {{- else }} "3600000"
-      {{- end }}
+    # iff.rdf is compacted (charts/kafka/templates/rdf-topic.yaml): its open
+    # segment rolls hourly, so it can be compacted, and a tombstone stays a day.
+    rdfTopicSegmentMs: 3600000
+    rdfTopicDeleteRetentionMs: 86400000
     # Heap of the kafka-connect worker, shared by both Debezium connectors.
     heap: 128M
     # Bound what a snapshot holds in memory, independent of the table size.
