@@ -115,3 +115,34 @@ def test_yaml_dumper_uses_the_fast_emitter():
     yaml.dump({'a': 'x\ny'}, out)
     assert yaml.Emitter is FastEmitter
     assert out.getvalue() == 'a: "x\\ny"\n'
+
+
+def ruamel_special(ch, allow_unicode, unicode_supplementary):
+    """ruamel.yaml's Emitter.analyze_scalar: is ch a special character?"""
+    if ch == '\n' or '\x20' <= ch <= '\x7E':
+        return False
+    unicode_char = (ch == '\x85' or '\xA0' <= ch <= '\uD7FF' or '\uE000' <= ch <= '\uFFFD' or
+                    (unicode_supplementary and '\U00010000' <= ch <= '\U0010FFFF')) and \
+        ch != '\uFEFF'
+    return not (unicode_char and allow_unicode)
+
+
+@pytest.mark.parametrize('allow_unicode', [True, False])
+@pytest.mark.parametrize('unicode_supplementary', [True, False])
+def test_special_characters_as_ruamel_for_every_code_point(allow_unicode, unicode_supplementary):
+    from lib.fast_yaml import _SPECIAL
+    pattern = _SPECIAL[(allow_unicode, unicode_supplementary)]
+    wrong = [hex(code) for code in range(0x110000)
+             if (pattern.search(chr(code)) is not None) !=
+             ruamel_special(chr(code), allow_unicode, unicode_supplementary)]
+    assert wrong == []
+
+
+def test_the_patterns_name_no_character_beyond_the_bmp():
+    """A character beyond U+FFFF in a pattern's text is read as U+FFFD by code
+    scanning, which then reports a range overlapping \\uff00-\\ufffd
+    (py/overly-large-range); the patterns say the same with BMP characters."""
+    import lib.fast_yaml as fast_yaml
+    patterns = [p.pattern for p in fast_yaml._SPECIAL.values()] + \
+        [p.pattern for p in fast_yaml._ESCAPED.values()]
+    assert [p for p in patterns if any(ord(c) > 0xFFFF for c in p)] == []

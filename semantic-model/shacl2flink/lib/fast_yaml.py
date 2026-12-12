@@ -57,9 +57,13 @@ _FLOW_INSIDE = re.compile(r'[,\[\]{}]')
 _COLON_BEFORE_WS = re.compile(':(?=[' + _WS + r']|\Z)')
 _HASH_AFTER_WS = re.compile('(?<=[' + _WS + '])#')
 # The characters that make a scalar special, by (allow_unicode, unicode_supplementary).
+# With supplementary characters allowed: those of the BMP that are not allowed.
+# (The patterns name only BMP characters: code scanning reads one beyond
+# U+FFFF as U+FFFD and reports an overlapping range.)
+_SPECIAL_UNICODE_BMP = '[^\n\x20-\x7E\x85\xA0-\ud7ff\ue000-\ufefe\uff00-\ufffd]'
 _SPECIAL = {
-    (True, True): re.compile('[^\n\x20-\x7E\x85\xA0-\ud7ff\ue000-\ufefe\uff00-\ufffd\U00010000-\U0010FFFF]'),
-    (True, False): re.compile('[^\n\x20-\x7E\x85\xA0-\ud7ff\ue000-\ufefe\uff00-\ufffd]'),
+    (True, True): re.compile(_SPECIAL_UNICODE_BMP + '(?<=[\x00-\uffff])'),
+    (True, False): re.compile(_SPECIAL_UNICODE_BMP),
     (False, True): re.compile('[^\n\x20-\x7E]'),
     (False, False): re.compile('[^\n\x20-\x7E]'),
 }
