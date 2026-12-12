@@ -300,6 +300,9 @@ test-flink-plan:
 			$(PYTHON) tests/flink_plan/run_plan.py $$name.sql --image $(FLINK_PLAN_IMAGE) || exit 1; \
 		done; \
 	done
+	@echo "Run a sparql constraint with rdfs:subClassOf* inside FILTER NOT EXISTS in Flink (#1257)"
+	@$(PYTHON) tests/flink_plan/run_query.py tests/flink_plan/state-value-not-exists.json --image $(FLINK_PLAN_IMAGE) \
+		--workdir $(FLINK_PLAN_DIR)/state-value-not-exists
 
 
 # Compile every shape the OPC UA generator emits. The kms-constraints fixtures

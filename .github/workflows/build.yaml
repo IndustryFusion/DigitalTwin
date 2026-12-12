@@ -112,7 +112,9 @@ jobs:
   # (make test-flink-plan, #1236, #1271): a statement Flink can't plan fails
   # here with the planner's message, not 75 minutes into a K8s shard. The
   # planner is FlinkSqlGateway/Dockerfile's stage plan: Flink 1.20, the
-  # ladder's functions and the connector jars, without the gateway.
+  # ladder's functions and the connector jars, without the gateway. It also
+  # runs a constraint on a fixed scenario in a Flink cluster of that image and
+  # compares the answer with SQLite's (#1257): planning is not answering.
   flink-plan:
     runs-on: ubuntu-24.04
     steps:

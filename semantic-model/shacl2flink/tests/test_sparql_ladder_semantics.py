@@ -43,6 +43,7 @@ SH_PREFIXES = {'sh': rdflib.SH, 'rdfs': rdflib.RDFS}
 LADDER_REFUSED = {
     'a named instance in not exists': 'a FILTER without a triple',
     'a relationship between two known': 'the predicate',
+    'a state valid for the class or a subclass, exists': 'the expression Builtin_EXISTS',
     'any attribute': 'the predicate',
     'any property': 'the predicate',
     'any property, by knowledge': 'the predicate',

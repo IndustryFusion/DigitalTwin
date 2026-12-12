@@ -1,0 +1,66 @@
+{
+  "comment": "rdfs:subClassOf* inside FILTER NOT EXISTS, run in Flink (#1257): a state is valid for the class it names and its subclasses",
+  "shacl": "../../../kms/example/shacl.ttl",
+  "knowledge": "../../../kms/example/knowledge.ttl",
+  "shape": "StateValueShape",
+  "entities": [
+    {
+      "id": "urn:filter:1",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Filter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_PROCESSING"
+      }
+    },
+    {
+      "id": "urn:cutter:1",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Cutter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_CLEANING"
+      }
+    },
+    {
+      "id": "urn:filter:2",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Filter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_CLEANING"
+      }
+    },
+    {
+      "id": "urn:cutter:2",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Cutter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_PROCESSING"
+      }
+    },
+    {
+      "id": "urn:plasmacutter:1",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Plasmacutter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_PROCESSING"
+      }
+    },
+    {
+      "id": "urn:plasmacutter:2",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Plasmacutter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_CLEANING"
+      }
+    },
+    {
+      "id": "urn:plasmacutter:3",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Plasmacutter",
+      "properties": {
+        "https://industryfusion.github.io/contexts/example/v0/base_entities/hasState": "https://industryfusion.github.io/contexts/example/v0/base_knowledge/state_ERROR"
+      }
+    },
+    {
+      "id": "urn:filter:3",
+      "type": "https://industryfusion.github.io/contexts/example/v0/base_entities/Filter"
+    }
+  ],
+  "violations": [
+    "urn:cutter:1",
+    "urn:filter:1",
+    "urn:plasmacutter:2"
+  ]
+}

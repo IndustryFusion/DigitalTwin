@@ -86,6 +86,7 @@ ex:off ex:label "off" .
 ex:speed ex:unit "rpm" . ex:limit ex:unit "rpm" . ex:text ex:unit "words" .
 ex:on ex:maximum 20 ; ex:range [ ex:max 10 ] ; ex:words [ ex:w "abc", "9" ] .
 ex:on ex:sign "a \\"b\\" <c> {{d}} 'e'" .
+ex:on ex:validFor ex:Machine . ex:off ex:validFor ex:Press .
 '''
 
 
@@ -271,6 +272,21 @@ SAME = {
     'not reaching by a variable, inside not exists':
         '$this ex:speed [ ngsild:hasValue ?v ] . FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] . '
         '?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) }',
+    # both ends of the path read before it, one of them inside the NOT EXISTS: a condition, not an outer join on a
+    # value of the enclosing query, which Flink answered wrongly (#1257)
+    'a state valid for the class or a superclass':
+        '$this a ?t . $this ex:state [ ngsild:hasValue ?s ] . '
+        'FILTER NOT EXISTS { ?s ex:validFor ?c . ?t rdfs:subClassOf* ?c }',
+    'a state valid for the class or a superclass, the path first':
+        '$this a ?t . $this ex:state [ ngsild:hasValue ?s ] . '
+        'FILTER NOT EXISTS { ?t rdfs:subClassOf* ?c . ?s ex:validFor ?c }',
+    'a state valid for the class or a subclass, exists':
+        '$this a ?t . $this ex:state [ ngsild:hasValue ?s ] . '
+        'FILTER EXISTS { ?s ex:validFor ?c . ?c rdfs:subClassOf* ?t }',
+    # both ends from the enclosing pattern: the path has nothing of its own to join on, and keeps its outer join
+    'a class that is no subclass of a state that follows':
+        '$this a ?t . $this ex:state [ ngsild:hasValue ?s ] . '
+        'FILTER NOT EXISTS { ?s ex:follows ?x . ?t rdfs:subClassOf* ?s }',
     'not reached from a value the knowledge names only as an instance':
         '$this ex:state [ ngsild:hasValue ?s ] . FILTER NOT EXISTS { ex:on rdfs:subClassOf* ?s }',
     'one value, with the knowledge': '$this ex:state [ ngsild:hasValue ?s ] . ex:on ex:follows ?s',
@@ -580,6 +596,20 @@ def test_the_e2e_kms_joins_the_knowledge_once_less_per_sparql_shape():
     assert all(before - now == (2 if shape in KNOWN_CLASSES else 1) for shape, (before, now) in E2E_JOINS.items())
 
 
+@pytest.mark.parametrize('name', ['a state valid for the class or a superclass',
+                                  'a state valid for the class or a superclass, the path first',
+                                  'a state valid for the class or a subclass, exists'])
+def test_a_path_between_two_known_ends_joins_on_no_outer_value(platform, name):
+    """Inside a (NOT) EXISTS no outer join is ON a value of the enclosing query: Flink planned that and retracted
+    every violation (#1257). The path is joined on an end read inside, and compared with the outer end after."""
+    sql, _ = translate_sparql(None, None, select(SAME[name]), rdflib.URIRef(EX + 'Machine'), platform[1])
+    flink = ' '.join(utils.process_sql_dialect(sql, False).split())
+    inner = flink[flink.index('EXISTS (SELECT'):]
+    joins = re.findall(r'LEFT JOIN rdf AS \w+ ON (.*?) WHERE', inner)
+    assert joins, inner
+    assert not [on for on in joins if re.search(r'`?THIS\w*`?\.', on)], joins      # the tables of $this are outside
+
+
 @pytest.mark.parametrize('name', sorted(REFUSED))
 def test_what_is_not_compiled_is_refused_by_name(platform, name):
     where, said = REFUSED[name]
@@ -609,6 +639,17 @@ def test_a_target_that_is_read_is_an_entity(platform):
 
 # What CONCAT and STR give, value by value
 TEXTS = {
+    # both ends of the path known before it, at the top level: one solution per match, as many as SPARQL gives,
+    # also where both ends hold the same class and the knowledge holds a row for each of its subclasses (#1257)
+    'a state valid for the class or a superclass, one solution each':
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:validFor ?c . $this a ?t . ?t rdfs:subClassOf* ?c . '
+        'BIND(STR(?s) AS ?text)',
+    'a state valid for the class or a subclass, one solution each':
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s ex:validFor ?c . $this a ?t . ?c rdfs:subClassOf* ?t . '
+        'BIND(STR(?s) AS ?text)',
+    # the same value at both ends, no class: the knowledge holds no row for it, and the path is its own zero steps
+    'a value that is no class follows itself, one solution each':
+        '$this ex:state [ ngsild:hasValue ?s ] . ?x ex:follows ?y . ?s rdfs:subClassOf* ?y . BIND(STR(?x) AS ?text)',
     'a message': ('$this ex:speed [ ngsild:hasValue ?v ] ; ex:limit [ ngsild:hasValue ?l ] . '
                   'BIND(CONCAT("Max violation: ", STR(?v), " > ", STR(?l)) AS ?text)'),
     'delimiters in a constant': ('$this ex:limit [ ngsild:hasValue ?l ] . '

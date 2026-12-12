@@ -504,11 +504,25 @@ to Variable and use FILTER.')
                         bounds[utils.create_varname(variable)] = ''
                 return (s, p, o)
 
+    def known(term, bounds):
+        return not isinstance(term, Variable) or utils.create_varname(term) in bounds
+
+    def waits(triple, bounds):
+        # rdfs:subClassOf* with one end unknown waits while anything else can bind that end: with both ends
+        # known it is a condition, not an outer join on a value read before it, which inside a NOT EXISTS is
+        # correlated and gave wrong results in Flink (#1257)
+        return triple[1] == SUBCLASS_OF_STAR and not (known(triple[0], bounds) and known(triple[2], bounds))
+
     bounds = copy.deepcopy(bounds)  # do not change the "real" bounds
     result = []
     sorted_triples = sorted(triples, key=sort_key)
     while len(sorted_triples) > 0:
-        candidate = select_candidates(bounds, sorted_triples, graph)
+        candidate = None
+        ready = [t for t in sorted_triples if not waits(t, bounds)]
+        if ready and len(ready) < len(sorted_triples):
+            candidate = select_candidates(bounds, ready, graph)
+        if candidate is None:
+            candidate = select_candidates(bounds, sorted_triples, graph)
         if candidate is None:
             inside = [t for t in sorted_triples if isinstance(t[0], BNode) and isinstance(t[2], (URIRef, Literal)) and
                       any(True for _ in graph.triples((None, None, t[0]))) and
@@ -974,10 +988,30 @@ graph. Bind one end before the path, by an attribute or a constant.')
         values = ', '.join(utils.format_node_type(cls) for cls in sorted(reached, key=str) if isinstance(cls, URIRef))
         local_ctx['where'] = merge_where_expression(local_ctx['where'], f'{bound} IN ({values})')
         return
+    if subject is not None and obj is not None:
+        # Both ends known: a row of the closure the knowledge holds, or the same value where it holds none
+        # (#1257). The row is joined on an end this pattern reads itself, and a value of the enclosing query is
+        # only compared after the join: an outer join ON such a value is correlated, and inside a NOT EXISTS
+        # Flink planned it but answered wrongly (an EXISTS subquery under the OR does not plan at all). A class
+        # has its reflexive row, so the same class matches that one row; a value the knowledge holds no row for
+        # (no class) matches itself on the outer join's NULL row. Either way one row per solution, as SPARQL
+        # counts them, also at the top level of a pattern.
+        def local(expression):
+            return any(alias in local_ctx['bgp_tables'] for alias in re.findall(r'`?(\w+)`?\.', expression))
+        if local(obj) or local(subject):
+            on, other, end = ('object', 'subject', obj) if local(obj) else ('subject', 'object', subject)
+            known = subject if end is obj else obj
+            local_ctx['bgp_tables'][table] = []
+            local_ctx['bgp_sql_expression'].append({
+                'statement': f'{configs.rdf_table_name} AS {table}',
+                'join_condition': f'{table}.{on} = {end} and {predicate}', 'left': True,
+                'where': f'({table}.{other} = {known} OR ({table}.{other} IS NULL AND {subject} = {obj}))'})
+            return
     where = None
     if subject is not None:
         condition = f'{table}.subject = {subject} and {predicate}'
         if obj is not None:
+            # both ends are values of the enclosing query: nothing of this pattern to join on
             condition += f' and {table}.object = {obj}'
             where = f'COALESCE({table}.object, {subject}) = {obj}'
         else:
