@@ -518,3 +518,36 @@ factory_pub_sub() {
     # device subscription to non-SparkplugB topic is denied; no message received
     [ ! -s "${MQTT_FACTORY_SUB}" ]
 }
+
+# acl_answer <query string>: the deployed bridge's ACL answer to a request sent
+# straight to it, not through EMQX (which always sends each parameter once).
+acl_answer() {
+    local port pf answer=""
+    port=$(kubectl -n "${NAMESPACE}" get svc/mqtt-bridge -o jsonpath='{.spec.ports[0].port}')
+    local local_port=$((20000 + RANDOM % 10000))
+    kubectl -n "${NAMESPACE}" port-forward svc/mqtt-bridge "${local_port}:${port}" >/dev/null 2>&1 &
+    pf=$!
+    for _ in $(seq 1 20); do
+        curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${local_port}/v1/api/health" && break
+        sleep 1
+    done
+    answer=$(curl -s --max-time 5 "http://127.0.0.1:${local_port}/acl?$1" || true)
+    kill "$pf" 2>/dev/null || true
+    echo "$answer"
+}
+
+@test "the bridge's ACL decides a well-formed request sent straight to it" {
+    run acl_answer 'username=bats&clientid=bats&action=subscribe&topic=%24SYS%2Fbats'
+    echo "answer: $output"
+    [ "$output" = '{"result":"allow"}' ]
+}
+
+@test "the bridge's ACL denies a topic given twice, and keeps answering" {
+    run acl_answer 'username=bats&clientid=bats&action=subscribe&topic=%24SYS%2Fbats&topic=%24SYS%2Fother'
+    echo "answer: $output"
+    [ "$output" = '{"result":"deny"}' ]
+    sleep 2
+    run acl_answer 'username=bats&clientid=bats&action=subscribe&topic=%24SYS%2Fbats'
+    echo "answer afterwards: $output"
+    [ "$output" = '{"result":"allow"}' ]
+}

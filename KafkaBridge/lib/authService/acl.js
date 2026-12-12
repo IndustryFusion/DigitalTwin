@@ -30,16 +30,19 @@ class Acl {
   }
 
   async acl (req, res) {
-    const username = req.query.username;
+    const { username, topic, clientid, action } = req.query;
+    // A parameter given twice in the query arrives as an array, topic[x]=… as
+    // an object: only strings are decided on.
+    if (![username, topic, clientid, action].every(parameter => typeof parameter === 'string')) {
+      this.logger.warn('ACL request rejected: a parameter is missing or not a string');
+      return res.status(200).json({ result: 'deny' });
+    }
     if (username === this.config.mqtt.adminUsername) {
       // superuser
       this.logger.info('Superuser ACL accepted!');
       res.status(200).json({ result: 'allow' });
       return;
     }
-    const topic = req.query.topic;
-    const clientid = req.query.clientid;
-    const action = req.query.action;
     this.logger.debug('ACL request for username ' + username + ' and topic ' + topic);
     // allow all $SYS topics
     if (topic.startsWith('$SYS/')) {

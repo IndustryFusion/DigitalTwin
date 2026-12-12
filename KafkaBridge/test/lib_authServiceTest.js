@@ -669,7 +669,9 @@ describe(fileToTest, function () {
     const req = {
       query: {
         username: 'superuser',
-        topic: 'topic'
+        topic: 'topic',
+        clientid: 'clientid',
+        action: 'publish'
       }
     };
     const res = {
@@ -709,6 +711,7 @@ describe(fileToTest, function () {
       query: {
         username: 'deviceId',
         clientid: 'clientid',
+        action: 'publish',
         topic: 'spBv1.0/accountId/DBIRTH/eonID/deviceId'
       }
     };
@@ -1166,6 +1169,44 @@ describe(fileToTest + ': the topics of subscription notifications (#1369)', func
     (await decide('notifications/iff/x', 'publish', mqtt)).should.equal('deny');
     (await decide('old/x', 'publish', mqtt)).should.equal('allow');
     (await decide('xana/explorer/x', 'publish', mqtt)).should.equal('deny');
+  });
+
+  // A parameter given twice in the query arrives as an array, topic[x]=… as an
+  // object; neither is decided on as if it were the string (code scanning
+  // js/type-confusion-through-parameter-tampering).
+  function decideQuery (query) {
+    const acl = new Acl({ mqtt: { adminUsername: 'superuser' } });
+    return new Promise((resolve, reject) => {
+      const res = {
+        status (status) {
+          assert.equal(status, 200, 'Received wrong status');
+          return this;
+        },
+        json (resultObj) { resolve(resultObj.result); }
+      };
+      Promise.resolve(acl.acl({ query }, res)).catch(reject);
+    });
+  }
+  const valid = { username: 'realm_user', clientid: 'factory-client', action: 'publish', topic: 'notifications/iff/x' };
+  const tampered = [
+    ['topic', ['notifications/iff/x']],
+    ['topic', ['notifications/iff/x', 'notifications/iff/y']],
+    ['topic', { startsWith: 'x' }],
+    ['topic', undefined],
+    ['clientid', ['factory-client']],
+    ['clientid', { 0: 'factory-client' }],
+    ['action', ['publish']],
+    ['username', ['realm_user']]
+  ];
+  for (const [name, value] of tampered) {
+    it(`a ${name} that is not a string (${JSON.stringify(value)}) is denied`, async function () {
+      (await decideQuery(Object.assign({}, valid, { [name]: value }))).should.equal('deny');
+    });
+  }
+
+  it('the superuser is recognised only by its name as a string', async function () {
+    (await decideQuery(Object.assign({}, valid, { username: 'superuser' }))).should.equal('allow');
+    (await decideQuery(Object.assign({}, valid, { username: ['superuser'] }))).should.equal('deny');
   });
 
   it('an empty legacy list leaves only the notification prefix', async function () {
