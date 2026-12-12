@@ -538,6 +538,12 @@ one that a declaration adds:
 - Of several placeholders that take in a child, the one of the most specific type wins: with `<Group>` of
   `GroupType` and `<Part>` of its subtype `PartType`, a child of `PartType` is an instance of `<Part>` only.
 
+An object member is a placeholder when its browse name is in angle brackets, whatever its modelling
+rule. The rule only limits how many instances it may have: `Optional` at most one, `Mandatory` exactly
+one, `OptionalPlaceholder` and `MandatoryPlaceholder` any number. Two children under an `Optional`
+`<X>` stay two instances of `has<X>`, and validation reports the count. A declaration that re-declares
+a type's placeholder, as the Pumps `Ports` re-declares `<Drive>` with `Optional`, keeps the type's rule.
+
 Each instance of a placeholder is a separate instance of the attribute, keyed by its `datasetId`, and
 counts are counts of distinct `datasetId`s. This is a limitation of OPC UA placeholders, which stand
 in for a keyed collection of objects but carry its membership only as a naming convention; giving a
