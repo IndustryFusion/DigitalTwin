@@ -86,7 +86,7 @@ The deploy of a validation built with `ladder` SHALL print every shape that runs
 - **THEN** the deploy's output names no shape as running on `classic`
 
 ### Requirement: The coverage is documented and shown in CI
-The documentation SHALL state the goal of 100 % of the queries compiled by `ladder` and the current coverage of the semantics test suite and of the end-to-end KMS, counted in queries. The build of shacl2flink in CI SHALL show the current coverage of both.
+The documentation SHALL state the goal of 100 % of the queries compiled by `ladder` and the current coverage of the semantics test suite and of the end-to-end KMS, counted in queries. For the semantics test suite, the queries counted SHALL be those `classic` supports. The build of shacl2flink in CI SHALL show the current coverage of both.
 
 #### Scenario: CI
 - **WHEN** the build of shacl2flink runs in CI

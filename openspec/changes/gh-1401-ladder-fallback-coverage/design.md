@@ -48,7 +48,7 @@ Every build writes `output/sparql-coverage.json`:
  "fallback": [{"shape": "<IRI>", "queries": 2, "reasons": ["the predicate a", "..."]}]}
 ```
 
-and prints a summary to stderr: `SPARQL_ENGINE=ladder: 11 of 15 queries (73 %), 8 of 12 shapes`, then one line per fallback shape with its reasons. A query is one `sh:select` or one `sh:construct` of an active shape, counted as both methods find them. With `classic` the file says `"engine": "classic"` and `ladder: 0`, so a deploy never reads a stale report of an earlier ladder build.
+and prints a summary to stderr: `SPARQL_ENGINE=ladder: 11 of 15 queries (73 %), 8 of 12 shapes`, then one line per fallback shape with its reasons. A query is one `sh:select` or one `sh:construct` of an active shape, counted as both methods find them: a SPARQL constraint whose own node says `sh:deactivated true` is compiled by both today (#1319), so it is counted until #1319 is fixed. With `classic` the file says `"engine": "classic"` and `ladder: 0`, so a deploy never reads a stale report of an earlier ladder build.
 
 The release target counts queries, so the figures stay comparable with the 1.0 baseline of #1399 (111 of 154). Shapes are reported beside them because the fallback works per shape.
 
@@ -65,7 +65,7 @@ Alternatives:
 
 ### D6. CI reports the coverage
 
-A make target `ladder-coverage` prints a Markdown table: the semantics suite (every query of `tests/test_sparql_semantics.py` that `classic` supports, compiled alone by the ladder, as `tests/test_sparql_ladder_semantics.py` does) and the e2e KMS (from its build's `sparql-coverage.json`). The `shacl2flink` job of `Build` appends it to `$GITHUB_STEP_SUMMARY`. The numbers are reported, not gated: the semantics suite pins every refusal by name (`LADDER_REFUSED`) and a test pins the fallback shapes of the e2e KMS, so a change of the coverage changes a test.
+A make target `ladder-coverage` prints a Markdown table: the semantics suite (every query of `tests/test_sparql_semantics.py` that `classic` supports, compiled alone by the ladder, as `tests/test_sparql_ladder_semantics.py` does) and the e2e KMS (from its build's `sparql-coverage.json`). The `shacl2flink` job of `Build` appends it to `$GITHUB_STEP_SUMMARY`. For the semantics suite the denominator is the queries `classic` supports, as in the 1.0 baseline: a query neither method supports is no gap of the ladder. The numbers are reported, not gated: the semantics suite pins every refusal by name (`LADDER_REFUSED`) and a test pins the fallback shapes of the e2e KMS, so a change of the coverage changes a test.
 
 ### D7. The join count stays the ladder's
 
