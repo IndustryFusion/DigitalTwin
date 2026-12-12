@@ -7,6 +7,7 @@ __pycache__/
 output/
 merged-kms/
 ladder-coverage/
+e2e-kms-subclasses/
 flink-plan/
 
 # Compile artifacts from the opcua shape check

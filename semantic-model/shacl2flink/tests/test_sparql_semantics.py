@@ -542,6 +542,40 @@ def test_a_target_class_the_knowledge_does_not_declare(platform, where):
     assert in_sql(platform, where, 'Robot') == expected
 
 
+def with_subclasses(graph, count):
+    """The compile graph with `count` more subclasses of ex:Machine, which no entity has."""
+    more = rdflib.Graph()
+    for triple in graph:
+        more.add(triple)
+    for i in range(count):
+        more.add((rdflib.URIRef(f'{EX}Machine{i}'), rdflib.RDFS.subClassOf, rdflib.URIRef(EX + 'Machine')))
+    return more
+
+
+def test_the_target_class_and_its_subclasses_are_one_in_list(platform):
+    """$this is held to its target class and the subclasses as one IN list, not one comparison per class
+    joined by OR: Flink's planner overflowed its stack on an OR chain of a few hundred classes (#1324)."""
+    where = '$this ex:speed [ ngsild:hasValue ?v ]'
+    sql, _ = translate_sparql(None, None, select(where), rdflib.URIRef(EX + 'Machine'), platform[1])
+    flink = utils.process_sql_dialect(sql, False)
+    assert f" IN ('<{EX}Machine>', '<{EX}Press>')" in flink
+    assert "||'>' = '<" not in flink
+
+
+@pytest.mark.parametrize('where', [
+    '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 9)',
+    '$this ex:state [ ngsild:hasValue ex:on ]',
+    '$this ex:speed [ ngsild:hasValue ?v ] . FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] }'])
+def test_a_target_class_with_a_thousand_subclasses_answers_the_same(platform, where):
+    """With 1000 more subclasses in the knowledge, the IN list of the types gives the same entities (#1324)."""
+    expected = in_sparql(platform[0], where)
+    assert expected and expected != MACHINES
+    compiled = (platform[0], with_subclasses(platform[1], 1000), platform[2])
+    sql, _ = translate_sparql(None, None, select(where), rdflib.URIRef(EX + 'Machine'), compiled[1])
+    assert sql.count(f"'<{EX}Machine") >= 1001
+    assert in_sql(compiled, where) == expected
+
+
 def test_a_rule_on_a_target_class_the_knowledge_does_not_declare(platform):
     """A rule writes its attributes for the entities of a target class the knowledge does not declare (#1144)."""
     where = '$this ex:speed [ ngsild:hasValue ?v ] . BIND(STR(?v) AS ?text)'

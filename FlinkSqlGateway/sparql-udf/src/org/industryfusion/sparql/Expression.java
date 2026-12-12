@@ -178,6 +178,25 @@ public final class Expression {
                 return error ? null : !decisive;
             case "bound":
                 return evaluate(ast[1], slots) != null;
+            case "in": {
+                // ["in", expression, ["c", constant], ...]: the OR of its comparisons with '=';
+                // an IRI among IRIs by one look-up (a rule's target class and its subclasses, #1324)
+                Object value = evaluate(ast[1], slots);
+                if (value == null) {
+                    return null;
+                }
+                boolean iris = kind(value) == 'I';
+                java.util.Set<Object> constants = new java.util.HashSet<>();
+                Object[] or = new Object[ast.length - 1];
+                or[0] = "or";
+                for (int i = 2; i < ast.length; i++) {
+                    Object constant = ((Object[]) ast[i])[1];
+                    iris &= kind(constant) == 'I';
+                    constants.add(constant);
+                    or[i - 1] = new Object[] {"=", new Object[] {"c", value}, new Object[] {"c", constant}};
+                }
+                return iris ? constants.contains(value) : evaluate(or, slots);
+            }
             case "if":
                 Boolean condition = truth(evaluate(ast[1], slots));
                 if (condition == null) {

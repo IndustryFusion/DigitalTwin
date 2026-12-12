@@ -288,6 +288,46 @@ def test_a_rule_on_a_target_class_the_knowledge_does_not_declare(platform):
     assert sorted(entity for entity, _ in written) == semantics.ROBOTS
 
 
+@pytest.mark.parametrize('constants', [['<https://e.org/A>', '<https://e.org/B>'], ['`x`', '7', '<https://e.org/A>']])
+@pytest.mark.parametrize('value', ['<https://e.org/A>', '<https://e.org/C>', None, '`x`', '"https://e.org/A"', '7',
+                                   '7.0', 'true'])
+def test_in_is_the_or_of_its_comparisons(value, constants):
+    """A rule's target class and its subclasses are one IN, which holds when one of its comparisons with '='
+    holds, and is unbound for an unbound value (#1324)."""
+    slots = [None, value]
+    listed = sparql_ladder.evaluate(['in', ['s', 1]] + [['c', c] for c in constants], slots)
+    chained = sparql_ladder.evaluate(['or'] + [['=', ['s', 1], ['c', c]] for c in constants], slots)
+    assert listed == chained
+
+
+THOUSAND = {
+    'sparql': select('$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 9)', text=False),
+    'construct': f'{semantics.PREFIXES}CONSTRUCT {{ $this ex:summary [ ngsild:hasValue ?text ] }} '
+                 'WHERE { $this ex:speed [ ngsild:hasValue ?v ] . BIND(STR(?v) AS ?text) }',
+}
+
+
+@pytest.mark.parametrize('kind', sorted(THOUSAND))
+def test_a_target_class_with_a_thousand_subclasses_answers_the_same(platform, kind):
+    """1000 more subclasses of the target class in the knowledge, which no entity has, change nothing,
+    with both methods; the classic method holds $this to the types with IN lists, not OR chains (#1324)."""
+    query = THOUSAND[kind]
+    expected, _ = check(platform, f'thousand {kind}', kind, query)
+    assert expected != ([], [])
+    shacl, _ = shape_file(platform, f'thousand {kind}', kind, query)
+    knowledgefile = os.path.join(os.path.dirname(shacl), 'knowledge.ttl')
+    with open(knowledgefile, 'w') as f:
+        f.write(semantics.KNOWLEDGE + ''.join(f'ex:Machine{i} rdfs:subClassOf ex:Machine .\n' for i in range(1000)))
+    knowledge = rdflib.Graph().parse(knowledgefile)
+    classic = importlib.reload(shacl_sparql_to_sql).translate(shacl, knowledgefile, SH_PREFIXES)[0] + \
+        importlib.reload(shacl_construct_to_sql).translate(shacl, knowledge)[0]
+    ladder = sparql_ladder_sql.translate(shacl, knowledgefile, knowledge, SH_PREFIXES)[0]
+    assert classic.count(f'{EX}Machine999') >= 1
+    assert 'OR `type` =' not in classic and "||'>' = '<" not in classic
+    assert run(platform, classic, False) == expected
+    assert run(platform, ladder, True) == expected
+
+
 @pytest.mark.parametrize('name', sorted(name for name, (_, said) in semantics.REFUSED.items()
                                         if said == 'which the group does not bind'))
 def test_a_bind_of_what_only_the_outside_binds_is_refused(platform, name):

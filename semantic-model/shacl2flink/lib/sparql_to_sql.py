@@ -1407,9 +1407,12 @@ IFNULL({table}.`deleted`, FALSE) IS FALSE"})
         variable, types = ctx.pop('target_types')
         column = local_ctx['bounds'][utils.create_varname(variable)]
         if types:
-            # the entities hold their type without brackets, as `$this a <IRI>` compares it
+            # the entities hold their type without brackets, as `$this a <IRI>` compares it; one IN
+            # list, not one comparison per class joined by OR: Flink's planner overflows its stack on
+            # an OR chain of a few hundred classes (#1324)
+            listed = ', '.join("'<" + cls.replace("'", "''") + ">'" for cls in types)
             local_ctx['where'] = bgp_translation_utils.merge_where_expression(
-                local_ctx['where'], '(' + ' or '.join(f"'<'||{column}||'>' = '<{cls}>'" for cls in types) + ')')
+                local_ctx['where'], f"'<'||{column}||'>' IN ({listed})")
 
     bgp_join_conditions = []
     if len(local_ctx['bgp_sql_expression']) != 0:

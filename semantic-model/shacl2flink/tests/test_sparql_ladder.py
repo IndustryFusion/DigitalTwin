@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+import ast
+import inspect
 import json
 import re
 import sqlite3
@@ -50,6 +52,43 @@ def test_vectors(function, args, expected):
 
 def test_flink_runs_the_same_vectors():
     assert JAVA_VECTORS.read_text() == VECTORS.read_text()
+
+
+def evaluator_operators():
+    """The operators ladder.evaluate accepts, read from its own code: each `op == '…'` and `op in (…)`,
+    the comparisons of ORDER and the arithmetic it falls through to."""
+    accepted = set(ladder.ORDER) | {'+', '-', '*', '/'}
+    for node in ast.walk(ast.parse(inspect.getsource(ladder.evaluate))):
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == 'op':
+            for comparator in node.comparators:
+                constants = comparator.elts if isinstance(comparator, ast.Tuple) else [comparator]
+                accepted |= {c.value for c in constants if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    return accepted
+
+
+def vector_operators():
+    """The operators the shared vectors use, in an expression or a filter of any argument."""
+    used = set()
+
+    def walk(node):
+        if isinstance(node, list) and node and isinstance(node[0], str):
+            used.add(node[0])
+            for child in node[1:]:
+                walk(child)
+    for _, args, _ in json.loads(VECTORS.read_text()):
+        for arg in args:
+            if isinstance(arg, str) and arg.startswith('['):
+                walk(json.loads(arg))
+    return used
+
+
+def test_every_operator_of_the_evaluator_has_a_vector():
+    """Flink evaluates the ladder's expressions and filters in Java (FlinkSqlGateway/sparql-udf), SQLite and the
+    tests in Python. An operator only one of them knows stops the job: the UDF threw on every row of an 'in'
+    filter, and the job restarted without a verdict (#1324). A vector for every operator runs it in both."""
+    accepted = evaluator_operators()
+    assert {'in', 'and', 'or', '=', '+', 'concat'} <= accepted, accepted        # the reading itself works
+    assert sorted(accepted - vector_operators()) == []
 
 
 def shape(query, kind='sparql', name='S', cls='Machine'):

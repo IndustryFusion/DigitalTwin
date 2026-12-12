@@ -756,7 +756,7 @@ def construct_rules(g, relationships, coverage=None):
             types = {str(row.targetclass)} | {str(sub.subclass) for sub in g.query(
                 sparql_get_all_subclasses, initNs={'rdfs': RDFS}, initBindings={'targetclass': row.targetclass})}
             typed = Leaf(RDF_TYPE, 'E', Variable('this'), Variable('this type'))
-            typed.filters.append(['or'] + [['=', ['s', 1], ['c', term(URIRef(cls))]] for cls in sorted(types)])
+            typed.filters.append(['in', ['s', 1]] + [['c', term(URIRef(cls))] for cls in sorted(types)])
             tree = Join(tree, typed)
             rule = Rule(name, query, query.finish(tree), horizon.of_rule(g, row.rule, row.nodeshape))
             rule.rows = [construct_row(rule, *output)
@@ -930,6 +930,16 @@ def evaluate(ast, slots):
         return None if any(v is None for v in values) else not decisive
     if op == 'bound':
         return evaluate(ast[1], slots) is not None
+    if op == 'in':
+        # ['in', expression, ['c', constant], ...]: the OR of its comparisons with '=', an IRI by
+        # one look-up (a rule's target class and its subclasses, #1324)
+        value = evaluate(ast[1], slots)
+        if value is None:
+            return None
+        constants = [c[1] for c in ast[2:]]
+        if kind(value) == 'I' and all(kind(c) == 'I' for c in constants):
+            return value in set(constants)
+        return evaluate(['or'] + [['=', ['c', value], ['c', c]] for c in constants], slots)
     if op == 'if':
         condition = truth(evaluate(ast[1], slots))
         if condition is None:

@@ -412,10 +412,10 @@ WHERE sub.name = '{name}' AND IFNULL(sub.`deleted`, FALSE) IS FALSE AND IFNULL(a
             # Get all superclasses and create the proper "where command"
             initBindings = {"targetclass": target_class}
             qres_subclasses = g.query(sparql_get_all_subclasses, initNs=prefixes, initBindings=initBindings)
-            types_constraints = f"WHERE (`type` = '{target_class}'"
-            for row_subclass in sorted(qres_subclasses, key=lambda r: str(r.subclass)):
-                types_constraints += f" OR `type` = '{row_subclass.subclass}'"
-            types_constraints += ')'
+            # one IN list, not one comparison per class joined by OR: Flink's planner overflows its
+            # stack on an OR chain of a few hundred classes (#1324)
+            types = [str(target_class)] + sorted(str(row.subclass) for row in qres_subclasses)
+            types_constraints = 'WHERE `type` IN (' + ', '.join("'" + t.replace("'", "''") + "'" for t in types) + ')'
         sql_command_yaml = Template(sql_check_sparql_base).render(
             alerts_bulk_table=alerts_bulk_table,
             sql_expression=sql_expression_yaml,
