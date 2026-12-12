@@ -711,4 +711,4 @@ def test_the_package_builds_of_ci_use_the_strict_host_mode(makefile):
     args = subprocess.run(['make', '-s', '-f', makefile, '--eval', 'print-host-args: ; @echo $(KMS_ALLOW_HOST_ARGS)',
                            'print-host-args'], cwd=here, capture_output=True, text=True, check=True).stdout.split()
     assert args[0::2] == ['--allow-host'] * (len(args) // 2) and len(args) >= 2
-    assert 'industryfusion.github.io' in args[1::2]
+    assert set(args[1::2]) >= {'industryfusion.github.io'}
