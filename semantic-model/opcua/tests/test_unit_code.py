@@ -99,7 +99,7 @@ class TestEUInformation:
     def test_another_namespace(self):
         code, kind, detail = utils.unit_code_from_euinformation(euinformation(KEL, namespace='http://my.units/'))
         assert (code, kind) == (None, utils.UNIT_OTHER_NAMESPACE)
-        assert 'http://my.units/' in detail
+        assert detail == 'the unit namespace http://my.units/ is not UN/CEFACT'
 
     @pytest.mark.parametrize('unit_id', [-1, None])
     def test_no_unit_id(self, unit_id):
