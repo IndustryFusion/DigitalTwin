@@ -1209,6 +1209,63 @@ describe(fileToTest + ': the topics of subscription notifications (#1369)', func
     (await decideQuery(Object.assign({}, valid, { username: ['superuser'] }))).should.equal('deny');
   });
 
+  // isNotificationTopic decides on a string only, whoever calls it: a topic
+  // that is not one is no notification topic, and nothing is called on it.
+  for (const topic of [['xana/explorer/0123abcd'], ['notifications/iff/x'], { startsWith: () => true, length: 99 },
+    undefined, null, 42]) {
+    it(`isNotificationTopic refuses a topic that is not a string (${JSON.stringify(topic)})`, function () {
+      const acl = new Acl({ mqtt: { adminUsername: 'superuser' } });
+      acl.isNotificationTopic(topic, 'iff').should.equal(false);
+    });
+  }
+  it('isNotificationTopic refuses a realm that is not a string', function () {
+    const acl = new Acl({ mqtt: { adminUsername: 'superuser' } });
+    acl.isNotificationTopic('notifications/iff/x', ['iff']).should.equal(false);
+    acl.isNotificationTopic('notifications/iff/x', 'iff').should.equal(true);
+  });
+
+  // The same requests as they reach the bridge: through Express's query parser,
+  // which turns a repeated parameter into an array and topic[x]=… into an object.
+  describe('over HTTP, through the query parser', function () {
+    const express = require('express');
+    const http = require('http');
+    let server;
+    let port;
+    before(function (done) {
+      const app = express();
+      const acl = new Acl({ mqtt: { adminUsername: 'superuser' } });
+      app.get('/acl', (req, res) => { acl.acl(req, res); });
+      server = app.listen(0, '127.0.0.1', () => { port = server.address().port; done(); });
+    });
+    after(function (done) { server.close(done); });
+    function get (query) {
+      return new Promise((resolve, reject) => {
+        http.get(`http://127.0.0.1:${port}/acl?${query}`, (res) => {
+          let body = '';
+          res.on('data', (chunk) => { body += chunk; });
+          res.on('end', () => resolve({ status: res.statusCode, result: JSON.parse(body).result }));
+        }).on('error', reject);
+      });
+    }
+    const base = 'username=realm_user&clientid=factory-client&action=publish';
+    const queries = [
+      ['a topic', 'topic=notifications%2Fiff%2Fx', 'allow'],
+      ['a legacy topic', 'topic=xana%2Fexplorer%2F0123abcd', 'allow'],
+      ['a topic given twice', 'topic=xana%2Fexplorer%2Fa&topic=xana%2Fexplorer%2Fb', 'deny'],
+      ['topic[]=', 'topic[]=xana%2Fexplorer%2F0123abcd', 'deny'],
+      ['topic[x]=', 'topic[x]=xana%2Fexplorer%2F0123abcd', 'deny'],
+      ['topic[length]=', 'topic[length]=99&topic[0]=x', 'deny'],
+      ['a clientid given twice', 'topic=notifications%2Fiff%2Fx', 'deny', 'clientid=factory-client&clientid=x']
+    ];
+    for (const [what, topic, expected, extra] of queries) {
+      it(`${what} is ${expected === 'allow' ? 'allowed' : 'denied'}, and the bridge keeps answering`, async function () {
+        const query = extra ? `username=realm_user&action=publish&${extra}&${topic}` : `${base}&${topic}`;
+        (await get(query)).should.deep.equal({ status: 200, result: expected });
+        (await get(`${base}&topic=notifications%2Fiff%2Fx`)).result.should.equal('allow');
+      });
+    }
+  });
+
   it('an empty legacy list leaves only the notification prefix', async function () {
     const mqtt = { legacyNotificationTopicPrefixes: [] };
     (await decide('xana/explorer/0123abcd', 'publish', mqtt)).should.equal('deny');

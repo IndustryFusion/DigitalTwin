@@ -551,3 +551,15 @@ acl_answer() {
     echo "answer afterwards: $output"
     [ "$output" = '{"result":"allow"}' ]
 }
+
+@test "the bridge's ACL denies a topic sent as an array or an object (topic[]=, topic[x]=), and keeps answering" {
+    # the brackets URL-encoded, so that curl does not read them as a glob; Express's query parser decodes them
+    for form in 'topic%5B%5D=%24SYS%2Fbats' 'topic%5Bx%5D=%24SYS%2Fbats' 'topic%5Blength%5D=9&topic%5B0%5D=%24SYS%2Fbats'; do
+        run acl_answer "username=bats&clientid=bats&action=subscribe&${form}"
+        echo "answer for ${form}: $output"
+        [ "$output" = '{"result":"deny"}' ]
+    done
+    run acl_answer 'username=bats&clientid=bats&action=subscribe&topic=%24SYS%2Fbats'
+    echo "answer afterwards: $output"
+    [ "$output" = '{"result":"allow"}' ]
+}

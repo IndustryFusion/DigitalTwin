@@ -32,8 +32,10 @@ class Acl {
   async acl (req, res) {
     const { username, topic, clientid, action } = req.query;
     // A parameter given twice in the query arrives as an array, topic[x]=… as
-    // an object: only strings are decided on.
-    if (![username, topic, clientid, action].every(parameter => typeof parameter === 'string')) {
+    // an object: only strings are decided on. Each one is checked by name, so
+    // that every later use of it is known to be a string.
+    if (typeof username !== 'string' || typeof topic !== 'string' ||
+        typeof clientid !== 'string' || typeof action !== 'string') {
       this.logger.warn('ACL request rejected: a parameter is missing or not a string');
       return res.status(200).json({ result: 'deny' });
     }
@@ -101,6 +103,10 @@ class Acl {
    * since they carry no realm. See README.md, "MQTT topics".
    */
   isNotificationTopic (topic, realm) {
+    // decided on strings only, whoever calls it
+    if (typeof topic !== 'string' || typeof realm !== 'string') {
+      return false;
+    }
     const prefix = this.config.mqtt.notificationTopicPrefix || 'notifications';
     const levels = topic.split('/');
     if (levels.length >= 3 && levels[0] === prefix && levels[1] === realm &&
