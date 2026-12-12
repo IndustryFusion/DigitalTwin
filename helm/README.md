@@ -584,6 +584,8 @@ Usage: install-platform.sh [-t label] [-c command] [-e environment] [-olsv] <com
 ```
 `-e` picks the profile (see [High-throughput profile](#high-throughput-profile)). The script checks the name against the environments of `helmfile.yaml` before it installs anything, and exports it as `HELMFILE_ENVIRONMENT`, so every helmfile call of the run uses it.
 
+The environments are `default` (a local platform), `production`, `oep` (a hosted cluster of the Open Edge Platform, see `wiki/setup/oep-setup.md`), `highthroughput` and `highthroughput-ci`. Each one is a list of files from `environment/`, the same in `helmfile.yaml` and `helmfile-shacl.yaml`. A value a template reads must be set in every environment: `test/bats-unit/helm-environments.bats` renders all releases of every environment, and fails on a missing value or on a file in `environment/` that no environment uses. `production` and `oep` serve every component from one host by path, except Fuseki, whose ingress takes a host of its own (`fuseki.externalHostname`, with a DNS entry).
+
 **Warning: the environment `default` is the local one.** Without `-e` (and without `HELMFILE_ENVIRONMENT`), helmfile uses `environment/default.yaml`, which turns on the default users with standing passwords and data rights (`keycloak.defaultUsers.enabled`, see [Default users](#default-users)) and allows plain `http` redirect URIs for XANA's sign-in (`keycloak.xanaOperator.allowHttpRedirectUris`). A production installation must run with `-e <environment>` of its own (for example `-e production`), on every install and upgrade, and every `helmfile` call outside the script with `-e` or `HELMFILE_ENVIRONMENT` as well.
 
 With the `-c` option it can either 
