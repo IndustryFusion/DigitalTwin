@@ -119,12 +119,16 @@ package-name:
 			printf "PACKAGE_NAME '%s' is not a package name\n" "$$PACKAGE_NAME" >&2; exit 1 ;; \
 	esac
 
+# owl2kms.py downloads imports only from these hosts (--allow-host, the strict mode; #1354).
+KMS_ALLOW_HOSTS ?= industryfusion.github.io
+KMS_ALLOW_HOST_ARGS = $(foreach host,$(KMS_ALLOW_HOSTS),--allow-host $(host))
+
 package: package-name shacl.ttl instances.jsonld entities.ttl context.jsonld $(INSTANCE_ONTOLOGY)
 	$(if $(strip $(KMS_OUT)),,$(error KMS_OUT must not be empty))
 	rm -rf -- "$(KMS_OUT)/$(PACKAGE_NAME)"
 	python3 owl2kms.py $(INSTANCE_ONTOLOGY) entities.ttl -s shacl.ttl -m instances.jsonld \
 		-c context.jsonld -n "$(PACKAGE_NAME)" -v "$(PACKAGE_VERSION)" -o "$(KMS_OUT)/$(PACKAGE_NAME)" \
-		--rulesets "$(RULESETS)" --semforge "$(SEMFORGE)"
+		--rulesets "$(RULESETS)" --semforge "$(SEMFORGE)" $(KMS_ALLOW_HOST_ARGS)
 
 # Clean target to remove generated TTL files
 clean:

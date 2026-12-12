@@ -65,10 +65,12 @@ def parse_args(args=sys.argv[1:]):
                         help='More imports neither copied nor followed: url/path prefixes, or *suffix. '
                              f'They add to the defaults, which are always excluded: {", ".join(EXCLUDED)}.')
     parser.add_argument('--allow-host', action='append', default=None, metavar='HOST',
-                        help='A host url imports may be fetched from (repeatable). Without it, any host '
-                             'whose addresses are all public. Redirects are followed to http(s) and '
-                             'allowed hosts only, and a download holds at most '
-                             f'{MAX_DOWNLOAD // (1024 * 1024)} MiB.')
+                        help='A host url imports may be fetched from (repeatable): the strict mode, only '
+                             'the listed hosts. Without it, any host whose addresses are all public; that '
+                             'check resolves the name, and the download resolves the name again, so a name '
+                             'that resolves to another address in between (DNS rebinding) is not caught. '
+                             'Redirects are followed to http(s) and allowed hosts only, and a download holds '
+                             f'at most {MAX_DOWNLOAD // (1024 * 1024)} MiB.')
     parser.add_argument('-o', '--output', required=True, help='The package directory to create.')
     parser.add_argument('--rulesets', default=rulesets.ALL,
                         help='The rule sets to hold: all (default) of the specifications the package contains, '

@@ -683,3 +683,32 @@ def test_the_blank_node_labels_are_specific():
     label = str(new_bnode())
     assert BNODE_PREFIX != 'n' and label.startswith(BNODE_PREFIX)
     assert label[len(BNODE_PREFIX):].isdigit()
+
+
+# --- the strict host mode (#1354) --------------------------------------------------
+
+def test_the_help_names_the_limit_of_the_default_host_check(capsys):
+    with pytest.raises(SystemExit):
+        owl2kms.parse_args(['--help'])
+    text = ' '.join(capsys.readouterr().out.split())
+    assert 'resolves the name again' in text
+    assert 'strict mode' in text
+
+
+PACKAGE_MAKEFILES = ['translate_pumpExample.make', 'translate_simpleExample.make', 'translate_laserExample.make']
+
+
+@pytest.mark.parametrize('makefile', PACKAGE_MAKEFILES)
+def test_the_package_builds_of_ci_use_the_strict_host_mode(makefile):
+    """make kms-packages (CI's package build) runs the package target of each
+    example; its owl2kms.py call carries --allow-host with the hosts it needs."""
+    import subprocess
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(here, makefile)) as handle:
+        recipe = handle.read().split('\npackage:', 1)[1].split('\n\n', 1)[0]
+    call = recipe[recipe.index('owl2kms.py'):]
+    assert '$(KMS_ALLOW_HOST_ARGS)' in call
+    args = subprocess.run(['make', '-s', '-f', makefile, '--eval', 'print-host-args: ; @echo $(KMS_ALLOW_HOST_ARGS)',
+                           'print-host-args'], cwd=here, capture_output=True, text=True, check=True).stdout.split()
+    assert args[0::2] == ['--allow-host'] * (len(args) // 2) and len(args) >= 2
+    assert 'industryfusion.github.io' in args[1::2]

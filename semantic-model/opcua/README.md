@@ -621,9 +621,14 @@ python3 owl2kms.py instanceexample.owl.ttl entities.ttl -s shacl.ttl -m instance
   verify --tests` reports 0 % coverage and `semforge publish` refuses it.
 - Imports of the W3C vocabularies and of the NGSI-LD vocabulary are neither
   copied nor followed; `-x <prefix or *suffix>` excludes more, in addition.
-- An import by url is fetched once, from a host whose addresses are all public
-  (`--allow-host <host>`, repeatable, names the only hosts allowed instead),
-  following redirects to http(s) only and reading at most 64 MiB.
+- An import by url is fetched once, following redirects to http(s) only and
+  reading at most 64 MiB. Without `--allow-host`, from any host whose
+  addresses are all public. That check resolves the name, and the download
+  resolves it again, so a name that resolves to another address in between
+  (DNS rebinding) is not caught. `--allow-host <host>` (repeatable) is the
+  strict mode: only the listed hosts. Use it wherever the hosts are known, as
+  the package targets below do (`KMS_ALLOW_HOSTS`, default
+  `industryfusion.github.io`).
 
 Each instance example has a `package` target, writing
 `../kms/opcua-pumps`, `../kms/opcua-laser` or `../kms/opcua-simple`
