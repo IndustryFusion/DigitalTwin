@@ -389,6 +389,34 @@ without a checkpoint) more than 60 s after the newest Connect pod was created
 and runs with all its tasks, or when a connector of the validation is FAILED or
 UNASSIGNED.
 
+### The knowledge topic `iff.rdf`
+
+`iff.rdf` carries the knowledge table to the validation job. It is compacted
+(`cleanup.policy=compact`): its records are keyed by the table's primary key
+(subject, predicate, index), so Kafka keeps the newest record of each triple
+and drops the older copies that every re-snapshot and package replace write.
+A job that starts without state reads each live triple once. Nothing is
+deleted by age (no `retention.ms`): the job has no state TTL, so the knowledge
+is not re-sent periodically, and a job starting later must still find it. The
+open segment rolls hourly (`segment.ms`), since Kafka never compacts it, and a
+removed triple's tombstone stays a day (`delete.retention.ms`) for a job that
+catches up.
+
+**Upgrade.** A platform deployed before this change has `iff.rdf` as a delete
+topic with a one-day retention. The next `make flink-deploy` (or
+`make deploy-install-chart`) installs the KafkaTopic with the new config, and
+the Strimzi topic operator applies it to the existing topic in place: it
+switches the policy and removes `retention.ms`, keeping the topic and its
+records (`test-shacl-flink-resync.bats` tests this on a test topic). Where the
+topic operator does not manage the topic, set the config by hand:
+
+```bash
+kubectl -n iff exec my-cluster-nodes-0 -- bin/kafka-configs.sh --bootstrap-server localhost:9092 \
+    --alter --entity-type topics --entity-name iff.rdf \
+    --add-config cleanup.policy=compact,segment.ms=3600000,delete.retention.ms=86400000 \
+    --delete-config retention.ms
+```
+
 ## Resync the SHACL alerts
 
 ```bash

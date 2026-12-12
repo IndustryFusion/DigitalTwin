@@ -157,8 +157,7 @@ def main(knowledgefile, namespace, output_folder='output', create_yaml_statement
                             statementset, statementsets))
 
     # Kafka topic object for RDF
-    config = {}
-    config['retention.ms'] = configs.rdf_retention_ms
+    config = dict(configs.rdf_topic_config)
 
     # populate sqlite file
     with open(os.path.join(output_folder, "rdf.sqlite"), "w") as fp:
