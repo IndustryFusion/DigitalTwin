@@ -30,6 +30,7 @@ formatting, quick fixes and close.
 import json
 import os
 import shutil
+import time
 
 import pytest
 
@@ -75,6 +76,22 @@ class Wire:
         assert result.get('ok', True) is not False and not result.get('error'), \
             f'{method}: {result.get("error")}'
         return result
+
+    def settled(self, method, params=None, seconds=120):
+        """A page that shows verdicts, once they are the package's current ones.
+
+        Such a page is answered at once (editor/validation.verdict_page): while
+        the validation of the last writes still runs it is built from the last
+        verdicts (stale) or from none, and the client asks again when
+        `semforge/verdicts` says they are in. So does this."""
+        deadline = time.time() + seconds
+        while True:
+            page = self.ok(method, params)
+            verdicts = page.get('verdicts') or {}
+            if verdicts.get('state') == 'ready' and not verdicts.get('stale'):
+                return page
+            assert time.time() < deadline, f'{method}: the verdicts never came: {verdicts}'
+            time.sleep(0.2)
 
     def read(self, name):
         with open(os.path.join(self.kms, name), encoding='utf-8') as handle:
@@ -301,7 +318,7 @@ def test_the_writes_change_exactly_what_they_say(wire):
                                      'source': '', 'name': 'first'})
     assert os.path.exists(os.path.join(wire.kms, 'examples', 'test_sweep', 'good',
                                        'first.jsonld'))
-    page = wire.ok('semforge/casePage', {'case': WITHOUT})
+    page = wire.settled('semforge/casePage', {'case': WITHOUT})
     unasserted = page['unasserted'][0]
     wire.ok('semforge/addAssert', {'case': WITHOUT, 'constraint': unasserted['constraint'],
                                    'resource': unasserted['resource']})

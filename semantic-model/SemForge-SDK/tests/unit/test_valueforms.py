@@ -167,10 +167,7 @@ def _panel(tmp_path, state, after=None):
     page = (tmp_path / 'panel.html').read_text()
     if after is None:
         return page, None
-    dom = subprocess.run([headless_chromium.chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=3000', '--dump-dom',
-                          'file://' + str(tmp_path / 'panel.html')],
-                         capture_output=True, text=True, timeout=120).stdout
+    dom = headless_chromium.dump_dom(tmp_path / 'panel.html', 3000)
     return page, dom
 
 

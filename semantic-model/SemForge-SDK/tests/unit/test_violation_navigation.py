@@ -127,12 +127,9 @@ def _render(tmp_path, page=PAGE, after=None):
 
 
 def _dom(tmp_path, after, page=PAGE):
-    from test_entity_graph import _chrome
+    from headless_chromium import dump_dom
 
-    out = _render(tmp_path, page, after)
-    return subprocess.run([_chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                           '--virtual-time-budget=3000', '--dump-dom', 'file://' + str(out)],
-                          capture_output=True, text=True, timeout=120).stdout
+    return dump_dom(_render(tmp_path, page, after), 3000)
 
 
 def test_the_page_lists_each_violation_with_the_way_to_it(tmp_path):

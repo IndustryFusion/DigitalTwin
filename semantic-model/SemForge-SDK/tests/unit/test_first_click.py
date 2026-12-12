@@ -187,9 +187,9 @@ def test_a_click_that_writes_marks_its_claim_until_the_extension_is_done(tmp_pat
     """'Assert it' marks its claim "⟳ updating…"; the extension's idle clears it."""
     import re
 
-    from headless_chromium import chrome as find_chrome
+    import headless_chromium
 
-    chrome = find_chrome()
+    headless_chromium.chrome()                     # skips without one, before rendering
     node = shutil.which('node')
     if node is None:
         pytest.skip('node is not installed')
@@ -213,9 +213,7 @@ def test_a_click_that_writes_marks_its_claim_until_the_extension_is_done(tmp_pat
                               SRC, str(json_path), str(out), str(script)],
                              capture_output=True, text=True, timeout=60)
         assert run.returncode == 0, run.stderr[-1500:]
-        return subprocess.run([chrome, '--headless=new', '--no-sandbox', '--disable-gpu',
-                               '--virtual-time-budget=2000', '--dump-dom', 'file://' + str(out)],
-                              capture_output=True, text=True, timeout=120).stdout
+        return headless_chromium.dump_dom(out, 2000)
 
     clicked = dom('document.querySelector("[data-assert]").click();')
     claim = re.search(r'<div class="claim(?: [^"]*)?"', clicked).group(0)

@@ -630,9 +630,7 @@ def _browse(tmp_path, page, after, edit=False, state=None):
         '</body>', '<script>' + after + '</script></body>')
     path = tmp_path / 'page.html'
     path.write_text(html)
-    dom = subprocess.run([headless_chromium.chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=3000', '--dump-dom', f'file://{path}'],
-                         capture_output=True, text=True, timeout=120).stdout
+    dom = headless_chromium.dump_dom(path, 3000)
 
     def attribute(name):
         found = re.search(rf'<html[^>]* data-{name}="([^"]*)"', dom)

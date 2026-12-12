@@ -461,9 +461,8 @@ def test_a_card_removes_the_one_it_shows(kms, tmp_path):
 
 
 def test_the_button_in_the_page_itself(kms, tmp_path):
-    from headless_chromium import chrome
+    from headless_chromium import dump_dom
 
-    browser = chrome()
     for page in (build_case_page(load(kms), os.path.join(kms, BAD)), build_model_page(load(kms))):
         (tmp_path / 'page.json').write_text(json.dumps(page))
         (tmp_path / 'after.js').write_text('document.querySelector("[data-removeentity]").click();')
@@ -471,9 +470,7 @@ def test_the_button_in_the_page_itself(kms, tmp_path):
         harness = os.path.join(SRC, '..', '..', 'tests', 'harness', 'render_casepage.js')
         subprocess.run(['node', harness, SRC, str(tmp_path / 'page.json'), str(out), str(tmp_path / 'after.js')],
                        check=True, timeout=60)
-        dom = subprocess.run([browser, '--headless=new', '--no-sandbox', '--disable-gpu',
-                              '--virtual-time-budget=2000', '--dump-dom', f'file://{out}'],
-                             capture_output=True, text=True, timeout=120).stdout
+        dom = dump_dom(out, 2000)
         first = page['files'][0]['cards'][0]
         posted = json.loads(html.unescape(re.search('data-posted="([^"]*)"', dom).group(1)))
         assert [m for m in posted if m['command'] == 'removeEntity'] == [

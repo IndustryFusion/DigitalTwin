@@ -1407,9 +1407,8 @@ def test_the_page_s_buttons_run_the_commands(kms, tmp_path):
 
 
 def _pressed(kms, tmp_path, page, script):
-    from headless_chromium import chrome
+    from headless_chromium import dump_dom
 
-    browser = chrome()
     (tmp_path / 'page.json').write_text(json.dumps(page))
     (tmp_path / 'after.js').write_text(script)
     out = tmp_path / 'page.html'
@@ -1417,8 +1416,7 @@ def _pressed(kms, tmp_path, page, script):
                           str(tmp_path / 'page.json'), str(out), str(tmp_path / 'after.js')],
                          capture_output=True, text=True, timeout=60)
     assert run.returncode == 0, run.stderr
-    dom = subprocess.run([browser, '--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=2000',
-                          '--dump-dom', f'file://{out}'], capture_output=True, text=True, timeout=120).stdout
+    dom = dump_dom(out, 2000)
     found = re.search('data-posted="([^"]*)"', dom)
     posted = json.loads(html.unescape(found.group(1))) if found else []
     return [m for m in posted if m['command'] in ('paste', 'copyEntity', 'copySubtree')]

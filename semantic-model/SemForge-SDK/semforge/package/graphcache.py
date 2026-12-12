@@ -37,6 +37,7 @@ rdflib building its indexes, which no format avoids.
 """
 
 import os
+import pathlib
 
 import rdflib
 from rdflib import BNode, Literal, URIRef
@@ -119,8 +120,13 @@ def parse_turtle(graph, path, package_path):
         except (KeyError, TypeError, IndexError, ValueError):
             pass                                   # torn or foreign: parse again
 
+    # The bytes read above, not the file again: the editor writes a file in
+    # place while the validation worker loads it, and a second read paired
+    # the prefixes of one version -- of the empty, truncated file -- with the
+    # triples of the next, under the first one's cache key (gh-1305). Based
+    # on the file's URI, as a parse of the path is: relative IRIs stay the same.
     parsed = Graph()
-    parsed.parse(path, format='turtle')
+    parsed.parse(data=data, format='turtle', publicID=pathlib.Path(path).absolute().as_uri())
     prefixes = _declared_prefixes(data.decode('utf-8', errors='replace'))
     for prefix, namespace in prefixes:
         graph.bind(prefix, namespace)

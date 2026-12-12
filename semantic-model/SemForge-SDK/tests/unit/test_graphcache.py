@@ -120,6 +120,41 @@ def test_a_torn_or_foreign_entry_is_parsed_again(ttl):
     assert isomorphic(parsed, _cached(ttl)[0])
 
 
+def test_a_file_written_while_it_is_read_is_read_once(ttl, monkeypatch):
+    """The editor writes a shapes file in place (truncate, then write) while
+    the validation worker loads the package. The file was read twice: its
+    prefixes from the first read -- here the truncated, empty file -- and its
+    triples from a second. Every shape came without its prefix, a constraint
+    was `FilterShape/...` instead of `iffBaseShacl:FilterShape/...`, and the
+    case page offered an assert that `addAssert` refused (gh-1305). And the
+    entry for the empty file's content held the whole file's triples."""
+    ttl.write_text('')                             # truncated, not written yet
+    finished = graphcache.read_entry
+
+    def written_meanwhile(directory, name):
+        ttl.write_text(TURTLE)                     # the writer finishes
+        return finished(directory, name)
+    monkeypatch.setattr(graphcache, 'read_entry', written_meanwhile)
+    graph, root = _cached(ttl)
+    assert len(graph) == 0 and 'ex' not in dict(graph.namespaces()), \
+        'what one read of the file held: triples and prefixes alike'
+
+    monkeypatch.setattr(graphcache, 'read_entry', finished)
+    whole, _ = _cached(ttl)
+    assert isomorphic(Graph().parse(str(ttl), format='turtle'), whole)
+    assert 'ex' in dict(whole.namespaces())
+    ttl.write_text('')
+    assert len(_cached(ttl)[0]) == 0, 'the empty content is not cached as the whole file'
+
+
+def test_a_relative_iri_resolves_against_the_file(tmp_path):
+    path = tmp_path / 'pkg' / 'rel.ttl'
+    path.parent.mkdir()
+    path.write_text('@prefix ex: <https://example.org/> .\n<s> ex:p <#o> .\n')
+    parsed = Graph().parse(str(path), format='turtle')
+    assert isomorphic(parsed, parse_turtle(Graph(), str(path), str(path.parent)))
+
+
 def test_the_cache_is_never_committed(ttl):
     _, root = _cached(ttl)
     assert '*' in open(os.path.join(graphs_dir(root), '.gitignore')).read().split()

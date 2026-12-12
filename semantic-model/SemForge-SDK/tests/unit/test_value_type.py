@@ -354,8 +354,6 @@ def test_the_click_in_the_page_itself(tmp_path):
                           SRC, str(tmp_path / 'page.json'), str(tmp_path / 'page.html'), str(tmp_path / 'after.js')],
                          capture_output=True, text=True, timeout=60)
     assert run.returncode == 0, run.stderr[-1500:]
-    dom = subprocess.run([headless_chromium.chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=2000', '--dump-dom', 'file://' + str(tmp_path / 'page.html')],
-                         capture_output=True, text=True, timeout=120).stdout
+    dom = headless_chromium.dump_dom(tmp_path / 'page.html', 2000)
     posted = re.search(r'data-posted="([^"]*)"', dom)
     assert posted and 'valueType' in posted.group(1) and '0.0.0' in posted.group(1)
