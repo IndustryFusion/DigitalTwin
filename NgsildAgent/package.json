@@ -22,7 +22,7 @@
     "winston": "^3.7.2"
   },
   "overrides": {
-    "node-gyp": "^12.1.0",
+    "node-gyp": "^13.2.0",
     "serialize-javascript": "7.1.4",
     "mocha": {
       "glob": "14.0.6",
