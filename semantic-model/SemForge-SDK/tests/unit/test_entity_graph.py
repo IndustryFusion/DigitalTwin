@@ -106,10 +106,7 @@ def _chrome():
 
 def _dom(tmp_path, after):
     out = _render(tmp_path, after)
-    run = subprocess.run([_chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=3000', '--dump-dom', 'file://' + str(out)],
-                         capture_output=True, text=True, timeout=120)
-    return run.stdout
+    return headless_chromium.dump_dom(out, 3000)
 
 
 # Graph; on A open hasPort (-> B) and hasState.hasDriver (-> C); on B open

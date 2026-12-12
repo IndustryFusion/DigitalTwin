@@ -15,7 +15,10 @@
 #
 
 """How the page tests find their browser: skipped locally without one, failed
-when CI requires one (SEMFORGE_REQUIRE_CHROME)."""
+when CI requires one (SEMFORGE_REQUIRE_CHROME). And how they ask it for a
+page's DOM: a run that dumped none is asked again (gh-1305)."""
+
+import subprocess
 
 import pytest
 
@@ -75,3 +78,43 @@ def test_otherwise_playwrights_chromium_is_used(no_browser, tmp_path):
     browser = _fake_browser(tmp_path, '.cache', 'ms-playwright', 'chromium-1', 'chrome-linux64',
                             'chrome')
     assert headless_chromium.chrome() == browser
+
+
+# --- the DOM of a page ---------------------------------------------------------------------
+#
+# Headless Chromium whose page load fails exits 0 with nothing on stdout; the
+# page tests then failed with `assert None` on an attribute of the page, the
+# same commit green on the rerun.
+
+def _runs(monkeypatch, outputs):
+    asked = []
+
+    def run(args, **kwargs):
+        asked.append(args)
+        return subprocess.CompletedProcess(args, 0, outputs.pop(0), 'Page load failed: net::ERR_X')
+    monkeypatch.setattr(headless_chromium, 'chrome', lambda: '/bin/chrome')
+    monkeypatch.setattr(headless_chromium.subprocess, 'run', run)
+    return asked
+
+
+def test_a_browser_that_dumped_nothing_is_asked_again(monkeypatch, tmp_path):
+    asked = _runs(monkeypatch, ['', '<html data-x="1"><body></body></html>\n'])
+    dom = headless_chromium.dump_dom(tmp_path / 'page.html', 2500)
+    assert dom.startswith('<html data-x="1">') and len(asked) == 2
+    assert asked[0] == ['/bin/chrome', '--headless=new', '--no-sandbox', '--disable-gpu',
+                        '--virtual-time-budget=2500', '--dump-dom', f'file://{tmp_path}/page.html']
+
+
+def test_one_that_never_dumps_fails_with_what_it_said(monkeypatch):
+    asked = _runs(monkeypatch, [''] * headless_chromium.ATTEMPTS)
+    with pytest.raises(pytest.fail.Exception, match='ERR_X'):
+        headless_chromium.dump_dom('file:///nowhere/page.html')
+    assert len(asked) == headless_chromium.ATTEMPTS
+
+
+def test_a_real_page(tmp_path):
+    headless_chromium.chrome()                     # skips without one
+    page = tmp_path / 'page.html'
+    page.write_text('<html><body><script>setTimeout(function () {'
+                    ' document.documentElement.dataset.done = "yes"; }, 500);</script></body></html>')
+    assert 'data-done="yes"' in headless_chromium.dump_dom(page, 2000)

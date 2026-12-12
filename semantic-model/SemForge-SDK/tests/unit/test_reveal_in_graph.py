@@ -31,8 +31,9 @@ import time
 
 import pytest
 
+import headless_chromium
 import test_entity_graph
-from test_entity_graph import PAGE, SRC, _card, _chrome, _node, _render, _row
+from test_entity_graph import PAGE, SRC, _card, _node, _render, _row
 from test_tree_clicks import PACKAGE_JSON, _drive, _opened
 
 from semforge.cooked.casepage import build_model_page, page_of_file
@@ -106,9 +107,7 @@ def _page(tmp_path, monkeypatch, after='', scene=SCENE, state=None, **options):
         page['__state'] = state
     monkeypatch.setattr(test_entity_graph, 'PAGE', page)
     out = _render(tmp_path, SAY % after)
-    dom = subprocess.run([_chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=4000', '--dump-dom', 'file://' + str(out)],
-                         capture_output=True, text=True, timeout=120).stdout
+    dom = headless_chromium.dump_dom(out, 4000)
     said = _attribute(dom, 'said')
     assert said, dom[-600:]
     said['posted'] = _attribute(dom, 'posted') or []
@@ -179,9 +178,7 @@ def test_the_other_attributes_and_the_whole_graph_are_one_click_away(tmp_path, m
     assert said['rows']['urn:plant'] == ['hasName', 'hasPump', 'hasSpare']
     assert said['focusCard'] == 'urn:plant'
     monkeypatch.setattr(test_entity_graph, 'PAGE', dict(SCENE, __options={'reveal': 'urn:m'}))
-    dom = subprocess.run([_chrome(), '--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=3000',
-                          '--dump-dom', 'file://' + str(_render(tmp_path))], capture_output=True, text=True,
-                         timeout=120).stdout
+    dom = headless_chromium.dump_dom(_render(tmp_path), 3000)
     shown = re.findall(r'data-waymore="[^"]*"[^>]*>([^<]*)<', dom)
     assert shown and all(text == '… show the rest of this card' for text in shown), shown
     said = _page(tmp_path, monkeypatch, _click('[data-wholegraph]'), reveal='urn:m')
@@ -324,9 +321,7 @@ var node = document.createElement('pre'); node.id = 'ways';
 node.textContent = JSON.stringify({ ways: ways, took: took }); document.body.append(node);
 '''
     monkeypatch.setattr(test_entity_graph, 'PAGE', page)
-    dom = subprocess.run([_chrome(), '--headless=new', '--no-sandbox', '--disable-gpu',
-                          '--virtual-time-budget=9000', '--dump-dom', 'file://' + str(_render(tmp_path, after))],
-                         capture_output=True, text=True, timeout=180).stdout
+    dom = headless_chromium.dump_dom(_render(tmp_path, after), 9000, timeout=180)
     got = json.loads(entities.unescape(re.search(r'<pre id="ways">(.*?)</pre>', dom, re.S).group(1)))
     for card in many:
         path = [card['id']]

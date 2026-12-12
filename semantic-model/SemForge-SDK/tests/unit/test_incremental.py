@@ -312,3 +312,36 @@ def test_the_prime_builds_what_the_first_edit_would(root, monkeypatch):
                         lambda *a, **k: called.append('model') or real_validate(*a, **k))
     assert Session(load).prime(root, stored)
     assert called == ['model', 'findings']
+
+
+def test_a_shapes_file_written_while_the_worker_reads_it(root, monkeypatch):
+    """The editor writes shacl.ttl in place -- truncated, then written -- while
+    the validation worker loads the package. Read twice, it gave a shapes graph
+    with every triple and no prefix: each constraint was `FilterShape/...`, and
+    the next run, finding the same shapes, kept those names under the current
+    version. The case page then offered an assert on a constraint that
+    `addAssert` said no shape declares, and its claims did not hold (gh-1305)."""
+    from semforge.expect.runner import constraint_ref
+    from semforge.package import graphcache
+    from semforge.rdfio.derived import entry_name
+
+    shacl = os.path.join(root, 'shacl.ttl')
+    with open(shacl, encoding='utf-8') as handle:
+        text = handle.read()
+    open(shacl, 'w').close()                       # truncated ...
+    finished = graphcache.read_entry
+
+    def written_meanwhile(directory, name):
+        if name == entry_name(shacl, b'')[1]:      # ... and written while it is read
+            with open(shacl, 'w', encoding='utf-8') as handle:
+                handle.write(text + '\n# an edit\n')
+        return finished(directory, name)
+    monkeypatch.setattr(graphcache, 'read_entry', written_meanwhile)
+    session = Session(load)
+    session.run(root, 'v1')
+    monkeypatch.setattr(graphcache, 'read_entry', finished)
+    after = session.run(root, 'v2')                # the files changed meanwhile: run again
+    fired = {constraint_ref(r) for r in
+             after.cases['test_FilterShape/bad/without-cartridge.jsonld'].violations}
+    assert 'iffBaseShacl:FilterShape/hasCartridge/MinCountConstraintComponent' in fired, fired
+    assert _keys(after) == _keys(compute(load(root), 'v2'))
