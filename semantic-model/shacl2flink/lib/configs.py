@@ -52,7 +52,16 @@ kafka_topic_constraint_combination_table_name = "{{.Values.kafkaBridge.flink.con
 kafka_topic_constraint_combination_table_object = \
     "{{.Values.kafkaBridge.flink.constraintCombinationTopic.objectName}}" if \
     helm else "iff.ngsild.flink.constraint-combination-table"
-rdf_retention_ms = 86400000
+# iff.rdf is compacted (gh-1331), not deleted by age: Kafka keeps the newest
+# record of each key (subject, predicate, index), so a job that starts without
+# state still reads all knowledge, but not every re-snapshot's copy of it.
+rdf_topic_config = {
+    'cleanup.policy': 'compact',
+    # the open segment is never compacted, so it rolls hourly
+    'segment.ms': 3600000,
+    # how long a tombstone stays, for a job that catches up
+    'delete.retention.ms': 86400000,
+}
 kafka_topic_object_label = ['strimzi.io/cluster', 'my-cluster']
 iff_namespace = 'https://industry-fusion.com/types/v0.9/'
 

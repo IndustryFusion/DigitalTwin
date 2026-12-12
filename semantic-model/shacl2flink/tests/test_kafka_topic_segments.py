@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 """Every KafkaTopic the generators write rolls its segments at its retention,
-but not more often than hourly.
+but not more often than hourly -- except iff.rdf, which is compacted.
 
 Kafka deletes only whole segments, and only once the newest record in a
 segment is older than retention.ms. A topic that is written to keeps its open
@@ -65,10 +65,20 @@ def test_ngsild_topics_roll_at_their_retention(tmp_path):
     _assert_segments_roll_within_retention(topics)
 
 
-def test_rdf_topic_rolls_at_its_retention(tmp_path):
+def test_rdf_topic_is_compacted_and_keeps_every_live_key(tmp_path):
+    """iff.rdf, the knowledge table, is compacted instead (gh-1331): its keys
+    are the table's primary key, so Kafka keeps the newest record of each
+    triple and drops the re-snapshots' older copies. Nothing is deleted by
+    age: the job sets no state TTL, so knowledge is re-sent only on a resync
+    or a Connect restart, and a job that starts without state must still find
+    every triple that was written once."""
     knowledge = tmp_path / 'knowledge.ttl'
     knowledge.write_text('<http://example.com/a> <http://example.com/b> <http://example.com/c> .\n')
     create_rdf_table.main(str(knowledge), 'iff', str(tmp_path / 'out'), create_kafka_topic=True)
     topics = _topics(os.path.join(tmp_path, 'out', 'rdf-kafka.yaml'))
     assert [t['spec']['topicName'] for t in topics] == ['iff.rdf']
-    _assert_segments_roll_within_retention(topics)
+    assert topics[0]['spec']['config'] == {
+        'cleanup.policy': 'compact',     # not delete: no record goes by age
+        'segment.ms': 3600000,           # the open segment is never compacted: roll hourly
+        'delete.retention.ms': 86400000,  # a tombstone stays a day for a job catching up
+    }

@@ -87,6 +87,7 @@ WATCHDOG_RUN=150
 # of running into the shard's time limit.
 KUBECTL_LIMIT=${KUBECTL_LIMIT:-60}
 KAFKA_LIMIT=${KAFKA_LIMIT:-120}
+RDF_TOPIC=${RDF_TOPIC:-iff.rdf}
 RESYNC_LIMIT=${RESYNC_LIMIT:-1200}
 export BATS_TEST_TIMEOUT=${BATS_TEST_TIMEOUT:-1800}
 # the resync's own time limits, so that it fails within RESYNC_LIMIT
@@ -184,6 +185,7 @@ setup() {
     # shellcheck disable=SC1091
     . "${BATS_FILE_TMPDIR}/ids"
     STATE="${BATS_FILE_TMPDIR}"
+    COMPACTION_TOPIC="e2e-compaction-${RUN_ID}"
     ALERTA_KEY=$(k get secret alerta \
         -o jsonpath='{.data.alerta-admin-key}' | base64 -d)
     # Each test needs the findings of the ones before it.
@@ -209,6 +211,8 @@ teardown_file() {
     . "${BATS_FILE_TMPDIR}/ids"
     local round id key saved
     restore
+    # the test topic of the compaction tests, also after a failure
+    k delete kafkatopic "e2e-compaction-${RUN_ID}" --ignore-not-found >/dev/null 2>&1 || true
     # a fresh resync that failed between stop and start leaves the
     # statementset in its saved copy: back, for the teardown of test-flink-e2e
     saved="${HOME}/.local/state/shacl-resync/${NAMESPACE}.shacl-validation.json"
@@ -688,6 +692,48 @@ degraded_throughout() {
     return 1
 }
 
+# ------------------------------------------------- the knowledge topic (#1331)
+
+# The topic configs the broker reports for a topic, one "<name>=<value>" per
+# line, sorted: those set on the topic itself (kafka-configs --describe lists
+# only those).
+topic_configs() {
+    kafka_tool "kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type topics --entity-name $1" 2>/dev/null \
+        | grep -oE '^ +[a-z.]+=[^ ]*' | tr -d ' ' | sort
+}
+
+# wait_configs <topic> <configs, one per line, sorted>: until the broker
+# reports exactly these, as the topic operator applies a KafkaTopic's spec
+wait_configs() {
+    local waited=0 now
+    while [ "${waited}" -lt "${KAFKA_LIMIT}" ]; do
+        now=$(topic_configs "$1")
+        [ "${now}" = "$2" ] && return 0
+        sleep "${POLL}"
+        waited=$((waited + POLL))
+    done
+    echo "# $1: the broker reports $(xargs <<<"${now}"), not $(xargs <<<"$2")" >&3
+    return 1
+}
+
+# The spec.config of the KafkaTopic that declares iff.rdf, as JSON: what the
+# generator wrote and helm deployed.
+rdf_topic_config() {
+    k get kafkatopics -o json | jq -c --arg t "${RDF_TOPIC}" '.items[] | select(.spec.topicName == $t) | .spec.config'
+}
+
+# kafkatopic_with <name> <config JSON>: create or update the test's KafkaTopic
+kafkatopic_with() {
+    jq -n --arg n "$1" --argjson c "$2" '{apiVersion: "kafka.strimzi.io/v1beta2", kind: "KafkaTopic",
+        metadata: {name: $n, labels: {"strimzi.io/cluster": "my-cluster"}},
+        spec: {topicName: $n, partitions: 1, replicas: 1, config: $c}}' | k apply -f - >/dev/null
+}
+
+# configs_of <config JSON>: the same as topic_configs prints them
+configs_of() {
+    jq -r 'to_entries[] | "\(.key)=\(.value)"' <<<"$1" | sort
+}
+
 # ------------------------------------------------- the tests
 
 @test "round 1, before the resync: stale alerts of satisfied constraints and a gone entity, a real violation, another service's alert" {
@@ -935,3 +981,78 @@ step 8/8 end the degraded state: done" ]
     closed_now "${SAT_COUNT}"
     closed_now "${SAT_RANGE}"
 }
+
+@test "iff.rdf is compacted on the broker, and nothing deletes its records by age" {
+    # #1331: the knowledge topic keeps the newest record of each triple, so a
+    # job that starts without state still finds all knowledge, but not every
+    # re-snapshot's copy. The broker's own view of the topic, as Strimzi
+    # applied the generated KafkaTopic.
+    local configs
+    configs=$(topic_configs "${RDF_TOPIC}")
+    echo "# ${RDF_TOPIC}: $(xargs <<<"${configs}")" >&3
+    grep -qx 'cleanup.policy=compact' <<<"${configs}"
+    grep -qx 'segment.ms=3600000' <<<"${configs}"
+    grep -qx 'delete.retention.ms=86400000' <<<"${configs}"
+    [ "$(grep -c '^retention.ms=' <<<"${configs}" || true)" -eq 0 ]
+}
+
+@test "an existing topic with the old config of iff.rdf gets the new one from its KafkaTopic" {
+    # The upgrade: the topic exists with the config of the chart before
+    # #1331 (delete, retention one day); the new chart's KafkaTopic carries
+    # the compacted config, as helm upgrade (or deploy-install-chart, which
+    # recreates the KafkaTopic) writes it. The topic operator must switch the
+    # policy and drop retention.ms on the existing topic. On a test topic,
+    # with the config of the deployed iff.rdf KafkaTopic, so iff.rdf itself
+    # and the tests after this one are not touched.
+    local old new id
+    old='{"retention.ms": 86400000, "segment.ms": 86400000}'
+    new=$(rdf_topic_config)
+    [ -n "${new}" ] && [ "${new}" != "null" ]
+    kafkatopic_with "${COMPACTION_TOPIC}" "${old}"
+    wait_configs "${COMPACTION_TOPIC}" "$(configs_of "${old}")"
+    id=$(topic_id "${COMPACTION_TOPIC}")
+    kafkatopic_with "${COMPACTION_TOPIC}" "${new}"
+    wait_configs "${COMPACTION_TOPIC}" "$(configs_of "${new}")"
+    echo "# ${COMPACTION_TOPIC}: $(xargs <<<"$(topic_configs "${COMPACTION_TOPIC}")")" >&3
+    # the same topic, altered in place: not deleted and created again
+    [ "$(topic_id "${COMPACTION_TOPIC}")" = "${id}" ]
+}
+
+@test "a compacted topic keeps one record per key: the copies of re-snapshots go, the newest value and the tombstones stay" {
+    # The generated config, plus cleaner settings for this test only, so the
+    # cleaner runs within seconds instead of after an hour's segment: a
+    # segment rolls after 2 s, any dirty share is cleaned, no lag.
+    local config keys=200 removed=10 copy i written n
+    config=$(jq -c '. + {"segment.ms": 2000, "min.cleanable.dirty.ratio": 0.01, "min.compaction.lag.ms": 0}' <<<"$(rdf_topic_config)")
+    kafkatopic_with "${COMPACTION_TOPIC}" "${config}"
+    wait_configs "${COMPACTION_TOPIC}" "$(configs_of "${config}")"
+    # a snapshot and two re-snapshots of the same keys, each in its own segment
+    for copy in 1 2 3; do
+        for i in $(seq "${keys}"); do printf 'k%s%sv%s-%s\n' "${i}" "${SEP}" "${i}" "${copy}"; done \
+            | write_records "${COMPACTION_TOPIC}"
+        sleep 3
+    done
+    # some keys removed: their tombstones
+    for i in $(seq "${removed}"); do printf 'k%s%sNULL\n' "${i}" "${SEP}"; done \
+        | kafka_tool "kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ${COMPACTION_TOPIC} --property parse.key=true --property key.separator='${SEP}' --property null.marker=NULL"
+    sleep 3
+    # one more record rolls the last segment, so it can be cleaned too
+    printf 'roll%sx\n' "${SEP}" | write_records "${COMPACTION_TOPIC}"
+    written=$(offsets "${COMPACTION_TOPIC}" -1 | awk '{ print $2 }')
+    [ "${written}" -eq $(( 3 * keys + removed + 1 )) ]
+    n=0
+    for _ in $(seq $(( KAFKA_LIMIT / POLL ))); do
+        read_topic "${COMPACTION_TOPIC}" > "${STATE}/compacted"
+        n=$(wc -l < "${STATE}/compacted")
+        [ "${n}" -le $(( keys + 1 )) ] && break
+        sleep "${POLL}"
+    done
+    echo "# ${COMPACTION_TOPIC}: ${written} records written, ${n} read from the start after compaction" >&3
+    # what a job starting without state reads: each key once, with its newest
+    # value or its tombstone
+    [ "${n}" -eq $(( keys + 1 )) ]
+    [ "$(cut -f1 "${STATE}/compacted" | sort -u | wc -l)" -eq "${n}" ]
+    [ "$(grep -c "${SEP}null\$" "${STATE}/compacted")" -eq "${removed}" ]
+    [ "$(grep -c -- '-3$' "${STATE}/compacted")" -eq $(( keys - removed )) ]
+}
+
