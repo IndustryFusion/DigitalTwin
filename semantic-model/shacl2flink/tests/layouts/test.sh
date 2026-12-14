@@ -207,4 +207,38 @@ sleep 1
 make -s "$merged" KMS="$work/split" SEMFORGE="$SEMFORGE" > /dev/null || fail "split: the merge, unchanged"
 [ "$(stat -c %Y.%y "$merged")" = "$before" ] || fail "split: merged again without a change"
 
+# 9. The other targets that take KMS, with a package path with a space
+#    (#1355). flink-deploy runs the KMS deployer against a stub kubectl that
+#    gives a template and refuses the Job, and a packer that records what it
+#    was given: the package arrives as one argument. Nothing reaches a cluster.
+mkdir -p "$work/bin" "$work/spaced deploy"
+copy "$work/spaced deploy/pkg"
+cat > "$work/bin/kubectl" <<'STUB'
+#!/bin/bash
+case " $* " in *" get configmap kms-deployer-job "*) echo '{}' ;; *) exit 1 ;; esac
+STUB
+cat > "$work/bin/pack" <<STUB
+#!/bin/bash
+printf '%s\n' "\$1" > "$work/packed"; touch "\$2"
+STUB
+chmod +x "$work/bin/kubectl" "$work/bin/pack"
+PATH="$work/bin:$PATH" KMS_PACK="$work/bin/pack" \
+    make flink-deploy KMS="$work/spaced deploy/pkg" SEMFORGE="$SEMFORGE" > "$work/deploy.log" 2>&1 || true
+[ "$(cat "$work/packed" 2>/dev/null)" = "$work/spaced deploy/pkg" ] \
+    || { tail -20 "$work/deploy.log"; fail "space: flink-deploy packed '$(cat "$work/packed" 2>/dev/null)'"; }
+# prepare-kms copies a package's files into KMS
+mkdir -p "$work/values" "$work/spaced deploy/target"
+echo 'values' > "$work/values/kms.values"
+make -s prepare-kms KMS="$work/spaced deploy/target" KMS_DIR="$work/values" > "$work/prepare-kms.log" 2>&1 \
+    || { tail -20 "$work/prepare-kms.log"; fail "space: make prepare-kms"; }
+[ -f "$work/spaced deploy/target/kms.values" ] || fail "space: prepare-kms copied nothing"
+# ontology2kms writes the merged ontology into KMS, here from a local one
+mkdir -p "$work/ontology" "$work/spaced deploy/onto"
+printf '<urn:layouts:o> <urn:layouts:p> "o" .\n' > "$work/ontology/base_entities.ttl"
+printf '<urn:layouts:s> <urn:layouts:p> "s" .\n' > "$work/ontology/base_shacl.ttl"
+make -s ontology2kms KMS="$work/spaced deploy/onto" ONTDIR="$work/ontology" ONTDEBUG=1 > "$work/ontology.log" 2>&1 \
+    || { tail -20 "$work/ontology.log"; fail "space: make ontology2kms"; }
+grep -q '"o"' "$work/spaced deploy/onto/knowledge.ttl" || fail "space: ontology2kms knowledge.ttl"
+grep -q '"s"' "$work/spaced deploy/onto/shacl.ttl" || fail "space: ontology2kms shacl.ttl"
+
 echo "layouts: ok"

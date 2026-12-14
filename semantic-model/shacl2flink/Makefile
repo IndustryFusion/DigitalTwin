@@ -384,7 +384,7 @@ KMS_DEPLOYER_SETTINGS = NAMESPACE=$(NAMESPACE) SPARQL_ENGINE=$(SPARQL_ENGINE) CH
 	AGGREGATE_VERSIONS=$(AGGREGATE_VERSIONS)
 
 flink-deploy:
-	$(KMS_DEPLOYER_SETTINGS) $(KMS_DEPLOYER_FILES) ./kms_deployer_run.sh validation deploy $(KMS)
+	$(KMS_DEPLOYER_SETTINGS) $(KMS_DEPLOYER_FILES) ./kms_deployer_run.sh validation deploy '$(KMS)'
 
 # The install of a new package, run by the resync while no validation job
 # reads the tables: the tables, then the release. The KafkaTopic resources are
@@ -582,8 +582,8 @@ test-flink-is-undeployed:
 
 prepare-kms:
 ifdef KMS_DIR
-	@echo copy kms values from $(KMS_DIR) into $(KMS)
-	cd ../kms && cp $(KMS_DIR)/* $(abspath $(KMS))/
+	@echo 'copy kms values from $(KMS_DIR) into $(KMS)'
+	dest=$$(cd '$(KMS)' && pwd) && cd ../kms && cp $(KMS_DIR)/* "$$dest"/
 else
 	@echo No KMS_DIR defined, doing nothing
 endif
@@ -602,8 +602,8 @@ ontology2kms:
 		if [ -f "$${knowledgefile}" ]; then ontpattern=$${ontpattern}" $${knowledgefile}"; fi; \
 		if [ -f "$${shaclfile}" ]; then shaclpattern=$${shaclpattern}" $${shaclfile}"; fi; \
 	done; \
-	/bin/bash -O extglob -c 'echo creating knowledge.ttl with $${ontpattern} $(ONTDIR)/!(*_shacl.ttl|*.html|*.jsonld|*.txt); rdfpipe -i ttl -o ttl $${ontpattern} $(ONTDIR)/!(*_shacl.ttl|*.html|*.jsonld|*.txt) > $(KMS)/knowledge.ttl'; \
-	echo creating shacl.ttl with $${shaclpattern}; rdfpipe -i ttl -o ttl $${shaclpattern} > $(KMS)/shacl.ttl
+	/bin/bash -O extglob -c 'echo creating knowledge.ttl with $${ontpattern} $(ONTDIR)/!(*_shacl.ttl|*.html|*.jsonld|*.txt); rdfpipe -i ttl -o ttl $${ontpattern} $(ONTDIR)/!(*_shacl.ttl|*.html|*.jsonld|*.txt) > "$(KMS)/knowledge.ttl"'; \
+	echo creating shacl.ttl with $${shaclpattern}; rdfpipe -i ttl -o ttl $${shaclpattern} > '$(KMS)/shacl.ttl'
 
 # start-database-service:
 # 	POD=$$(kubectl -n $(NAMESPACE) get ep $(FLINK_DATABASE_SERVICE)   -o jsonpath='{.subsets[0].addresses[0].targetRef.name}') && \

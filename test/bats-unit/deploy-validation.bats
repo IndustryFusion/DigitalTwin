@@ -343,7 +343,8 @@ rule_of() {  # rule_of <target>: its rule line and recipe
     [[ "${output}" == *"SHARED_JOINS=true"* ]]
     run "$(PATH=/usr/local/bin:/usr/bin:/bin command -v make)" -n flink-deploy KMS=../kms/example
     [[ "${output}" != *"SHACL_FILE="* ]]
-    [[ "${output}" == *"validation deploy ../kms/example"* ]]
+    # quoted: a package path may hold a space (#1355)
+    [[ "${output}" == *"validation deploy '../kms/example'"* ]]
 }
 
 # ---------------------------------------------------------------- the KMS deployer (openspec gh-1328-kms-deployer)
