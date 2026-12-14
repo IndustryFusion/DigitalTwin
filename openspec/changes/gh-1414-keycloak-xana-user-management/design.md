@@ -504,7 +504,9 @@ policy with an expiry, which the realm does not set, or when an administrator's
 *execute actions* link times out) or is no longer known, an
 administrator sets a new temporary password in the admin console (*Users* →
 `tenant-admin` → *Credentials* → *Reset password*, *Temporary* on) or with `kcadm.sh
-set-password --temporary` in the Keycloak pod and adds `UPDATE_PASSWORD` again;
+update users/<id>/reset-password -r iff -f -` in the Keycloak pod, the JSON with
+`"temporary": true` from stdin so that the password is no argument, and adds
+`UPDATE_PASSWORD` again;
 `helm/README.md` gives both. The Job does not reset it: it cannot tell a forgotten
 password from one the user set.
 
@@ -687,13 +689,15 @@ The lines that the user holds its roles stay as they are. "May": the Secret's pa
 does apply when the realm import or an earlier run created the user with it and nobody
 changed it since, which the Job cannot tell from a change by hand. `helm/README.md`
 says when it applies and how to make it apply: set the Secret's password with
-`kcadm.sh set-password` in the Keycloak pod or in the admin console, or delete the user so
+`kcadm.sh update users/<id>/reset-password -f -` (from stdin) in the Keycloak pod or in
+the admin console, or delete the user so
 that the next upgrade creates it with the Secret's password.
 
 The Job's hook delete policy becomes `before-hook-creation` only (it was
 `before-hook-creation,hook-succeeded`): a succeeded Job stays with its pod until the
 next upgrade replaces it, so `kubectl -n iff logs job/keycloak-xana-identity` shows the
-last run's lines. The script prints no secret (its unit test), so the log may stay.
+last run's lines. The script prints no secret (its unit test, and an end-to-end check of
+the log, decision 22), so the log may stay.
 
 Alternatives: a test sign-in with the Secret's password (failed sign-ins and events on
 every upgrade, and a lockout after ten upgrades within the brute-force window); setting the
@@ -904,6 +908,81 @@ enforcing the service accounts' roles continuously (a controller or a CronJob wi
 master realm's admin: a standing admin credential in a long-running pod, for a check an
 upgrade already makes).
 
+### 22. The Job keeps its credentials out of its log, its arguments and the Kubernetes API
+
+The Job holds the master realm's admin password, the three client secrets and the
+passwords of the default users and `tenant-admin`. The first version passed the admin
+password as `kcadm.sh config credentials --password "$ADMIN_PASSWORD"`, and the client
+secrets and user passwords as `-s secret=…` and `-s credentials=…`: arguments of the
+`kcadm.sh` process, visible in its command line (`/proc/<pid>/cmdline`) to whoever can
+list processes in the container or on the node while it runs. Now:
+
+- The login reads the password from the environment variable `KC_CLI_PASSWORD`, set for
+  that one command only: `KC_CLI_PASSWORD="$ADMIN_PASSWORD" kcadm.sh config credentials
+  --server … --realm master --user "$ADMIN_USER"`. Measured with Keycloak 25.0.0's
+  `kcadm.sh`: the login succeeds without `--password`; a later command run with
+  `KC_CLI_PASSWORD` still set starts a new login instead of using the stored session
+  and fails, so the variable must not be exported.
+- A client with its secret and a user with its password are created with
+  `kcadm.sh create clients -f -` and `kcadm.sh create users -f -`, the JSON written to
+  stdin by a here-document from the environment; measured: `create clients -f -` stores
+  the secret from stdin, and `update users/<id>/reset-password -f -` sets a password from
+  stdin. `kcadm.sh set-password` is not used: it takes the new password as an argument
+  or from `KC_CLI_PASSWORD`, which would clash with the stored session as above.
+- The Secrets reach the container as environment variables from `secretKeyRef`, as
+  before; the script has no `set -x`, prints no variable that holds one, and sends the
+  output of `kcadm.sh create` (an id) to `/dev/null` or to its log line only as an id.
+- `kcadm.sh`'s session file, which holds the master admin's access and refresh tokens,
+  lives in a memory `emptyDir` mounted only into the `kcadm.sh` container, not in the
+  image's file system.
+- The pod has `automountServiceAccountToken: false`; the only Kubernetes token is the
+  one of decision 14's `tenant-admin-secret` container.
+- An end-to-end check reads the Job's log after a run and finds none of the values of the
+  Secrets the Job reads (`keycloak-initial-admin`, the three
+  `keycloak-client-secret-xana*`, the `credential-iff-*` of the default users and
+  `tenant-admin`).
+
+The master realm's initial admin is what the Job and the existing `kms-deployer` and
+`scorpio` mapper Jobs log in with; it can change every realm. An admin of the master
+realm that holds only the roles of the client `iff-realm` (Keycloak's per-realm admin
+client in the master realm) would limit a leak of the Job's credential to the realm
+`iff`. It needs a new standing credential, its creation on new and existing platforms
+and the change of three Jobs, so it is a follow-up (*Open questions and follow-ups*).
+
+Alternatives: the password in a file (`kcadm.sh` 25 has no option to read a password
+from a file; stdin is what it offers); `curl` against the admin API with the token from
+a file (JSON parsing in shell, decision 5).
+
+### 23. No authorization claim from a user attribute
+
+`manage-users` writes every user's attributes. A claim that a component uses to decide
+what a token may do must therefore not come from a user attribute, or a holder of
+`xana-user-admin`'s secret could widen a user's rights through it. The claims the
+platform and XANA read are:
+
+- the roles (`realm_access`, `resource_access`), from role mappings, which `manage-users`
+  can change anyway and which the guarantees of decision 21 cover;
+- `ifric_company_id` and `ifric_factory_id`, from hard-coded claim mappers with the Helm
+  values `keycloak.ifric.*` on `scorpio` and `xana-operator` (`oidc-hardcoded-claim-mapper`
+  in `keycloak-realm.yaml`), not from a user attribute;
+- `aud`, from the audience mappers; `role`, from the client scope `pgrest_role`, a
+  hard-coded value; the user's name and e-mail, which name the user and grant nothing.
+
+The realm has user-attribute mappers outside this change: the client scope `if-company`
+and the client `fusion-frontend` map the user attribute `IF_COMPANY` to the claim
+`IF_COMPANY`, and the standard `profile` scope maps attributes such as `locale`. No
+component in this repository reads `IF_COMPANY`, and neither `xana-operator` nor `xana`
+has those scopes. Keycloak 25's user profile, moreover, stores no attribute it does not
+declare unless the realm enables unmanaged attributes: measured, a `PUT /users/{id}` of
+the user-management account with `IF_COMPANY` answers `204` and stores nothing on a realm
+with the default policy, and stores it once the policy is `ENABLED`. The contract states
+that no component may base an authorization decision on a claim from a user attribute,
+and the end-to-end test checks that `xana-user-admin` cannot set `IF_COMPANY` on the
+platform's realm.
+
+Alternatives: declaring such attributes admin-read-only in the user profile (the
+realm declares none that an authorization uses, so there is nothing to protect yet).
+
 ## Architectural implications
 
 - `contracts/platform-identity` becomes the place that names the realm's roles and the
@@ -945,7 +1024,9 @@ upgrade already makes).
   settings of decisions 10 to 12, documented; the values are the place to change them.
 
 - [The Job runs with the master realm's initial admin] → as the existing KMS deployer
-  Job; the Job reads it from `keycloak-initial-admin` and prints no secret.
+  Job; the Job reads it from `keycloak-initial-admin`, passes it to `kcadm.sh` in the
+  environment of the login only, and prints no secret (decision 22). An admin limited to
+  the realm `iff` is a follow-up.
 - [A hand-made client named `xana` with other settings] → left as it is (spec); the
   Job logs that it exists, and XANA's health shows what fails.
 - [A default user's or `tenant-admin`'s Secret is read by someone with access to the

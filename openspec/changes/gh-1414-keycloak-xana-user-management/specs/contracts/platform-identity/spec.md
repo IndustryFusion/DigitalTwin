@@ -705,6 +705,43 @@ admin events record (`helm/keycloak-realm-security`).
 - **WHEN** a `Tenant-Admin` asks XANA to reset the password of, disable, delete or change the roles of `realm_user`, another `Tenant-Admin` holder, a service-account user or itself
 - **THEN** XANA refuses the request and makes no call that changes the user
 
+### Requirement: The upgrade Job keeps its credentials to itself
+
+The upgrade Job SHALL pass no password, client secret or token as a command-line
+argument: the master realm's admin password only through the environment of the login
+command, and every secret or password it sends to Keycloak through stdin. Its pod SHALL
+NOT mount a service-account token into the container that talks to Keycloak, and its
+log SHALL hold none of the values of the Secrets it reads.
+
+#### Scenario: The Job's script passes no secret as an argument
+
+- **WHEN** the chart is rendered with the default values
+- **THEN** the Job's script has no `--password`, `--new-password`, `--secret`, `-s secret=`, `-s credentials=` or `set-password`, it sets `KC_CLI_PASSWORD` only on the line of the login, and it has no `set -x`
+
+#### Scenario: The Job's log holds no secret
+
+- **WHEN** the upgrade Job has run on a platform where it created the XANA clients and the default users and `tenant-admin`
+- **THEN** its log contains none of the values of `keycloak-initial-admin`, the three `keycloak-client-secret-xana*` Secrets and the `credential-iff-*` Secrets of the default users and `tenant-admin`
+
+### Requirement: No authorization from a user attribute
+
+No component SHALL base an authorization decision on a token claim that Keycloak fills
+from a user attribute, since `manage-users` writes every user's attributes. The claims
+the platform and XANA use for authorization (the roles, `aud`, `ifric_company_id`,
+`ifric_factory_id`, `role`) SHALL come from role mappings and hard-coded or audience
+mappers. The realm SHALL NOT let `manage-users` store attributes its user profile does
+not declare.
+
+#### Scenario: The operator client's IFRIC claims are hard-coded
+
+- **WHEN** the platform is rendered with `keycloak.ifric.companyId` and `keycloak.ifric.factoryId` set
+- **THEN** the operator client maps `ifric_company_id` and `ifric_factory_id` with hard-coded claim mappers, and neither the operator client nor `xana` has a user-attribute mapper
+
+#### Scenario: The user-admin client stores no undeclared attribute
+
+- **WHEN** a token of `xana-user-admin` sets the attribute `IF_COMPANY` on a user it created
+- **THEN** the user has no attribute `IF_COMPANY` afterwards
+
 ### Requirement: How to give the roles is documented
 
 `helm/README.md` SHALL describe how the first superuser exists (`tenant-admin`, where
