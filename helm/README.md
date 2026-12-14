@@ -85,6 +85,426 @@ If no proxy environment variables are set, none of the above proxy configuration
 4. Get token through http://keycloak.local/auth
 5. Use ngsi-ld api via `ngsild.local`
 
+## Default users
+
+Besides `realm_user`, the chart creates the first superuser `tenant-admin` in realm `iff`
+and, on a local platform, one user for each operator role: on a new platform through the
+realm import, on an upgraded one through the post-upgrade Job `keycloak-xana-identity`,
+which creates a missing user and gives an existing one the roles it lacks, but never
+changes its password or removes a role (OpenSpec capability `contracts/platform-identity`).
+Each password is generated at installation and kept across upgrades in the user's own
+Secret. The three operator users (`factory-admin`, `factory-reader`,
+`kms-deployer-user`) are on only in the local environment (`environment/default.yaml`
+sets `keycloak.defaultUsers.enabled: true`; the chart's default is `false`), so that no
+other platform gets standing passwords with data rights unless its environment file
+turns them on:
+
+| User | Purpose | Roles | Password (Secret, keys `username`, `password`) |
+|---|---|---|---|
+| `realm_user` | the installer's technical user: end-to-end tests, tools, first steps | `Factory-Admin` on `scorpio` and `fuseki`, `realm-management` `manage-users` (and `Tenant-Admin` on platforms installed before `tenant-admin` existed) | `credential-iff-realm-user-iff`, permanent |
+| `factory-admin` | an operator who reads and changes the factory's data | `Factory-Admin` on `scorpio` and `fuseki` | `credential-iff-factory-admin`, permanent |
+| `factory-reader` | an operator who reads the factory's data | `Factory-Reader` on `scorpio` and `fuseki` | `credential-iff-factory-reader`, permanent |
+| `kms-deployer-user` | deploys and undeploys KMS packages in XANA | realm role `kms-admin` | `credential-iff-kms-deployer-user`, permanent |
+| `tenant-admin` | the first superuser: manages the realm's users in XANA | realm role `Tenant-Admin` only, no data rights | `credential-iff-tenant-admin`, **one-time** |
+
+Read a password with
+
+```
+kubectl -n iff get secret/credential-iff-<user> -o jsonpath='{.data.password}' | base64 -d | xargs echo
+```
+
+for example `credential-iff-factory-reader`; for `realm_user` see step 3 above. Each of
+these users has a first and last name and the e-mail address `<user>@example.com`
+(verified), so Keycloak asks for nothing else at the sign-in.
+
+**When a Secret's password does not apply.** The upgrade never changes the password of a
+user that exists. So the password in `credential-iff-<user>` works only if the realm
+import or the upgrade Job created the user with it and nobody changed it since. It does
+not work for a user that existed before the chart created it (for example a
+`factory-admin` made by hand on an older platform), nor after an administrator or the
+user changed the password. The Job `keycloak-xana-identity` logs one line per user; it
+stays after a successful upgrade until the next one, so read its log with
+
+```
+kubectl -n iff logs job/keycloak-xana-identity --all-containers | grep -E '^(WARNING )?user '
+```
+
+* `user factory-admin: added with the password of Secret credential-iff-factory-admin`:
+  this run created the user with the Secret's password (for `tenant-admin` with
+  `(one-time: …)`).
+* `user factory-admin: exists, password not changed; the password in Secret credential-iff-factory-admin may not apply to it`:
+  the user existed. On the upgrade that first brought the default users, this line
+  means the user is older than its Secret and the Secret's password does not apply; on
+  later upgrades it appears for every user, since the Job cannot check a password
+  without a sign-in.
+
+To make the Secret's password apply to such a user:
+
+* with `kcadm.sh` in the Keycloak pod, here for `factory-admin` (a permanent password;
+  for `tenant-admin` see the reset below). Every password goes in on stdin, never as an
+  argument, which anyone who lists the pod's processes could read: the first line is the
+  admin's password for the login (`KC_CLI_PASSWORD`, set for that command only), the
+  rest the JSON that `reset-password -f -` reads:
+
+  ```
+  ADMIN_USER=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.username}' | base64 -d)
+  ADMIN_PASSWORD=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.password}' | base64 -d)
+  USER_PASSWORD=$(kubectl -n iff get secret/credential-iff-factory-admin -o jsonpath='{.data.password}' | base64 -d)
+  { printf '%s\n' "${ADMIN_PASSWORD}"
+    printf '{"type": "password", "value": "%s", "temporary": false}\n' "${USER_PASSWORD}"
+  } | kubectl -n iff exec -i keycloak-0 -- sh -c '
+    read -r admin_password
+    kc() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+    KC_CLI_PASSWORD="${admin_password}" /opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config \
+      --server http://localhost:8080/auth --realm master --user "$1" &&
+    id=$(kc get users -r iff -q username="$2" -q exact=true --fields id --format csv --noquotes) &&
+    kc update "users/${id}/reset-password" -r iff -f -
+    rm -f /tmp/kcadm.config' sh "${ADMIN_USER}" factory-admin
+  ```
+
+* or in the admin console (step 1), realm `iff`: *Users* → the user → *Credentials* →
+  *Reset password*, paste the Secret's password (read as above), *Temporary* off;
+* or delete the user (*Users* → the user → *Delete*): the next upgrade creates it with
+  the Secret's password and its roles. Its other roles, its sessions and anything that
+  refers to its id are lost, so prefer setting the password.
+
+**Turning them on or off.** The three operator users follow
+`keycloak.defaultUsers.enabled` (`true` only in `environment/default.yaml`), `tenant-admin`
+follows `keycloak.tenantAdmin.enabled` (default `true`). Set the value in the
+environment's file (`environment/<environment>.yaml`). Turned off, neither the realm
+import nor the upgrade creates the users and their Secrets are not rendered; users that
+exist already stay in the realm until an administrator deletes them.
+
+**Who can read these passwords.** The Secrets `credential-iff-*` of the default users
+and `tenant-admin`, and the client Secrets `keycloak-client-secret-xana*`, are readable in
+namespace `iff` by:
+
+* cluster administrators, and every subject bound to Kubernetes' `admin` or `edit` role
+  in the namespace;
+* the ServiceAccount `kms-deployer` (its Role may `get` and `list` every Secret of the
+  namespace) and the ServiceAccount `beamservices-operator` (bound to `cluster-admin`);
+* Velero: the Secrets carry the label `velero-backup: "true"`, which the platform's
+  Velero Schedule selects, so every backup holds them as they are, and whoever reads the
+  backup bucket reads the passwords.
+
+An installation that does not want standing passwords with data rights leaves
+`keycloak.defaultUsers.enabled` off; `tenant-admin`'s password works only once (below).
+
+**The first sign-in of `tenant-admin`.** Its password from the Secret is temporary:
+sign in at XANA (which uses Keycloak's login page through the client `xana-operator`)
+or at Keycloak's account console `http://keycloak.local/auth/realms/iff/account`, and
+Keycloak asks for a new password (required action `UPDATE_PASSWORD`). After that the
+Secret's value no longer works, which is intended. A password grant (for example a
+token from `scorpio` with `grant_type=password`) is refused with "Account is not fully
+set up" until the new password is set.
+
+**The one-time password does not expire by itself**: until the first sign-in, whoever can
+read `credential-iff-tenant-admin` can sign in first and become the superuser. So:
+
+* every upgrade, while `tenant-admin` still has `UPDATE_PASSWORD`, logs
+  `WARNING user tenant-admin: one-time password not used yet (user created <date>); …`:
+  sign in now, or issue a new one-time password (below);
+* the first upgrade after `tenant-admin` set an own password empties the Secret's
+  `password` and adds the key `status`
+  (`used: tenant-admin set an own password; this Secret holds no password`), and logs
+  `Secret credential-iff-tenant-admin: one-time password removed, it was used`. Later
+  upgrades keep the Secret as it is. Only the Job's container `tenant-admin-secret` may
+  change it: its Kubernetes token may `get` and `patch` this one Secret, and it holds no
+  Keycloak credential; the Job's container that talks to Keycloak has no Kubernetes token;
+* an empty password never creates `tenant-admin`: if the user was deleted, the upgrade
+  logs `user tenant-admin: missing, not added: Secret credential-iff-tenant-admin holds no
+  password (its one-time password was used); delete the Secret and upgrade for a new one`.
+
+**Resetting `tenant-admin`'s one-time password**, when it expired or is no longer
+known:
+
+* **Issue a new one-time password** in its Secret: delete the Secret and upgrade
+  (`kubectl -n iff delete secret credential-iff-tenant-admin`, then the platform's
+  `helmfile apply`). The upgrade generates a new password into a new Secret; if
+  `tenant-admin` does not exist, the Job creates it with that password and
+  `UPDATE_PASSWORD`. If it exists, set the new password as its temporary password, in
+  the admin console or with `kcadm.sh` as follows.
+* In the admin console (step 1), realm `iff`: *Users* → `tenant-admin` → *Credentials*
+  → *Reset password*, enter the password with *Temporary* on; Keycloak adds the
+  required action `UPDATE_PASSWORD`.
+* Or with `kcadm.sh` in the Keycloak pod, the passwords on stdin as for the default users
+  above (the Job never resets it). `"temporary": true` makes Keycloak add
+  `UPDATE_PASSWORD`:
+
+  ```
+  ADMIN_USER=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.username}' | base64 -d)
+  ADMIN_PASSWORD=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.password}' | base64 -d)
+  ONE_TIME_PASSWORD=$(kubectl -n iff get secret/credential-iff-tenant-admin -o jsonpath='{.data.password}' | base64 -d)
+  { printf '%s\n' "${ADMIN_PASSWORD}"
+    printf '{"type": "password", "value": "%s", "temporary": true}\n' "${ONE_TIME_PASSWORD}"
+  } | kubectl -n iff exec -i keycloak-0 -- sh -c '
+    read -r admin_password
+    kc() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+    KC_CLI_PASSWORD="${admin_password}" /opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config \
+      --server http://localhost:8080/auth --realm master --user "$1" &&
+    id=$(kc get users -r iff -q username=tenant-admin -q exact=true --fields id --format csv --noquotes) &&
+    kc update "users/${id}/reset-password" -r iff -f -
+    rm -f /tmp/kcadm.config' sh "${ADMIN_USER}"
+  ```
+
+  If you chose another password instead, write it to the Secret, so that the next
+  administrator finds it:
+  `kubectl -n iff patch secret credential-iff-tenant-admin -p '{"stringData":{"password":"<new one-time password>"}}'`
+  (and, if the Secret holds a `status`, remove it with
+  `kubectl -n iff patch secret credential-iff-tenant-admin --type json -p '[{"op":"remove","path":"/data/status"}]'`).
+
+The user then signs in once with it and sets an own password, as at the first sign-in;
+the next upgrade removes the password from the Secret again.
+A user locked by too many wrong passwords is unlocked as in
+[Realm security settings](#realm-security-settings) (*Locked users*).
+
+## Roles and how to get them
+
+The chart creates these roles in realm `iff` by default, on a new platform through the
+realm import and on an upgraded one through the post-upgrade Job
+`keycloak-xana-identity`, which only adds what is missing (OpenSpec capability
+`contracts/platform-identity`):
+
+| Role | Where | Allows |
+|---|---|---|
+| `Factory-Admin` | client roles on `scorpio` and on `fuseki` | read and change the factory's data |
+| `Factory-Reader` | client roles on `scorpio` and on `fuseki` | read the factory's data |
+| `Subscriber` | client role on `scorpio` | create, update and delete the broker's subscriptions; changes no entity. `Factory-Reader` alone may not subscribe |
+| `kms-admin` | realm role | deploy and undeploy KMS packages (XANA shows it as *KMS deployer*) |
+| `Tenant-Admin` | realm role | manage the realm's users in XANA. No token carries a data right because of it, but through XANA its holder creates users with `Factory-Admin`, `Factory-Reader` or `kms-admin`, so it is as strong as those roles |
+
+`Factory-Writer` exists on `scorpio` too, but neither the broker nor XANA checks it.
+`kms-admin`, which XANA's KMS deploy checks, used to be created by hand; the chart creates
+it now, on new and on upgraded platforms.
+
+**The first superuser** is `tenant-admin` (see [Default users](#default-users)): it holds
+only `Tenant-Admin`, and its password from `credential-iff-tenant-admin` is a one-time
+password. On a new platform `realm_user` is no superuser; on a platform installed before
+`tenant-admin` existed it keeps `Tenant-Admin` until an administrator removes it.
+
+**Giving roles in XANA.** Signed in to XANA as a `Tenant-Admin`, open *Users*: create a
+user (XANA shows a temporary password once; the user sets an own password at the first
+sign-in) and give it *Factory-Admin*, *Factory-Reader* or *KMS deployer*. XANA gives
+the factory roles on both `scorpio` and `fuseki`. It never gives `Tenant-Admin`: only an
+administrator does, by hand.
+
+**Giving roles by hand** in Keycloak's admin console (step 1), realm `iff`:
+
+1. *Users* → *Add user*, then *Credentials* → *Set password* (with *Temporary* on, the
+   user changes it at the first sign-in).
+2. *Role mapping* → *Assign role* → *Filter by clients*: `scorpio` `Factory-Reader`
+   and `fuseki` `Factory-Reader` (or both `Factory-Admin`).
+3. For KMS deploy or user management: *Assign role* → *Filter by realm roles*:
+   `kms-admin` or `Tenant-Admin`.
+4. Check: a token of the user for client `scorpio` (step 4 above) carries the roles,
+   and the user reads an entity via `ngsild.local`.
+
+**XANA's clients.** The chart creates three confidential clients for XANA-AI-PDT:
+`xana` and `xana-user-admin` with service accounts only, and `xana-operator` for
+operators' sign-in. XANA's chart reads their Secrets in namespace `iff`:
+
+| Client | Secret (keys `CLIENT_ID`, `CLIENT_SECRET`) | Rights |
+|---|---|---|
+| `xana` | `keycloak-client-secret-xana` | `scorpio` `Factory-Reader` and `Subscriber`: automatic diagnostic runs, and the subscriptions of live updates and machine events. Its tokens also carry the audience `mqtt-broker` (mapper `mqtt-broker-audience`, as on `scorpio`), so the MQTT broker accepts them, with what the MQTT bridge grants every `Factory-Reader`: subscribing to the realm's SparkplugB topics, not publishing there |
+| `xana-user-admin` | `keycloak-client-secret-xana-user-admin` | `realm-management` `manage-users` only: user management. Not `view-clients`, which in Keycloak 25 reads every client's secret; XANA finds the roles it gives through the user's available role mappings instead |
+| `xana-operator` (value `keycloak.xanaOperator.client`) | `keycloak-client-secret-xana-operator` | no rights of its own: XANA signs operators in at Keycloak's login page with the authorization code flow and PKCE (`S256`); no password grant, no implicit flow, no service account. An operator's access token carries what an operator's `scorpio` token carries for XANA and the platform: the user's `Factory-Admin`, `Factory-Reader` and `Subscriber` on `scorpio`, `Factory-Admin` and `Factory-Reader` on `fuseki`, the realm roles `Tenant-Admin` and `kms-admin`, the audience `mqtt-broker`, the PostgREST claim `role`, the IFRIC claims, name and e-mail; no other role (`fullScopeAllowed` off) and never an offline token (`offline_access` is no scope of the client), so the realm's session limits end an operator's session |
+
+**What `xana-user-admin`'s secret allows.** `manage-users` is Keycloak's right to manage
+every user of the realm, not only those XANA shows. Whoever holds the secret can:
+
+* give its own service account, or a user it creates, any data role (`Factory-Admin` on
+  `scorpio` and `fuseki`, `Subscriber`, `kms-admin`);
+* reset the password of any user, every operator, the `Tenant-Admin` holders and
+  `realm_user` included, and sign in as them;
+* create users, give them `Tenant-Admin` or `manage-users`, and disable or delete users,
+  among them the service-account users of `xana` and of the other clients.
+
+It cannot: become a realm administrator, change clients, roles or realm settings, read or
+regenerate a client secret, impersonate a user, or read the realm's events. Keep the
+Secret as private as an administrator's password. Who stops which part:
+
+| Guarantee | From |
+|---|---|
+| no `realm-management` role it does not hold (`realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm`, `impersonation`, `view-events`), no impersonation, no client, role or realm change, no client secret, no events, no password on a service-account user | Keycloak, on every call |
+| the service accounts of `xana` and `xana-user-admin` hold exactly their roles: every other role is removed and named in the Job's log (`client <client>: service account lost <client>/<role>, which it must not hold`); a disabled service-account user stays disabled, with a warning | the upgrade Job, on every upgrade only: between a grant and the next upgrade the extra role works |
+| a user created or changed through XANA gets only `Factory-Admin`, `Factory-Reader` (both on `scorpio` and `fuseki`) or `kms-admin`; XANA leaves service accounts, holders of `realm-management` roles (`realm_user`), `Tenant-Admin` holders and the signed-in operator alone | XANA, for requests through XANA only |
+| who gave which role to whom | the realm's administration events (below), for every caller; XANA's own record for requests through XANA |
+
+**After a leak** of `xana-user-admin`'s secret: set a new secret on the client (*Rotating
+a client secret*, below) and redeploy XANA; upgrade the platform, so that the service
+accounts lose any extra role; read the administration events
+(`GET /auth/admin/realms/iff/admin-events`, or *Events* → *Admin events* in the admin
+console) for users created, changed or given roles by the client `xana-user-admin`, and
+undo them: delete users it created, remove roles it gave, reset passwords it set.
+
+**`xana-operator`'s redirect URIs.** Keycloak redirects only to the exact URIs of
+`keycloak.xanaOperator.redirectUris` (XANA's callback) and, after a sign-out, of
+`keycloak.xanaOperator.postLogoutRedirectUris`. The rendering of the platform fails,
+naming the value and the URI, for a URI that is not absolute, has a `*` anywhere or a
+fragment (`#`), for a post-logout URI `+` (Keycloak's "the redirect URIs"), and for plain
+`http` unless `keycloak.xanaOperator.allowHttpRedirectUris` is `true`, which only the
+local environment sets: a mistake in the values fails the deployment instead of
+weakening the client. The client has no web origins: XANA's backend exchanges the code,
+and the browser never calls Keycloak's token endpoint across origins. The local
+environment (`environment/default.yaml`) sets `http://xana.local/api/auth/callback` and
+`http://xana.local/`. Every other environment has none, so no operator can sign in
+through the client until its environment file sets XANA's URIs, for example:
+
+```yaml
+keycloak:
+  xanaOperator:
+    redirectUris:
+      - https://xana.example.com/api/auth/callback
+    postLogoutRedirectUris:
+      - https://xana.example.com/
+```
+
+The upgrade sets the client's flows, PKCE, redirect URIs, web origins (none), role scope,
+scopes and login theme to these values on every run, also over a change in the admin
+console; it never changes its secret.
+
+Keycloak enforces PKCE; the rest of a safe sign-in is XANA's part (contract *XANA signs
+operators in safely*, implemented in XANA-AI-PDT's `operator-sessions`): a fresh,
+unguessable `state` per authorization request, bound to the browser's session and checked
+before the code is exchanged; a fresh `nonce`, checked in the ID token; a fresh PKCE
+verifier (`S256`); and the code exchanged only by XANA's backend.
+
+**`xana-operator`'s login theme.** An operator who signs in to XANA sees Keycloak's
+pages in the login theme `xana` (`Keycloak/themes/theme/xana`, built into the platform's
+Keycloak image): XANA's colours, mark and wordmark, light or dark by the browser's
+setting, the title "Sign in to XANA", and on the page for a temporary password "Set
+your own password to continue to XANA". It covers every page of a sign-in through the
+client: the sign-in form, the new-password page, the error, information and
+expired-sign-in pages and the sign-out confirmation; it shows no "forgot password" or
+"register" link, since the realm allows neither, and loads nothing from outside
+Keycloak. Only `xana-operator` has it, through its client attribute `login_theme`; the
+realm's theme stays `fusion`, so Keycloak's consoles, Alerta and every other client look
+as before. The value is `keycloak.xanaOperator.loginTheme` (default `xana`):
+
+```yaml
+keycloak:
+  xanaOperator:
+    loginTheme: ""        # off: the realm's theme fusion
+    # loginTheme: keycloak  # or another login theme of the Keycloak image
+```
+
+The next upgrade sets it (also over a change in the admin console, *Clients* →
+`xana-operator` → *Login settings* → *Login theme*). To look at the pages, see
+`Keycloak/xana-theme-screenshots.mjs`.
+
+**Rotating a client secret:** set a secret of your choice on the client, not with
+*Regenerate* in the admin console: Keycloak stores a regenerated secret in clear in its
+administration event, readable for 30 days by whoever reads those events, while the
+event of a secret that is set holds no secret. Here for `xana`, the new secret and the
+admin's password on stdin, never as an argument:
+
+```
+ADMIN_USER=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.username}' | base64 -d)
+ADMIN_PASSWORD=$(kubectl -n iff get secret/keycloak-initial-admin -o jsonpath='{.data.password}' | base64 -d)
+NEW_SECRET=$(head -c 24 /dev/urandom | base64 | tr -d '/+=')
+{ printf '%s\n' "${ADMIN_PASSWORD}"
+  printf '{"secret": "%s"}\n' "${NEW_SECRET}"
+} | kubectl -n iff exec -i keycloak-0 -- sh -c '
+  read -r admin_password
+  kc() { /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
+  KC_CLI_PASSWORD="${admin_password}" /opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config \
+    --server http://localhost:8080/auth --realm master --user "$1" &&
+  id=$(kc get clients -r iff -q clientId="$2" --fields id --format csv --noquotes) &&
+  kc update "clients/${id}" -r iff -f -
+  rm -f /tmp/kcadm.config' sh "${ADMIN_USER}" xana
+printf '{"stringData": {"CLIENT_SECRET": "%s"}}' "${NEW_SECRET}" \
+  | kubectl -n iff patch secret keycloak-client-secret-xana --patch-file /dev/stdin
+```
+
+then redeploy XANA so that it reads the new one. `update clients/<id> -f -` without
+`--merge` sends only the secret, and Keycloak keeps the client's other settings.
+
+## Realm security settings
+
+The chart sets these security settings of realm `iff` (OpenSpec capability
+`helm/keycloak-realm-security`). Each is a value under `keycloak.realmSecurity` in
+`values.yaml.gotmpl`, and an installation overrides any of them in its state values,
+for example `keycloak.realmSecurity.sessions.ssoSessionIdleTimeout: 3600`:
+
+| Value | Default | Keycloak setting |
+|---|---|---|
+| `events.enabled` | `true` | record user events (*Realm settings* → *Events*) |
+| `events.expirationSeconds` | `2592000` (30 days) | how long user events are kept |
+| `events.types` | `LOGIN`, `LOGIN_ERROR`, `LOGOUT`, `LOGOUT_ERROR`, `CODE_TO_TOKEN_ERROR`, `REFRESH_TOKEN_ERROR`, `CLIENT_LOGIN_ERROR`, `UPDATE_PASSWORD`, `UPDATE_PASSWORD_ERROR`, `RESET_PASSWORD`, `RESET_PASSWORD_ERROR`, `SEND_RESET_PASSWORD`, `UPDATE_EMAIL`, `UPDATE_PROFILE`, `UPDATE_TOTP`, `REMOVE_TOTP`, `EXECUTE_ACTIONS`, `IMPERSONATE`, `DELETE_ACCOUNT` | the user events recorded; successful refreshes and client sign-ins are left out, since devices and services make them every few minutes |
+| `events.adminEnabled` | `true` | record administration events |
+| `events.adminEventsDetailsEnabled` | `true` | store the request's representation in administration events, so that a role mapping's event names the role; Keycloak strips passwords and client secrets from it (a regenerated client secret is the exception, see *Rotating a client secret*) |
+| `events.adminEventsExpiration` | `2592000` (30 days) | how long administration events are kept (the realm attribute `adminEventsExpiration`; without it they are kept forever) |
+| `sessions.ssoSessionIdleTimeout` | `28800` (8 hours) | an interactive sign-in session ends after this time without use |
+| `sessions.ssoSessionMaxLifespan` | `86400` (24 hours) | and after this time at most |
+| `bruteForce.enabled` | `true` | brute-force detection |
+| `bruteForce.permanentLockout` | `false` | lockouts are always temporary |
+| `bruteForce.failureFactor` | `10` | failed sign-ins before a user is locked |
+| `bruteForce.waitIncrementSeconds` | `60` | the first lockout, growing with further failures |
+| `bruteForce.maxFailureWaitSeconds` | `900` (15 minutes) | the longest lockout |
+| `bruteForce.maxDeltaTimeSeconds` | `43200` (12 hours) | after this time the failures are forgotten |
+| `bruteForce.quickLoginCheckMilliSeconds` | `1000` | two failures closer than this … |
+| `bruteForce.minimumQuickLoginWaitSeconds` | `60` | … lock the user for this long |
+| `bruteForce.maxTemporaryLockouts` | `0` | no effect while `permanentLockout` is `false`; pinned so that turning permanent lockout on has a defined meaning: with `0` the first lockout is permanent (the user is disabled until an administrator enables it), with `n` the user is locked temporarily `n` times and then permanently |
+
+Remember-me stays off, and offline sessions keep 30 days without use
+(`offlineSessionIdleTimeout`). Events are in Keycloak's admin console under *Events*,
+or `GET /auth/admin/realms/iff/events` and `…/admin-events`.
+
+**What the events hold, and who reads them.** A user event holds the time, type, client,
+user id (for a user that exists), IP address, session id and details. A failed sign-in
+(`LOGIN_ERROR`) holds the attempted username also when no such user exists (error
+`user_not_found`), so a password typed into the username field is stored for 30 days. No
+event holds a password. An administration event holds the administrator's realm,
+client, user id and IP address, and the request's representation: names and e-mail
+addresses of users, the roles given; Keycloak leaves passwords and client secrets out,
+except the secret of the admin console's *Regenerate*. Both kinds are kept 30 days. They
+are read through the admin console or the admin API by users of realm `iff` with
+`realm-management`'s `view-events` (part of `realm-admin`) and by the master realm's
+administrators; `xana-user-admin` and `realm_user` cannot. The `jboss-logging` listener
+also writes user events to Keycloak's log, so whoever reads the Keycloak pod's log reads
+them there.
+
+**Upgrading a platform.** The realm import applies only to a new realm. On an existing
+one the post-upgrade Job `keycloak-xana-identity` sets these settings to the configured
+values on every upgrade, also where they were changed by hand in the admin console:
+change the values instead. The realm's other settings and its event listeners stay as
+they are. Platforms installed before this change had sessions of 10 years, no events and
+no brute-force protection, so after the upgrade:
+
+* Users who sign in at Keycloak's login page must sign in again after 8 hours without use
+  and after 24 hours: Keycloak's account and admin consoles, Alerta's sign-in, and
+  XANA's operators if XANA signs them in there. Alerta keeps its own token after the
+  sign-in, so a signed-in Alerta user is asked again only at the next sign-in.
+* A default user or `tenant-admin` that existed before the upgrade keeps its password,
+  so the password in its Secret may not work: see *When a Secret's password does not
+  apply* in [Default users](#default-users), and the Job's log
+  (`kubectl -n iff logs job/keycloak-xana-identity --all-containers`).
+* The service accounts of `xana` and `xana-user-admin` hold exactly their roles after
+  every upgrade; a role given to them by hand is removed, and the log names it.
+* Not affected: devices, whose refresh tokens are offline tokens (the client `device` has
+  the default scope `offline_access`; NgsildAgent uses the password only once, at
+  onboarding, and refreshes from then on); refresh tokens of the other clients with
+  `offline_access` among their default scopes (`scorpio`, `alerta-ui`); and service
+  accounts (`ngsild-updates`, `kms-deployer`, `xana`, `xana-user-admin`, `fuseki`),
+  which use client credentials and get no refresh token. No platform component uses a
+  password grant with a refresh.
+
+**Locked users.** After 10 wrong passwords within 12 hours a user is locked for 60 seconds,
+longer with further failures, up to 15 minutes; even the right password is refused
+meanwhile. Anyone who knows a username can cause this, so the lockout is never
+permanent. Accounts that sign in with a password and can be locked: the users devices
+are onboarded with (`NgsildAgent/util/get-onboarding-token.sh`; a script that repeats it
+with a wrong password locks the user, the running agent does not), `realm_user` (used by
+the end-to-end tests and tools with the password from its Secret), and every operator.
+The default users and `tenant-admin` ([Default users](#default-users)) can be locked
+the same way. Service accounts sign in with client secrets and are not locked. To end a
+lockout at once:
+
+* in the admin console, realm `iff`: *Users* → the user → switch off *Temporarily locked*;
+* through the admin API with an admin token (step 1):
+  `DELETE /auth/admin/realms/iff/attack-detection/brute-force/users/<user id>` for one
+  user, `DELETE /auth/admin/realms/iff/attack-detection/brute-force/users` for all.
+
 
 # Other Installation Options (Hosted K8s cluster)
 
