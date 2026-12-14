@@ -34,7 +34,8 @@
 # tenant-admin has set an own password, the second run empties the password of
 # its Secret, and the third leaves the Secret as it is. A fifth run meets extra
 # roles on the service accounts of xana and xana-user-admin (as a leaked
-# user-management secret could give them), a disabled service-account user of
+# user-management secret could give them), both service accounts in groups that
+# hold data roles, a disabled service-account user of
 # xana, and a deleted tenant-admin with an emptied Secret; a sixth run meets the
 # service-account user enabled again and a new one-time password in the Secret
 # (what deleting the Secret and upgrading would give). Every run's log must hold
@@ -57,6 +58,7 @@ OWN_PASSWORD=Upgrade-test-own-2
 REDIRECT_URI=http://xana.local/api/auth/callback
 NEW_ONE_TIME_PASSWORD=Upgrade-test-one-time-3
 TENANT_SECRET=credential-iff-tenant-admin
+TEST_GROUP=upgrade-test-data
 
 secret_value() {  # secret_value <secret> <key>
     kubectl -n "${NAMESPACE}" get "secret/$1" -o jsonpath="{.data.$2}" | base64 -d
@@ -174,7 +176,8 @@ operator_state() {  # xana-operator's security settings, scopes, role scope and 
         --argjson scorpioScope "$(api GET "/clients/${uuid}/scope-mappings/clients/$(client_uuid scorpio)" | jq -c 'map(.name) | sort')" \
         --argjson fusekiScope "$(api GET "/clients/${uuid}/scope-mappings/clients/$(client_uuid fuseki)" | jq -c 'map(.name) | sort')" \
         --argjson secret "$(api GET "/clients/${uuid}/client-secret" | jq -c .value)" \
-        '{$client, $defaultScopes, $optionalScopes, $realmScope, $scorpioScope, $fusekiScope, $secret}'
+        --argjson mappers "$(api GET "/clients/${uuid}/protocol-mappers/models" | jq -c 'map({name, protocolMapper, config}) | sort_by(.name)')" \
+        '{$client, $defaultScopes, $optionalScopes, $realmScope, $scorpioScope, $fusekiScope, $secret, $mappers}'
 }
 
 users_state() {  # users_state <dir> <suffix>: each default user's roles and required actions, and realm_user's roles
@@ -194,6 +197,14 @@ weaken_operator() {  # what a careless administrator might do to xana-operator
         | .attributes.login_theme = "keycloak"')"
     offline=$(api GET /client-scopes | jq -r '.[] | select(.name == "offline_access") | .id')
     api PUT "/clients/${uuid}/default-client-scopes/${offline}"
+    # roles its tokens must not carry, a mapper of its own and a sub mapper that puts the id
+    # into no access token
+    api POST "/clients/${uuid}/scope-mappings/realm" "[$(api GET /roles/offline_access)]"
+    scorpio=$(client_uuid scorpio)
+    api POST "/clients/${uuid}/scope-mappings/clients/${scorpio}" "[$(api GET "/clients/${scorpio}/roles/Factory-Writer")]"
+    api POST "/clients/${uuid}/protocol-mappers/models" '{"name":"hand-made","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","config":{"user.attribute":"IF_COMPANY","claim.name":"IF_COMPANY","access.token.claim":"true"}}'
+    sub=$(api GET "/clients/${uuid}/protocol-mappers/models" | jq -c '.[] | select(.name == "sub") | .config["access.token.claim"] = "false"')
+    api PUT "/clients/${uuid}/protocol-mappers/models/$(jq -r .id <<<"${sub}")" "${sub}"
 }
 
 run_hook_job() {  # run_hook_job <log file>: runs the release's hook Job once, under another name, waits for it and keeps its log
@@ -232,6 +243,19 @@ give_role() {  # give_role <user id> <client|realm> <role>
         c=$(client_uuid "$2")
         api POST "/users/$1/role-mappings/clients/${c}" "[$(api GET "/clients/${c}/roles/$3")]"
     fi
+}
+
+group_id() {  # group_id <name>: the id of the top-level group, empty when it does not exist
+    api GET "/groups?search=$1&exact=true" | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'
+}
+
+sa_effective() {  # sa_effective <clientId>: its service account's groups and effective realm and scorpio roles, sorted
+    local id
+    id=$(sa_id "$1")
+    jq -n -c --argjson groups "$(api GET "/users/${id}/groups" | jq -c 'map(.path) | sort')" \
+        --argjson realm "$(api GET "/users/${id}/role-mappings/realm/composite" | jq -c 'map(.name) | sort')" \
+        --argjson scorpio "$(api GET "/users/${id}/role-mappings/clients/$(client_uuid scorpio)/composite" | jq -c 'map(.name) | sort')" \
+        '{$groups, $realm, $scorpio}'
 }
 
 set_enabled() {  # set_enabled <user id> <true|false>
@@ -354,7 +378,20 @@ setup_file() {
     xana=$(sa_id xana)
     give_role "${xana}" scorpio Factory-Admin
     give_role "${xana}" realm-management manage-users
+    # a group with scorpio's Factory-Admin and Tenant-Admin, and a subgroup of it: xana's
+    # service account in the group, xana-user-admin's in the subgroup
+    api POST /groups "{\"name\": \"${TEST_GROUP}\"}"
+    group=$(group_id "${TEST_GROUP}")
+    api POST "/groups/${group}/children" '{"name": "readers"}'
+    subgroup=$(api GET "/groups/${group}/children" | jq -r '.[] | select(.name == "readers") | .id')
+    scorpio=$(client_uuid scorpio)
+    api POST "/groups/${group}/role-mappings/clients/${scorpio}" "[$(api GET "/clients/${scorpio}/roles/Factory-Admin")]"
+    api POST "/groups/${group}/role-mappings/realm" "[$(api GET /roles/Tenant-Admin)]"
+    api PUT "/users/${xana}/groups/${group}"
+    api PUT "/users/${uadmin}/groups/${subgroup}"
     touch "${BATS_FILE_TMPDIR}/extras-given"
+    sa_effective xana-user-admin > "${BATS_FILE_TMPDIR}/uadmin-effective-extras"
+    sa_effective xana > "${BATS_FILE_TMPDIR}/xana-effective-extras"
     sa_roles xana-user-admin > "${BATS_FILE_TMPDIR}/uadmin-roles-extras"
     sa_roles xana > "${BATS_FILE_TMPDIR}/xana-roles-extras"
     set_enabled "${xana}" false
@@ -363,6 +400,8 @@ setup_file() {
     TOKEN=$(admin_token)
     sa_roles xana-user-admin > "${BATS_FILE_TMPDIR}/uadmin-roles-fifth"
     sa_roles xana > "${BATS_FILE_TMPDIR}/xana-roles-fifth"
+    sa_effective xana-user-admin > "${BATS_FILE_TMPDIR}/uadmin-effective-fifth"
+    sa_effective xana > "${BATS_FILE_TMPDIR}/xana-effective-fifth"
     api GET "/users/$(sa_id xana)" | jq -r .enabled > "${BATS_FILE_TMPDIR}/xana-enabled-fifth"
     user_id tenant-admin > "${BATS_FILE_TMPDIR}/tenant-admin-fifth"
     # xana's service-account user enabled again, and a new one-time password in the Secret,
@@ -388,6 +427,8 @@ teardown_file() {
         TOKEN=$(admin_token)
     fi
     kubectl -n "${NAMESPACE}" delete job "${TEST_JOB}" --ignore-not-found
+    group=$(group_id "${TEST_GROUP}" || true)
+    [ -z "${group}" ] || api DELETE "/groups/${group}" || true
     # credential-iff-tenant-admin as installed: its password, no status
     if [ -s "${BATS_FILE_TMPDIR}/tenant-secret-original" ]; then
         set_tenant_secret "$(jq -c '. + {status: null}' "${BATS_FILE_TMPDIR}/tenant-secret-original")" || true
@@ -558,11 +599,23 @@ setup() {
 }
 
 @test "a second run puts a weakened xana-operator back and keeps its secret" {
-    # the weakening took effect, also of the login theme
+    # the weakening took effect, also of the login theme, the role scope and the mappers
     jq -e '.client.directAccessGrantsEnabled and (.defaultScopes | index("offline_access"))
-           and .client.loginTheme == "keycloak"' \
+           and .client.loginTheme == "keycloak" and (.realmScope | index("offline_access"))
+           and (.scorpioScope | index("Factory-Writer")) and ([.mappers[].name] | index("hand-made"))
+           and (.mappers[] | select(.name == "sub") | .config["access.token.claim"] == "false")' \
         "${BATS_FILE_TMPDIR}/operator-weakened" > /dev/null
     [ "$(jq -S . "${BATS_FILE_TMPDIR}/operator-second")" = "$(jq -S . "${BATS_FILE_TMPDIR}/operator-first")" ]
+}
+
+@test "a second run removes xana-operator's extra role scope and mapper and names each" {
+    grep -qx "client xana-operator: scope realm offline_access removed, its tokens must not carry it" "${BATS_FILE_TMPDIR}/log-second"
+    grep -qx "client xana-operator: scope scorpio Factory-Writer removed, its tokens must not carry it" "${BATS_FILE_TMPDIR}/log-second"
+    grep -qx "client xana-operator: mapper hand-made removed, it is not a configured one" "${BATS_FILE_TMPDIR}/log-second"
+    grep -qx "client xana-operator: mapper sub present, set to the configured one" "${BATS_FILE_TMPDIR}/log-second"
+    # and the first run, on the client it created, removed nothing
+    run grep -q 'removed, its tokens must not carry it\|removed, it is not a configured one' "${BATS_FILE_TMPDIR}/log-first"
+    [ "${status}" -ne 0 ]
 }
 
 @test "the Job's log names each user it adds with the Secret its password comes from" {
@@ -645,13 +698,43 @@ setup() {
     done
 }
 
+@test "the upgrade takes the service accounts out of every group, names each, and their effective roles are theirs again" {
+    # the groups took effect: both held scorpio's Factory-Admin and Tenant-Admin through them
+    for c in xana xana-user-admin; do
+        f="${BATS_FILE_TMPDIR}/$([ "${c}" = xana ] && echo xana || echo uadmin)-effective-extras"
+        jq -e '(.scorpio | index("Factory-Admin")) and (.realm | index("Tenant-Admin"))' "${f}" > /dev/null
+    done
+    [ "$(jq -c .groups "${BATS_FILE_TMPDIR}/xana-effective-extras")" = "[\"/${TEST_GROUP}\"]" ]
+    [ "$(jq -c .groups "${BATS_FILE_TMPDIR}/uadmin-effective-extras")" = "[\"/${TEST_GROUP}/readers\"]" ]
+    grep -qx "client xana: service account left group /${TEST_GROUP}, which it must not be in" "${BATS_FILE_TMPDIR}/log-fifth"
+    grep -qx "client xana-user-admin: service account left group /${TEST_GROUP}/readers, which it must not be in" "${BATS_FILE_TMPDIR}/log-fifth"
+    # afterwards in no group, and holding in effect only their own roles and the default role's
+    [ "$(cat "${BATS_FILE_TMPDIR}/xana-effective-fifth")" \
+        = '{"groups":[],"realm":["default-roles-iff","offline_access","uma_authorization"],"scorpio":["Factory-Reader","Subscriber"]}' ]
+    [ "$(cat "${BATS_FILE_TMPDIR}/uadmin-effective-fifth")" \
+        = '{"groups":[],"realm":["default-roles-iff","offline_access","uma_authorization"],"scorpio":[]}' ]
+    for c in xana xana-user-admin; do
+        grep -qx "client ${c}: service account's effective roles are exactly those its roles and default-roles-iff imply" "${BATS_FILE_TMPDIR}/log-fifth"
+    done
+}
+
+@test "every run checks the service accounts' effective roles" {
+    for log in first second third fourth fifth sixth; do
+        for c in xana xana-user-admin; do
+            grep -qx "client ${c}: service account's effective roles are exactly those its roles and default-roles-iff imply" "${BATS_FILE_TMPDIR}/log-${log}"
+        done
+        run grep -q '^ERROR' "${BATS_FILE_TMPDIR}/log-${log}"
+        [ "${status}" -ne 0 ]
+    done
+}
+
 @test "the upgrade leaves a disabled service-account user disabled, and warns" {
     [ "$(cat "${BATS_FILE_TMPDIR}/xana-enabled-fifth")" = false ]
     grep -qx "WARNING client xana: its service-account user service-account-xana is disabled, left disabled" "${BATS_FILE_TMPDIR}/log-fifth"
 }
 
 @test "with the service accounts as they should be, a run removes nothing" {
-    run grep -c 'service account lost' "${BATS_FILE_TMPDIR}/log-sixth"
+    run grep -c 'service account lost\|service account left group' "${BATS_FILE_TMPDIR}/log-sixth"
     [ "${output}" = 0 ]
     run grep -q 'is disabled' "${BATS_FILE_TMPDIR}/log-sixth"
     [ "${status}" -ne 0 ]

@@ -410,8 +410,9 @@ job_file() {
     [ "$(job_settings "${f}" 'kc update events/config')" = "$(import_settings "${BATS_FILE_TMPDIR}/realm.json" "${EVENT_KEYS}")" ]
     script=$(jq -r '.spec.template.spec.containers[0].args | join("\n")' "${f}")
     run ! grep -q eventsListeners <<<"${script}"
-    # update merges into the live representation; --no-merge would reset the rest
-    run ! grep -q -- '--no-merge' <<<"${script}"
+    # update merges into the live representation; --no-merge would reset the rest (only
+    # xana-operator's mappers are put back whole)
+    run ! grep -- '--no-merge' <<<"$(grep -v -e 'protocol-mappers/models/\${mapper}' -e '^ *#' <<<"${script}")"
 }
 
 @test "an installation's own security values reach the realm import" {
@@ -735,11 +736,11 @@ OPERATOR_SCOPE='{"realm":["Tenant-Admin","kms-admin"],"scorpio":["Factory-Admin"
     [ "$(jq -S -c . <<<"${got}")" = "$(jq -S -c 'with_entries(.value |= sort)' <<<"${OPERATOR_SCOPE}")" ]
 }
 
-@test "the Job adds xana-operator's mappers by name" {
+@test "the Job sets xana-operator's mappers by name" {
     [ -n "$(job)" ]
     s=$(script)
     for m in mqtt-broker-audience sub ifric_company_id ifric_factory_id; do
-        grep -qE "^ *add_mapper \"\\\$\{id\}\" \"\\\$\{OPERATOR_ID\}\" ${m} <<" <<<"${s}"
+        grep -qE "^ *set_mapper \"\\\$\{id\}\" \"\\\$\{OPERATOR_ID\}\" ${m} <<" <<<"${s}"
     done
 }
 
@@ -948,7 +949,7 @@ secret_container() {  # the Job's container that may patch the tenant admin's Se
     [ "$(jq -c '[.spec.template.spec.containers[] | select(.volumeMounts[]?.name == "kube-api-access") | .name]' <<<"${j}")" = '["tenant-admin-secret"]' ]
     # tenant-admin-secret: no environment from Secrets; kcadm: no token
     [ "$(jq -c '[.env[]?.valueFrom.secretKeyRef] | length' <<<"$(secret_container)")" = 0 ]
-    [ "$(jq -c '[.volumeMounts[].mountPath]' <<<"$(kcadm_container)")" = '["/kcadm","/handoff"]' ]
+    [ "$(jq -c '[.volumeMounts[].mountPath]' <<<"$(kcadm_container)")" = '["/kcadm","/tmp","/handoff"]' ]
     [ "$(jq -r '.image' <<<"$(secret_container)")" = "$(yq -r 'select(.kind == "Job" and .metadata.name == "keycloak-kms-deployer-client") | .spec.template.spec.containers[0].image' < "${RENDERED}")" ]
 }
 
@@ -1132,4 +1133,259 @@ secret_container() {  # the Job's container that may patch the tenant admin's Se
         run jq -e '(.defaultClientScopes // []) + (.optionalClientScopes // []) | index("if-company")' <<<"$(client "${c}")"
         [ "${status}" -ne 0 ]
     done
+}
+
+# ---------------------------------------------------------------------------
+# The security review of the implementation: groups and effective roles of the
+# service accounts, strict values, no privileges, xana-operator's role scope and
+# mappers set exactly
+# ---------------------------------------------------------------------------
+
+functions() {  # functions <name>...: these functions of the Job's script
+    local f s
+    s=$(script)
+    for f in "$@"; do
+        sed -n "/^${f}() {/,/^}/p" <<<"${s}"
+    done
+}
+
+# exact_roles_with <responses dir>: runs the Job's exact_roles for xana against a stub of
+# kcadm.sh that answers "kc get <path>" from <dir>/<path with / and ? as _> and records
+# every call in <dir>/calls; prints its output, and "rc=<exit code>" last
+exact_roles_with() {
+    local dir=$1
+    functions client_id exact_roles role_closure exact_effective > "${dir}/functions.sh"
+    cat > "${dir}/run.sh" <<'EOF_RUN'
+set -e
+kc() {
+    printf '%s\n' "$*" >> "${DIR}/calls"
+    key="$1 $2"
+    case "$*" in *" -q clientId="*) key="${key}?$(printf '%s\n' "$*" | sed -n 's/.* -q clientId=\([^ ]*\).*/\1/p')" ;; esac
+    f="${DIR}/$(printf '%s' "${key}" | tr '/ ?' '___')"
+    if [ -f "${f}" ]; then cat "${f}"; fi
+}
+REALM=iff
+DEFAULT_ROLE=default-roles-iff
+. "${DIR}/functions.sh"
+exact_roles xana scorpio Factory-Reader Subscriber
+EOF_RUN
+    # the Keycloak image's /bin/sh is bash
+    DIR="${dir}" bash --posix "${dir}/run.sh" 2>&1 && echo "rc=0" || echo "rc=$?"
+}
+
+stub_service_account() {  # stub_service_account <dir>: xana's service account as Keycloak answers for it
+    local d=$1
+    printf 'c-xana\n' > "${d}/get_clients_xana"
+    printf 'c-scorpio\n' > "${d}/get_clients_scorpio"
+    printf 'u1,true\n' > "${d}/get_clients_c-xana_service-account-user"
+    printf 'default-roles-iff\n' > "${d}/get_users_u1_role-mappings_realm"
+    printf '{\n  "realmMappings" : [ ]\n}\n' > "${d}/get_users_u1_role-mappings"
+    printf 'r-default,true\n' > "${d}/get_roles_default-roles-iff"
+    printf 'r-reader,false\n' > "${d}/get_clients_c-scorpio_roles_Factory-Reader"
+    printf 'r-subscriber,false\n' > "${d}/get_clients_c-scorpio_roles_Subscriber"
+    # the default role implies offline_access and account's manage-account, which implies manage-account-links
+    printf 'r-offline,false\nr-manage-account,true\n' > "${d}/get_roles-by-id_r-default_composites"
+    printf 'r-links,false\n' > "${d}/get_roles-by-id_r-manage-account_composites"
+    printf 'r-default,default-roles-iff\nr-offline,offline_access\n' > "${d}/get_users_u1_role-mappings_realm_composite"
+    printf 'c-scorpio,scorpio\nc-account,account\nc-xana,xana\n' > "${d}/get_clients"
+    printf 'r-reader,Factory-Reader\nr-subscriber,Subscriber\n' > "${d}/get_users_u1_role-mappings_clients_c-scorpio_composite"
+    printf 'r-manage-account,manage-account\nr-links,manage-account-links\n' > "${d}/get_users_u1_role-mappings_clients_c-account_composite"
+}
+
+@test "the Job takes a service account out of every group and names each" {
+    [ -n "$(job)" ]
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    stub_service_account "${d}"
+    printf 'g1,/data\ng2,/data/readers, with a comma\n' > "${d}/get_users_u1_groups"
+    out=$(exact_roles_with "${d}")
+    grep -qx 'delete users/u1/groups/g1 -r iff' "${d}/calls"
+    grep -qx 'delete users/u1/groups/g2 -r iff' "${d}/calls"
+    grep -qx 'client xana: service account left group /data, which it must not be in' <<<"${out}"
+    grep -qx 'client xana: service account left group /data/readers, with a comma, which it must not be in' <<<"${out}"
+    # the groups are read with their ids and paths, and left before the effective roles are read
+    grep -qx 'get users/u1/groups -r iff --fields id,path --format csv --noquotes' "${d}/calls"
+    [ "$(grep -n 'groups/g2' "${d}/calls" | cut -d: -f1)" -lt "$(grep -n 'role-mappings/realm/composite' "${d}/calls" | cut -d: -f1)" ]
+    [ "$(tail -1 <<<"${out}")" = rc=0 ]
+}
+
+@test "the Job accepts effective roles that are exactly what the service account's roles and the default role imply" {
+    [ -n "$(job)" ]
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    stub_service_account "${d}"
+    out=$(exact_roles_with "${d}")
+    grep -qx "client xana: service account's effective roles are exactly those its roles and default-roles-iff imply" <<<"${out}"
+    [ "$(tail -1 <<<"${out}")" = rc=0 ]
+    # in no group: nothing is left
+    run ! grep -q '^delete users/u1/groups' "${d}/calls"
+    # the effective roles of the realm and of every client are read
+    for path in users/u1/role-mappings/realm/composite users/u1/role-mappings/clients/c-scorpio/composite \
+            users/u1/role-mappings/clients/c-account/composite users/u1/role-mappings/clients/c-xana/composite; do
+        grep -q "^get ${path} " "${d}/calls"
+    done
+    # and the composites of the composite roles only
+    grep -q '^get roles-by-id/r-default/composites ' "${d}/calls"
+    grep -q '^get roles-by-id/r-manage-account/composites ' "${d}/calls"
+    run ! grep -q '^get roles-by-id/r-reader/composites ' "${d}/calls"
+}
+
+@test "the Job fails when a service account holds an effective role its roles do not imply" {
+    [ -n "$(job)" ]
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    stub_service_account "${d}"
+    # what a group added after the Job read the groups, or any other source, would give
+    printf 'r-default,default-roles-iff\nr-offline,offline_access\nr-tenant,Tenant-Admin\n' > "${d}/get_users_u1_role-mappings_realm_composite"
+    printf 'r-reader,Factory-Reader\nr-subscriber,Subscriber\nr-admin,Factory-Admin\n' > "${d}/get_users_u1_role-mappings_clients_c-scorpio_composite"
+    out=$(exact_roles_with "${d}")
+    grep -qx 'ERROR client xana: service account still holds realm/Tenant-Admin scorpio/Factory-Admin after the removals, which neither its roles nor default-roles-iff imply; stopping' <<<"${out}"
+    run ! grep -q "effective roles are exactly" <<<"${out}"
+    [ "$(tail -1 <<<"${out}")" = rc=1 ]
+}
+
+@test "the Job fails when a service account lacks an effective role its roles imply" {
+    [ -n "$(job)" ]
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    stub_service_account "${d}"
+    printf 'r-reader,Factory-Reader\n' > "${d}/get_users_u1_role-mappings_clients_c-scorpio_composite"
+    out=$(exact_roles_with "${d}")
+    grep -qx 'ERROR client xana: service account lacks the roles with the ids r-subscriber, which its roles and default-roles-iff imply; stopping' <<<"${out}"
+    [ "$(tail -1 <<<"${out}")" = rc=1 ]
+}
+
+@test "the Job fails when it cannot read a client's effective roles of a service account" {
+    [ -n "$(job)" ]
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    stub_service_account "${d}"
+    functions client_id exact_roles role_closure exact_effective > "${d}/functions.sh"
+    # a failed read stops the run instead of reading as "no role"
+    out=$(DIR="${d}" bash --posix -c 'set -e
+        kc() { case "$*" in *clients/c-account/composite*) return 1 ;; esac
+               key="$1 $2"; case "$*" in *" -q clientId="*) key="${key}?$(printf "%s\n" "$*" | sed -n "s/.* -q clientId=\([^ ]*\).*/\1/p")" ;; esac
+               f="${DIR}/$(printf "%s" "${key}" | tr "/ ?" "___")"; if [ -f "${f}" ]; then cat "${f}"; fi; }
+        REALM=iff; DEFAULT_ROLE=default-roles-iff; . "${DIR}/functions.sh"
+        exact_roles xana scorpio Factory-Reader Subscriber' 2>&1 && echo rc=0 || echo "rc=$?")
+    [ "$(tail -1 <<<"${out}")" != rc=0 ]
+    run ! grep -q "effective roles are exactly" <<<"${out}"
+}
+
+@test "the Job escapes quotes, backslashes and control characters for JSON" {
+    [ -n "$(job)" ]
+    s=$(script)
+    # the escaping as the script defines it: JSON_CONTROL's loop and json_string
+    sed -n '/^JSON_CONTROL=""$/,/^done$/p' <<<"${s}" > "${BATS_TEST_TMPDIR}/json.sh"
+    functions json_string >> "${BATS_TEST_TMPDIR}/json.sh"
+    [ "$(grep -c . "${BATS_TEST_TMPDIR}/json.sh")" -gt 8 ]
+    value=$(printf 'a"b\\c\nd\te\001f\037g ü $(id) `id` \x27; x\r')
+    json=$(VALUE="${value}" bash --posix -c '. "$1"; printf "{\"v\": \"%s\"}" "$(json_string "${VALUE}")"' sh "${BATS_TEST_TMPDIR}/json.sh")
+    [ "$(jq -r .v <<<"${json}")" = "${value}" ]
+    # and the escaped text has no control character left
+    run ! grep -qP '[\x00-\x1f]' <<<"${json}"
+}
+
+@test "the Job's wait for Keycloak ends after 60 tries, failing the run" {
+    [ -n "$(job)" ]
+    s=$(script)
+    body=$(sed -n '/^tries=0$/,/^done$/p' <<<"${s}")
+    grep -qF 'if [ "${tries}" -ge 60 ]; then' <<<"${body}"
+    grep -qF 'did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes); stopping' <<<"${body}"
+    grep -qx ' *exit 1' <<<"${body}"
+    grep -qx ' *sleep 10' <<<"${body}"
+}
+
+@test "the Job's pod and both containers run without privileges, on a read-only root file system" {
+    j=$(job)
+    [ "$(jq -c '.spec.template.spec.securityContext' <<<"${j}")" = '{"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}' ]
+    for c in kcadm:1000 tenant-admin-secret:100; do
+        [ "$(jq -c --arg n "${c%%:*}" '.spec.template.spec.containers[] | select(.name == $n) | .securityContext' <<<"${j}")" \
+            = "{\"runAsUser\":${c#*:},\"allowPrivilegeEscalation\":false,\"readOnlyRootFilesystem\":true,\"capabilities\":{\"drop\":[\"ALL\"]}}" ]
+    done
+    # what they write goes to memory volumes, each container's /tmp its own
+    [ "$(jq -c '[.spec.template.spec.volumes[] | select(.emptyDir) | {(.name): .emptyDir.medium}] | add' <<<"${j}")" \
+        = '{"kcadm-session":"Memory","kcadm-tmp":"Memory","handoff":"Memory","curl-tmp":"Memory"}' ]
+    [ "$(jq -c '.spec.template.spec.containers[] | select(.name == "kcadm") | [.volumeMounts[] | select(.mountPath == "/tmp") | .name]' <<<"${j}")" = '["kcadm-tmp"]' ]
+    [ "$(jq -c '.spec.template.spec.containers[] | select(.name == "tenant-admin-secret") | [.volumeMounts[] | select(.mountPath == "/tmp") | .name]' <<<"${j}")" = '["curl-tmp"]' ]
+    # the tenant-admin-secret container writes its header file to /tmp
+    grep -qF '> /tmp/auth-header' <<<"$(jq -r '.spec.template.spec.containers[] | select(.name == "tenant-admin-secret") | .args[0]' <<<"${j}")"
+}
+
+# as --set takes them: \\ is one backslash; a list item has no comma
+BAD_URI_PARTS=('"' "'" ' ' '$(id)' '`id`' ';id' '&id' '|id' '\\x' '<a>' '(a)' '[a]' '?a=1' '%zz' '!a' '@a' '^a')
+
+@test "a redirect URI with a quote, blank, shell character, query or bad percent-encoding fails the rendering, naming the value" {
+    for part in "${BAD_URI_PARTS[@]}"; do
+        out=$(render_error --set "keycloak.xanaOperator.redirectUris={http://xana.local/api/auth/cb${part}}")
+        [[ "${out}" == *'keycloak.xanaOperator.redirectUris: '*'is not of the form https://host[:port]/path'* ]] || { echo "${part}: ${out}"; false; }
+        out=$(render_error --set "keycloak.xanaOperator.postLogoutRedirectUris={http://xana.local/${part}}")
+        [[ "${out}" == *'keycloak.xanaOperator.postLogoutRedirectUris: '*'is not of the form'* ]] || { echo "${part}: ${out}"; false; }
+    done
+}
+
+@test "a redirect URI with a newline or a bad host fails the rendering" {
+    out=$(render_error --set "keycloak.xanaOperator.redirectUris={http://xana.local/a
+b}")
+    [[ "${out}" == *'keycloak.xanaOperator.redirectUris: "http://xana.local/a\nb" is not of the form'* ]]
+    for uri in 'http://xa_na.local/' 'http://user@xana.local/' 'http://xana.local:port/' 'http://xana.local:123456/'; do
+        out=$(render_error --set "keycloak.xanaOperator.redirectUris={${uri}}")
+        [[ "${out}" == *'is not of the form'* ]] || { echo "${uri}: ${out}"; false; }
+    done
+}
+
+@test "redirect URIs of the strict form render" {
+    [ "$(render_error --set 'keycloak.xanaOperator.redirectUris={https://xana-1.example.com:8443/api/auth/call_back.v2~x%2Fy,http://xana.local}' \
+        --set 'keycloak.xanaOperator.postLogoutRedirectUris={https://xana.example.com/}')" = "rendered without error" ]
+}
+
+@test "a login theme that is not a theme's name fails the rendering" {
+    for theme in "xana' -s x='y" 'Xana' 'xana theme' 'xana;id' '$(id)' '../keycloak'; do
+        out=$(render_error --set "keycloak.xanaOperator.loginTheme=${theme}")
+        [[ "${out}" == *"keycloak.xanaOperator.loginTheme: "*"is not a theme's name"* ]] || { echo "${theme}: ${out}"; false; }
+    done
+    for theme in '' keycloak xana my-theme-2; do
+        [ "$(render_error --set "keycloak.xanaOperator.loginTheme=${theme}")" = "rendered without error" ]
+    done
+}
+
+@test "a value the Job writes into its script fails the rendering unless it has the form of its use" {
+    for set in 'keycloak.xana.realm=iff"x' 'keycloak.scorpio.client=scorpio $(id)' 'keycloak.fuseki.client=fu`id`' \
+            'keycloak.oisp.mqttBroker.client=mqtt;id' 'keycloak.realmTestUser.username=realm user' \
+            'keycloak.internalAuthService.name=keycloak-service:1' 'keycloak.internalAuthService.port=80 80' \
+            'keycloak.internalAuthService.path=/auth;id' 'keycloak.realmSecurity.bruteForce.enabled=true;id' \
+            'keycloak.realmSecurity.events.adminEnabled=yes' 'keycloak.realmSecurity.events.types={LOGIN'"'"'}'; do
+        out=$(render_error --set "${set}")
+        [[ "${out}" == *"${set%%=*}: "* ]] || { echo "${set}: ${out}"; false; }
+    done
+}
+
+@test "the Job sets xana-operator's scope mappings exactly: it removes any role scope that is not configured" {
+    [ -n "$(job)" ]
+    s=$(script)
+    # operator_wanted accepts exactly the roles of the import's scope mappings
+    wanted=$(sed -n '/^operator_wanted() {/,/^}/p' <<<"${s}" | sed -n 's/^ *\([^ ]*\)) return 0 ;;$/\1/p' | tr '|' '\n' | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
+    [ "${wanted}" = "$(jq -c '[to_entries[] | .key as $c | .value[] | "\($c)/\(.)"] | sort' <<<"${OPERATOR_SCOPE}")" ]
+    # every realm and client scope mapping is read, and what is not wanted is removed and named
+    grep -qF 'held=$(kc get "clients/${id}/scope-mappings/realm" -r "${REALM}" --fields name --format csv --noquotes)' <<<"${s}"
+    grep -qF 'held=$(kc get "clients/${id}/scope-mappings" -r "${REALM}")' <<<"${s}"
+    grep -qF 'kc delete "clients/${id}/scope-mappings/realm" -r "${REALM}" -f -' <<<"${s}"
+    grep -qF 'kc delete "clients/${id}/scope-mappings/clients/${scoped}" -r "${REALM}" -f -' <<<"${s}"
+    grep -qF 'echo "client ${OPERATOR_ID}: scope realm ${r} removed, its tokens must not carry it"' <<<"${s}"
+    grep -qF 'echo "client ${OPERATOR_ID}: scope ${c} ${r} removed, its tokens must not carry it"' <<<"${s}"
+}
+
+@test "the Job sets xana-operator's mappers exactly: each as configured, and no other" {
+    [ -n "$(job)" ]
+    s=$(script)
+    body=$(sed -n '/^set_mapper() {/,/^}/p' <<<"${s}")
+    # one that exists is put back whole, its config replaced rather than merged
+    grep -qF 'kc update "clients/$1/protocol-mappers/models/${mapper}" -r "${REALM}" --no-merge -f -' <<<"${body}"
+    grep -qF 'kc create "clients/$1/protocol-mappers/models" -r "${REALM}" -f - > /dev/null' <<<"${body}"
+    # every other mapper goes; the names kept are those of the import's mappers
+    kept=$(sed -n '/^printf .*\${models}.* | while IFS=, read -r mapper name; do$/,/^  done$/p' <<<"${s}" \
+        | sed -n 's/^ *\([^ *]*\)) ;;$/\1/p' | tr '|' '\n' | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
+    [ "${kept}" = "$(jq -c '[.protocolMappers[].name] | sort' <<<"$(client xana-operator)")" ]
+    grep -qF 'kc delete "clients/${id}/protocol-mappers/models/${mapper}" -r "${REALM}"' <<<"${s}"
+    grep -qF 'echo "client ${OPERATOR_ID}: mapper ${name} removed, it is not a configured one"' <<<"${s}"
 }
