@@ -36,6 +36,7 @@ import rdflib
 from rdflib.plugins.shared.jsonld import context as _jsonld_context
 
 ETSI = 'https://uri.etsi.org/'
+ETSI_HTTP = 'http://uri.etsi.org/'  # the same contexts, named by http (#1456)
 _DEFAULT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'SemForge-SDK', 'semforge',
                             'package', 'contexts')
 _RDFLIB_ORIGINAL = _jsonld_context.source_to_json
@@ -83,10 +84,11 @@ def vendored(url):
 
 def resolve(url):
     """The document for a remote url, or None when it is to be fetched as before."""
-    document = vendored(url)
+    https = ETSI + url[len(ETSI_HTTP):] if url.startswith(ETSI_HTTP) else url
+    document = vendored(https)
     if document is not None:
         return document
-    if url.startswith(ETSI):
+    if https.startswith(ETSI):
         raise VendoredContextMissing(
             f'{url} is not vendored: add it to semantic-model/SemForge-SDK/semforge/package/contexts and its '
             f'manifest.json, so that no build or test depends on uri.etsi.org')

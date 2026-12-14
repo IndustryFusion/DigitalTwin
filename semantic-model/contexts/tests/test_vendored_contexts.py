@@ -98,6 +98,22 @@ def test_an_unknown_etsi_url_fails_by_name_instead_of_fetching(network):
     assert network == []
 
 
+def test_the_http_form_of_a_known_etsi_url_is_served_from_the_repository(network):
+    vc.install()
+    http = V18.replace('https://', 'http://', 1)
+    assert document_of(jsonld_context.source_to_json(http)) == document_of(jsonld_context.source_to_json(V18))
+    assert network == []
+
+
+def test_the_http_form_of_an_unknown_etsi_url_fails_by_name(network):
+    vc.install()
+    url = 'http://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v9.9.jsonld'
+    with pytest.raises(vc.VendoredContextMissing) as raised:
+        jsonld_context.source_to_json(url)
+    assert url in str(raised.value)
+    assert network == []
+
+
 def test_another_host_is_fetched_as_before(network):
     vc.install()
     url = 'https://industryfusion.github.io/contexts/v0.1/context.jsonld'

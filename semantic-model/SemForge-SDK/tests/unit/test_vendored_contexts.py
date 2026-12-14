@@ -69,6 +69,20 @@ def test_an_unvendored_etsi_url_is_refused_by_name(network):
     assert network == []
 
 
+def test_the_http_form_of_a_vendored_url_is_answered_without_the_network(network):
+    document, _ = jsonld_context.source_to_json(V18.replace('https://', 'http://', 1))
+    assert document == vendored_context(V18)
+    assert network == []
+
+
+def test_the_http_form_of_an_unvendored_etsi_url_is_refused_by_name(network):
+    url = 'http://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v9.9.jsonld'
+    with pytest.raises(VendoredContextMissing) as raised:
+        jsonld_context.source_to_json(url)
+    assert url in str(raised.value)
+    assert network == []
+
+
 def test_another_host_is_still_fetched(network):
     url = 'https://industryfusion.github.io/contexts/v0.1/context.jsonld'
     document, _ = jsonld_context.source_to_json(url)

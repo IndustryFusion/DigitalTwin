@@ -40,6 +40,15 @@ describe('Test vendoredContexts (#1420)', function () {
     assert.throws(() => vc.resolve(url), (error) => error instanceof vc.VendoredContextMissing && error.message.includes(url));
   });
 
+  it('answers the http form of a vendored URL from the repository', function () {
+    assert.deepStrictEqual(vc.resolve(V18.replace('https://', 'http://')), vc.resolve(V18));
+  });
+
+  it('refuses the http form of an unvendored uri.etsi.org URL by name', function () {
+    const url = 'http://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v9.9.jsonld';
+    assert.throws(() => vc.resolve(url), (error) => error instanceof vc.VendoredContextMissing && error.message.includes(url));
+  });
+
   it('leaves another host to the network, unless strict', function () {
     const url = 'https://industryfusion.github.io/contexts/v0.1/context.jsonld';
     assert.strictEqual(vc.resolve(url), null);

@@ -185,6 +185,7 @@ def user_context_cache():
 
 
 _ETSI = 'https://uri.etsi.org/'
+_ETSI_HTTP = 'http://uri.etsi.org/'  # the same contexts, named by http (#1456)
 
 
 class VendoredContextMissing(Exception):
@@ -216,10 +217,11 @@ def vendored_context(url):
 
 def _remote(url):
     """The vendored document for a remote url, or None to fetch it as before."""
-    document = vendored_context(url)
+    https = _ETSI + url[len(_ETSI_HTTP):] if url.startswith(_ETSI_HTTP) else url
+    document = vendored_context(https)
     if document is not None:
         return document
-    if url.startswith(_ETSI):
+    if https.startswith(_ETSI):
         raise VendoredContextMissing(
             f'{url} is not vendored: add it to semforge/package/contexts and its manifest.json')
     if os.environ.get('VENDORED_CONTEXTS_STRICT', '').lower() in ('1', 'true', 'yes'):

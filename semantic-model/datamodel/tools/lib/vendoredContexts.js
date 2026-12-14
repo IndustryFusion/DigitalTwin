@@ -26,6 +26,7 @@ const crypto = require('crypto');
 const { FetchDocumentLoader } = require('jsonld-context-parser');
 
 const ETSI = 'https://uri.etsi.org/';
+const ETSI_HTTP = 'http://uri.etsi.org/'; // the same contexts, named by http (#1456)
 
 class VendoredContextMissing extends Error {}
 
@@ -58,11 +59,12 @@ function vendored (url) {
 
 // The document for a remote url, or null when it is to be fetched as before.
 function resolve (url) {
-  const document = vendored(url);
+  const https = url.startsWith(ETSI_HTTP) ? ETSI + url.slice(ETSI_HTTP.length) : url;
+  const document = vendored(https);
   if (document !== null) {
     return document;
   }
-  if (url.startsWith(ETSI)) {
+  if (https.startsWith(ETSI)) {
     throw new VendoredContextMissing(`${url} is not vendored: add it to semantic-model/SemForge-SDK/semforge/package/contexts and its manifest.json, so that no build or test depends on uri.etsi.org`);
   }
   if (strict()) {
