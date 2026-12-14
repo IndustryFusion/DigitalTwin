@@ -10,6 +10,10 @@ together as one versioned unit.
 
 ## Quick start
 
+New to packages? [getting-started.md](./getting-started.md) builds one end to
+end, from `semforge new` to a compacted `.kms.zip` (every command in it is run
+by a test).
+
 ```bash
 make setup                          # venv, pinned dependencies, editable install
 make test                           # pytest, 80% coverage gate
