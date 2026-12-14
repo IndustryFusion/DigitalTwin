@@ -93,13 +93,17 @@ hand or is missing.
   sets them to the configured values):
   - events: sign-ins, sign-outs, failed sign-ins, failed token exchanges and refreshes,
     failed client authentications and changes of password, e-mail, profile and second
-    factor are recorded and kept 30 days; administration events are recorded without
-    their request bodies, which could hold passwords;
+    factor are recorded and kept 30 days; administration events are recorded with
+    their details, so that a role mapping's event names the role, and kept 30 days
+    (Keycloak strips passwords and client secrets from them; a regenerated client
+    secret is the one exception, so the README rotates secrets by setting one);
   - sessions: an interactive sign-in session ends after 8 hours without use and after
     24 hours at most (it was 10 years); remember-me stays off; offline sessions keep 30
     days without use;
   - brute-force protection: after 10 failed sign-ins a user is locked for 60 seconds,
-    longer with further failures, up to 15 minutes; never permanently.
+    longer with further failures, up to 15 minutes; never permanently
+    (`maxTemporaryLockouts` pinned to 0 for an installation that turns permanent
+    lockout on).
 - `helm/README.md` documents the roles, what each allows, how the first superuser
   exists, and how to give the roles: in XANA's user management, or by hand in Keycloak;
   each default user with its roles and how to read its password, and what to do when the

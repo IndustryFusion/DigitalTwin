@@ -230,8 +230,9 @@ values under `keycloak.realmSecurity` (`events`, `sessions`, `bruteForce`) in
 `helm/values.yaml.gotmpl`, each read with `.StateValues | get` and a default, as the
 Flink settings are, so that an installation overrides one without repeating the others.
 The realm import renders them for a new realm. For an existing realm, the Job
-`keycloak-xana-identity` sets them with `kcadm.sh update realms/<realm>` (brute force
-and sessions) and `kcadm.sh update events/config` (events): `kcadm.sh update` reads the
+`keycloak-xana-identity` sets them with `kcadm.sh update realms/<realm>` (brute force,
+sessions and the realm attribute `adminEventsExpiration`) and
+`kcadm.sh update events/config` (events): `kcadm.sh update` reads the
 live representation, changes the named fields and writes it back, so the realm's other
 settings and its event listeners (`jboss-logging`) stay as they are. Setting a value
 that is already set changes nothing, so the Job stays idempotent. The Job logs the
@@ -262,16 +263,54 @@ Successful `REFRESH_TOKEN`, `CODE_TO_TOKEN` and `CLIENT_LOGIN` are left out: eve
 device refreshes its token every few minutes and every service account signs in as
 often, which would fill the event table with routine traffic; their failures are in.
 
-Administration events are on (`adminEventsEnabled`) and their details off
-(`adminEventsDetailsEnabled` false): with details, Keycloak stores the request's
-representation, which for a password reset through the admin API is the new password.
-The event still names the operation, the resource path and the administrator.
+Administration events are on (`adminEventsEnabled`) with their details
+(`adminEventsDetailsEnabled` true), and kept 30 days (the realm attribute
+`adminEventsExpiration` 2592000, which Keycloak 25's `jpa` event store reads; without it
+administration events are never deleted). Without details an event names only the
+operation, the resource path, the administrator's client and user and its IP address;
+a role mapping's event then does not say which role was given, which is the fact needed
+to spot an escalation (decision 21). With details it carries the request's
+representation. Measured on the throwaway Keycloak 25.0.0 of decision 20 with details
+on:
+
+| Operation | Representation in the admin event |
+|---|---|
+| `POST /users` with `credentials` (a temporary password) | the user without `credentials` |
+| `PUT /users/{id}` with `credentials` | the user without `credentials` |
+| `PUT /users/{id}/reset-password` | none |
+| `POST /users/{id}/role-mappings/clients/{id}` | the roles given, by id and name |
+| `POST /clients` and `PUT /clients/{id}` with a `secret` | the client without the secret |
+| `POST /clients/{id}/client-secret` (regenerate) | the new secret, in clear |
+
+No password reached an event. A regenerated client secret does: the admin console's
+*Regenerate* button and `kcadm.sh create clients/<id>/client-secret` store it for the
+retention, readable by whoever reads administration events. `helm/README.md` therefore
+rotates a client secret by setting a chosen value on the client
+(`kcadm.sh update clients/<id> -f -` with `{"secret": …}` from stdin), whose event holds
+no secret, and warns against *Regenerate*. XANA's audit record logs each grant as well
+(contract *XANA's user management refuses what Keycloak allows*), for the requests
+through XANA.
+
+What the events hold and who reads them: a user event holds the time, type, client,
+user id (when the user exists), IP address, session id and details; a `LOGIN_ERROR`
+holds the attempted username also for a user that does not exist (measured: `details.username`
+`no-such-person`, `error` `user_not_found`), so a password typed into the username field
+is stored for 30 days. No event holds a password. Administration events hold the
+administrator's realm, client, user id and IP address, and the representations above
+(names and e-mail addresses of users). They are read through the admin API (`GET
+/admin/realms/iff/events`, `/admin-events`) or the admin console by users of the realm
+with `realm-management`'s `view-events` (part of `realm-admin`) and by the master realm's
+administrators; `xana-user-admin` cannot (`403`, decision 21), nor can `realm_user`,
+which holds `manage-users` only. The `jboss-logging` listener writes user events to
+Keycloak's log as before; whoever reads the Keycloak pod's log reads them there.
+`helm/README.md` states this.
 
 Events are stored in Keycloak's database (the `jpa` event store), next to the existing
 `jboss-logging` listener, which keeps logging them.
 
-Alternatives: every event type (the refresh traffic above); no expiration (the table
-grows without bound); admin event details on (passwords in the database).
+Alternatives: every event type (the refresh traffic above); no expiration (the tables
+grow without bound); admin event details off and only XANA's audit naming the roles
+given (a grant made with a leaked secret outside XANA would leave no trace of the role).
 
 ### 11. Interactive sessions end; offline sessions and service accounts do not
 
@@ -331,10 +370,15 @@ second, longer session class to explain and to limit).
 
 ### 12. Brute-force protection with temporary lockouts only
 
-`bruteForceProtected` true, `permanentLockout` false, `failureFactor` 10,
-`waitIncrementSeconds` 60, `maxFailureWaitSeconds` 900, `maxDeltaTimeSeconds` 43200,
-`quickLoginCheckMilliSeconds` 1000 and `minimumQuickLoginWaitSeconds` 60 (Keycloak's
-defaults for the last two). After 10 failures within 12 hours, Keycloak refuses every
+`bruteForceProtected` true, `permanentLockout` false, `maxTemporaryLockouts` 0,
+`failureFactor` 10, `waitIncrementSeconds` 60, `maxFailureWaitSeconds` 900,
+`maxDeltaTimeSeconds` 43200, `quickLoginCheckMilliSeconds` 1000 and
+`minimumQuickLoginWaitSeconds` 60 (Keycloak's defaults for the last two).
+`maxTemporaryLockouts` is a field of Keycloak 25's realm representation (measured:
+default 0, settable through the admin API). With `permanentLockout` false it has no
+effect; it is pinned so that an installation that switches to permanent lockout knows
+what it gets: with 0 the first lockout is permanent, with `n` the user is locked
+temporarily `n` times and then permanently. `helm/README.md` says so. After 10 failures within 12 hours, Keycloak refuses every
 sign-in of the user, also with the right password, for 60 seconds, longer with further
 failures, up to 15 minutes; two failures less than a second apart lock it for 60
 seconds. A permanent lockout would disable the user until an administrator acts.

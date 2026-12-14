@@ -23,21 +23,54 @@ default, since devices and services make them every few minutes.
 - **WHEN** a user of the realm signs in with a wrong password
 - **THEN** the realm's events contain a `LOGIN_ERROR` for that user
 
-### Requirement: Administration events are recorded without request bodies
+### Requirement: Administration events are recorded with what was changed
 
 The realm SHALL record administration events (who changed which user, role, client or
-setting), by default, without the request's body, so that no password set through the
-admin API is stored.
+setting), by default, with their details, so that an event of a role mapping names the
+roles given, and SHALL keep them 30 days (realm attribute `adminEventsExpiration`).
+Keycloak strips passwords and client secrets from the representations of user and client
+writes; a regenerated client secret is stored in its event, so the documented rotation
+of a client secret SHALL set a chosen secret instead of regenerating one.
 
-#### Scenario: An administration event holds no request body
+#### Scenario: A role grant names the role
 
-- **WHEN** an administrator sets a user's password through the admin API
-- **THEN** the realm's administration events contain the change, and it carries no representation of the request
+- **WHEN** a token of `xana-user-admin` gives a user `scorpio`'s `Factory-Reader`
+- **THEN** the realm's administration events contain the role mapping with the client of `xana-user-admin` as the administrator and `Factory-Reader` in its representation
+
+#### Scenario: No password is in an administration event
+
+- **WHEN** a user is created with a temporary password, given a password with `PUT /users/{id}` and reset through `reset-password`, each through the admin API
+- **THEN** the realm's administration events contain the three changes, and none of them holds the password
+
+#### Scenario: Setting a client secret stores no secret
+
+- **WHEN** an administrator sets a client's secret as `helm/README.md` documents for a rotation
+- **THEN** the administration event of the change does not hold the secret
 
 #### Scenario: A new platform has the event settings
 
 - **WHEN** the platform is installed with the default values
-- **THEN** the realm's event settings have user events on with an expiration of 30 days, the event types above, administration events on and their details off
+- **THEN** the realm's event settings have user events on with an expiration of 30 days, the event types above, administration events on with their details, and the realm's attribute `adminEventsExpiration` is 2592000
+
+### Requirement: What the events hold is documented
+
+`helm/README.md` SHALL state what the realm's events hold: for a failed sign-in the IP
+address and the attempted username, also of a user that does not exist; for an
+administration event the administrator, its IP address and the representation of the
+change; that no event holds a password, and that a client secret regenerated in the
+admin console is stored in its event; that both kinds are kept 30 days; and that they
+are read by users of the realm with `realm-management`'s `view-events`, by the master
+realm's administrators and, for user events, by whoever reads Keycloak's log.
+
+#### Scenario: A failed sign-in of an unknown user is recorded with its username
+
+- **WHEN** a password grant names a username that does not exist in the realm
+- **THEN** the realm's events contain a `LOGIN_ERROR` with that username, the caller's IP address and the error `user_not_found`, and no password
+
+#### Scenario: The user-admin client reads no events
+
+- **WHEN** a token of `xana-user-admin` reads the realm's events or administration events
+- **THEN** Keycloak refuses it with `403`
 
 ### Requirement: Interactive sessions end
 
@@ -68,8 +101,10 @@ The realm SHALL protect its users against password guessing, by default: after 1
 failed sign-ins of one user, Keycloak SHALL refuse every sign-in of that user, even
 with the right password, for a wait that starts at 60 seconds, grows with further
 failures up to 15 minutes, and whose failure count is forgotten after 12 hours. The
-lockout SHALL never be permanent. An administrator SHALL be able to end a user's
-lockout at once.
+lockout SHALL never be permanent. `maxTemporaryLockouts` SHALL be a value too (default
+0), so that an installation that turns permanent lockout on knows after how many
+temporary lockouts it applies. An administrator SHALL be able to end a user's lockout
+at once.
 
 #### Scenario: Too many wrong passwords lock the account
 
@@ -84,7 +119,7 @@ lockout at once.
 #### Scenario: A new platform has the brute-force settings
 
 - **WHEN** the platform is installed with the default values
-- **THEN** the realm has brute-force protection on, permanent lockout off, a failure factor of 10, a wait increment of 60 seconds, a maximum wait of 900 seconds and a failure reset time of 43200 seconds
+- **THEN** the realm has brute-force protection on, permanent lockout off, `maxTemporaryLockouts` 0, a failure factor of 10, a wait increment of 60 seconds, a maximum wait of 900 seconds and a failure reset time of 43200 seconds
 
 ### Requirement: The settings are configurable per installation
 
