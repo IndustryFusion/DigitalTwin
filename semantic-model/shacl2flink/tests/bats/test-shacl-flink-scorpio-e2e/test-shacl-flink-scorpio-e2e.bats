@@ -987,7 +987,8 @@ bare_event() {
 
 @test "a deactivated rule constructs nothing, through scorpio and the bridge" {
     # shacl2flink/sparql-expressions, "A deactivated rule" (gh-1300), with
-    # either method: E2EDeactivatedRuleShape would write hasE2EFromRule, which
+    # either method: E2EDeactivatedRuleShape, and E2EDeactivatedRuleOfShape
+    # whose rule is deactivated (gh-1319), would write hasE2EFromRule, which
     # E2EListMachineShape forbids. E2EQueryListConstantShape alerts on the same
     # entity, which shows that the entity was judged.
     local id="urn:e2e-deactivated-rule:${RUN_ID}" code

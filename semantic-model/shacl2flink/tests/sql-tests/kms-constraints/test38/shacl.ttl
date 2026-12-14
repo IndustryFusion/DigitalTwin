@@ -46,3 +46,39 @@ PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
 PREFIX ex: <http://example.com/>
 SELECT $this WHERE { ?part ex:partOf [ ngsild:hasObject $this ] . }
 """ ] .
+
+# gh-1319: sh:deactivated on the constraint itself. The shape is active, its
+# only constraint is not: no alert of it.
+ex:DeactivatedConstraintShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:deactivated true ;
+        sh:message "never" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE { ?part ex:partOf [ ngsild:hasObject $this ] . }
+""" ] .
+
+# One constraint on, one off: the alerts are those of the one on (the hot
+# parts), not those of the one off (every machine with a part).
+ex:PartlyDeactivatedShape a sh:NodeShape ;
+    sh:targetClass ex:Machine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+        sh:message "A part is too hot" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE {
+    ?part ex:partOf [ ngsild:hasObject $this ] .
+    ?part ex:temperature [ ngsild:hasValue ?v ] .
+    FILTER(?v > 100)
+}
+""" ] , [ a sh:SPARQLConstraint ;
+        sh:deactivated true ;
+        sh:message "never" ;
+        sh:select """
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX ex: <http://example.com/>
+SELECT $this WHERE { ?part ex:partOf [ ngsild:hasObject $this ] . }
+""" ] .

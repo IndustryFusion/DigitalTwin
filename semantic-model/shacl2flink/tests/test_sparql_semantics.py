@@ -628,8 +628,9 @@ def test_the_e2e_kms_joins_the_knowledge_once_less_per_sparql_shape():
     found = {}
     for shape, target, query in g.query('''PREFIX sh: <http://www.w3.org/ns/shacl#>
             SELECT ?shape ?target ?query WHERE { ?shape sh:targetClass ?target .
-            { ?shape sh:sparql [ sh:select ?query ] } UNION { ?shape sh:rule [ sh:construct ?query ] }
-            FILTER NOT EXISTS { ?shape sh:deactivated true } }'''):
+            { ?shape sh:sparql ?node . ?node sh:select ?query }
+            UNION { ?shape sh:rule ?node . ?node sh:construct ?query }
+            FILTER NOT EXISTS { ?shape sh:deactivated true } FILTER NOT EXISTS { ?node sh:deactivated true } }'''):
         sql, _ = translate_sparql(None, None, str(query), target, g)
         found[str(shape).rsplit('/', 1)[-1]] = len(re.findall(r'\brdf AS ', utils.process_sql_dialect(sql, False)))
     assert found == {shape: now for shape, (_, now) in E2E_JOINS.items()}

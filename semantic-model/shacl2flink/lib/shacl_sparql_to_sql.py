@@ -24,19 +24,17 @@ where {
     ?nodeshape a sh:NodeShape .
     # the instances of a class, or the attributes which carry a sub-attribute (attribute_focus)
     { ?nodeshape sh:targetClass ?targetclass . } UNION { ?nodeshape sh:targetSubjectsOf ?subjectsof . }
-    ?nodeshape sh:sparql [
-            sh:message ?message ;
-            sh:select ?select ;
-            ] ;
+    ?nodeshape sh:sparql ?constraint .
+    ?constraint sh:message ?message ;
+            sh:select ?select .
 
     OPTIONAL {
-        ?nodeshape sh:sparql [
-            sh:severity ?severity ;
-        ] .
+        ?constraint sh:severity ?severity .
         ?severity rdfs:label ?severitylabel .
     }
-    # a deactivated shape contributes nothing, as in SHACL (sh:deactivated true)
+    # a deactivated shape or constraint contributes nothing, as in SHACL (sh:deactivated true)
     FILTER NOT EXISTS { ?nodeshape sh:deactivated true }
+    FILTER NOT EXISTS { ?constraint sh:deactivated true }
 }
 """
 

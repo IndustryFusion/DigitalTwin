@@ -1140,7 +1140,8 @@ alert_records() {
 
 @test "a deactivated constraint raises no alert" {
     # shacl2flink/sparql-expressions, "A deactivated constraint" (gh-1300),
-    # with either method: E2EDeactivatedShape would alert on every
+    # with either method: E2EDeactivatedShape, and E2EDeactivatedConstraintShape
+    # whose constraint is deactivated (gh-1319), would alert on every
     # E2EListMachine with hasE2EHotA. E2EQueryListConstantShape alerts on the
     # same entity, with its constant message, which shows the entity was judged.
     start_alert_capture

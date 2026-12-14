@@ -606,6 +606,38 @@ WHERE {
 }
 """ ] .
 
+# gh-1319: the shape is active, its constraint is deactivated. It would
+# alert on every E2EListMachine with hasE2EHotA.
+:E2EDeactivatedConstraintShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:deactivated true ;
+            sh:message "Deactivated" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this e:hasE2EHotA [ ngsild:hasValue ?v ] .
+}
+""" ] .
+
+# gh-1319: the shape is active, its rule is deactivated. It would write
+# hasE2EFromRule, as E2EDeactivatedRuleShape would.
+:E2EDeactivatedRuleOfShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EListMachine ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:deactivated true ;
+            sh:construct """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+    $this e:hasE2EFromRule [ ngsild:hasValue ?v ] .
+}
+WHERE {
+    $this e:hasE2EHotA [ ngsild:hasValue ?v ] .
+}
+""" ] .
+
 :E2EListMachineShape a sh:NodeShape ;
     sh:targetClass iffBaseEntities:E2EListMachine ;
     sh:property [ sh:path iffBaseEntities:hasE2EFromRule ;

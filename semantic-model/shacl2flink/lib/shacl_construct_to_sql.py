@@ -26,8 +26,9 @@ where {
     ?nodeshape sh:targetClass ?targetclass .
     ?nodeshape sh:rule ?rule .
     ?rule sh:construct ?construct .
-    # a deactivated shape contributes nothing, as in SHACL (sh:deactivated true)
+    # a deactivated shape or rule contributes nothing, as in SHACL (sh:deactivated true)
     FILTER NOT EXISTS { ?nodeshape sh:deactivated true }
+    FILTER NOT EXISTS { ?rule sh:deactivated true }
 }
 
 """
