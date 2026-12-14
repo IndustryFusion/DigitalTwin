@@ -7,13 +7,19 @@ validates and tests is the package that is deployed, with a knowledge that costs
 
 ### Requirement: Compact a package
 `semforge compact <package> -o <dir>` SHALL write the compacted form of a format 1 package into `<dir>`, which SHALL
-not exist or be empty; `--pack` SHALL also pack it beside the directory as `<name>-<version>.kms.zip`. The source
+not exist or be empty; `--pack` SHALL also pack it beside the directory as `<name>-<version>.kms.zip`, and SHALL
+replace no archive that exists there. The source
 package SHALL NOT be changed. The command SHALL print the number of knowledge triples before and after.
 
 #### Scenario: Compacted and packed
 - **WHEN** `semforge compact kms/example -o out/example --pack` is run
 - **THEN** `out/example` verifies as a format 1 package, `out/example-<version>.kms.zip` is its archive, the output
   names the knowledge triples before and after, and `kms/example` is unchanged
+
+#### Scenario: Archive already there
+- **WHEN** `semforge compact out/example-1.0.0 -o out/example-compact --pack` is run and `out/example-1.0.0.kms.zip`,
+  the source's archive, exists
+- **THEN** nothing is written, the error names the archive, and the archive is unchanged
 
 #### Scenario: Output not empty
 - **WHEN** `<dir>` holds a file
@@ -27,18 +33,63 @@ The compacted knowledge SHALL hold every `rdf:type` and every `rdfs:subClassOf` 
   and a shape checks `sh:class ex:Device`
 - **THEN** the compacted knowledge holds both triples, and every `rdf:type` triple of the source
 
-### Requirement: The compacted knowledge keeps the predicates the shapes name
-The compacted knowledge SHALL hold every triple of the source knowledge whose predicate is named in a path of a
-shape, by `sh:targetSubjectsOf`, `sh:targetObjectsOf`, `sh:equals`, `sh:disjoint`, `sh:lessThan` or
-`sh:lessThanOrEquals`, or as the predicate of a triple rule or in one of its node expressions.
-
-#### Scenario: Predicate of a path
-- **WHEN** a property shape has `sh:path ( ex:hasPart [ sh:zeroOrMorePath ex:contains ] )`
-- **THEN** every `ex:hasPart` and every `ex:contains` triple of the knowledge is kept
+### Requirement: The compacted knowledge keeps the predicates targets and rules name
+The compacted knowledge SHALL hold every triple of the source knowledge whose predicate is named by
+`sh:targetSubjectsOf` or `sh:targetObjectsOf`, or as the predicate of a triple rule.
 
 #### Scenario: Predicate of a target
 - **WHEN** a shape has `sh:targetSubjectsOf ex:servedBy`
 - **THEN** every `ex:servedBy` triple of the knowledge is kept
+
+### Requirement: The compacted knowledge keeps what a path can reach
+For a predicate named in a path of a shape or by `sh:equals`, `sh:disjoint`, `sh:lessThan` or `sh:lessThanOrEquals`,
+the compacted knowledge SHALL hold every triple of the source whose subject is an IRI, or a blank node that another
+kept triple names. A path is followed from a focus node or a value node, never from a blank node nothing kept names.
+
+#### Scenario: Predicate of a path
+- **WHEN** a property shape has `sh:path ( ex:hasPart [ sh:zeroOrMorePath ex:contains ] )`
+- **THEN** every `ex:hasPart` and every `ex:contains` triple of the knowledge whose subject is an IRI is kept
+
+#### Scenario: List under a predicate no shape reads
+- **WHEN** a shape reads list members with `sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first )` and the knowledge
+  holds `ex:pump1 ex:dimensions ( 5 )`, a predicate nothing reads
+- **THEN** the cells of that list are dropped with `ex:dimensions`
+
+#### Scenario: List under a predicate a shape reads
+- **WHEN** the shapes also read `sh:path ex:values` and the knowledge holds `ex:pump1 ex:values ( 1 2 )`
+- **THEN** that triple and every cell of its list are kept
+
+### Requirement: An inverse path is followed from the object
+For a predicate under `sh:inversePath`, the compacted knowledge SHALL hold every triple of the source whose object is
+an IRI or a blank node another kept triple names, and its subject SHALL then count as named. A predicate used both
+ways SHALL be kept by both rules.
+
+#### Scenario: Inverse path to a blank node
+- **WHEN** a shape has `sh:path ( [ sh:inversePath ex:partOf ] ex:nodeId )` and the knowledge holds
+  `[ ex:partOf ex:pump1 ; ex:nodeId "part-a" ]`
+- **THEN** both triples of that blank node are kept
+
+#### Scenario: Predicate used both ways
+- **WHEN** one path names `ex:partOf` and another `[ sh:inversePath ex:partOf ]`
+- **THEN** the `ex:partOf` triples from an IRI subject and those to an IRI object are kept
+
+### Requirement: A transitive property read along a path is kept whole
+A predicate named in a path that the knowledge declares `owl:TransitiveProperty` SHALL be kept with every triple:
+shacl2flink builds its closure from all of them.
+
+#### Scenario: Transitive property
+- **WHEN** a path names `ex:partOf`, which the knowledge declares `owl:TransitiveProperty`
+- **THEN** every `ex:partOf` triple is kept
+
+### Requirement: Blank nodes nothing reaches are reported
+When the compacted knowledge holds blank nodes that no IRI and no typed blank node points at, directly or along other
+blank nodes, the command SHALL say how many, and that shacl2flink labels the `rdf` table's blank nodes canonically,
+which is slow for many alike ones. Compaction SHALL still be written.
+
+#### Scenario: List cells a target reads
+- **WHEN** a shape has `sh:targetSubjectsOf rdf:first` and the knowledge holds `<urn:x:a> <urn:x:dimensions> ( 5 )`,
+  a predicate nothing reads
+- **THEN** the compacted form is written and the output warns that 1 kept blank node is reached from no IRI
 
 ### Requirement: The compacted knowledge keeps the predicates a SPARQL query names
 The compacted knowledge SHALL hold every triple of the source knowledge whose predicate is an IRI written in a

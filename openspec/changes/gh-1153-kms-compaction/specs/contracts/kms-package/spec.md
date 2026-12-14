@@ -42,12 +42,14 @@ same test results on every example.
 
 ### Requirement: shacl2flink compiles a compacted package to the same statements
 shacl2flink SHALL compile a package and its compacted form to the same files except those of the `rdf` table, so
-that Flink plans the same statements, and the `rdf` table SHALL hold the same `rdfs:subClassOf` rows for both.
+that Flink plans the same statements. The compacted form's `rdf` table SHALL hold no row the source's lacks, and the
+same rows of `rdf:type`, `rdfs:subClassOf` and every `owl:TransitiveProperty`: what its closure is built from.
 
 #### Scenario: Statements of kms/example
 - **WHEN** `kms/example` and its compacted form are built with shacl2flink
-- **THEN** every output file except `rdf.sqlite` and `rdf.postgres` is identical, and the `rdfs:subClassOf` rows
-  are identical
+- **THEN** every output file except `rdf.sqlite` and `rdf.postgres` is identical, every row of the compacted `rdf`
+  table is a row of the source's, and the rows of `rdf:type`, `rdfs:subClassOf` and every transitive property are
+  identical
 
 ### Requirement: SQLite raises the same alerts on a compacted package
 SQLite SHALL raise the same alerts for a package and for its compacted form, on the main model and on every

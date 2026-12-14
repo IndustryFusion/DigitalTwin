@@ -50,11 +50,14 @@ another, rejected in the issue).
 A knowledge triple `(s, p, o)` is kept when:
 
 - `p` is `rdf:type` or `rdfs:subClassOf`; or
+- `p` is named by `sh:targetSubjectsOf`, `sh:targetObjectsOf` or as a triple
+  rule's `sh:predicate`; or
 - `p` is named by a path of a shape (`sh:path` with any path expression,
-  inverse, sequence, alternative, `*`, `+`, `?`), by `sh:targetSubjectsOf`,
-  `sh:targetObjectsOf`, `sh:equals`, `sh:disjoint`, `sh:lessThan` or
-  `sh:lessThanOrEquals`, or by a triple rule (`sh:predicate`, and the
-  predicates of the node expressions); or
+  inverse, sequence, alternative, `*`, `+`, `?`) or by `sh:equals`,
+  `sh:disjoint`, `sh:lessThan` or `sh:lessThanOrEquals`, and `s` is an IRI or a
+  blank node another kept triple names -- or, for `p` under `sh:inversePath`,
+  `o` is such a node, and `s` then counts as named (all of `p` when the
+  knowledge declares it `owl:TransitiveProperty`); or
 - `p` is an IRI in a SPARQL query of the shapes graph (`sh:select`,
   `sh:ask`, `sh:construct`: constraints, constraint components, rules,
   SPARQL targets and functions), with the query's declared prefixes; or
@@ -69,6 +72,29 @@ are read by nothing.
 
 Taking every IRI of a query, not only those in predicate position, keeps more
 than necessary and is simpler to prove.
+
+A path is followed from a focus node or a value node. A focus node comes from
+a target, through `rdf:type`, a target predicate or a SPARQL query, all kept
+whole; a value node is the object of a kept triple. So a triple of a path
+predicate whose subject is a blank node no kept triple names can never be
+read. This matters for lists: the OPC UA shapes read list members with
+`( [ sh:zeroOrMorePath rdf:rest ] rdf:first )`, and keeping every list cell of
+the knowledge kept thousands of lists (array dimensions, enumeration values)
+whose owning predicate is dropped. Those orphaned, mostly identical lists
+added 7,600 triples and made Oxigraph's blank-node canonicalisation in
+`create_rdf_table.py` run for more than 30 minutes, where the source takes a
+second (found while implementing; amended with the maintainer's agreement).
+An inverse path is followed from a triple's object, so a predicate under
+`sh:inversePath` keeps the triples whose object is reached and marks their
+subject reached (review). The fixpoint runs over both directions at once.
+
+The cost comes back where a predicate is read in every triple: a SPARQL query
+that names `rdf:first` or `rdf:rest`, or a target such as
+`sh:targetSubjectsOf rdf:first`, keeps every list cell, including those whose
+owner's predicate is dropped. That is necessary, since such a query reads
+them. `semforge compact` then warns how many kept blank nodes no IRI and no
+typed blank node points at; none of the packages in this repository triggers
+it.
 
 Alternatives:
 
@@ -142,7 +168,7 @@ same digest. `kms.yaml` gains:
 compactedFrom:
   digest: sha256:…        # the source package's digest
   semforge: 0.x.y         # the SDK version that compacted it
-  knowledge: {before: 217700, after: 36815}
+  knowledge: {before: 217700, after: 29219}
 ```
 
 The digest changes (the knowledge and the descriptor are members), so a
@@ -190,19 +216,19 @@ builds both, and requires:
 `opcua-kms-packages` on the generated OPC UA packages. The SemForge unit
 tests check SemForge's results on both forms.
 
-Measured while preparing this change, with a prototype of the rule:
+Measured while preparing this change (`opcua-pumps` with the rule as amended in D2):
 
 | Package | Knowledge triples | Kept | Factor |
 |---|---|---|---|
 | `kms/example` | 495 | 237 | 2.1 |
 | e2e KMS | 227 | 142 | 1.6 |
-| generated `opcua-pumps` (with `uarules-core`) | 217,700 | 36,815 | 5.9 |
+| generated `opcua-pumps` (with `uarules-core`) | 217,700 | 29,219 | 7.5 |
 
 `kms/example`: compiled statements byte-identical; its 11 models (main
 model and 10 examples) give the same SQLite verdicts and the same `semforge
 test` and `semforge validate` results. `opcua-pumps`: the same `semforge
 validate` result, in 18 s and 0.49 GB instead of 43 s and 1.06 GB. Of the
-kept pumps triples, 20,773 are `rdf:type`. The e2e KMS has three
+kept pumps triples, 20,773 (71 %) are `rdf:type`. The e2e KMS has three
 variable-predicate patterns, all NGSI-LD attribute patterns (D3).
 
 ### D9. Measuring the effect
@@ -222,7 +248,7 @@ comment, and stated in the Pull Request.
   NGSI-LD attributes to a knowledge node would break it. Live data reaches
   the platform through the broker, whose attributes are nodes of their own.
 - **Deploy-time gain unknown until measured.** The `rdf` table of the pumps
-  package shrinks about sixfold; what that saves in deploy time and state is
+  package shrinks about sevenfold; what that saves in deploy time and state is
   measured on a cluster (D9). More than half of what stays is `rdf:type`;
   the numbers decide whether a finer rule (Out of Scope) is worth it.
 
