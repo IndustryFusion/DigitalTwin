@@ -170,3 +170,21 @@ def test_a_syntax_error_stops_the_merge(tmp_path):
     path.write_text('@prefix ex: <http://e/> . ex:s ex:p "open .\n')
     with pytest.raises(SyntaxError):
         merge_rdf.merge([str(path)])
+
+
+@pytest.mark.parametrize('lexical', ['12345.678901234567', '0.1234567890123456', '-9.876543210987654e-300',
+                                     '1.7976931348623157e308', '3.141592653589793'])
+def test_a_double_with_many_digits_reads_back_as_the_same_value(tmp_path, lexical):
+    """rdflib wrote six significant digits (%e); the merged knowledge keeps the value (#1341)."""
+    path = tmp_path / 'k.ttl'
+    path.write_text('@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n'
+                    f'<urn:s> <urn:p> "{lexical}"^^xsd:double .\n')
+    merged = rdflib.Graph().parse(data=merge_rdf.merge([str(path)]), format='turtle')
+    assert next(merged.objects()).toPython() == float(lexical)
+
+
+def test_a_double_rdflib_wrote_exactly_keeps_its_form(paths):
+    """Only a double rdflib's form rounds changes: the others stay as they were written before."""
+    objects = {str(quad.object) for quad in pyoxigraph.parse(input=merge_rdf.merge(paths), format=TURTLE)}
+    xsd = 'http://www.w3.org/2001/XMLSchema#'
+    assert f'"8e+01"^^<{xsd}double>' in objects and f'"1.5e+03"^^<{xsd}double>' in objects

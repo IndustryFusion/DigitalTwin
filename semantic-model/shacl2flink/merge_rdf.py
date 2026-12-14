@@ -26,7 +26,8 @@ and every step of the build -- gets is what rdfpipe gave it:
 - blank nodes are numbered per file in the order they first appear (`_:m2b17`), so a `_:b0` in two
   files stays two nodes, and the same input gives the same bytes;
 - a typed literal is written in the form rdflib wrote it: rdflib normalises the lexical form of the
-  types it knows ("042"^^xsd:integer became 42, a dateTime in Z got +00:00), Oxigraph keeps it;
+  types it knows ("042"^^xsd:integer became 42, a dateTime in Z got +00:00), Oxigraph keeps it; but a
+  double rdflib rounded to six significant digits keeps all the digits of its value (#1341);
 - a triple in several files is written once;
 - the prefixes are the ones the files declare: the first file to declare a name gives it its
   namespace, and a namespace keeps the first name it got. (rdfpipe kept the last one and made up names
@@ -36,6 +37,8 @@ What remains different is what RDF 1.1 says is the same: "x" and "x"^^xsd:string
 Oxigraph writes as "x", and a language tag is written in lower case.
 """
 
+import decimal
+import math
 import pathlib
 import sys
 
@@ -45,6 +48,25 @@ import rdflib
 TURTLE = pyoxigraph.RdfFormat.TURTLE
 KEPT_AS_WRITTEN = {'http://www.w3.org/2001/XMLSchema#string',
                    'http://www.w3.org/1999/02/22-rdf-syntax-ns#langString'}
+
+
+XSD_DOUBLE = 'http://www.w3.org/2001/XMLSchema#double'
+
+
+def lossless_double(lexical, token):
+    """rdflib's form of a double (`%e`, six significant digits, trailing zeros dropped), unless it reads back
+    as another number: then the shortest digits that read back as the same one, in that form (#1341)."""
+    try:
+        value = float(lexical)
+        if not math.isfinite(value) or float(token) == value:
+            return token
+    except ValueError:
+        return token
+    digits = len(decimal.Decimal(repr(value)).normalize().as_tuple().digits)
+    mantissa, exponent = f'{value:.{digits - 1}e}'.split('e')
+    if '.' in mantissa:
+        mantissa = mantissa.rstrip('0').rstrip('.')
+    return f'{mantissa}e{exponent}'
 
 
 class LiteralForms:
@@ -62,6 +84,8 @@ class LiteralForms:
         if form is None:
             # What rdfpipe wrote for it, read back by a Turtle parser.
             token = rdflib.Literal(literal.value, datatype=rdflib.URIRef(datatype))._literal_n3(use_plain=True)
+            if datatype == XSD_DOUBLE:
+                token = lossless_double(literal.value, token)
             form = next(iter(pyoxigraph.parse(input=f'<s:s> <p:p> {token} .', format=TURTLE))).object
             if form == literal:
                 form = literal
