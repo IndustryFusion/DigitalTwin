@@ -1,0 +1,587 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The platform's identity for XANA's user management (openspec
+# gh-1414-keycloak-xana-user-management, contracts/platform-identity) on a platform
+# whose realm exists already: the realm import applies only when the realm is
+# created, so every upgrade reads the live realm through the admin API and adds
+# what is missing. Nothing that exists is changed or removed, except the realm's
+# and xana-operator's security settings, which are set, and the roles of the
+# service accounts of xana and xana-user-admin, which are set exactly; a second
+# run changes nothing. An existing user's password is never set.
+#
+# Credentials: the container kcadm holds the Keycloak credentials and no
+# Kubernetes token; it logs in with KC_CLI_PASSWORD on the login command only,
+# sends every client secret and password to Keycloak on stdin, never as an
+# argument, and keeps kcadm.sh's session in a memory emptyDir. The container
+# tenant-admin-secret holds the only Kubernetes token, which may get and patch
+# the Secret credential-iff-tenant-admin and nothing else, and no Keycloak
+# credential: it empties that Secret's password once tenant-admin has set an own
+# one, as the kcadm container tells it through the file /handoff/tenant-admin.
+{{- $defaultUsers := include "keycloak.defaultUsers" . | fromJsonArray }}
+{{- $operatorScope := include "keycloak.xanaOperatorScope" . | fromJson }}
+{{- $tenantAdmin := .Values.keycloak.tenantAdmin.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-xana-identity
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": post-upgrade
+    "helm.sh/hook-weight": "10"
+    # kept after a successful run, so that its log (which user it added, which
+    # existed, which role it removed) can be read until the next upgrade replaces it
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: kcadm
+    spec:
+      restartPolicy: OnFailure
+      # no Kubernetes token for the container with the Keycloak credentials
+      automountServiceAccountToken: false
+      {{- if $tenantAdmin }}
+      serviceAccountName: keycloak-xana-identity
+      {{- end }}
+      volumes:
+      # kcadm.sh's session (the master admin's tokens), in memory and only in its container
+      - name: kcadm-session
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+      {{- if $tenantAdmin }}
+      # one word from the kcadm container to the tenant-admin-secret container
+      - name: handoff
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+      - name: kube-api-access
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 600
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - key: ca.crt
+                path: ca.crt
+      {{- end }}
+      containers:
+      - name: kcadm
+        image: '{{ .Values.mainRegistry }}/{{ .Values.mainRepo }}/keycloak:{{ .Values.mainVersion }}'
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          set -e
+          KEYCLOAK_URL="http://{{ .Values.keycloak.internalAuthService.name }}:{{ .Values.keycloak.internalAuthService.port }}{{ .Values.keycloak.internalAuthService.path }}"
+          REALM="{{ .Values.keycloak.xana.realm }}"
+          SCORPIO="{{ .Values.keycloak.scorpio.client }}"
+          FUSEKI="{{ .Values.keycloak.fuseki.client }}"
+          REALM_USER="{{ .Values.keycloak.realmTestUser.username }}"
+          MQTT_BROKER="{{ .Values.keycloak.oisp.mqttBroker.client }}"
+          KCADM=/opt/keycloak/bin/kcadm.sh
+          KCADM_CONFIG=/kcadm/kcadm.config
+          export KC_OPTS="-Xms32m -Xmx128m"
+          {{- if $tenantAdmin }}
+          HANDOFF=/handoff/tenant-admin
+          TENANT_ADMIN_STATE=""
+          # the tenant-admin-secret container acts only on a word written after a complete run
+          on_exit() {
+            rc=$?
+            if [ "${rc}" -ne 0 ]; then echo failed > "${HANDOFF}"; fi
+          }
+          trap on_exit EXIT
+          {{- end }}
+          kc() { "${KCADM}" "$@" --config "${KCADM_CONFIG}"; }
+          json_string() {  # json_string <text>: the text escaped for a JSON string; printf is a builtin, no argument of a process
+            printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+          }
+          # the admin password only in the environment of the login command, never as an
+          # argument; not exported, or every later kcadm.sh call would log in again
+          until KC_CLI_PASSWORD="${ADMIN_PASSWORD}" "${KCADM}" config credentials --config "${KCADM_CONFIG}" \
+              --server "${KEYCLOAK_URL}" --realm master --user "${ADMIN_USER}" > /dev/null 2>&1; do
+            echo "Waiting for Keycloak at ${KEYCLOAK_URL} ..."
+            sleep 10
+          done
+          kc get "realms/${REALM}" --fields realm > /dev/null
+
+          # The realm's security settings (helm/keycloak-realm-security) are set rather
+          # than added: they take the configured values on every run, also over a value
+          # set by hand. kcadm update merges them into the live representation, so the
+          # realm's other settings and its event listeners stay as they are, and a second
+          # run changes nothing.
+          {{- $security := .Values.keycloak.realmSecurity }}
+          kc update "realms/${REALM}" \
+            -s ssoSessionIdleTimeout={{ $security.sessions.ssoSessionIdleTimeout | int64 }} \
+            -s ssoSessionMaxLifespan={{ $security.sessions.ssoSessionMaxLifespan | int64 }} \
+            -s rememberMe=false \
+            -s bruteForceProtected={{ $security.bruteForce.enabled }} \
+            -s permanentLockout={{ $security.bruteForce.permanentLockout }} \
+            -s maxTemporaryLockouts={{ $security.bruteForce.maxTemporaryLockouts | int64 }} \
+            -s failureFactor={{ $security.bruteForce.failureFactor | int64 }} \
+            -s waitIncrementSeconds={{ $security.bruteForce.waitIncrementSeconds | int64 }} \
+            -s maxFailureWaitSeconds={{ $security.bruteForce.maxFailureWaitSeconds | int64 }} \
+            -s maxDeltaTimeSeconds={{ $security.bruteForce.maxDeltaTimeSeconds | int64 }} \
+            -s quickLoginCheckMilliSeconds={{ $security.bruteForce.quickLoginCheckMilliSeconds | int64 }} \
+            -s minimumQuickLoginWaitSeconds={{ $security.bruteForce.minimumQuickLoginWaitSeconds | int64 }} \
+            -s attributes.adminEventsExpiration={{ $security.events.adminEventsExpiration | int64 }}
+          echo "realm ${REALM}: sessions, brute-force protection and the admin events' expiration set to the configured values"
+          kc update events/config -r "${REALM}" \
+            -s eventsEnabled={{ $security.events.enabled }} \
+            -s eventsExpiration={{ $security.events.expirationSeconds | int64 }} \
+            -s 'enabledEventTypes={{ $security.events.types | toJson }}' \
+            -s adminEventsEnabled={{ $security.events.adminEnabled }} \
+            -s adminEventsDetailsEnabled={{ $security.events.adminEventsDetailsEnabled }}
+          echo "realm ${REALM}: events set to the configured values"
+
+          realm_role() {  # realm_role <name> <description>
+            if kc get "roles/$1" -r "${REALM}" > /dev/null 2>&1; then
+              echo "realm role $1: present"
+            else
+              kc create roles -r "${REALM}" -s "name=$1" -s "description=$2"
+              echo "realm role $1: added"
+            fi
+          }
+          client_id() {  # client_id <clientId>: the client's id, empty when it does not exist
+            kc get clients -r "${REALM}" -q "clientId=$1" --fields id --format csv --noquotes
+          }
+          client_role() {  # client_role <clientId> <role> [description]
+            id=$(client_id "$1")
+            if [ -z "${id}" ]; then
+              echo "client $1: missing, its role $2 skipped"
+            elif kc get "clients/${id}/roles/$2" -r "${REALM}" > /dev/null 2>&1; then
+              echo "role $2 on $1: present"
+            elif [ -n "${3:-}" ]; then
+              kc create "clients/${id}/roles" -r "${REALM}" -s "name=$2" -s "description=$3"
+              echo "role $2 on $1: added"
+            else
+              kc create "clients/${id}/roles" -r "${REALM}" -s "name=$2"
+              echo "role $2 on $1: added"
+            fi
+          }
+          service_client() {  # service_client <clientId> <secret> <default scopes as JSON>: 1 without a service account
+            id=$(client_id "$1")
+            if [ -n "${id}" ]; then
+              echo "client $1: present, its settings and secret left as they are"
+            else
+              # the secret on stdin, not as an argument
+              kc create clients -r "${REALM}" -f - > /dev/null <<EOF_CLIENT
+          {"clientId": "$(json_string "$1")", "secret": "$(json_string "$2")", "publicClient": false,
+           "serviceAccountsEnabled": true, "standardFlowEnabled": false, "implicitFlowEnabled": false,
+           "directAccessGrantsEnabled": false, "defaultClientScopes": $3}
+          EOF_CLIENT
+              echo "client $1: added"
+              id=$(client_id "$1")
+            fi
+            if ! kc get "clients/${id}/service-account-user" -r "${REALM}" > /dev/null 2>&1; then
+              echo "client $1: has no service account, its roles skipped"
+              return 1
+            fi
+          }
+          DEFAULT_ROLE=$(kc get "realms/${REALM}" --fields 'defaultRole(name)' --format csv --noquotes)
+          # exact_roles <clientId> <client of its roles> <role>...: the service account of
+          # <clientId> holds exactly these roles of that client and the realm's default role.
+          # A role given to it by anyone else is removed and named in the log; a disabled
+          # service-account user is left disabled, an administrator may have cut it off.
+          exact_roles() {
+            sa_client=$1
+            role_client=$2
+            shift 2
+            sa=$(kc get "clients/$(client_id "${sa_client}")/service-account-user" -r "${REALM}" --fields id,enabled --format csv --noquotes)
+            uid=${sa%%,*}
+            if [ "${sa#*,}" != true ]; then
+              echo "WARNING client ${sa_client}: its service-account user service-account-${sa_client} is disabled, left disabled"
+            fi
+            add=""
+            for r in "$@"; do add="${add} --rolename ${r}"; done
+            # shellcheck disable=SC2086 # one --rolename per role
+            kc add-roles -r "${REALM}" --uid "${uid}" --cclientid "${role_client}" ${add}
+            # read into a variable first, so that a failed read stops the run instead of removing nothing
+            held=$(kc get "users/${uid}/role-mappings/realm" -r "${REALM}" --fields name --format csv --noquotes)
+            printf '%s\n' "${held}" | while IFS= read -r r; do
+                if [ -n "${r}" ] && [ "${r}" != "${DEFAULT_ROLE}" ]; then
+                  kc remove-roles -r "${REALM}" --uid "${uid}" --rolename "${r}"
+                  echo "client ${sa_client}: service account lost realm/${r}, which it must not hold"
+                fi
+              done
+            # the clients whose roles it holds: "client" appears only in clientMappings
+            held=$(kc get "users/${uid}/role-mappings" -r "${REALM}")
+            printf '%s\n' "${held}" | sed -n 's/^ *"client" : "\(.*\)",\{0,1\}$/\1/p' | while IFS= read -r c; do
+                roles=$(kc get "users/${uid}/role-mappings/clients/$(client_id "${c}")" -r "${REALM}" --fields name --format csv --noquotes)
+                printf '%s\n' "${roles}" | while IFS= read -r r; do
+                    keep=false
+                    if [ "${c}" = "${role_client}" ]; then
+                      for wanted in "$@"; do [ "${r}" != "${wanted}" ] || keep=true; done
+                    fi
+                    if [ -n "${r}" ] && [ "${keep}" = false ]; then
+                      kc remove-roles -r "${REALM}" --uid "${uid}" --cclientid "${c}" --rolename "${r}"
+                      echo "client ${sa_client}: service account lost ${c}/${r}, which it must not hold"
+                    fi
+                  done
+              done
+            echo "client ${sa_client}: service account holds exactly $* on ${role_client} and ${DEFAULT_ROLE}"
+          }
+
+          realm_role kms-admin "May deploy and undeploy KMS packages (XANA: KMS deployer)"
+          realm_role Tenant-Admin "Manages the realm's users in XANA; gives no data rights by itself"
+          for c in "${SCORPIO}" "${FUSEKI}"; do
+            client_role "${c}" Factory-Admin
+            client_role "${c}" Factory-Reader
+          done
+          client_role "${SCORPIO}" Subscriber "May create, update and delete the broker's subscriptions; changes no entity"
+
+          # realm_user is no longer given Tenant-Admin (tenant-admin is the first
+          # superuser); a realm_user that holds it keeps it
+          echo "${REALM_USER}: roles left as they are"
+
+          user_id() {  # user_id <username>: the user's id, empty when it does not exist
+            kc get users -r "${REALM}" -q "username=$1" -q exact=true --fields id --format csv --noquotes
+          }
+          # default_user <username> <first name> <last name> <password> <temporary>: 1 when the
+          # user is missing afterwards
+          default_user() {
+            if [ -n "$(user_id "$1")" ]; then
+              # the admin API cannot check a password, and a test sign-in would count as a
+              # failed one: the Secret's password applies only if the chart created the user
+              # with it and nobody changed it since (helm/README.md, Default users)
+              echo "user $1: exists, password not changed; the password in Secret credential-iff-$1 may not apply to it"
+            elif [ -z "$4" ] && [ "$5" = true ]; then
+              echo "user $1: missing, not added: Secret credential-iff-$1 holds no password (its one-time password was used); delete the Secret and upgrade for a new one"
+              return 1
+            elif [ -z "$4" ]; then
+              echo "user $1: missing, not added: Secret credential-iff-$1 holds no password"
+              return 1
+            else
+              if [ "$5" = true ]; then
+                actions='["UPDATE_PASSWORD"]'
+                note=' (one-time: Keycloak asks for a new one at the first sign-in)'
+              else
+                actions='[]'
+                note=''
+              fi
+              # created with its password in one call, so a retry never finds it without one;
+              # the password on stdin, not as an argument
+              kc create users -r "${REALM}" -f - > /dev/null <<EOF_USER
+          {"username": "$1", "enabled": true, "firstName": "$2", "lastName": "$3", "email": "$1@example.com",
+           "emailVerified": true, "requiredActions": ${actions},
+           "credentials": [{"type": "password", "value": "$(json_string "$4")", "temporary": $5}]}
+          EOF_USER
+              echo "user $1: added with the password of Secret credential-iff-$1${note}"
+            fi
+          }
+          {{- range $u := $defaultUsers }}
+          if default_user {{ $u.username }} {{ $u.firstName }} {{ $u.lastName }} "${PASSWORD_{{ $u.username | upper | replace "-" "_" }}}" {{ $u.temporary }}; then
+          {{- range $r := $u.realmRoles }}
+            kc add-roles -r "${REALM}" --uusername {{ $u.username }} --rolename {{ $r }}
+          {{- end }}
+          {{- range $c, $roles := $u.clientRoles }}
+          {{- range $r := $roles }}
+            kc add-roles -r "${REALM}" --uusername {{ $u.username }} --cclientid {{ $c }} --rolename {{ $r }}
+          {{- end }}
+          {{- end }}
+            echo "user {{ $u.username }}: holds its roles"
+          fi
+          {{- end }}
+          {{- if $tenantAdmin }}
+
+          # tenant-admin's one-time password does not expire: warn while it is unused, and
+          # once tenant-admin has set an own one, have the Secret's copy removed
+          id=$(user_id tenant-admin)
+          if [ -z "${id}" ]; then
+            TENANT_ADMIN_STATE=absent
+          else
+            # read into a variable first: a failed read stops the run instead of reading as "used"
+            user=$(kc get "users/${id}" -r "${REALM}" --fields requiredActions,createdTimestamp)
+            if printf '%s\n' "${user}" | grep -q '"UPDATE_PASSWORD"'; then
+              created=$(printf '%s\n' "${user}" | sed -n 's/^ *"createdTimestamp" : \([0-9]*\).*/\1/p')
+              # a user of the realm import has no creation time
+              if [ -n "${created}" ]; then
+                created=$(date -u -d "@$(( created / 1000 ))" '+%Y-%m-%d %H:%M UTC' 2>/dev/null || echo unknown)
+              else
+                created=unknown
+              fi
+              echo "WARNING user tenant-admin: one-time password not used yet (user created ${created}); whoever can read Secret credential-iff-tenant-admin can claim the superuser: sign in now, or issue a new one-time password as helm/README.md says"
+              TENANT_ADMIN_STATE=pending
+            elif [ -n "${PASSWORD_TENANT_ADMIN}" ]; then
+              TENANT_ADMIN_STATE=used
+            else
+              TENANT_ADMIN_STATE=empty
+            fi
+          fi
+          {{- end }}
+
+          if service_client "${XANA_ID}" "${XANA_SECRET}" '["roles","type"]'; then
+            # also for a xana that exists with Factory-Reader only: it needs Subscriber to subscribe
+            exact_roles "${XANA_ID}" "${SCORPIO}" Factory-Reader Subscriber
+          fi
+          # the MQTT bridge accepts only tokens for ${MQTT_BROKER}; added to a xana that exists without it
+          id=$(client_id "${XANA_ID}")
+          if [ -z "${id}" ]; then
+            echo "client ${XANA_ID}: missing, its mapper mqtt-broker-audience skipped"
+          else
+            mappers=$(kc get "clients/${id}/protocol-mappers/models" -r "${REALM}" --fields name --format csv --noquotes)
+            if printf '%s\n' "${mappers}" | grep -qx mqtt-broker-audience; then
+              echo "client ${XANA_ID}: mapper mqtt-broker-audience present"
+            else
+              kc create "clients/${id}/protocol-mappers/models" -r "${REALM}" -f - > /dev/null <<EOF_MAPPER
+          {"name": "mqtt-broker-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+           "config": {"included.client.audience": "${MQTT_BROKER}", "access.token.claim": "true", "id.token.claim": "false"}}
+          EOF_MAPPER
+              echo "client ${XANA_ID}: mapper mqtt-broker-audience added, its tokens are for ${MQTT_BROKER}"
+            fi
+          fi
+          # manage-users only: view-clients would read every client's secret
+          if service_client "${USER_ADMIN_ID}" "${USER_ADMIN_SECRET}" '["roles"]'; then
+            exact_roles "${USER_ADMIN_ID}" realm-management manage-users
+          fi
+
+          # XANA's operator sign-in: created if missing; its security settings are set
+          # on every run, also over a change by hand, but never its secret
+          id=$(client_id "${OPERATOR_ID}")
+          if [ -n "${id}" ]; then
+            echo "client ${OPERATOR_ID}: present, its secret left as it is"
+          else
+            # the secret on stdin, not as an argument
+            kc create clients -r "${REALM}" -f - > /dev/null <<EOF_CLIENT
+          {"clientId": "$(json_string "${OPERATOR_ID}")", "secret": "$(json_string "${OPERATOR_SECRET}")", "publicClient": false,
+           "standardFlowEnabled": true, "directAccessGrantsEnabled": false, "serviceAccountsEnabled": false,
+           "defaultClientScopes": {{ include "keycloak.xanaOperatorDefaultScopes" . }}, "optionalClientScopes": []}
+          EOF_CLIENT
+            echo "client ${OPERATOR_ID}: added"
+            id=$(client_id "${OPERATOR_ID}")
+          fi
+          # Field by field with -s: Keycloak 25's kcadm sends an empty body when update merges a file read from stdin.
+          {{- $op := .Values.keycloak.xanaOperator }}
+          {{- $settings := include "keycloak.xanaOperatorSettings" . | fromJson }}
+          kc update "clients/${id}" -r "${REALM}" -s publicClient=false -s standardFlowEnabled=true \
+            -s implicitFlowEnabled=false -s directAccessGrantsEnabled=false -s serviceAccountsEnabled=false \
+            -s fullScopeAllowed=false -s frontchannelLogout=false \
+            -s {{ printf "redirectUris=%s" (toJson $settings.redirectUris) | squote }} \
+            -s 'webOrigins=[]' \
+            -s 'attributes."pkce.code.challenge.method"=S256' \
+            -s {{ printf "attributes.\"post.logout.redirect.uris\"=%s" (join "##" $op.postLogoutRedirectUris) | squote }} \
+            -s 'attributes."oauth2.device.authorization.grant.enabled"=false' \
+            -s 'attributes."oidc.ciba.grant.enabled"=false' \
+            -s {{ printf "attributes.login_theme=%s" $op.loginTheme | squote }}
+          echo "client ${OPERATOR_ID}: flows, PKCE S256, redirect URIs, no web origins, role scope and login theme set to the configured values"
+          # no offline tokens: offline_access is neither a default nor an optional scope
+          offline=$(kc get client-scopes -r "${REALM}" --fields id,name --format csv --noquotes | grep ',offline_access$' | cut -d, -f1)
+          if [ -n "${offline}" ]; then
+            if kc get "clients/${id}/default-client-scopes" -r "${REALM}" --fields id --format csv --noquotes | grep -qx "${offline}"; then
+              kc delete "clients/${id}/default-client-scopes/${offline}" -r "${REALM}"
+              echo "client ${OPERATOR_ID}: default scope offline_access removed"
+            fi
+            if kc get "clients/${id}/optional-client-scopes" -r "${REALM}" --fields id --format csv --noquotes | grep -qx "${offline}"; then
+              kc delete "clients/${id}/optional-client-scopes/${offline}" -r "${REALM}"
+              echo "client ${OPERATOR_ID}: optional scope offline_access removed"
+            fi
+          fi
+          operator_scope() {  # operator_scope <realm|clientId> <role>: lets the client's tokens carry the role
+            if [ "$1" = realm ]; then
+              path="clients/${id}/scope-mappings/realm"
+              role=$(kc get "roles/$2" -r "${REALM}")
+            else
+              scoped=$(client_id "$1")
+              path="clients/${id}/scope-mappings/clients/${scoped}"
+              role=$(kc get "clients/${scoped}/roles/$2" -r "${REALM}")
+            fi
+            if kc get "${path}" -r "${REALM}" --fields name --format csv --noquotes | grep -qx "$2"; then
+              echo "client ${OPERATOR_ID}: scope $1 $2 present"
+            else
+              printf '[%s]' "${role}" | kc create "${path}" -r "${REALM}" -f - > /dev/null
+              echo "client ${OPERATOR_ID}: scope $1 $2 added"
+            fi
+          }
+          {{- range $c, $roles := $operatorScope }}
+          {{- range $r := $roles }}
+          operator_scope {{ $c }} {{ $r }}
+          {{- end }}
+          {{- end }}
+          add_mapper() {  # add_mapper <client uuid> <clientId> <name>, the mapper's JSON on stdin: only if missing
+            if kc get "clients/$1/protocol-mappers/models" -r "${REALM}" --fields name --format csv --noquotes | grep -qx "$3"; then
+              echo "client $2: mapper $3 present"
+            else
+              kc create "clients/$1/protocol-mappers/models" -r "${REALM}" -f - > /dev/null
+              echo "client $2: mapper $3 added"
+            fi
+          }
+          add_mapper "${id}" "${OPERATOR_ID}" mqtt-broker-audience <<EOF_MAPPER
+          {"name": "mqtt-broker-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
+           "config": {"included.client.audience": "${MQTT_BROKER}", "access.token.claim": "true", "id.token.claim": "false"}}
+          EOF_MAPPER
+          add_mapper "${id}" "${OPERATOR_ID}" sub <<'EOF_MAPPER'
+          {"name": "sub", "protocol": "openid-connect", "protocolMapper": "oidc-sub-mapper",
+           "config": {"access.token.claim": "true", "introspection.token.claim": "true"}}
+          EOF_MAPPER
+          {{- range $name := list "ifric_company_id" "ifric_factory_id" }}
+          {{- $value := ternary $.Values.keycloak.ifric.companyId $.Values.keycloak.ifric.factoryId (eq $name "ifric_company_id") }}
+          {{- if $value }}
+          add_mapper "${id}" "${OPERATOR_ID}" {{ $name }} <<'EOF_MAPPER'
+          {"name": "{{ $name }}", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
+           "config": {"claim.value": {{ $value | toJson }}, "userinfo.token.claim": "true", "id.token.claim": "true",
+                      "access.token.claim": "true", "claim.name": "{{ $name }}", "jsonType.label": "String",
+                      "access.tokenResponse.claim": "false"}}
+          EOF_MAPPER
+          {{- end }}
+          {{- end }}
+          rm -f "${KCADM_CONFIG}"
+          {{- if $tenantAdmin }}
+          # the run is complete: tell the tenant-admin-secret container what to do
+          echo "${TENANT_ADMIN_STATE}" > "${HANDOFF}"
+          {{- end }}
+        env:
+        - name: ADMIN_USER
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-initial-admin
+              key: username
+        - name: ADMIN_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-initial-admin
+              key: password
+        - name: XANA_ID
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana
+              key: CLIENT_ID
+        - name: XANA_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana
+              key: CLIENT_SECRET
+        - name: USER_ADMIN_ID
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana-user-admin
+              key: CLIENT_ID
+        - name: USER_ADMIN_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana-user-admin
+              key: CLIENT_SECRET
+        - name: OPERATOR_ID
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana-operator
+              key: CLIENT_ID
+        - name: OPERATOR_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: keycloak-client-secret-xana-operator
+              key: CLIENT_SECRET
+        {{- range $u := $defaultUsers }}
+        - name: PASSWORD_{{ $u.username | upper | replace "-" "_" }}
+          valueFrom:
+            secretKeyRef:
+              name: credential-iff-{{ $u.username }}
+              key: password
+        {{- end }}
+        volumeMounts:
+        - name: kcadm-session
+          mountPath: /kcadm
+        {{- if $tenantAdmin }}
+        - name: handoff
+          mountPath: /handoff
+        {{- end }}
+      {{- if $tenantAdmin }}
+      # The only container with a Kubernetes token (get and patch on one Secret) and
+      # without a Keycloak credential. It waits for the kcadm container's word and
+      # empties the password of credential-iff-tenant-admin only on "used".
+      - name: tenant-admin-secret
+        image: {{ .Values.externalRegistry }}/curlimages/curl:8.11.1
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          set -e
+          SECRET_NAME=credential-iff-tenant-admin
+          URL="https://kubernetes.default.svc/api/v1/namespaces/{{ .Release.Namespace }}/secrets/${SECRET_NAME}"
+          TOKEN_DIR=/var/run/secrets/keycloak-xana-identity
+          HANDOFF=/handoff/tenant-admin
+          state=""
+          while [ -z "${state}" ] || [ "${state}" = failed ]; do
+            sleep 5
+            [ ! -s "${HANDOFF}" ] || state=$(cat "${HANDOFF}")
+            if [ "${state}" = failed ]; then
+              echo "Secret ${SECRET_NAME}: the kcadm container stopped, waiting for its next run ..."
+              rm -f "${HANDOFF}" 2>/dev/null || true
+              state=""
+            fi
+          done
+          api() {  # api <curl arguments>: the Kubernetes API, with the token as a header file, not an argument
+            printf 'Authorization: Bearer %s\n' "$(cat "${TOKEN_DIR}/token")" > /tmp/auth-header
+            curl -sf --cacert "${TOKEN_DIR}/ca.crt" -H @/tmp/auth-header "$@" "${URL}"
+            rm -f /tmp/auth-header
+          }
+          case "${state}" in
+            used)
+              if api | grep -Eq '"password": ?""'; then
+                echo "Secret ${SECRET_NAME}: holds no password, left as it is"
+              else
+                api -X PATCH -H 'Content-Type: application/merge-patch+json' -o /dev/null \
+                  -d '{"data": {"password": "", "status": "{{ "used: tenant-admin set an own password; this Secret holds no password" | b64enc }}"}}'
+                echo "Secret ${SECRET_NAME}: one-time password removed, it was used"
+              fi ;;
+            pending) echo "Secret ${SECRET_NAME}: left as it is, its one-time password is not used yet" ;;
+            empty) echo "Secret ${SECRET_NAME}: holds no password, left as it is" ;;
+            absent) echo "Secret ${SECRET_NAME}: left as it is, there is no user tenant-admin" ;;
+            *) echo "Secret ${SECRET_NAME}: unknown word '${state}' from the kcadm container, left as it is"; exit 1 ;;
+          esac
+        volumeMounts:
+        - name: handoff
+          mountPath: /handoff
+        - name: kube-api-access
+          mountPath: /var/run/secrets/keycloak-xana-identity
+          readOnly: true
+      {{- end }}
+{{- if $tenantAdmin }}
+---
+# The tenant-admin-secret container's Kubernetes rights: get and patch the Secret
+# credential-iff-tenant-admin, nothing else. Its pod mounts no token by default.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak-xana-identity
+  namespace: {{ .Release.Namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keycloak-xana-identity
+  namespace: {{ .Release.Namespace }}
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["credential-iff-tenant-admin"]
+  verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keycloak-xana-identity
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keycloak-xana-identity
+subjects:
+- kind: ServiceAccount
+  name: keycloak-xana-identity
+  namespace: {{ .Release.Namespace }}
+{{- end }}
