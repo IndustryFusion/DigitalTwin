@@ -369,10 +369,50 @@ and the client SHALL exist all the same.
 - **WHEN** an authorization request for the client names a redirect URI that is not configured
 - **THEN** Keycloak refuses it and redirects nowhere
 
+Rendering the platform SHALL fail, naming the value, when a redirect or post-logout
+redirect URI is not absolute, contains `*` or a fragment, or uses another scheme than
+`https` while `keycloak.xanaOperator.allowHttpRedirectUris` is not `true` (it is `true`
+only in the local environment), or when a post-logout redirect URI is `+`. The client's
+`webOrigins` SHALL be empty, in the realm import and after every upgrade.
+
 #### Scenario: The local environment's URIs
 
 - **WHEN** the platform is rendered for the local environment
 - **THEN** the client's redirect URIs are `http://xana.local/api/auth/callback` and its post-logout redirect URIs `http://xana.local/`
+
+#### Scenario: A wildcard URI fails the rendering
+
+- **WHEN** the platform is rendered with a redirect URI `https://xana.example.com/*` or a post-logout redirect URI `+`
+- **THEN** the rendering fails with a message that names the value
+
+#### Scenario: A plain http URI fails outside the local environment
+
+- **WHEN** the platform is rendered for an environment without `keycloak.xanaOperator.allowHttpRedirectUris` and with the redirect URI `http://xana.example.com/api/auth/callback`
+- **THEN** the rendering fails with a message that names the value
+
+#### Scenario: No web origin
+
+- **WHEN** the operator client exists with a web origin set by hand, and the chart is upgraded
+- **THEN** afterwards its `webOrigins` is empty
+
+### Requirement: XANA signs operators in safely
+
+XANA's backend, which signs operators in through the operator client, SHALL send with
+each authorization request a fresh, unguessable `state` bound to the browser's session,
+a fresh `nonce` and a fresh PKCE code verifier's `S256` challenge. It SHALL refuse a
+callback whose `state` is missing or does not match, before exchanging the code, and an
+ID token whose `nonce` does not match; and it SHALL exchange the code only from its
+backend, with the client's secret and the verifier. Keycloak enforces only the PKCE part.
+
+#### Scenario: XANA refuses a callback with a foreign state
+
+- **WHEN** XANA's callback receives a code with a `state` it did not issue for that browser session
+- **THEN** XANA does not exchange the code and signs nobody in
+
+#### Scenario: XANA refuses an ID token with another nonce
+
+- **WHEN** the ID token of an exchange carries a `nonce` other than the one XANA sent
+- **THEN** XANA signs nobody in
 
 ### Requirement: The operator client's credentials are in a Secret
 
@@ -448,7 +488,7 @@ the secret of an existing operator client.
 #### Scenario: Upgrading resets a weakened operator client
 
 - **WHEN** the operator client exists with the password grant on, PKCE off, a wildcard redirect URI and `offline_access` among its default scopes, and the chart is upgraded
-- **THEN** afterwards the password grant is off, PKCE `S256` is required, the redirect URIs are the configured ones, `offline_access` is neither a default nor an optional scope, and the client's secret is unchanged
+- **THEN** afterwards the password grant is off, PKCE `S256` is required, the redirect URIs are the configured ones, `webOrigins` is empty, `offline_access` is neither a default nor an optional scope, and the client's secret is unchanged
 
 ### Requirement: The operator client's sign-in pages look like XANA
 

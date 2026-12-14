@@ -52,7 +52,10 @@ hand or is missing.
   (`S256`) at Keycloak's login page, instead of a password grant on `scorpio`: no
   password grant, no implicit flow, no service account; only the configured redirect
   URIs (`keycloak.xanaOperator.redirectUris`, `postLogoutRedirectUris`; set for
-  `xana.local` in the local environment, empty elsewhere). Its tokens carry the claims
+  `xana.local` in the local environment, empty elsewhere); the rendering fails on a
+  wildcard, a fragment, a relative URI, a post-logout `+`, or plain `http` outside the
+  local environment; no web origins. XANA must send and check `state` and `nonce` and
+  use PKCE. Its tokens carry the claims
   XANA and the platform's services read from an operator's token today (the `scorpio`
   and `fuseki` factory roles, `Subscriber`, `Tenant-Admin`, `kms-admin`, the audience
   `mqtt-broker`, the PostgREST role claim, the IFRIC claims, name and e-mail), and never

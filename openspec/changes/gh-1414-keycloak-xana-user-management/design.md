@@ -585,6 +585,23 @@ installation sets `keycloak.xanaOperator.redirectUris` and
 `keycloak.xanaOperator.postLogoutRedirectUris`, and `helm/README.md` says so.
 Front-channel logout is off: XANA ends a session with the end-session endpoint.
 
+The rendering refuses unsafe URIs, so that a mistake in an installation's values fails
+the deployment instead of weakening the client (`fail` in the template, with a message
+that names the value and the URI): every redirect and post-logout redirect URI must be
+absolute, without `*` anywhere and without a fragment; it must use `https` unless
+`keycloak.xanaOperator.allowHttpRedirectUris` is `true`, which only the local
+environment sets (`helm/environment/default.yaml`, for `http://xana.local`); and a
+post-logout redirect URI must not be `+`, Keycloak's shorthand for "the redirect URIs".
+`webOrigins` stays empty, in the import and set by the Job on every run: XANA's backend
+exchanges the code server-side, and the browser never calls Keycloak's token endpoint
+across origins, so no origin needs CORS.
+
+What Keycloak cannot check, XANA must do (contract, *XANA signs operators in safely*):
+send a fresh, unguessable `state` with each authorization request, bound to the
+browser's session, and refuse a callback whose `state` does not match before any code
+exchange; send a fresh `nonce` and refuse an ID token whose `nonce` differs; and send a
+fresh PKCE verifier per sign-in (`S256`), which Keycloak enforces.
+
 `scorpio` stays as it is: devices' tools, the tests, `ttl_test.py`, `loadgen.py` and
 users with scripts use its password grant.
 
@@ -592,7 +609,9 @@ The client secret is generated once into `keycloak-client-secret-xana-operator`,
 `CLIENT_ID` and `CLIENT_SECRET`, by the template of `keycloak-client-secret-xana`, and
 the realm import reads it from there when it exists (decision 6).
 
-Alternatives: a public client with PKCE only (XANA's backend can keep a secret, and a
+Alternatives for the URI check: an allowlist of hosts in the chart (the chart does not
+know XANA's host; the values do); checking in the Job only (a weakened value would
+reach the realm import of a new realm). Alternatives: a public client with PKCE only (XANA's backend can keep a secret, and a
 confidential client cannot be used by another web page); the code flow on `scorpio`
 (a public client with a password grant and `offline_access`, used by many; its
 settings cannot be tightened without breaking them).
