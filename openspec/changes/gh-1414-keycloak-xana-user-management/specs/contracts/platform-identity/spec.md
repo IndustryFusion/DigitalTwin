@@ -454,20 +454,42 @@ It SHALL load nothing from outside Keycloak.
 ### Requirement: XANA's client for user management has only user rights
 
 The realm SHALL contain a confidential client `xana-user-admin` with a service account
-and no browser or password sign-in. Its service account SHALL hold exactly the
-`realm-management` roles `view-users`, `query-users`, `manage-users`, `view-clients`
-and `view-realm`, and SHALL hold neither `realm-admin` nor any role that changes the
-realm's clients, roles or settings, nor any data role.
+and no browser or password sign-in. Its service account SHALL hold exactly one role of
+`realm-management`, `manage-users`, no role of any other client and no realm role but
+Keycloak's default role of the realm; in particular neither `view-clients`,
+`view-realm`, `query-clients`, `realm-admin` nor any data role. With these rights the
+client SHALL be able to do every call XANA's user management makes: list, read,
+create, change, enable, disable and delete users, set a temporary password, end a
+user's sessions, read a user's role mappings, find the roles to assign through the
+user's available role mappings (`GET /users/{id}/role-mappings/realm/available` for
+realm roles and `GET /ui-ext/available-roles/users/{id}` for client roles, which gives
+each role's id with its client's id), and add and remove the role mappings of
+`Factory-Admin` and `Factory-Reader` on `scorpio` and `fuseki` and of `kms-admin`.
 
 #### Scenario: The user-admin client creates a user with a factory role
 
-- **WHEN** a token of `xana-user-admin` creates a user in the realm and gives it `scorpio`'s `Factory-Reader`
-- **THEN** Keycloak accepts both, and the user's token for `scorpio` carries `Factory-Reader`
+- **WHEN** a token of `xana-user-admin` creates a user in the realm, finds `scorpio`'s `Factory-Reader` and `fuseki`'s `Factory-Reader` with `GET /ui-ext/available-roles/users/{id}` and `kms-admin` with `GET /users/{id}/role-mappings/realm/available`, and gives the user the three roles
+- **THEN** Keycloak accepts every call, and the user's token for `scorpio` carries `Factory-Reader` and `kms-admin`
+
+#### Scenario: The user-admin client manages a user's lifecycle
+
+- **WHEN** a token of `xana-user-admin` sets a temporary password of a user it created, disables and enables the user, ends the user's sessions, removes a role it gave and deletes the user
+- **THEN** Keycloak accepts every call
+
+#### Scenario: The user-admin client cannot read any client's secret
+
+- **WHEN** a token of `xana-user-admin` reads the secret of `xana`, `xana-operator`, `scorpio` and its own client (`GET /clients/{id}/client-secret`), reads those clients' representations (`GET /clients/{id}`), or searches the clients by client ID (`GET /clients?clientId=xana`)
+- **THEN** Keycloak refuses every secret and representation read with `403`, and the search answers no client, so no answer carries a secret
 
 #### Scenario: The user-admin client cannot grant admin roles it does not hold
 
-- **WHEN** a token of `xana-user-admin` tries to give a user the `realm-management` role `realm-admin`, `manage-realm` or `manage-clients`
+- **WHEN** a token of `xana-user-admin` tries to give a user the `realm-management` role `realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm` or `impersonation`
 - **THEN** Keycloak refuses it, and the user's roles are unchanged
+
+#### Scenario: The user-admin client cannot impersonate
+
+- **WHEN** a token of `xana-user-admin` asks to impersonate a user (`POST /users/{id}/impersonation`)
+- **THEN** Keycloak refuses it with `403`
 
 #### Scenario: The user-admin client cannot change the realm
 

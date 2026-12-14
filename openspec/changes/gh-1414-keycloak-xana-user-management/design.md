@@ -94,18 +94,15 @@ Alternative: a new name `KMS-deployer`, which breaks every hand-made assignment.
 `xana` reads data for automatic runs and subscribes to it for live updates and machine
 events (`scorpio` `Factory-Reader` and `Subscriber`, given to the service account
 directly, and without the `factory-admin` client scope, whose mapper would give it
-`Factory-Admin`; decision 7). `xana-user-admin` manages users with
-`view-users`, `query-users`, `manage-users`, `view-clients` (to find the role ids of
-`scorpio` and `fuseki`) and `view-realm` (realm roles). The two duties get two secrets,
+`Factory-Admin`; decision 7). `xana-user-admin` manages users with `realm-management`'s
+`manage-users` alone (decision 20). The two duties get two secrets,
 as `gh-1328-kms-deployer` argued against reusing the `ngsild-updates` secret: a leaked
 read secret must not be able to create users, and Keycloak can tell the callers apart.
 
 Keycloak refuses to map a `realm-management` role the caller does not hold, so
-`xana-user-admin` cannot give `realm-admin`, `manage-realm` or `manage-clients`. It can
-map the five roles it holds (measured on k3d: `manage-users` is accepted), any other
-role, and `Tenant-Admin`; XANA's backend refuses all of them (its allowlist), and only
-XANA's namespace holds the secret. A leaked secret therefore lets an attacker create a
-lasting user administrator, but no realm administrator.
+`xana-user-admin` cannot give `realm-admin`, `manage-realm`, `manage-clients`,
+`view-clients`, `view-realm` or `impersonation`. What `manage-users` still allows, and
+which guarantee comes from Keycloak, the Job or XANA, is decision 21.
 
 Alternatives: one `xana` client with both duties (one secret fewer, mixed duties); the
 superuser's own token against the admin API with `Tenant-Admin` as a composite of the
@@ -599,6 +596,101 @@ Alternatives: the realm's `loginTheme` `xana` (every client's sign-in would look
 XANA); XANA's own sign-in form with a password grant (decision 15 rules it out);
 `keycloak` as parent (PatternFly 5 pages restyled against their grain, and Keycloak's
 look shows through on every page the CSS misses).
+
+### 20. `xana-user-admin` holds `manage-users` and nothing else
+
+The first proposal gave `xana-user-admin` `view-users`, `query-users`, `manage-users`,
+`view-clients` and `view-realm`, so that XANA could find the role ids of `scorpio` and
+`fuseki` (`GET /clients?clientId=…`, `GET /clients/{id}/roles/{name}`) and of the realm
+roles (`GET /roles/{name}`). In Keycloak 25 without fine-grained admin permissions,
+`view-clients` also reads every client's secret. Measured on the platform's Keycloak
+25.0.0 (realm `iff`): a token of `xana-user-admin` with those roles reads the secret of
+the confidential client `xana` (`GET /clients/{id}/client-secret`, `200`), and
+`GET /clients?clientId=xana` returns it unmasked. A leaked user-management secret would
+hand out every client secret, data clients included.
+
+Measured on a throwaway Keycloak 25.0.0 with a realm like the platform's (confidential
+`scorpio`- and `fuseki`-like clients with `Factory-Admin` and `Factory-Reader`, a
+confidential client with a secret, realm roles `Tenant-Admin` and `kms-admin`, a realm
+user with `Tenant-Admin`), the service account of a test client holding the role sets
+below (HTTP status per call):
+
+| Call (admin API of the realm) | first proposal¹ | `query-clients`, `query-users`, `view-users`, `manage-users` | `query-users`, `view-users`, `manage-users` | `manage-users` |
+|---|---|---|---|---|
+| `GET /clients?clientId=scorpio` | 200, with its secret | 200, empty list | 200, empty list | 403 |
+| `GET /clients/{scorpio}/roles/Factory-Reader` | 200 | 403 | 403 | 403 |
+| `GET /clients/{scorpio}/roles` | 200 | 200 | 403 | 403 |
+| `GET /roles/kms-admin` | 200 | 403 | 403 | 403 |
+| `GET /users/{id}/role-mappings/realm/available` | 200 | 200 | 200 | 200 |
+| `GET /users/{id}/role-mappings/clients/{scorpio}/available` | 200 | 200 | 200 | 200 |
+| `GET /ui-ext/available-roles/users/{id}?search=Factory` | not run | 200 | 200 | 200 |
+| `GET /users`, `/users/count`, `/users/{id}` | 200 | 200 | 200 | 200 |
+| `POST /users`, `PUT /users/{id}` (enable, disable), `PUT …/reset-password`, `POST …/logout`, `DELETE /users/{id}` | 201, 204 | 201, 204 | 201, 204 | 201, 204 |
+| `GET /users/{id}/role-mappings`, `…/realm/composite` | 200 | 200 | 200 | 200 |
+| `POST`/`DELETE` role mappings of `Factory-Admin`, `Factory-Reader` (both clients), `kms-admin` | 204 | 204 | 204 | 204 |
+| `GET /clients/{xana}/client-secret`, `GET /clients/{xana}` | 200, the secret | 403 | 403 | 403 |
+| `POST /clients/{xana}/client-secret` (regenerate) | 403 | 403 | 403 | 403 |
+| `GET` (the realm's representation) | 200 | 200 | 200 | 200 |
+
+¹ `view-users`, `query-users`, `manage-users`, `view-clients`, `view-realm`, plus
+`query-clients` and `query-groups`, which the platform's service account holds as well.
+
+`query-clients` lets the clients list answer, but Keycloak 25 puts a client in it only
+when the caller may view that client (`ClientsResource.getClients` checks
+`canView(client)` for the full and for the brief representation alike), so without
+`view-clients` no documented admin endpoint turns a client ID into the client's id.
+`view-users` and `query-users` add nothing to `manage-users` for XANA's calls. The
+realm's representation answers `200` to every set; it holds no secret, so `view-realm`
+is not needed for it either.
+
+`xana-user-admin`'s service account therefore holds exactly `manage-users`. XANA's
+calls change (XANA-AI-PDT, change `tenant-user-management`, done there):
+
+- A realm role (`kms-admin`) is found in
+  `GET /users/{id}/role-mappings/realm/available` of the user it is for, by name,
+  instead of `GET /roles/{name}`.
+- A client role (`Factory-Admin`, `Factory-Reader` on `scorpio` and `fuseki`) is found
+  in `GET /ui-ext/available-roles/users/{id}?first=0&max=100&search=<role name>` of the
+  user it is for: each entry has the role's `id` and name (`role`), the client's client
+  ID (`client`) and the client's id (`clientId`); XANA takes the entry whose `client`
+  and `role` match and maps it with
+  `POST /users/{id}/role-mappings/clients/{entry.clientId}`. This replaces
+  `GET /clients?clientId=…` and `GET /clients/{id}/roles/{name}`.
+- Both lookups need the user's id, so a new user is created first and its roles are
+  looked up then; a role that is missing in the realm undoes the creation, as a failed
+  role mapping does today.
+- A role the lookup does not list is either missing in the realm or held by the user
+  already; XANA tells the two apart with the user's role mappings
+  (`GET /users/{id}/role-mappings`, `…/realm/composite`), which it reads anyway.
+- Removing a role stays as it is: the ids come from the user's own role mappings.
+
+`ui-ext` is the endpoint Keycloak's admin console uses for its role-mapping dialog; it is
+not in Keycloak's documented admin REST API and may change with a Keycloak release. The
+platform's end-to-end test of `xana-user-admin` makes exactly these lookups, so a
+Keycloak update that changes them fails that test before XANA does.
+
+Alternatives:
+
+- Keeping `view-clients`: every client secret readable with the user-management secret.
+  Rejected.
+- Fine-grained admin permissions (Keycloak 25: feature `admin-fine-grained-authz`,
+  version 1, preview, off by default; a server feature flag plus per-realm
+  authorization settings): a `view` permission on `scorpio` and `fuseki` alone would let
+  XANA find them, but viewing a client is what reads its secret (`client-secret` checks
+  `requireView(client)`), so it would still expose those two secrets. Version 1 also
+  cannot keep `manage-users` away from particular users: `UserPermissions.canManage(user)`
+  is the realm-wide `manage-users` or a group-scoped `manage-members`, so a restriction
+  to non-service-account users or to users without `Tenant-Admin` means taking
+  `manage-users` away and managing every user through a group. Not for this change: a
+  preview feature, a second permission model for the platform, and Keycloak's later
+  releases replace it with a new version. A follow-up after a Keycloak update (see
+  *Open questions and follow-ups*).
+- Groups per role set (XANA adds a user to `xana-factory-admin` …): no client lookup,
+  but XANA's role model and every role given by hand would change; a bigger change than
+  the lookup.
+- Fixed client ids in the realm import: realms that exist keep their random ids.
+- The Job writing the client ids into the Secret or a ConfigMap for XANA: the ids change
+  when a client is recreated, and the Job runs only on an upgrade.
 
 ## Architectural implications
 

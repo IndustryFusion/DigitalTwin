@@ -68,10 +68,12 @@ hand or is missing.
   updates. Its Secret is
   `keycloak-client-secret-xana` (`CLIENT_ID`, `CLIENT_SECRET`), the name XANA's chart
   already looks for.
-- New confidential client `xana-user-admin` with a service account that holds only the
-  `realm-management` roles `view-users`, `query-users`, `manage-users`, `view-clients`
-  and `view-realm`, never `realm-admin`. Its Secret is
-  `keycloak-client-secret-xana-user-admin` (`CLIENT_ID`, `CLIENT_SECRET`).
+- New confidential client `xana-user-admin` with a service account that holds exactly one
+  role, `realm-management`'s `manage-users`: no `view-clients`, which in Keycloak 25 reads
+  every client's secret, no `view-realm`, no `query-clients`, never `realm-admin`. XANA
+  finds the roles it assigns through the user's available role mappings instead of the
+  clients' and roles' endpoints. Its Secret is `keycloak-client-secret-xana-user-admin`
+  (`CLIENT_ID`, `CLIENT_SECRET`).
 - On a platform whose realm exists, a post-upgrade Job adds what is missing (roles,
   the default users and `tenant-admin` with their roles, the three clients, their
   service-account roles and `xana`'s audience mapper for `mqtt-broker`) through
