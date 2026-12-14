@@ -2,5 +2,8 @@
     "themes": [{
         "name" : "fusion",
         "types": [ "account", "login" ]
+    }, {
+        "name" : "xana",
+        "types": [ "login" ]
     }]
 }

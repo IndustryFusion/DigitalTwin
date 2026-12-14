@@ -1,0 +1,369 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
+ * XANA's look for Keycloak's sign-in pages. The tokens are XANA-AI-PDT's
+ * (frontend/src/ui/tokens.css: dark first, light by the browser's colour
+ * scheme), the card and controls those of frontend/src/ui/ui.css and the
+ * sign-in screen of frontend/src/app/app.css. XANA bundles no font, nor does
+ * this theme: the system font stack.
+ */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0f1117;
+  --surface: #191c29;
+  --surface-2: #222639;
+  --surface-hover: #2a2f46;
+  --border: #31364f;
+  --border-strong: #4a5070;
+
+  --text: #e6e9f2;
+  --text-muted: #a7b0c4;
+
+  --accent: #8b93ff;
+  --accent-strong: #4f46e5;
+  --accent-contrast: #ffffff;
+  --focus: #a5b4fc;
+
+  --tone-info: #38bdf8;
+  --tone-attention: #fbbf24;
+  --tone-success: #4ade80;
+  --tone-danger: #f87171;
+
+  --tint: 18%;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 16px rgb(0 0 0 / 25%);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-xl: 1.25rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --control-height: 2rem;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --bg: #f4f5f9;
+    --surface: #ffffff;
+    --surface-2: #eef0f6;
+    --surface-hover: #e3e6f0;
+    --border: #d5d9e5;
+    --border-strong: #a9b0c4;
+
+    --text: #161a26;
+    --text-muted: #4a5367;
+
+    --accent: #4338ca;
+    --accent-strong: #4338ca;
+    --accent-contrast: #ffffff;
+    --focus: #4338ca;
+
+    --tone-info: #0369a1;
+    --tone-attention: #a16207;
+    --tone-success: #15803d;
+    --tone-danger: #b91c1c;
+
+    --tint: 12%;
+    --shadow: 0 1px 2px rgb(15 23 42 / 8%), 0 4px 16px rgb(15 23 42 / 8%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+body { font-size: var(--text-md); }
+
+h1, p { margin: 0; }
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── One image per colour scheme (XANA's .themed-img) ─────────────────── */
+
+.xana-themed { display: block; }
+.xana-themed--light { display: none; }
+
+@media (prefers-color-scheme: light) {
+  .xana-themed--light { display: block; }
+  .xana-themed--dark { display: none; }
+}
+
+/* ── The sign-in card (XANA's .center-screen, .signin, .card) ────────────── */
+
+.xana-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.xana-card {
+  width: min(400px, 100%);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.xana-brand__wrapper { display: flex; align-items: center; gap: var(--space-3); }
+.xana-brand__text { display: flex; flex-direction: column; gap: var(--space-1); transform: translateY(3px); }
+.xana-mark, .xana-wordmark { display: inline-flex; }
+.xana-muted { color: var(--text-muted); }
+
+.xana-card__header { display: flex; flex-direction: column; gap: var(--space-2); }
+
+#kc-page-title {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.xana-required { font-size: var(--text-xs); }
+.xana-required .required { color: var(--tone-danger); }
+
+#kc-content-wrapper { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* ── The username of a sign-in in progress ─────────────────────────────── */
+
+#kc-username { flex-direction: row; align-items: center; justify-content: space-between; }
+#kc-attempted-username { font-weight: 600; }
+#reset-login { text-decoration: none; font-size: var(--text-sm); }
+.kc-login-tooltip .kc-tooltip-text { margin-left: var(--space-1); }
+
+/* ── Messages (XANA's .signin__error and .signin__notice) ───────────────── */
+
+.xana-alert {
+  --alert-tone: var(--tone-info);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--alert-tone) 55%, transparent);
+  border-left: 4px solid var(--alert-tone);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--alert-tone) var(--tint), transparent);
+  font-weight: 600;
+}
+
+.xana-alert--error { --alert-tone: var(--tone-danger); }
+.xana-alert--warning { --alert-tone: var(--tone-attention); }
+.xana-alert--success { --alert-tone: var(--tone-success); }
+.xana-alert--info { --alert-tone: var(--tone-info); }
+
+.xana-alert__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.45em;
+  border-radius: 50%;
+  background: var(--alert-tone);
+}
+
+/* ── Forms (XANA's .field, inputs and buttons) ──────────────────────────── */
+
+#kc-form-wrapper form,
+.xana-form,
+#kc-reset-password-form,
+.form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.xana-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.xana-field__label { font-weight: 600; }
+.xana-field__error { color: var(--tone-danger); font-size: var(--text-sm); }
+
+.xana-input {
+  width: 100%;
+  height: var(--control-height);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+}
+
+[aria-invalid='true'] { border-color: var(--tone-danger); }
+
+.xana-input-group { display: flex; gap: var(--space-2); align-items: stretch; }
+.xana-input-group .xana-input { flex: 1; min-width: 0; }
+
+.xana-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.xana-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.xana-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.xana-btn--primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--accent-contrast);
+}
+
+.xana-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-strong) 85%, black);
+}
+
+.xana-btn--ghost { background: transparent; border-color: transparent; }
+.xana-btn--block { width: 100%; }
+.xana-btn--md { min-height: 2.25rem; }
+
+#kc-form-buttons { margin-top: var(--space-1); }
+#kc-form-buttons .xana-btn + .xana-btn { margin-top: var(--space-2); }
+.xana-buttons { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.xana-options .checkbox label,
+#kc-form-options .checkbox label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.xana-options__wrapper:empty { display: none; }
+
+/* ── Icons: the eye of the password toggle and the restart arrow, drawn in CSS ── */
+
+.xana-toggle { width: var(--control-height); padding: 0; }
+
+.xana-icon {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.xana-icon--show {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+.xana-icon--hide {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E");
+}
+
+.xana-icon--restart {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 3-6.7L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3C/svg%3E");
+  vertical-align: -0.15em;
+}
+
+/* ── Information, error and sign-out pages ─────────────────────────────── */
+
+.instruction { color: var(--text); }
+#kc-info-message,
+#kc-error-message,
+#kc-logout-confirm { display: flex; flex-direction: column; gap: var(--space-3); }
+.xana-info { color: var(--text-muted); font-size: var(--text-sm); }
+.clearfix { display: none; }
+
+/* ── Language menu, shown only when the realm offers several ───────────── */
+
+.xana-locale { align-self: flex-end; position: relative; }
+.xana-locale__dropdown > button {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+.xana-locale__list {
+  display: none;
+  position: absolute;
+  right: 0;
+  z-index: 10;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.xana-locale__dropdown [aria-expanded='true'] + .xana-locale__list { display: block; }
+.xana-locale__link { display: block; padding: var(--space-1) var(--space-3); text-decoration: none; color: var(--text); }
+.xana-locale__link:hover { background: var(--surface-hover); }
+
+.xana-social__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
