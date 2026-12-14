@@ -146,6 +146,9 @@ hand or is missing.
   record. They are the XANA-AI-PDT changes `operator-sessions` and
   `tenant-user-management`.
 - Several tenants in one realm (groups, organisations): one realm is one tenant.
+- The offline refresh tokens of password grants on `scorpio` and `device`, which have no
+  maximum lifespan (#1416), and the endpoints a subscription may send notifications to
+  (#1417).
 - E-mail invitations: the platform has no SMTP; XANA gives temporary passwords.
 - XANA's switch from the password grant on `scorpio` to `xana-operator` (XANA-AI-PDT
   change `operator-sessions`); `scorpio` keeps its password grant for devices' tools,

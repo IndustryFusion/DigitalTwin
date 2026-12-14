@@ -1062,3 +1062,26 @@ realm declares none that an authorization uses, so there is nothing to protect y
   `view-clients` away] → its role lookups find no client and it refuses every role
   change until XANA's `tenant-user-management` uses the lookups of decision 20. XANA's
   user management is not released yet, so it ships with the new lookups.
+
+## Open questions and follow-ups
+
+Out of scope for this change, each with an issue of its own:
+
+- #1416: the refresh tokens of password grants on `scorpio` and `device` are offline
+  tokens (decision 11) without a maximum lifespan (`offlineSessionMaxLifespanEnabled`
+  false); the session limits of this change do not reach them.
+- #1417: a `Subscriber` (and a `Factory-Admin`) can point a subscription's notifications
+  at any endpoint, cluster-internal ones included (decision 7); the broker's subscription
+  targets need a rule of their own.
+
+Follow-ups without an issue yet:
+
+- An admin of the master realm limited to the realm `iff` (the roles of the master
+  realm's client `iff-realm`) for this Job and the `kms-deployer` and `scorpio` mapper
+  Jobs, instead of the master realm's initial admin (decision 22).
+- Fine-grained admin permissions after a Keycloak update, to keep `manage-users` away
+  from service accounts, administrators and `Tenant-Admin` holders in Keycloak itself
+  rather than in XANA (decisions 20 and 21).
+- A documented replacement for the admin console's `ui-ext` role lookup, if a Keycloak
+  update removes it (decision 20); the end-to-end test of `xana-user-admin` notices it.
+
