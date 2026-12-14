@@ -114,6 +114,44 @@ name and a verified e-mail address, so that Keycloak asks for nothing else.
 - **WHEN** a password grant on `scorpio` is attempted for `tenant-admin` with the password from its Secret before an own password was set
 - **THEN** Keycloak refuses it, since the account is not fully set up
 
+### Requirement: The tenant admin's one-time password is withdrawn once used
+
+While `tenant-admin` has the required action `UPDATE_PASSWORD`, every upgrade SHALL log
+a warning that the one-time password is not used yet and that whoever can read
+`credential-iff-tenant-admin` can claim the superuser. Once `tenant-admin` exists
+without `UPDATE_PASSWORD`, the upgrade SHALL empty the Secret's `password`, add the key
+`status` saying the one-time password was used, and log it; later upgrades SHALL keep
+the Secret as it is. An empty password SHALL never create `tenant-admin`, neither in the
+realm import nor in the upgrade. Only the upgrade Job SHALL change the Secret, through a
+Kubernetes token that may read and patch that one Secret and nothing else, held by a
+container that has no Keycloak credential; the container that has the Keycloak
+credentials SHALL have no Kubernetes token.
+
+#### Scenario: The upgrade warns while the one-time password is unused
+
+- **WHEN** the chart is upgraded and `tenant-admin` still has `UPDATE_PASSWORD`
+- **THEN** the upgrade Job's log has a line starting with `WARNING user tenant-admin: one-time password not used yet`, and the Secret still holds the password
+
+#### Scenario: The upgrade removes a used one-time password
+
+- **WHEN** `tenant-admin` has signed in and set an own password, and the chart is upgraded
+- **THEN** afterwards the Secret `credential-iff-tenant-admin` has an empty `password` and a `status` that says the one-time password was used, the user's own password still works, and the Job's log says the password was removed
+
+#### Scenario: The removed password stays removed
+
+- **WHEN** the chart is upgraded again after the password was removed
+- **THEN** the Secret's `password` is still empty and its `status` unchanged
+
+#### Scenario: An empty password creates no tenant admin
+
+- **WHEN** `tenant-admin` was deleted and its Secret has an empty password, and the chart is upgraded
+- **THEN** no user `tenant-admin` is created, and the Job's log says so and how to get a new one-time password
+
+#### Scenario: The Job's Kubernetes token reaches one Secret
+
+- **WHEN** the chart is rendered with the default values
+- **THEN** the Job's pod has `automountServiceAccountToken: false`, only its container `tenant-admin-secret` mounts a service-account token, that container has no Keycloak credential in its environment, and the Job's Role allows only `get` and `patch` on the Secret `credential-iff-tenant-admin`
+
 ### Requirement: An upgraded realm gets the tenant admin without changing it
 
 On an existing realm the upgrade SHALL create `tenant-admin`, with the password of its
@@ -652,8 +690,11 @@ or to choose another theme of the Keycloak image.
 `helm/README.md` SHALL list each default user, `tenant-admin` and `realm_user` with its
 purpose, its roles and the command that reads its password from its Secret; how to turn
 the default users and the tenant admin off; how to reset the tenant admin's one-time
-password through Keycloak's admin console and with `kcadm.sh` in the Keycloak pod; how
-to unlock a locked account; and which redirect URIs the operator client needs outside
+password through Keycloak's admin console and with `kcadm.sh` in the Keycloak pod, the
+password read from stdin; that the upgrade warns while the one-time password is unused
+and empties the Secret once it was used; how to issue a new one-time password (delete
+the Secret, upgrade, set the new value as the temporary password); how to unlock a
+locked account; and which redirect URIs the operator client needs outside
 the local environment.
 
 #### Scenario: Resetting the tenant admin's one-time password

@@ -489,6 +489,51 @@ password from one the user set.
 `keycloak.tenantAdmin.enabled` (default `true`) turns the user, its Secret and its part
 of the Job off, for an installation that names its superuser otherwise.
 
+The one-time password does not expire by itself: until the first sign-in, whoever can
+read `credential-iff-tenant-admin` can sign in first and become the superuser. So:
+
+- On every run, while `tenant-admin` exists with `UPDATE_PASSWORD`, the Job logs a
+  warning: `WARNING user tenant-admin: one-time password not used yet (user created
+  <date>); whoever can read Secret credential-iff-tenant-admin can claim the superuser:
+  sign in now, or issue a new one-time password as helm/README.md says`.
+- Once `tenant-admin` exists without `UPDATE_PASSWORD` and the Secret still holds a
+  password, the Job empties the Secret's `password` and adds the key `status` with
+  `used: tenant-admin set an own password; this Secret holds no password`, and logs
+  `Secret credential-iff-tenant-admin: one-time password removed, it was used`. The
+  value no longer works then, but an old password of the superuser should not stay
+  readable.
+- The Secret's template keeps every key of an existing Secret as it is (`lookup`), so an
+  empty `password` and `status` survive every upgrade; Helm sees no change.
+- An empty `password` never creates a user: the realm import leaves `tenant-admin` out
+  when the Secret exists with an empty password, and the Job logs
+  `user tenant-admin: missing, not added: Secret credential-iff-tenant-admin holds no
+  password (its one-time password was used); delete the Secret and upgrade for a new one`.
+- A new one-time password (`helm/README.md`): delete the Secret and upgrade, which
+  generates a new value and, if `tenant-admin` is missing, creates it with it; if the user
+  exists, set the Secret's new value as its temporary password in the Keycloak pod with
+  `kcadm.sh update users/<id>/reset-password -r iff -f -` and the JSON from stdin
+  (`"temporary": true`), never as an argument.
+
+Only the Job changes the Secret, and only that Secret: the Job's pod runs with
+`automountServiceAccountToken: false`; a second container, `tenant-admin-secret`
+(the `curl` image of the KMS deployer's Job), is the only one with a Kubernetes token
+(a projected service-account token of the ServiceAccount `keycloak-xana-identity`,
+10 minutes), whose Role allows `get` and `patch` on the Secret
+`credential-iff-tenant-admin` alone (`resourceNames`). The `kcadm.sh` container has the
+Keycloak credentials and no Kubernetes token; the `tenant-admin-secret` container has
+the token and no Keycloak credential; the first tells the second one word through an
+`emptyDir` file (`pending`, `used`, `absent`, `empty`, or `failed` if the script stops).
+The second patches the Secret only on `used`. Without `keycloak.tenantAdmin.enabled`
+there is neither the container nor the ServiceAccount, Role and RoleBinding.
+
+Alternatives: the Job's own container with a token and the patch (one pod holding both
+the master realm's admin password and a Kubernetes token); a warning only, with the
+README asking the superuser to empty the Secret (relies on a manual step that is easy to
+forget); disabling `tenant-admin` after a number of days without a first sign-in (a
+platform set up slowly loses its superuser; the warning makes the window visible
+instead); a separate Job after the Keycloak Job (a second wait for Keycloak and a
+second master-admin token).
+
 Alternatives: keeping `realm_user` as superuser (a shared, permanent, widely readable
 password with every right); a permanent password for `tenant-admin` (anyone who reads
 the Secret is the superuser forever).

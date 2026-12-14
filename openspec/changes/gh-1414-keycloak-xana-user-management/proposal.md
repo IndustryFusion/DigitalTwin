@@ -35,7 +35,9 @@ hand or is missing.
 - A user `tenant-admin` holds only `Tenant-Admin`, so every platform starts with one
   superuser. Its password is generated once, kept in the Secret
   `credential-iff-tenant-admin` and is a one-time password: Keycloak asks for a new one
-  at the first sign-in (required action `UPDATE_PASSWORD`). The value
+  at the first sign-in (required action `UPDATE_PASSWORD`). Every upgrade warns while
+  it is unused; once it was used, the upgrade empties the Secret's password (a second
+  container of the Job, whose Kubernetes token may patch only that Secret). The value
   `keycloak.tenantAdmin.enabled` (default `true`) turns it off. The installer's user
   `realm_user` no longer gets `Tenant-Admin` on a new realm; on an existing realm it
   keeps it if it has it.
