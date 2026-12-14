@@ -97,6 +97,9 @@ entities, which the knowledge does not hold. So:
   *anchored* and does not block compaction, provided the knowledge holds no
   triple whose predicate is in the NGSI-LD namespace. If it does, the package
   is refused, naming the triple.
+- `$PATH` in the validator of a SPARQL-based constraint component is no
+  variable predicate: pySHACL replaces it by the path of the shape that uses
+  the component, and the predicates of that path are kept (D2).
 - Any other variable predicate, and any negated property path (`!p`), blocks
   compaction; the command names the shape and the query.
 

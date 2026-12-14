@@ -73,7 +73,7 @@ The compacted knowledge SHALL hold no triple that the requirements above do not 
 The command SHALL refuse, write nothing and name the shape when a SPARQL query of the shapes holds a triple pattern
 with a variable predicate, unless the pattern's object is, in the same group, the subject of a pattern whose
 predicate is a constant IRI in the NGSI-LD namespace (`https://uri.etsi.org/ngsi-ld/`): such a pattern reads entity
-attributes, not knowledge.
+attributes, not knowledge. `$PATH` in a constraint component's validator is not a variable predicate.
 
 #### Scenario: Attribute pattern of an entity
 - **WHEN** a SPARQL constraint holds `$this ?attribute [ ngsi-ld:hasValue ?value ]` and the knowledge holds no
@@ -83,6 +83,11 @@ attributes, not knowledge.
 #### Scenario: Relationship pattern of an entity
 - **WHEN** a SPARQL constraint holds `$this ?relationship [ ngsi-ld:hasObject ?other ]`
 - **THEN** the package is compacted
+
+#### Scenario: Path of a constraint component
+- **WHEN** the validator of a SPARQL-based constraint component holds `$this $PATH ?value`
+- **THEN** the package is compacted, because `$PATH` stands for the path of the shape that uses the component, and the
+  predicates of that path are kept
 
 #### Scenario: Variable predicate over the knowledge
 - **WHEN** a SPARQL constraint holds `?class ?p ?other . ?other a owl:Class`
