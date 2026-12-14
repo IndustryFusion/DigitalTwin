@@ -116,13 +116,6 @@ def page_of_file(package, path):
                        'case or one a case includes, so no page has its graph.')
 
 
-def _target(payload):
-    """The one id a relationship points at, as written; '' for a list."""
-    if isinstance(payload, dict) and isinstance(payload.get('@id'), str):
-        return payload['@id']
-    return payload if isinstance(payload, str) else ''
-
-
 def _render(value):
     """A payload as a reader wants it: the IRI's local name, the number."""
     if isinstance(value, dict):
@@ -145,6 +138,7 @@ def _attributes(node, address, index, violations, entity):
     """Rows for an entity's (or an attribute's) attributes, sub-attributes
     nested, each with the violations about it."""
     from .examples import value_type
+    from .removeentity import reference
 
     rows = []
     for key, instances in node.items():
@@ -166,7 +160,8 @@ def _attributes(node, address, index, violations, entity):
                 'name': name, 'term': key, 'kind': str(member.get('type', '')),
                 'value': _render(payload) if payload is not None else '',
                 'valueType': value_type(member['value']) if 'value' in member else '',
-                'target': _target(payload),
+                # The one entity it points at, as Entities & Test Cases reads it (#1218).
+                'target': reference(member),
                 'dataset': str(member.get('datasetId', '')),
                 'unitCode': str(member.get('unitCode', '')),
                 # When it was observed, where to change that, and whether

@@ -408,6 +408,26 @@ def _is_relationship(item):
     return any(k in RELATIONSHIP for k in (kind if isinstance(kind, list) else [kind]) if isinstance(k, str))
 
 
+def reference(item):
+    """The one entity an attribute instance points at, '' for anything else (#1218).
+
+    A Relationship instance -- its type in any form this module reads, or no
+    type -- with exactly one object, in any of the forms _entry reads. An
+    object list, several objects or a Property point at no one entity.
+    Entities & Test Cases and the case page both ask this, so a row is a
+    reference in both views or in neither."""
+    if not isinstance(item, dict) or any(key in item for key in LIST_KEYS):
+        return ''
+    if item.get('type', item.get('@type')) is not None and not _is_relationship(item):
+        return ''
+    found = []
+    for key in OBJECT_KEYS:
+        if key in item:
+            value = item[key]
+            found += [_entry(entry) for entry in (value if isinstance(value, list) else [value])]
+    return found[0] if len(found) == 1 and found[0] else ''
+
+
 def _entry(entry):
     """The id one entry of an object or object list names, or None."""
     while isinstance(entry, dict):

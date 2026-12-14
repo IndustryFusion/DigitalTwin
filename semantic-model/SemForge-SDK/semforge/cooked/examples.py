@@ -84,6 +84,7 @@ class ExampleNode:
     digest: str = ''           # of the file's content an entity was read from
     component: str = ''        # the component an entity belongs to: read-only
     origin: str = ''           # the component a read-only row comes from
+    reference: str = ''        # the one entity a Relationship instance points at (#1218)
 
     @property
     def is_series(self):
@@ -121,6 +122,9 @@ def _instance_node(instance, entity, path, findings):
         node.value = _render(instance)
         return node
 
+    from .removeentity import reference
+
+    node.reference = reference(instance)
     kind = instance.get('type', '')
     for key in VALUE_KEYS:
         if key in instance:
@@ -226,7 +230,7 @@ def _dataset_node(dataset, members, entity, path, findings, datasets=()):
         kind='dataset', label=head.label or dataset_label(dataset), entity=entity,
         dataset_id=dataset, observations=len(members), datasets=list(datasets),
         attribute_path=list(path), path=head.path, value=head.value,
-        editable=head.editable,
+        editable=head.editable, reference=head.reference,
         detail=' · '.join(p for p in (
             dataset_label(dataset), head.detail,
             f'{len(members)} observations' if len(members) > 1 else '') if p))
@@ -273,6 +277,7 @@ def _attribute_node(name, value, entity, path, findings):
         # One dataset observed repeatedly: the row shows the value validation
         # reads, and expanding gives the series.
         node.value, node.editable, node.path = head.value, head.editable, head.path
+        node.reference = head.reference
         node.detail = ' · '.join(p for p in (
             head.label, head.detail, f'{len(members)} observations',
             node.detail) if p)
@@ -282,11 +287,14 @@ def _attribute_node(name, value, entity, path, findings):
 
     if not head.children:
         node.value, node.editable, node.path = head.value, head.editable, head.path
+        node.reference = head.reference
         node.detail = ' · '.join(p for p in (head.label, head.detail,
                                              node.detail) if p)
     else:
         node.children = [head]
         node.detail = node.detail or head.label
+    # One instance: the attribute's row stands for it, as on the case page (#1218).
+    node.reference = head.reference
     return node
 
 

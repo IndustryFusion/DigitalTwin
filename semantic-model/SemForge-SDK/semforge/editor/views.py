@@ -21,7 +21,6 @@ package is unchanged (session.view); pages that show verdicts never wait for
 them (validation.verdict_page).
 """
 
-import json
 import os
 import re
 
@@ -128,17 +127,12 @@ def constraint_choices(ls, params):
 
 def _reference(node):
     """The entity a Relationship's row points at: a row of an instance, of a
-    datasetId or of a single-instance attribute, whose address ends in
-    `object` and whose value is one IRI. None for anything else -- an object
-    list points at several."""
-    if node.kind not in ('attribute', 'dataset', 'instance') or not node.path \
-            or node.path[-1] != 'object':
+    datasetId or of a single-instance attribute that points at one entity, as
+    the case page reads it (cooked.removeentity.reference, #1218). None for
+    anything else -- an object list points at several."""
+    if node.kind not in ('attribute', 'dataset', 'instance'):
         return None
-    try:
-        value = json.loads(node.value)
-    except (TypeError, ValueError):
-        return None
-    return value if isinstance(value, str) and value else None
+    return getattr(node, 'reference', '') or None
 
 
 def _serialise_example(node, digest=''):

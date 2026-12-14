@@ -81,15 +81,16 @@ def test_a_reference_row_names_its_entity_and_the_file_s_digest(kms):
 
 
 def test_only_a_single_iri_is_a_reference():
-    def node(kind, path, value):
-        return SimpleNamespace(kind=kind, path=path, value=value)
-    assert views._reference(node('instance', ['p', 0, 'object'], '"urn:x:1"')) == 'urn:x:1'
-    assert views._reference(node('attribute', ['p', 0, 'object'], '"urn:x:1"')) == 'urn:x:1'
-    assert views._reference(node('instance', ['p', 0, 'object'], '["urn:x:1", "urn:x:2"]')) is None
-    assert views._reference(node('instance', ['p', 0, 'objectList'], '["urn:x:1"]')) is None
-    assert views._reference(node('instance', ['p', 0, 'value'], '"urn:x:1"')) is None
-    assert views._reference(node('entity', ['p', 0, 'object'], '"urn:x:1"')) is None
-    assert views._reference(node('dataset', ['p', 0, 'object'], 'not json')) is None
+    """The row's reference is what cooked.removeentity.reference found when the row was built (#1218;
+    the forms: test_reference_rows.py); only the rows of an attribute, a datasetId or an instance carry one."""
+    def node(kind, reference):
+        return SimpleNamespace(kind=kind, reference=reference)
+    assert views._reference(node('instance', 'urn:x:1')) == 'urn:x:1'
+    assert views._reference(node('attribute', 'urn:x:1')) == 'urn:x:1'
+    assert views._reference(node('dataset', 'urn:x:1')) == 'urn:x:1'
+    assert views._reference(node('instance', '')) is None
+    assert views._reference(node('entity', 'urn:x:1')) is None
+    assert views._reference(SimpleNamespace(kind='instance')) is None
 
 
 def test_the_case_page_row_of_a_relationship_names_its_target(kms):
@@ -198,7 +199,10 @@ def test_the_case_page_row_menu_of_a_reference(tmp_path, kms, choose):
     everything = next(i for i, label in enumerate(labels) if label == f'$(trash) Remove {row["name"]}…')
     assert subtree < only < everything, labels
     assert items[everything]['description'] == f'ALL {row["instances"]} instances, from this entity'
-    seen = _edit(tmp_path, page, [{'command': 'rowMenu', 'at': at}],
+    # What the clicked page showed, as the webview sends it with the row menu (#1218).
+    shown = {'digest': card['digest'], 'file': card['file'], 'position': card['position'], 'id': card['id'],
+             'target': row['target']}
+    seen = _edit(tmp_path, page, [{'command': 'rowMenu', 'at': at, 'value': shown}],
                  pick=subtree if choose == 'subtree' else only)
     if choose == 'subtree':
         assert _ran(seen, 'semforge.removeSubtree') == [{'raw': {
@@ -206,6 +210,30 @@ def test_the_case_page_row_menu_of_a_reference(tmp_path, kms, choose):
             'packageUri': 'file:///pkg/shacl.ttl'}]
     else:
         assert [r['raw'] for r in _ran(seen, 'semforge.removeCaseValue')] == [row['node']]
+
+
+@pytest.mark.parametrize('stale', [{'target': 'urn:filter:1'}, {'position': 7}, {'id': 'urn:other'},
+                                   {'file': '/elsewhere.jsonld'}, None])
+def test_the_subtree_entry_of_an_older_page_removes_nothing(tmp_path, kms, stale):
+    """A row menu from an older page, whose row no longer matches the page, is refused (#1218)."""
+    from test_casepage import _edit, _node, _ran
+
+    page = build_model_page(load(kms))
+    at, card, row = _row_at(page, CUTTER, 'urn:filter:2')
+    shown = None if stale is None else dict({'digest': card['digest'], 'file': card['file'],
+                                             'position': card['position'], 'id': card['id'],
+                                             'target': row['target']}, **stale)
+    message = {'command': 'rowMenu', 'at': at, **({'value': shown} if shown else {})}
+    labels = [item['label'] for item in _edit(tmp_path, page, [message])['quickPicks'][0]['items']]
+    subtree = next(i for i, label in enumerate(labels) if 'with its subtree' in label)
+    seen = _node(tmp_path, {
+        'command': 'semforge.openCasePage',
+        'node': {'raw': {'kind': 'example', 'label': 'model', 'file': page['file'], 'children': []},
+                 'packageUri': 'file:///pkg/shacl.ttl'},
+        'webviewMessages': [message], 'pick': subtree,
+        'replies': {'semforge/casePage': dict(page, ok=True)}}, 'extension.js')
+    assert seen['errors'] == ['SemForge: the page has changed since it was shown; nothing is removed.']
+    assert _ran(seen, 'semforge.removeSubtree') == []
 
 
 def test_removing_an_attribute_says_how_many_instances_go(tmp_path):

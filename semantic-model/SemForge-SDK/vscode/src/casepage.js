@@ -51,6 +51,14 @@ function problem(violation) {
     `${escape(violation.text)} <span class="dim">· ${escape(violation.shape)}</span></div>`;
 }
 
+/** Whether a row menu's `shown` -- what the clicked page showed: its card's
+ *  file, position, id and digest, and the row's target -- is still this row
+ *  of this card. A click on an older page must not act on the new one (#1218). */
+function sameRowShown(shown, card, row, where) {
+  return Boolean(shown && card && row && shown.digest && shown.file === where &&
+    shown.position === card.position && shown.id === card.id && shown.target === row.target);
+}
+
 /** What a relationship's row points at: the id as written -- the value shown
  *  of a prefixed one is without its prefix. */
 function pointsAt(row) {
@@ -96,8 +104,8 @@ function attributeRows(rows, file, depth, at, type, chain) {
         'observation(s) of this instance. Only the latest is validated; click to show them.">' +
         `+${older} earlier</a>` : '';
     const menu = here !== undefined
-      ? ` <button class="mini" data-rowmenu="${here}" title="More: sub-attribute, observation, ` +
-        'the rule, Open in .jsonld">⋯</button>' : '';
+      ? ` <button class="mini" data-rowmenu="${here}" data-target="${escape(row.target || '')}" ` +
+        'title="More: sub-attribute, observation, the rule, Open in .jsonld">⋯</button>' : '';
     const names = (chain || []).concat(row.name);
     const points = row.kind === 'Relationship' && !row.superseded && pointsAt(row);
     const rel = points ? ` data-rel="${escape(points)}" data-relname="${escape(row.name)}"` +
@@ -167,6 +175,10 @@ function card(entity, focused, at) {
   return `<div class="card${bad ? ' bad' : ''}${entity.origin ? ' readonly' : ''}` +
     `${focused ? ' focus" id="focus' : ''}"` +
     ` data-card="${at === undefined ? '' : at}" data-id="${escape(entity.id || '')}"` +
+    // What a row's ⋯ sends along, so that its subtree entry acts on the row
+    // the page showed and not on another one of a newer page (#1218).
+    ` data-digest="${escape(entity.digest || '')}" data-file="${escape(entity.file || '')}"` +
+    ` data-position="${entity.position === undefined ? '' : entity.position}"` +
     // What the filter reads. Not data-type: that is what a click opens the
     // type page for, and the whole card carrying it made a click anywhere on
     // it -- on a relationship to another type, too -- open this card's type.
@@ -1313,7 +1325,12 @@ ${BUSY_SCRIPT}
     else if (d.retarget !== undefined) { vscode.postMessage({ command: 'retargetAssert', index: Number(d.retarget) }); }
     else if (d.dropassert !== undefined) { vscode.postMessage({ command: 'removeAssert', index: Number(d.dropassert) }); }
     else if (d.edit) { vscode.postMessage({ command: 'edit', at: d.edit }); }
-    else if (d.rowmenu) { vscode.postMessage({ command: 'rowMenu', at: d.rowmenu }); }
+    else if (d.rowmenu) {
+      const shown = target.closest('.card') ? target.closest('.card').dataset : {};
+      vscode.postMessage({ command: 'rowMenu', at: d.rowmenu,
+        value: { digest: shown.digest, file: shown.file, position: Number(shown.position), id: shown.id,
+          target: d.target } });
+    }
     else if (d.addattr) { vscode.postMessage({ command: 'addAttribute', at: d.addattr }); }
     else if (d.addentity !== undefined) { vscode.postMessage({ command: 'addEntity', at: d.addentity }); }
     else if (target.dataset.assert !== undefined) {
@@ -1794,11 +1811,23 @@ class CasePages {
       // subtree -- what "remove this child" means -- and with them every
       // reference to them in this file, this one above all. The attribute's
       // other instances and their entities stay.
-      if (row.kind === 'Relationship' && row.target) {
+      // Offered by the row's target alone: the server found it with the one
+      // detector Entities & Test Cases uses too, whatever form the instance
+      // is written in (#1218). Like Remove entity…, it acts only on the row
+      // the clicked page showed.
+      if (row.target) {
+        const where = (card && card.file) || file.path;
         items.push({ label: `$(trash) Remove what ${row.display || row.name} points at, with its subtree…`,
           description: 'that entity, its children and the references to them here',
-          run: () => run('semforge.removeSubtree', { kind: 'entity', entity: row.target,
-            file: (card && card.file) || file.path, digest: card ? card.digest : undefined }) });
+          run: async () => {
+            if (!sameRowShown(value, card, row, where)) {
+              vscode.window.showErrorMessage('SemForge: the page has changed since it was shown; nothing is removed.');
+              await vscode.commands.executeCommand('semforge.refreshModel');
+              return;
+            }
+            await run('semforge.removeSubtree', { kind: 'entity', entity: row.target,
+              file: where, digest: value.digest });
+          } });
       }
       if (row.node && row.node.kind === 'dataset') {
         items.push({ label: `$(trash) Remove ${row.display || row.name}`,
@@ -2060,4 +2089,4 @@ function register(context, clientHolder, session) {
   return pages;
 }
 
-module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage, SETTLE_LIMIT_MS };
+module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage, SETTLE_LIMIT_MS, sameRowShown };
