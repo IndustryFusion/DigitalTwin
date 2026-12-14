@@ -25,12 +25,11 @@ default, since devices and services make them every few minutes.
 
 ### Requirement: Administration events are recorded with what was changed
 
-The realm SHALL record administration events (who changed which user, role, client or
-setting), by default, with their details, so that an event of a role mapping names the
-roles given, and SHALL keep them 30 days (realm attribute `adminEventsExpiration`).
-Keycloak strips passwords and client secrets from the representations of user and client
-writes; a regenerated client secret is stored in its event, so the documented rotation
-of a client secret SHALL set a chosen secret instead of regenerating one.
+The realm SHALL record administration events, by default, with their details, so that
+the event of a role mapping names the roles given, and SHALL keep them 30 days (realm
+attribute `adminEventsExpiration`). Since Keycloak stores a regenerated client secret in
+its event, the documented rotation of a client secret SHALL set a chosen secret instead
+of regenerating one.
 
 #### Scenario: A role grant names the role
 
@@ -54,13 +53,12 @@ of a client secret SHALL set a chosen secret instead of regenerating one.
 
 ### Requirement: What the events hold is documented
 
-`helm/README.md` SHALL state what the realm's events hold: for a failed sign-in the IP
-address and the attempted username, also of a user that does not exist; for an
-administration event the administrator, its IP address and the representation of the
-change; that no event holds a password, and that a client secret regenerated in the
-admin console is stored in its event; that both kinds are kept 30 days; and that they
-are read by users of the realm with `realm-management`'s `view-events`, by the master
-realm's administrators and, for user events, by whoever reads Keycloak's log.
+`helm/README.md` SHALL state what the realm's events hold: the IP address and attempted
+username of a failed sign-in, also of an unknown user; the administrator, IP address and
+representation of an administration event; no password, but a client secret
+regenerated in the admin console. It SHALL state the 30 days and the readers: users with
+`realm-management`'s `view-events`, the master realm's administrators, and, for user
+events, readers of Keycloak's log.
 
 #### Scenario: A failed sign-in of an unknown user is recorded with its username
 
@@ -101,9 +99,7 @@ The realm SHALL protect its users against password guessing, by default: after 1
 failed sign-ins of one user, Keycloak SHALL refuse every sign-in of that user, even
 with the right password, for a wait that starts at 60 seconds, grows with further
 failures up to 15 minutes, and whose failure count is forgotten after 12 hours. The
-lockout SHALL never be permanent. `maxTemporaryLockouts` SHALL be a value too (default
-0), so that an installation that turns permanent lockout on knows after how many
-temporary lockouts it applies. An administrator SHALL be able to end a user's lockout
+lockout SHALL never be permanent. An administrator SHALL be able to end a user's lockout
 at once.
 
 #### Scenario: Too many wrong passwords lock the account
@@ -120,6 +116,17 @@ at once.
 
 - **WHEN** the platform is installed with the default values
 - **THEN** the realm has brute-force protection on, permanent lockout off, `maxTemporaryLockouts` 0, a failure factor of 10, a wait increment of 60 seconds, a maximum wait of 900 seconds and a failure reset time of 43200 seconds
+
+### Requirement: Permanent lockout has a defined meaning
+
+`maxTemporaryLockouts` SHALL be a Helm value (default 0), set on new and existing realms,
+so that an installation that turns permanent lockout on knows after how many temporary
+lockouts it applies.
+
+#### Scenario: An installation pins its temporary lockouts
+
+- **WHEN** an installation sets `maxTemporaryLockouts` to 3, and the chart is installed or upgraded
+- **THEN** the realm's `maxTemporaryLockouts` is 3
 
 ### Requirement: The settings are configurable per installation
 

@@ -41,14 +41,12 @@ chart was upgraded. A role that exists SHALL be left as it is.
 
 ### Requirement: Each role's meaning
 
-The roles SHALL mean the following to every component that checks them:
-`Factory-Admin` on `scorpio` may read and change the factory's data in the broker;
-`Factory-Reader` on `scorpio` may read it; on `fuseki` the factory roles give the same
-rights; `kms-admin` may deploy and undeploy KMS packages; `Tenant-Admin` may manage
-the realm's users in XANA. No component SHALL give a token a data right because it
-carries `Tenant-Admin`. Since a `Tenant-Admin` may give users `Factory-Admin`,
-`Factory-Reader` and `kms-admin` through XANA, `helm/README.md` SHALL state that the role
-is as strong as those roles, and SHALL state this table.
+The roles SHALL mean to every component that checks them: `Factory-Admin` on `scorpio`
+may read and change the factory's data in the broker; `Factory-Reader` on `scorpio` may
+read it; on `fuseki` the factory roles give the same rights; `kms-admin` may deploy and
+undeploy KMS packages; `Tenant-Admin` may manage the realm's users in XANA, and no
+component SHALL give a token a data right because it carries `Tenant-Admin`.
+`helm/README.md` SHALL state this table.
 
 #### Scenario: Tenant-Admin alone reads no data
 
@@ -117,15 +115,11 @@ name and a verified e-mail address, so that Keycloak asks for nothing else.
 ### Requirement: The tenant admin's one-time password is withdrawn once used
 
 While `tenant-admin` has the required action `UPDATE_PASSWORD`, every upgrade SHALL log
-a warning that the one-time password is not used yet and that whoever can read
-`credential-iff-tenant-admin` can claim the superuser. Once `tenant-admin` exists
-without `UPDATE_PASSWORD`, the upgrade SHALL empty the Secret's `password`, add the key
-`status` saying the one-time password was used, and log it; later upgrades SHALL keep
-the Secret as it is. An empty password SHALL never create `tenant-admin`, neither in the
-realm import nor in the upgrade. Only the upgrade Job SHALL change the Secret, through a
-Kubernetes token that may read and patch that one Secret and nothing else, held by a
-container that has no Keycloak credential; the container that has the Keycloak
-credentials SHALL have no Kubernetes token.
+a warning that whoever can read `credential-iff-tenant-admin` can claim the superuser.
+Once `tenant-admin` exists without `UPDATE_PASSWORD`, the upgrade SHALL empty the
+Secret's `password`, add the key `status` saying the one-time password was used, and log
+it; later upgrades SHALL keep the Secret as it is. An empty password SHALL never create
+`tenant-admin`, neither in the realm import nor in the upgrade.
 
 #### Scenario: The upgrade warns while the one-time password is unused
 
@@ -146,6 +140,13 @@ credentials SHALL have no Kubernetes token.
 
 - **WHEN** `tenant-admin` was deleted and its Secret has an empty password, and the chart is upgraded
 - **THEN** no user `tenant-admin` is created, and the Job's log says so and how to get a new one-time password
+
+### Requirement: Only the upgrade Job changes the tenant admin's Secret
+
+Only the upgrade Job SHALL change `credential-iff-tenant-admin`, through a Kubernetes
+token that may read and patch that one Secret and nothing else, held by a container
+without Keycloak credentials; the container with the Keycloak credentials SHALL have no
+Kubernetes token.
 
 #### Scenario: The Job's Kubernetes token reaches one Secret
 
@@ -397,12 +398,11 @@ only in the local environment), or when a post-logout redirect URI is `+`. The c
 
 ### Requirement: XANA signs operators in safely
 
-XANA's backend, which signs operators in through the operator client, SHALL send with
-each authorization request a fresh, unguessable `state` bound to the browser's session,
-a fresh `nonce` and a fresh PKCE code verifier's `S256` challenge. It SHALL refuse a
-callback whose `state` is missing or does not match, before exchanging the code, and an
-ID token whose `nonce` does not match; and it SHALL exchange the code only from its
-backend, with the client's secret and the verifier. Keycloak enforces only the PKCE part.
+XANA's backend SHALL send with each authorization request of the operator client a
+fresh, unguessable `state` bound to the browser's session, a fresh `nonce` and the
+`S256` challenge of a fresh PKCE verifier. It SHALL refuse a callback whose `state` is
+missing or differs, before exchanging the code, and an ID token whose `nonce` differs,
+and SHALL exchange the code only from its backend. Keycloak enforces only PKCE.
 
 #### Scenario: XANA refuses a callback with a foreign state
 
@@ -540,27 +540,10 @@ It SHALL load nothing from outside Keycloak.
 ### Requirement: XANA's client for user management has only user rights
 
 The realm SHALL contain a confidential client `xana-user-admin` with a service account
-and no browser or password sign-in. Its service account SHALL hold exactly one role of
-`realm-management`, `manage-users`, no role of any other client and no realm role but
+and no browser or password sign-in. Its service account SHALL hold exactly
+`realm-management`'s `manage-users`, no role of any other client and no realm role but
 Keycloak's default role of the realm; in particular neither `view-clients`,
-`view-realm`, `query-clients`, `realm-admin` nor any data role. With these rights the
-client SHALL be able to do every call XANA's user management makes: list, read,
-create, change, enable, disable and delete users, set a temporary password, end a
-user's sessions, read a user's role mappings, find the roles to assign through the
-user's available role mappings (`GET /users/{id}/role-mappings/realm/available` for
-realm roles and `GET /ui-ext/available-roles/users/{id}` for client roles, which gives
-each role's id with its client's id), and add and remove the role mappings of
-`Factory-Admin` and `Factory-Reader` on `scorpio` and `fuseki` and of `kms-admin`.
-
-#### Scenario: The user-admin client creates a user with a factory role
-
-- **WHEN** a token of `xana-user-admin` creates a user in the realm, finds `scorpio`'s `Factory-Reader` and `fuseki`'s `Factory-Reader` with `GET /ui-ext/available-roles/users/{id}` and `kms-admin` with `GET /users/{id}/role-mappings/realm/available`, and gives the user the three roles
-- **THEN** Keycloak accepts every call, and the user's token for `scorpio` carries `Factory-Reader` and `kms-admin`
-
-#### Scenario: The user-admin client manages a user's lifecycle
-
-- **WHEN** a token of `xana-user-admin` sets a temporary password of a user it created, disables and enables the user, ends the user's sessions, removes a role it gave and deletes the user
-- **THEN** Keycloak accepts every call
+`view-realm`, `query-clients`, `realm-admin` nor any data role.
 
 #### Scenario: The user-admin client cannot read any client's secret
 
@@ -587,6 +570,25 @@ each role's id with its client's id), and add and remove the role mappings of
 - **WHEN** a token of `xana-user-admin` reads an entity from the broker
 - **THEN** the broker refuses it
 
+### Requirement: The user-admin client can do what XANA's user management does
+
+With only `manage-users`, `xana-user-admin` SHALL be able to make every call of XANA's
+user management: manage users, their passwords, sessions and role mappings, and find the
+roles to assign through the user's available role mappings
+(`GET /users/{id}/role-mappings/realm/available` for realm roles,
+`GET /ui-ext/available-roles/users/{id}` for client roles, with each role's id and its
+client's id).
+
+#### Scenario: The user-admin client creates a user with a factory role
+
+- **WHEN** a token of `xana-user-admin` creates a user in the realm, finds `scorpio`'s `Factory-Reader` and `fuseki`'s `Factory-Reader` with `GET /ui-ext/available-roles/users/{id}` and `kms-admin` with `GET /users/{id}/role-mappings/realm/available`, and gives the user the three roles
+- **THEN** Keycloak accepts every call, and the user's token for `scorpio` carries `Factory-Reader` and `kms-admin`
+
+#### Scenario: The user-admin client manages a user's lifecycle
+
+- **WHEN** a token of `xana-user-admin` sets a temporary password of a user it created, disables and enables the user, ends the user's sessions, removes a role it gave and deletes the user
+- **THEN** Keycloak accepts every call
+
 ### Requirement: The XANA clients' credentials are in Secrets
 
 The id and secret of `xana` SHALL be in the Secret `keycloak-client-secret-xana`, and
@@ -606,13 +608,12 @@ keep its secret across upgrades.
 
 ### Requirement: An existing realm gets the clients without other changes
 
-On an existing realm, upgrading the Keycloak chart SHALL create `xana` and
-`xana-user-admin` if they are missing, with the secrets from their Secrets, and SHALL
-give their service accounts the roles above where they lack them, also when a client
-exists. It SHALL change no setting or secret of an existing `xana` or `xana-user-admin`
-but `xana`'s audience, and remove no client, role, user or role mapping but the extra
-role mappings of their service accounts (*The upgrade sets the XANA service accounts'
-roles exactly*). Repeating the upgrade SHALL change nothing further.
+On an existing realm, the upgrade SHALL create `xana` and `xana-user-admin` if they are
+missing, with the secrets from their Secrets, and give their service accounts the roles
+above where they lack them. It SHALL change no setting or secret of an existing `xana`
+or `xana-user-admin` but `xana`'s audience, and remove no client, role, user or role
+mapping but the service accounts' extra roles (next requirement). Repeating the upgrade
+SHALL change nothing further.
 
 #### Scenario: Upgrading a platform without the clients
 
@@ -636,17 +637,12 @@ roles exactly*). Repeating the upgrade SHALL change nothing further.
 
 ### Requirement: The upgrade sets the XANA service accounts' roles exactly
 
-Since `manage-users` lets a holder of `xana-user-admin`'s secret give any user, service
-accounts included, any role that is no `realm-management` role it lacks, and Keycloak
-does not prevent it, every upgrade SHALL set the role mappings of the service accounts of
-`xana` and `xana-user-admin` to exactly their roles: for `xana`, `scorpio`'s
-`Factory-Reader` and `Subscriber`; for `xana-user-admin`, `realm-management`'s
-`manage-users`; for both, no other client role and no realm role but Keycloak's default
-role of the realm. It SHALL remove every other role mapping of the two service-account
-users and log one line per removed role naming the client and the role. It SHALL NOT
-enable a disabled service-account user, and SHALL log a warning for one. Between a
-grant and the next upgrade the extra role works; this requirement is a repair at each
-upgrade, not a prevention.
+Every upgrade SHALL set the role mappings of the service accounts of `xana` and
+`xana-user-admin` to exactly: for `xana`, `scorpio`'s `Factory-Reader` and `Subscriber`;
+for `xana-user-admin`, `realm-management`'s `manage-users`; for both, no other client
+role and no realm role but Keycloak's default role. It SHALL remove every other mapping
+and log each removed role, and SHALL warn about, not enable, a disabled
+service-account user. It repairs; it does not prevent a grant between upgrades.
 
 #### Scenario: Keycloak lets the user-management client give itself a data role
 
@@ -673,37 +669,42 @@ upgrade, not a prevention.
 - **WHEN** a token of `xana-user-admin` sets a password on the service-account user of `xana`
 - **THEN** Keycloak refuses it with `400`, and the user has no password credential
 
-### Requirement: XANA's user management refuses what Keycloak allows
+### Requirement: XANA's user management gives only its three role sets
 
-Keycloak lets `manage-users` act on every user and give every role but the
-`realm-management` roles the caller lacks. XANA's user management, which holds the secret
-of `xana-user-admin`, SHALL therefore refuse, before any call that changes a user:
-
-- giving or removing any role outside its three role sets (`Factory-Admin` on `scorpio`
-  and `fuseki`; `Factory-Reader` on both; `kms-admin`), in particular every role of
-  `realm-management` and the realm role `Tenant-Admin`;
-- changing, resetting the password of, enabling, disabling, ending the sessions of or
-  deleting a user who is a service-account user (`serviceAccountClientId` set), who
-  holds a role of `realm-management` among its direct role mappings (`realm_user`
-  among them), who holds `Tenant-Admin` among its effective realm roles, or who is the
-  signed-in operator;
-- listing service-account users.
-
-XANA SHALL record in its audit record, for every change, the operator, the target user
-and each role it gave or removed by name. These refusals hold only for requests through
-XANA; a holder of the secret bypasses them, which the upgrade repairs for the service
-accounts (*The upgrade sets the XANA service accounts' roles exactly*) and Keycloak's
-admin events record (`helm/keycloak-realm-security`).
+XANA's user management, which holds the secret of `xana-user-admin`, SHALL give or
+remove no role outside its three role sets (`Factory-Admin` on `scorpio` and `fuseki`;
+`Factory-Reader` on both; `kms-admin`), in particular no role of `realm-management` and
+not `Tenant-Admin`, and SHALL refuse such a request before any call that changes a user.
 
 #### Scenario: XANA gives no role outside its sets
 
 - **WHEN** a `Tenant-Admin` asks XANA to give a user `Tenant-Admin`, `Subscriber` or a role of `realm-management`
 - **THEN** XANA refuses the request and makes no call that changes the user
 
+### Requirement: XANA's user management leaves administrators, superusers and service accounts alone
+
+XANA's user management SHALL refuse, before any call that changes the user, every change
+(roles, password, enabled, sessions, deletion) of a service-account user, of a user who
+holds a `realm-management` role among its direct role mappings (`realm_user` among
+them), of a user who holds `Tenant-Admin` among its effective realm roles, and of the
+signed-in operator. It SHALL list no service-account user.
+
 #### Scenario: XANA does not change an administrator or a superuser
 
 - **WHEN** a `Tenant-Admin` asks XANA to reset the password of, disable, delete or change the roles of `realm_user`, another `Tenant-Admin` holder, a service-account user or itself
 - **THEN** XANA refuses the request and makes no call that changes the user
+
+### Requirement: XANA's user management records each grant
+
+XANA SHALL record for every change the operator, the target user and each role given or
+removed, by name. Its refusals and its record cover requests through XANA only; a holder
+of the secret bypasses them, which the upgrade repairs for the service accounts and
+Keycloak's administration events record (`helm/keycloak-realm-security`).
+
+#### Scenario: XANA records a grant
+
+- **WHEN** a `Tenant-Admin` gives a user the role set `Factory-Reader` through XANA
+- **THEN** XANA's audit record names the operator, the user, and `Factory-Reader` on `scorpio` and on `fuseki` as given
 
 ### Requirement: The upgrade Job keeps its credentials to itself
 
@@ -772,13 +773,21 @@ or to choose another theme of the Keycloak image.
 
 `helm/README.md` SHALL list each default user, `tenant-admin` and `realm_user` with its
 purpose, its roles and the command that reads its password from its Secret; how to turn
-the default users and the tenant admin off; how to reset the tenant admin's one-time
-password through Keycloak's admin console and with `kcadm.sh` in the Keycloak pod, the
-password read from stdin; that the upgrade warns while the one-time password is unused
-and empties the Secret once it was used; how to issue a new one-time password (delete
-the Secret, upgrade, set the new value as the temporary password); how to unlock a
-locked account; and which redirect URIs the operator client needs outside
-the local environment.
+the default users and the tenant admin off; how to unlock a locked account; and which
+redirect URIs the operator client needs outside the local environment.
+
+#### Scenario: Reading a default user's password by the documentation
+
+- **WHEN** an administrator runs the command that `helm/README.md` gives for `factory-reader` on a platform whose realm the chart created
+- **THEN** it prints the password of `credential-iff-factory-reader`, and `factory-reader` signs in with it
+
+### Requirement: The tenant admin's one-time password is documented
+
+`helm/README.md` SHALL describe how to reset the tenant admin's one-time password in
+Keycloak's admin console and with `kcadm.sh` in the Keycloak pod, the password read from
+stdin; that the upgrade warns while it is unused and empties the Secret once it was
+used; and how to issue a new one (delete the Secret, upgrade, set the new value as the
+temporary password).
 
 #### Scenario: Resetting the tenant admin's one-time password
 
@@ -787,13 +796,12 @@ the local environment.
 
 ### Requirement: Who can read the identity Secrets is documented
 
-`helm/README.md` SHALL list, for the Secrets of this capability (the default users', the
-tenant admin's and the XANA clients'), who can read them in the platform's namespace:
-cluster administrators and subjects with Kubernetes' `admin` or `edit` role there, the
-ServiceAccounts `kms-deployer` and `beamservices-operator`, and Velero, whose backups
-hold every Secret labelled `velero-backup: "true"`, so that whoever reads the backup
-bucket reads them. It SHALL say that the default users are on only in the local
-environment and what turning them on elsewhere means.
+`helm/README.md` SHALL list who can read the Secrets of the default users, the tenant
+admin and the XANA clients: cluster administrators and subjects with Kubernetes' `admin`
+or `edit` role in the namespace, the ServiceAccounts `kms-deployer` and
+`beamservices-operator`, and Velero, whose backups hold every Secret labelled
+`velero-backup: "true"`. It SHALL say that the default users are on only in the local
+environment.
 
 #### Scenario: An installation sees who holds the passwords
 

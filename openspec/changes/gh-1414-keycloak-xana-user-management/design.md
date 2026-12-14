@@ -288,7 +288,7 @@ retention, readable by whoever reads administration events. `helm/README.md` the
 rotates a client secret by setting a chosen value on the client
 (`kcadm.sh update clients/<id> -f -` with `{"secret": …}` from stdin), whose event holds
 no secret, and warns against *Regenerate*. XANA's audit record logs each grant as well
-(contract *XANA's user management refuses what Keycloak allows*), for the requests
+(contract *XANA's user management records each grant*), for the requests
 through XANA.
 
 What the events hold and who reads them: a user event holds the time, type, client,
