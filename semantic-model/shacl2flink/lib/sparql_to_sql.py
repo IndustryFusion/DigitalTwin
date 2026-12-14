@@ -328,9 +328,11 @@ def translate_aggregate_join(ctx, elem):
     ms = horizon_ms(ctx)
     try:
         elem['target_sql'] = bgp_translation_utils.replace_attributes_table_expression(elem.p['target_sql'], vars, ms)
+        # A FILTER (NOT) EXISTS is a subquery in the WHERE: its tables are the query's, an aggregated variable
+        # read with its history in the same window, any other as it is now (#1267).
+        elem['where'] = bgp_translation_utils.replace_attributes_table_expression(elem.p['where'], vars, ms)
     except Exception:
         raise utils.SparqlValidationFailed('Group by aggregation defined but no aggregated variables found.')
-    elem['where'] = elem.p['where']
 
 
 def translate_builtin_bound(ctx, elem):
@@ -939,6 +941,9 @@ def translate_notexists(ctx, notexists, kind='NOT EXISTS'):
     # iteration order, so an unsorted one reorders the SELECT columns of a
     # NOT EXISTS subquery from build to build.
     ctx_copy['PV'] = sorted(notexists['_vars'], key=str)
+    # Inside an aggregating query the group-by variables were needed while its tables were read (their history,
+    # #1267); an existence test has no groups, and a GROUP BY of an outer column is no valid subquery.
+    ctx_copy.pop('group_by_vars', None)
     remap_join_constraint_to_where(notexists)
     wrap_sql_projection(ctx_copy, notexists)
     return f'{kind} ({notexists["target_sql"]})'

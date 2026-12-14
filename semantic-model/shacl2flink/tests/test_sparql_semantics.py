@@ -614,7 +614,7 @@ E2E_JOINS = {  # shape: (main before #1144, now)
     'E2EQuerySameAttributeShape': (1, 0),
     'E2EQuerySubclassStarShape': (2, 1), 'E2EQuerySubclassStarNotShape': (2, 0),
     'E2EQuerySubclassStarConstShape': (2, 0), 'E2EStateValueShape': (3, 2), 'E2EUndeclaredShape': (1, 0),
-    'E2EReadingsOfTheLastHourShape': (1, 0),
+    'E2EReadingsOfTheLastHourShape': (1, 0), 'E2EReadingsUnlikeTheReferenceShape': (1, 0),
     # gh-1300, as main would have compiled them before #1144; the deactivated shapes are compiled by none, and
     # E2EEURangeShape has no target class (sh:targetSubjectsOf)
     'E2EQueryListShape': (1, 0), 'E2EQueryListConstantShape': (1, 0),

@@ -108,6 +108,12 @@ TEST_HORIZON="urn:e2e-scorpio-horizon:${RUN_ID}"
 HORIZON_TYPE=${E2E}/E2EHorizonMachine
 READING_PROP=${E2E}/hasE2EReading
 READING_COUNT_PROP=${E2E}/hasE2EReadingCount
+# FILTER NOT EXISTS inside an aggregating rule (#1267): E2EReadingsUnlikeTheReferenceShape
+TEST_EXISTS="urn:e2e-scorpio-exists:${RUN_ID}"
+EXISTS_TYPE=${E2E}/E2EExistsMachine
+EXISTS_READING_PROP=${E2E}/hasE2EExistsReading
+EXISTS_REFERENCE_PROP=${E2E}/hasE2EReference
+EXISTS_COUNT_PROP=${E2E}/hasE2EExistsCount
 MAXINCLUSIVE_CONSTRAINT=MaxInclusiveConstraintComponent
 
 # Numbers as JSON-LD 1.1 types them (#958), one entity each:
@@ -322,7 +328,7 @@ setup() {
 teardown() {
     for id in "${TEST_MISSING}" "${TEST_LINKED}" "${TEST_TARGET}" "${TEST_RECREATE}" \
               "${TEST_SPARQL}" "${TEST_NODE_OWNER}" "${TEST_NODE_PART}" "${TEST_HORIZON}" \
-              ${CYCLE_IDS}; do
+              "${TEST_EXISTS}" ${CYCLE_IDS}; do
         delete_entity "${id}" >/dev/null 2>&1 || true
     done
     local spec
@@ -917,6 +923,30 @@ bare_event() {
         echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
         return 1
     }
+}
+
+@test "a FILTER NOT EXISTS inside an aggregating rule reads the history, through scorpio and the bridge" {
+    # #1267: the subquery of a FILTER NOT EXISTS in a rule with GROUP BY read
+    # an unreplaced table and failed in Flink. E2EReadingsUnlikeTheReferenceShape
+    # counts the readings, with their history, that no reference has: with
+    # the reference 7 and the readings 5 and 7, it is 1 (2 without the filter).
+    # Both methods compile it.
+    local t0 t1 code waited=0 value
+    t0=$(observed_at $((RUN_ID - 1800)))
+    t1=$(observed_at $((RUN_ID - 900)))
+    code=$(create_entity "${TEST_EXISTS}" "${EXISTS_TYPE}" \
+        "$(observed_property_json "${EXISTS_REFERENCE_PROP}" 7 "${t0}"),$(observed_property_json "${EXISTS_READING_PROP}" 5 "${t0}")")
+    [ "${code}" = "201" ] || { echo "# create -> HTTP ${code}" >&3; return 1; }
+    code=$(set_observed_property "${TEST_EXISTS}" "${EXISTS_READING_PROP}" 7 "${t1}")
+    [ "${code}" = "204" ] || { echo "# reading 7 -> HTTP ${code}" >&3; return 1; }
+    while [ "${waited}" -lt "${TIMEOUT}" ]; do
+        value=$(property_value "${TEST_EXISTS}" "${EXISTS_COUNT_PROP}")
+        echo "${value}" | grep -E -q '^1(\.0)?$' && return 0
+        sleep "${POLL}"
+        waited=$((waited + POLL))
+    done
+    echo "# hasE2EExistsCount in scorpio after ${TIMEOUT}s: ${value}" >&3
+    return 1
 }
 
 @test "the EURange rule reads the JSON range of a sub-attribute and lists every attribute out of range, through scorpio and the bridge" {

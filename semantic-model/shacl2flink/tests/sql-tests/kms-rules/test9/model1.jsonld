@@ -1,0 +1,24 @@
+[
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:cutter:1",
+    "type": "https://industry-fusion.com/types/v0.9/cutter",
+    "https://industry-fusion.com/oee/v0.9/availabilityState": [
+      {"type": "Property", "value": "1", "observedAt": "2026-01-01T10:00:00.000Z"},
+      {"type": "Property", "value": "1", "observedAt": "2026-01-01T11:00:00.000Z"},
+      {"type": "Property", "value": "0", "observedAt": "2026-01-01T12:00:00.000Z"}
+    ],
+    "https://industry-fusion.com/oee/v0.9/goodCount": {
+      "type": "Property", "value": "0", "observedAt": "2026-01-01T12:00:00.000Z"
+    }
+  },
+  {
+    "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+    "id": "urn:cutter:2",
+    "type": "https://industry-fusion.com/types/v0.9/cutter",
+    "https://industry-fusion.com/oee/v0.9/availabilityState": [
+      {"type": "Property", "value": "1", "observedAt": "2026-01-01T10:00:00.000Z"},
+      {"type": "Property", "value": "0", "observedAt": "2026-01-01T11:00:00.000Z"}
+    ]
+  }
+]

@@ -341,8 +341,10 @@ def test_translate_aggregate_join(mock_translation_utils, mock_translate):
     elem.p = p
     lib.sparql_to_sql.translate_aggregate_join(ctx, elem)
     assert mock_translate.called
-    assert mock_translation_utils.replace_attributes_table_expression.called
-    assert elem['where'] == 'where'
+    # the FROM and the WHERE, which holds a FILTER (NOT) EXISTS subquery (#1267)
+    calls = mock_translation_utils.replace_attributes_table_expression.call_args_list
+    assert [call.args[0] for call in calls] == ['target_sql', 'where']
+    assert elem['where'] == mock_translation_utils.replace_attributes_table_expression.return_value
 
 
 def test_get_attribute_column_value(monkeypatch):

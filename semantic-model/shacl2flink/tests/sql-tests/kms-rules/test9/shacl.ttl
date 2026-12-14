@@ -1,0 +1,94 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# FILTER (NOT) EXISTS inside an aggregating query (#1267). The subquery's
+# tables are those of the query: a variable the query aggregates is read with
+# its history in the subquery too, cut to the same window, and any other one
+# as it is now.
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix iff: <https://industry-fusion.com/types/v0.9/> .
+@prefix oee: <https://industry-fusion.com/oee/v0.9/> .
+
+iff:CutterShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:property [
+        sh:path oee:availabilityState ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [ sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ; sh:nodeKind sh:Literal ] ;
+        sh:property [ sh:path rdf:type ; sh:hasValue <https://uri.etsi.org/ngsi-ld/Property> ] ;
+    ] ;
+    sh:property [
+        sh:path oee:goodCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [ sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ; sh:nodeKind sh:Literal ] ;
+    ] ;
+    sh:property [
+        sh:path oee:availabilityTimeAgg ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [ sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ; sh:nodeKind sh:Literal ] ;
+    ] ;
+    sh:property [
+        sh:path oee:totalCount ;
+        sh:nodeKind sh:BlankNode ;
+        sh:property [ sh:path <https://uri.etsi.org/ngsi-ld/hasValue> ; sh:nodeKind sh:Literal ] ;
+    ] ;
+.
+
+# NOT EXISTS on the aggregated variable, the form of #1267: the states that
+# differ from the goodCount. cutter:1 has the states 1, 1, 0 and goodCount 0:
+# 2. cutter:2 has the states 1, 0 and no goodCount: 2.
+iff:StatesOtherThanGoodCountShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        sh:construct """
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:availabilityTimeAgg [ <https://uri.etsi.org/ngsi-ld/hasValue> ?states ] .
+            }
+            WHERE {
+                $this oee:availabilityState [ <https://uri.etsi.org/ngsi-ld/hasValue> ?state ] .
+                FILTER NOT EXISTS { $this oee:goodCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?state ] }
+                bind(COUNT(?state) as ?states)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.
+
+# EXISTS on a variable the query does not aggregate: the states of a cutter
+# that has a goodCount. cutter:1: 3. cutter:2 has none: no count.
+iff:StatesWithGoodCountShape
+    a sh:NodeShape ;
+    sh:targetClass iff:cutter ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        sh:construct """
+            PREFIX oee: <https://industry-fusion.com/oee/v0.9/>
+            CONSTRUCT {
+                $this oee:totalCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?states ] .
+            }
+            WHERE {
+                $this oee:availabilityState [ <https://uri.etsi.org/ngsi-ld/hasValue> ?state ] .
+                FILTER EXISTS { $this oee:goodCount [ <https://uri.etsi.org/ngsi-ld/hasValue> ?good ] }
+                bind(COUNT(?state) as ?states)
+            }
+            GROUP BY $this
+        """ ;
+    ] ;
+.

@@ -523,6 +523,42 @@ WHERE {
 GROUP BY $this
 """ ] .
 
+# FILTER NOT EXISTS inside an aggregating rule (#1267): the readings, with
+# their history, that no hasE2EReference has as value. ?reading is
+# aggregated, so the reference is read with its history in the same window.
+# test-shacl-flink-scorpio-e2e: reference 7, readings 5 and 7: the count is 1.
+:E2EExistsMachineShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EExistsMachine ;
+    sh:property [ sh:path iffBaseEntities:hasE2EExistsReading ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ] ,
+        [ sh:path iffBaseEntities:hasE2EReference ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ] ,
+        [ sh:path iffBaseEntities:hasE2EExistsCount ;
+            sh:nodeKind sh:BlankNode ;
+            sh:property [ sh:path ngsild:hasValue ;
+                    sh:nodeKind sh:Literal ] ] .
+
+:E2EReadingsUnlikeTheReferenceShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EExistsMachine ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:construct """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+    $this e:hasE2EExistsCount [ ngsild:hasValue ?unlike ] .
+}
+WHERE {
+    $this e:hasE2EExistsReading [ ngsild:hasValue ?reading ] .
+    FILTER NOT EXISTS { $this e:hasE2EReference [ ngsild:hasValue ?reading ] }
+    BIND(COUNT(?reading) AS ?unlike)
+}
+GROUP BY $this
+""" ] .
+
 # ------------------------------------------------------------- unitCode
 # The unit rule of an attribute, in the form the OPC UA tools and SemForge
 # write it for a variable whose EngineeringUnits are a UN/CEFACT unit (#1276):

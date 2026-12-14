@@ -312,6 +312,26 @@
     rdfs:domain :E2EHorizonMachine ;
     rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
 
+# FILTER NOT EXISTS inside a SPARQL rule over the attribute history (#1267):
+# see E2EReadingsUnlikeTheReferenceShape. hasE2EExistsCount is written by it.
+:E2EExistsMachine a owl:Class,
+        owl:NamedIndividual .
+
+:hasE2EExistsReading a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EExistsMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+:hasE2EReference a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EExistsMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
+:hasE2EExistsCount a owl:NamedIndividual,
+        owl:ObjectProperty ;
+    rdfs:domain :E2EExistsMachine ;
+    rdfs:range <https://uri.etsi.org/ngsi-ld/Property> .
+
 # The unit rule of an attribute (#1276): see E2EUnitMachineShape.
 :E2EUnitMachine a owl:Class,
         owl:NamedIndividual .

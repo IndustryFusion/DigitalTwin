@@ -64,8 +64,9 @@ def test_the_build_counts_the_joins_of_the_e2e_kms():
     sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile), unit.PREFIXES,
                                 sparql_ladder.Coverage())
     # 6 since #1144: the outer join that gives rdfs:subClassOf* its zero-length step is a level of its own;
-    # 9 since the aggregate horizon (#1263): E2EReadingsOfTheLastHourShape runs on the ladder over the history
-    assert sparql_ladder_sql.joins == 9
+    # 9 since the aggregate horizon (#1263): E2EReadingsOfTheLastHourShape runs on the ladder over the history;
+    # 10 since #1267: E2EReadingsUnlikeTheReferenceShape, a FILTER NOT EXISTS in an aggregating rule
+    assert sparql_ladder_sql.joins == 10
 
 
 def test_statements_on_one_ladder_count_its_levels_once(tmp_path):
