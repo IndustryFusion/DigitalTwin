@@ -912,11 +912,14 @@ sql_check_property_minmax = """
 -- in the kms models -- and reading the declared type strictly would raise a
 -- range violation on ordinary data. A value that parses as a number is
 -- compared as one. See tests/pyshacl-compare/expected-divergences.txt.
+-- Whether it parses is decided by one pattern on both targets
+-- (the NUMBER macro of lib/utils.py): SQLite's CAST reads 'abc' as 0, where Flink's TRY_CAST
+-- finds no number. Only a value that is no number is "not comparable" (#1266).
 {% set constraint_cond%}
-NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND (SQL_DIALECT_CAST(val AS DOUBLE) is NULL or NOT (SQL_DIALECT_CAST(val as DOUBLE) {{ operator }} SQL_DIALECT_CAST(`{{ comparison_value }}` AS DOUBLE)) )
+NOT edeleted AND NOT IFNULL(adeleted, false) AND attr_typ IS NOT NULL AND (SQL_DIALECT_NUMBER{val} is NULL or NOT (SQL_DIALECT_NUMBER{val} {{ operator }} SQL_DIALECT_CAST(`{{ comparison_value }}` AS DOUBLE)) )
 {% endset %}
 {% set constraint_cond2%}
-typ IS NOT NULL AND attr_typ IS NOT NULL AND NOT (SQL_DIALECT_CAST(val as DOUBLE) {{ operator }} SQL_DIALECT_CAST( `{{ comparison_value }}` as DOUBLE) )
+typ IS NOT NULL AND attr_typ IS NOT NULL AND NOT (SQL_DIALECT_NUMBER{val} {{ operator }} SQL_DIALECT_CAST( `{{ comparison_value }}` as DOUBLE) )
 {% endset %}
 {#
     The parts a shared join chain reads (lib/shared_joins.py).
@@ -924,10 +927,9 @@ typ IS NOT NULL AND attr_typ IS NOT NULL AND NOT (SQL_DIALECT_CAST(val as DOUBLE
     '{{minmaxname}}ConstraintComponent(' || `parentPath` || `printPath` || ')'
 {%- endset %}{#
 #}{% set text -%}
-    CASE WHEN {{ constraint_cond }}
+    CASE WHEN SQL_DIALECT_NUMBER{val} IS NULL
         THEN 'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' not comparable with ' || `{{ comparison_value }}` || '.'
-        WHEN {{ constraint_cond2}}
-        THEN 'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' is not {{ operator }} ' || `{{ comparison_value }}` || '.'
+        ELSE 'Model validation for Property ' || `propertyPath` || ' failed for ' || this || '. Value ' || IFNULL(val, 'NULL') || ' is not {{ operator }} ' || `{{ comparison_value }}` || '.'
         END
 {%- endset %}{#
 #}{% set where -%}

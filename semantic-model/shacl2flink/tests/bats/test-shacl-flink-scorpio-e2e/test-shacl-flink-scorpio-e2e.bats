@@ -899,6 +899,12 @@ bare_event() {
         echo "# hasE2EReadingCount in scorpio: $(property_value "${TEST_HORIZON}" "${READING_COUNT_PROP}")" >&3
         return 1
     }
+    # A count is a number: the text names the bound, it is not "not comparable" (#1266).
+    local text
+    text=$(alert_texts_for "${TEST_HORIZON}" | grep -F "${MAXINCLUSIVE_CONSTRAINT}(${READING_COUNT_PROP}")
+    echo "# ${text}" >&3
+    echo "${text}" | grep -E -q 'is not <= 1(\.0)?\.$'
+    if echo "${text}" | grep -F -q 'not comparable'; then return 1; fi
 
     # A third reading three hours later moves the anchor: the two before it
     # are older than its hour, leave the window and are counted out. The
