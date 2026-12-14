@@ -57,6 +57,3 @@ jobs:
             docker tag ${image} ${newimage};
             docker push ${newimage};
           done
-      - name: Setup upterm session
-        if: failure()
-        uses: lhotari/action-upterm@v1
