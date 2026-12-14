@@ -12,6 +12,19 @@ keycloak:
   ifric:
     companyId: "urn:ifric:ifx-eur-com-own-42ced491-b35d-41f7-9949-fcbb5fa4dcd9"
     factoryId: "urn:ifric:ifx-eur-loc-fac-bd063b72-8748-461f-888d-3ea75058f205"
+  # XANA-AI-PDT of a local platform (its ingressHost xana.local) signs operators in
+  # through the client xana-operator; other environments set their XANA's URIs
+  xanaOperator:
+    redirectUris:
+      - http://xana.local/api/auth/callback
+    postLogoutRedirectUris:
+      - http://xana.local/
+    # XANA runs without TLS locally; every other environment needs https
+    allowHttpRedirectUris: true
+  # the default users (factory-admin, factory-reader, kms-deployer-user) for the
+  # local platform's tests and first steps; off in every other environment
+  defaultUsers:
+    enabled: true
 
 db:
   pvSize: 1Gi

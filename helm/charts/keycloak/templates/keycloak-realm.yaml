@@ -5,6 +5,12 @@
 {{- $realmusersecret := (lookup "v1" "Secret" .Release.Namespace "credential-iff-realm-user-iff") -}}
 {{- $fusekisecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-fuseki") -}}
 {{- $kmsdeployersecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-kms-deployer") -}}
+{{- $xanasecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana") -}}
+{{- $xanauseradminsecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana-user-admin") -}}
+{{- $xanaoperatorsecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana-operator") -}}
+{{- $defaultUsers := include "keycloak.defaultUsers" . | fromJsonArray -}}
+{{- $operatorScope := include "keycloak.xanaOperatorScope" . | fromJson -}}
+{{- $operator := .Values.keycloak.xanaOperator -}}
 apiVersion: k8s.keycloak.org/v2alpha1
 kind: KeycloakRealmImport
 metadata:
@@ -21,8 +27,12 @@ spec:
     refreshTokenMaxReuse: 0
     accessTokenLifespan: 300
     accessTokenLifespanForImplicitFlow: 900
-    ssoSessionIdleTimeout: 315360000
-    ssoSessionMaxLifespan: 315360000
+    # keycloak.realmSecurity (openspec helm/keycloak-realm-security); the Job
+    # keycloak-xana-identity sets the same values on an existing realm
+    {{- $security := .Values.keycloak.realmSecurity }}
+    ssoSessionIdleTimeout: {{ $security.sessions.ssoSessionIdleTimeout | int64 }}
+    ssoSessionMaxLifespan: {{ $security.sessions.ssoSessionMaxLifespan | int64 }}
+    rememberMe: false
     ssoSessionIdleTimeoutRememberMe: 0
     ssoSessionMaxLifespanRememberMe: 0
     offlineSessionIdleTimeout: 2592000
@@ -42,6 +52,23 @@ spec:
     accountTheme: fusion
     eventsListeners:
       - jboss-logging
+    eventsEnabled: {{ $security.events.enabled }}
+    eventsExpiration: {{ $security.events.expirationSeconds | int64 }}
+    enabledEventTypes: {{ $security.events.types | toJson }}
+    adminEventsEnabled: {{ $security.events.adminEnabled }}
+    adminEventsDetailsEnabled: {{ $security.events.adminEventsDetailsEnabled }}
+    # admin events are kept as long as this realm attribute says (Keycloak's jpa store)
+    attributes:
+      adminEventsExpiration: {{ $security.events.adminEventsExpiration | int64 | quote }}
+    bruteForceProtected: {{ $security.bruteForce.enabled }}
+    permanentLockout: {{ $security.bruteForce.permanentLockout }}
+    failureFactor: {{ $security.bruteForce.failureFactor | int64 }}
+    waitIncrementSeconds: {{ $security.bruteForce.waitIncrementSeconds | int64 }}
+    maxFailureWaitSeconds: {{ $security.bruteForce.maxFailureWaitSeconds | int64 }}
+    maxDeltaTimeSeconds: {{ $security.bruteForce.maxDeltaTimeSeconds | int64 }}
+    quickLoginCheckMilliSeconds: {{ $security.bruteForce.quickLoginCheckMilliSeconds | int64 }}
+    minimumQuickLoginWaitSeconds: {{ $security.bruteForce.minimumQuickLoginWaitSeconds | int64 }}
+    maxTemporaryLockouts: {{ $security.bruteForce.maxTemporaryLockouts | int64 }}
     displayName: "Basic Realm for Alerta and Scorpio"
     clientScopes:
       - id: b697f384-0390-4f5e-80b8-2a6bc3f07c96
@@ -641,6 +668,97 @@ spec:
         {{ else }}
         secret: {{ .Values.keycloak.kmsDeployer.clientSecret }}
         {{ end }}
+      # XANA-AI-PDT's clients (openspec gh-1414-keycloak-xana-user-management): service
+      # accounts only. xana has no factory-admin scope: it reads as Factory-Reader and
+      # subscribes as Subscriber, and changes no entity.
+      - id: 7d2e4b18-3f6a-4c9e-8b1d-2a5f6e7c8d90
+        clientId: {{ .Values.keycloak.xana.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        defaultClientScopes:
+          - roles
+          - type
+        # the MQTT bridge accepts only tokens for its client, as scorpio's are
+        protocolMappers:
+        - name: mqtt-broker-audience
+          protocol: openid-connect
+          protocolMapper: oidc-audience-mapper
+          config:
+            included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+            access.token.claim: "true"
+            id.token.claim: "false"
+        {{ if $xanasecret }}
+        secret: {{ $xanasecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.xana.clientSecret }}
+        {{ end }}
+      - id: 9a1c3e5f-7b2d-4e6f-a8c0-1b3d5f7a9c2e
+        clientId: {{ .Values.keycloak.xanaUserAdmin.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        defaultClientScopes:
+          - roles
+        {{ if $xanauseradminsecret }}
+        secret: {{ $xanauseradminsecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.xanaUserAdmin.clientSecret }}
+        {{ end }}
+      # XANA signs operators in here: authorization code flow with PKCE S256, only to
+      # the configured redirect URIs; tokens with the claims of scorpio's (same default
+      # scopes but offline_access, same mappers) and only the platform's roles
+      # (fullScopeAllowed false, scope mappings below), never an offline token. The Job
+      # keycloak-xana-identity sets the same settings on an existing realm.
+      - id: 5b8d2f4a-9c1e-4d7b-a3f6-0e2c4b6d8f13
+        clientId: {{ $operator.client }}
+        {{- range $k, $v := include "keycloak.xanaOperatorSettings" . | fromJson }}
+        {{ $k }}: {{ $v | toJson }}
+        {{- end }}
+        defaultClientScopes: {{ include "keycloak.xanaOperatorDefaultScopes" . }}
+        optionalClientScopes: []
+        protocolMappers:
+        - name: mqtt-broker-audience
+          protocol: openid-connect
+          protocolMapper: oidc-audience-mapper
+          config:
+            included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+            access.token.claim: "true"
+            id.token.claim: "false"
+        # the user's id as "sub": Keycloak 25 adds it only through its client scope
+        # basic, which a realm imported before Keycloak 25 doesn't have; XANA names
+        # the operator by it (the record of user management, "not the caller")
+        - name: sub
+          protocol: openid-connect
+          protocolMapper: oidc-sub-mapper
+          config:
+            access.token.claim: "true"
+            introspection.token.claim: "true"
+        {{- range $name := list "ifric_company_id" "ifric_factory_id" }}
+        {{- $value := ternary $.Values.keycloak.ifric.companyId $.Values.keycloak.ifric.factoryId (eq $name "ifric_company_id") }}
+        {{- if $value }}
+        - name: {{ $name }}
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-claim-mapper
+          config:
+            claim.value: {{ $value | quote }}
+            userinfo.token.claim: "true"
+            id.token.claim: "true"
+            access.token.claim: "true"
+            claim.name: {{ $name }}
+            jsonType.label: String
+            access.tokenResponse.claim: "false"
+        {{- end }}
+        {{- end }}
+        {{ if $xanaoperatorsecret }}
+        secret: {{ $xanaoperatorsecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ $operator.clientSecret }}
+        {{ end }}
       - id: 56707dab-c91b-4c6e-99b8-718b29d7506d
         clientId: {{ .Values.keycloak.oisp.mqttBroker.client }}
         publicClient: false
@@ -726,6 +844,10 @@ spec:
         {{ end }}
     roles:
       realm:
+        - name: kms-admin
+          description: "May deploy and undeploy KMS packages (XANA: KMS deployer)"
+        - name: Tenant-Admin
+          description: "Manages the realm's users in XANA; gives no data rights by itself"
       
       client:
         {{ .Values.keycloak.scorpio.client }}: 
@@ -737,6 +859,10 @@ spec:
             clientRole: true
           - id: 72162ebf-2816-43a1-8df0-2d2e9380a7d6
             name: "Factory-Reader"
+            clientRole: true
+          - id: 3b9d7f21-6c4e-4a8b-9e2f-5d1a7c3e8b46
+            name: "Subscriber"
+            description: "May create, update and delete the broker's subscriptions; changes no entity"
             clientRole: true
         {{ .Values.keycloak.oisp.fusionBackend.client }}:
           - id: 4294f9fb-010a-4e15-bad5-acbf9d928692
@@ -787,6 +913,61 @@ spec:
             - Factory-Admin
           {{ .Values.keycloak.fuseki.client }}:
             - Factory-Admin
+      # the default users and the tenant admin (keycloak.defaultUsers,
+      # keycloak.tenantAdmin), with the passwords of their Secrets
+      {{- range $u := $defaultUsers }}
+      {{- $usersecret := (lookup "v1" "Secret" $.Release.Namespace (printf "credential-iff-%s" $u.username)) }}
+      {{- /* a Secret whose password was emptied (tenant-admin's used one-time password) creates no user */}}
+      {{- if or (not $usersecret) ($usersecret.data.password) }}
+      - username: {{ $u.username }}
+        firstName: {{ $u.firstName | quote }}
+        lastName: {{ $u.lastName | quote }}
+        email: {{ printf "%s@example.com" $u.username | quote }}
+        emailVerified: true
+        enabled: true
+        {{- if $u.temporary }}
+        requiredActions:
+          - UPDATE_PASSWORD
+        {{- end }}
+        credentials:
+          - type: password
+            temporary: {{ $u.temporary }}
+            {{- if $usersecret }}
+            value: {{ $usersecret.data.password | b64dec | quote }}
+            {{- else }}
+            value: {{ $u.password | quote }}
+            {{- end }}
+        realmRoles: {{ $u.realmRoles | toJson }}
+        {{- if $u.clientRoles }}
+        clientRoles: {{ $u.clientRoles | toJson }}
+        {{- end }}
+      {{- end }}
+      {{- end }}
+      - id: 2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3d5a7c
+        username: service-account-{{ .Values.keycloak.xana.client }}
+        enabled: true
+        serviceAccountClientId: {{ .Values.keycloak.xana.client }}
+        credentials: []
+        # exactly the realm's default role and these client roles; the Job keeps it so
+        realmRoles:
+          - default-roles-{{ .Values.keycloak.alerta.realm }}
+        clientRoles:
+          {{ .Values.keycloak.scorpio.client }}:
+            - Factory-Reader
+            - Subscriber
+      - id: 4e6a8c0d-2f1b-4c5e-8a7d-9b1f3d5c7e9a
+        username: service-account-{{ .Values.keycloak.xanaUserAdmin.client }}
+        enabled: true
+        serviceAccountClientId: {{ .Values.keycloak.xanaUserAdmin.client }}
+        credentials: []
+        # manage-users and nothing else: view-clients would read every client's secret
+        # (Keycloak 25); XANA finds the roles it gives through the user's available
+        # role mappings. The Job keeps exactly these roles.
+        realmRoles:
+          - default-roles-{{ .Values.keycloak.alerta.realm }}
+        clientRoles:
+          realm-management:
+            - manage-users
       - id: fd4e5f6a-7b8c-9def-0123-456789abcdef
         username: service-account-fuseki
         enabled: true
@@ -842,3 +1023,11 @@ spec:
       - clientScope: offline_access
         roles:
           - offline_access
+      - client: {{ $operator.client }}
+        roles: {{ $operatorScope.realm | toJson }}
+    clientScopeMappings:
+      {{- range $c, $roles := omit $operatorScope "realm" }}
+      {{ $c }}:
+        - client: {{ $operator.client }}
+          roles: {{ $roles | toJson }}
+      {{- end }}

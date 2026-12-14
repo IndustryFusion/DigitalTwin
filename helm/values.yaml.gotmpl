@@ -402,6 +402,88 @@ keycloak:
     clientSecret: {{ .StateValues.kmsDeployerClientSecret }}
     realm: iff
     client: kms-deployer
+  # XANA-AI-PDT's clients (openspec gh-1414-keycloak-xana-user-management,
+  # contracts/platform-identity): xana reads the factory's data for automatic
+  # runs (scorpio Factory-Reader); xana-user-admin manages the realm's users.
+  xana:
+    clientSecret: {{ .StateValues.xanaClientSecret }}
+    realm: iff
+    client: xana
+  xanaUserAdmin:
+    clientSecret: {{ .StateValues.xanaUserAdminClientSecret }}
+    realm: iff
+    client: xana-user-admin
+  # XANA's operator sign-in (openspec gh-1414-keycloak-xana-user-management): authorization
+  # code flow with PKCE S256, only to these redirect URIs (no wildcards). The local
+  # environment sets XANA's xana.local; elsewhere set them in the state values, or
+  # no operator can sign in through the client.
+  xanaOperator:
+    clientSecret: {{ .StateValues.xanaOperatorClientSecret }}
+    realm: iff
+    client: {{ .StateValues | get "keycloak.xanaOperator.client" "xana-operator" }}
+    redirectUris: {{ .StateValues | get "keycloak.xanaOperator.redirectUris" (list) | toJson }}
+    postLogoutRedirectUris: {{ .StateValues | get "keycloak.xanaOperator.postLogoutRedirectUris" (list) | toJson }}
+    # The rendering fails on a URI that is relative, has a wildcard or a fragment, on
+    # a post-logout URI "+", and on plain http unless this is true (only the local
+    # environment sets it, for http://xana.local).
+    allowHttpRedirectUris: {{ .StateValues | get "keycloak.xanaOperator.allowHttpRedirectUris" false }}
+    # The login theme of the client's sign-in pages (client attribute login_theme):
+    # xana looks like XANA (Keycloak/themes/theme/xana); empty: the realm's fusion.
+    # Every other client keeps the realm's theme.
+    loginTheme: {{ .StateValues | get "keycloak.xanaOperator.loginTheme" "xana" | quote }}
+  # A user for each operator role (factory-admin, factory-reader, kms-deployer-user),
+  # each with a generated permanent password in its Secret credential-iff-<username>.
+  # Off by default: only the local environment (environment/default.yaml) turns
+  # them on, so that no other platform gets standing Factory-Admin passwords.
+  defaultUsers:
+    enabled: {{ .StateValues | get "keycloak.defaultUsers.enabled" false }}
+    factoryAdmin:
+      password: {{ .StateValues.keycloakFactoryAdminPassword }}
+    factoryReader:
+      password: {{ .StateValues.keycloakFactoryReaderPassword }}
+    kmsDeployerUser:
+      password: {{ .StateValues.keycloakKmsDeployerUserPassword }}
+  # The first superuser tenant-admin (only Tenant-Admin), with a generated one-time
+  # password in the Secret credential-iff-tenant-admin; the upgrade Job empties the
+  # Secret's password once tenant-admin has set an own one.
+  tenantAdmin:
+    enabled: {{ .StateValues | get "keycloak.tenantAdmin.enabled" true }}
+    password: {{ .StateValues.keycloakTenantAdminPassword }}
+  # Security settings of the realm (openspec gh-1414-keycloak-xana-user-management,
+  # helm/keycloak-realm-security): set by the realm import on a new realm and by
+  # the post-upgrade Job keycloak-xana-identity on an existing one, so a value
+  # changed here reaches the realm on the next upgrade. Override any of them in
+  # the state values (keycloak.realmSecurity.…).
+  realmSecurity:
+    events:
+      enabled: {{ .StateValues | get "keycloak.realmSecurity.events.enabled" true }}
+      expirationSeconds: {{ .StateValues | get "keycloak.realmSecurity.events.expirationSeconds" 2592000 }}
+      # Keycloak 25 event types; successful REFRESH_TOKEN, CODE_TO_TOKEN and
+      # CLIENT_LOGIN are left out: devices and services make them every few minutes
+      types: {{ .StateValues | get "keycloak.realmSecurity.events.types" (list "LOGIN" "LOGIN_ERROR" "LOGOUT" "LOGOUT_ERROR" "CODE_TO_TOKEN_ERROR" "REFRESH_TOKEN_ERROR" "CLIENT_LOGIN_ERROR" "UPDATE_PASSWORD" "UPDATE_PASSWORD_ERROR" "RESET_PASSWORD" "RESET_PASSWORD_ERROR" "SEND_RESET_PASSWORD" "UPDATE_EMAIL" "UPDATE_PROFILE" "UPDATE_TOTP" "REMOVE_TOTP" "EXECUTE_ACTIONS" "IMPERSONATE" "DELETE_ACCOUNT") | toJson }}
+      adminEnabled: {{ .StateValues | get "keycloak.realmSecurity.events.adminEnabled" true }}
+      # with details an admin event holds the request's representation, so that a role
+      # mapping's event names the role; Keycloak strips passwords and client secrets
+      # from it (a regenerated client secret is the exception, see helm/README.md)
+      adminEventsDetailsEnabled: {{ .StateValues | get "keycloak.realmSecurity.events.adminEventsDetailsEnabled" true }}
+      # realm attribute adminEventsExpiration: without it admin events are kept forever
+      adminEventsExpiration: {{ .StateValues | get "keycloak.realmSecurity.events.adminEventsExpiration" 2592000 }}
+    sessions:
+      ssoSessionIdleTimeout: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionIdleTimeout" 28800 }}
+      ssoSessionMaxLifespan: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionMaxLifespan" 86400 }}
+    bruteForce:
+      enabled: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.enabled" true }}
+      permanentLockout: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.permanentLockout" false }}
+      failureFactor: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.failureFactor" 10 }}
+      waitIncrementSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.waitIncrementSeconds" 60 }}
+      maxFailureWaitSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxFailureWaitSeconds" 900 }}
+      maxDeltaTimeSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxDeltaTimeSeconds" 43200 }}
+      quickLoginCheckMilliSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.quickLoginCheckMilliSeconds" 1000 }}
+      minimumQuickLoginWaitSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.minimumQuickLoginWaitSeconds" 60 }}
+      # no effect while permanentLockout is false; pinned so that turning permanent
+      # lockout on has a defined meaning: 0 locks for good at the first lockout, n
+      # after n temporary ones
+      maxTemporaryLockouts: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxTemporaryLockouts" 0 }}
   realmTestUser:
     username: "realm_user"
     password: {{ .StateValues.keycloakRealmTestUser }}
