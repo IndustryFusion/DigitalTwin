@@ -151,4 +151,52 @@ else
 
 fi
 
+# The platform's flink release goes through the operator's mutating and
+# validating webhooks (#1413). A webhook that doesn't answer yet failed the
+# nightly's installation ("failed calling webhook ... context deadline
+# exceeded"), so the operator counts as installed only when its webhook
+# answers: a server-side dry-run of a FlinkDeployment is admitted, or denied
+# by the webhook itself. When it never answers, the operator's pods, logs and
+# events are printed, so the failure shows its cause.
+FLINK_WEBHOOK_ATTEMPTS=${FLINK_WEBHOOK_ATTEMPTS:-60}
+flink_webhook_probe() {
+  kubectl -n "${NAMESPACE}" apply --dry-run=server -o name -f - <<'PROBE'
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: webhook-probe
+spec:
+  image: flink:1.20
+  flinkVersion: v1_20
+  serviceAccount: flink
+  jobManager:
+    resource:
+      memory: 1024m
+      cpu: 0.5
+  taskManager:
+    resource:
+      memory: 1024m
+      cpu: 0.5
+PROBE
+}
+flink_operator_diagnostics() {
+  selector=app.kubernetes.io/name=flink-kubernetes-operator
+  kubectl -n "${NAMESPACE}" get pods -l "${selector}" -o wide || true
+  kubectl -n "${NAMESPACE}" describe pods -l "${selector}" || true
+  kubectl -n "${NAMESPACE}" logs -l "${selector}" --all-containers --tail=200 || true
+  kubectl -n "${NAMESPACE}" get events --sort-by=.lastTimestamp || true
+}
+printf "\033[1mWaiting for the Flink operator and its webhook\033[0m\n"
+kubectl -n "${NAMESPACE}" rollout status deployment/flink-kubernetes-operator --timeout=300s || true
+attempt=1
+until answer=$(flink_webhook_probe 2>&1) || ! printf '%s' "$answer" | grep -q -E 'failed calling webhook|connection refused|no endpoints available'; do
+  if [ "$attempt" -ge "$FLINK_WEBHOOK_ATTEMPTS" ]; then
+    printf "\033[1mThe Flink operator's webhook did not answer in %s attempts:\033[0m\n%s\n" "$FLINK_WEBHOOK_ATTEMPTS" "$answer" >&2
+    flink_operator_diagnostics >&2
+    exit 1
+  fi
+  attempt=$((attempt+1))
+  sleep 5
+done
+
 printf -- "\033[1mOperators installed successfully.\033[0m\n"

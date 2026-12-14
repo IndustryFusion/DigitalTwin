@@ -360,12 +360,8 @@ check_no_delete_notification() {
     admin_username=$(get_adminUsername | tr -d '"')
     password=$(get_password)
     token=$(get_token)
-    : > "${MQTT_FACTORY_SUB}"
-    (exec stdbuf -oL mosquitto_sub -L "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_SPB_TOPIC}" >"${MQTT_FACTORY_SUB}") &
-    sleep 2
-    mosquitto_pub -L "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_SPB_TOPIC}" -m "${MQTT_FACTORY_MSG}"
-    sleep 2
-    killall mosquitto_sub 2>/dev/null || true
+    factory_pub_until_received "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_SPB_TOPIC}" \
+        "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_SPB_TOPIC}"
 
     run grep -q "factory_test" "${MQTT_FACTORY_SUB}"
     [ "$status" -eq 0 ]
@@ -386,6 +382,25 @@ check_no_delete_notification() {
     [ ! -s "${MQTT_FACTORY_SUB}" ]
 }
 
+# factory_pub_until_received <publish url> <subscribe url> [seconds]: subscribes,
+# then publishes once a second until the subscriber has the message or the
+# time is up (#1413: a single publish after a fixed wait missed a subscriber
+# that connected late). For the tests that expect delivery; the ones that
+# expect none keep factory_pub_sub's fixed window.
+factory_pub_until_received() {
+    local deadline=$((SECONDS + ${3:-20})) pid
+    : > "${MQTT_FACTORY_SUB}"
+    (exec stdbuf -oL mosquitto_sub -L "$2" >"${MQTT_FACTORY_SUB}") &
+    pid=$!
+    while [ "${SECONDS}" -lt "${deadline}" ]; do
+        mosquitto_pub -L "$1" -m "${MQTT_FACTORY_MSG}"
+        sleep 1
+        grep -q "factory_test" "${MQTT_FACTORY_SUB}" && break
+    done
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+}
+
 # factory_pub_sub <publisher url> <subscriber url>: publishes the factory message, the subscriber's output in MQTT_FACTORY_SUB
 factory_pub_sub() {
     : > "${MQTT_FACTORY_SUB}"
@@ -402,7 +417,7 @@ factory_pub_sub() {
     admin_username=$(get_adminUsername | tr -d '"')
     password=$(get_password)
     token=$(get_token)
-    factory_pub_sub "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
+    factory_pub_until_received "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
         "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}"
 
     run grep -q "factory_test" "${MQTT_FACTORY_SUB}"
@@ -415,7 +430,7 @@ factory_pub_sub() {
     admin_username=$(get_adminUsername | tr -d '"')
     password=$(get_password)
     token=$(get_token)
-    factory_pub_sub "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
+    factory_pub_until_received "mqtt://${USER}:${token}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}" \
         "mqtt://${admin_username}:${admin_password}@${MQTT_URL}/${MQTT_NOTIFY_TOPIC}"
 
     run grep -q "factory_test" "${MQTT_FACTORY_SUB}"
