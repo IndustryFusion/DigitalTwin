@@ -29,10 +29,11 @@ import sys
 
 
 def drop_non_finite(value):
-    """Return value without the fields and items whose number is NaN or +-Infinity.
+    """Return value without the fields whose number is NaN or +-Infinity, and with null for such list items.
 
     OPC UA writes an unknown limit as NaN; JSON (RFC 8259) has no token for it, so the field is
-    left out instead (an absent bound is an open side of a range).
+    left out instead (an absent bound is an open side of a range). A list item stays in its place as
+    null, so that the indices of the list match the OPC UA array (#1320).
     """
     if isinstance(value, float) and not math.isfinite(value):
         return None
@@ -40,12 +41,13 @@ def drop_non_finite(value):
         return {k: drop_non_finite(v) for k, v in value.items()
                 if not (isinstance(v, float) and not math.isfinite(v))}
     if isinstance(value, list):
-        return [drop_non_finite(v) for v in value if not (isinstance(v, float) and not math.isfinite(v))]
+        return [drop_non_finite(v) for v in value]
     return value
 
 
 def finite_json_dumps(value):
-    """Standard JSON of a structure value: non-finite numbers are dropped, and any left over fail."""
+    """Standard JSON of a structure value: non-finite fields are dropped, non-finite list items are null,
+    and any left over fail."""
     return json.dumps(drop_non_finite(value), allow_nan=False)
 
 

@@ -487,7 +487,14 @@ class TestNodesetParser(unittest.TestCase):
     def test_finite_json_nested_and_lists(self):
         value = {'a': [1.0, float('nan'), {'b': float('inf'), 'c': 2}], 'd': 'NaN'}
         self.assertEqual(json.loads(finite_json_dumps(value), parse_constant=self.fail),
-                         {'a': [1.0, {'c': 2}], 'd': 'NaN'})
+                         {'a': [1.0, None, {'c': 2}], 'd': 'NaN'})
+
+    def test_finite_json_list_items_keep_their_index(self):
+        """A non-finite list item is null in its place: the indices match the OPC UA array (#1320)."""
+        value = {'xsd:Body': [1.0, float('nan'), 3.0, float('-inf'), [float('inf'), 6.0]]}
+        items = json.loads(finite_json_dumps(value), parse_constant=self.fail)['xsd:Body']
+        self.assertEqual(items, [1.0, None, 3.0, None, [None, 6.0]])
+        self.assertEqual(items[2], 3.0)
 
     def test_create_prefixes(self):
         xml_node = None  # No XML node to simulate
