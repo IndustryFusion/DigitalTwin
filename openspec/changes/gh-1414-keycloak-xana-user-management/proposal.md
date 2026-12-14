@@ -42,7 +42,8 @@ hand or is missing.
   `realm_user` no longer gets `Tenant-Admin` on a new realm; on an existing realm it
   keeps it if it has it.
 - Default users, one for each role an operator is given (value
-  `keycloak.defaultUsers.enabled`, default `true`): `factory-admin` (`Factory-Admin` on
+  `keycloak.defaultUsers.enabled`, default `false`, `true` only in the local environment
+  `helm/environment/default.yaml`): `factory-admin` (`Factory-Admin` on
   `scorpio` and `fuseki`), `factory-reader` (`Factory-Reader` on both) and
   `kms-deployer-user` (realm role `kms-admin`), each with a generated permanent password
   in its own Secret `credential-iff-<username>` (keys `username`, `password`).
@@ -208,11 +209,14 @@ hand or is missing.
   guarantee comes from where.
 - No change for running clients: existing clients, roles and users are left as they are.
   The realm's security settings change as described above.
-- New standing passwords: the default users' and `tenant-admin`'s, each in a Secret of
-  the platform namespace. `tenant-admin`'s is usable only once, to set an own password.
-  An installation that does not want them sets `keycloak.defaultUsers.enabled` or
-  `keycloak.tenantAdmin.enabled` to `false`; the upgrade then creates none, and removes
-  none that exists.
+- New standing passwords: the default users' (local environment only, unless an
+  installation turns them on) and `tenant-admin`'s, each in a Secret of the platform
+  namespace, labelled for Velero's backups and readable by cluster administrators, the
+  namespace's `admin` and `edit` subjects and the ServiceAccounts `kms-deployer` and
+  `beamservices-operator`. `tenant-admin`'s is usable only once, to set an own password,
+  and is removed from its Secret once used. An installation that does not want them sets
+  `keycloak.defaultUsers.enabled` or `keycloak.tenantAdmin.enabled` to `false`; the
+  upgrade then creates none, and removes none that exists.
 - `xana-operator` without redirect URIs (every environment but the local one) cannot
   sign anyone in until they are set; the client exists so that only its URIs need
   setting.

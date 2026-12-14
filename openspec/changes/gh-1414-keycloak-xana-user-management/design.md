@@ -453,12 +453,34 @@ On an existing realm the Job creates a missing user with these attributes and th
 password of its Secret, and gives an existing one the roles it lacks (adding a held role
 changes nothing). It never sets the password of a user that exists, never removes a
 role and never changes other attributes: an administrator may have changed them on
-purpose. `keycloak.defaultUsers.enabled` (default `true`) turns the users, their Secrets
-and their part of the Job off; turning it off later removes nothing from the realm.
+purpose. `keycloak.defaultUsers.enabled` turns the users, their Secrets and their part
+of the Job on; turning it off later removes nothing from the realm.
+
+The users are on only in the local environment: the value defaults to `false` in
+`helm/values.yaml.gotmpl` and is `true` in `helm/environment/default.yaml`, where the
+end-to-end tests and first steps need them. A production platform gets no standing
+permanent password with `Factory-Admin` unless it asks for one. Who can read their
+Secrets, and those of `tenant-admin` and the XANA clients, in the platform's namespace:
+
+- cluster administrators and every subject bound to Kubernetes' `admin` or `edit` role in
+  the namespace;
+- the ServiceAccount `kms-deployer` (its Role allows `get` and `list` on every Secret of
+  the namespace);
+- the ServiceAccount `beamservices-operator`, which is bound to `cluster-admin`;
+- Velero: the Secrets carry the label `velero-backup: "true"`, which the Velero
+  Schedule of the platform (`helm/charts/velero/templates/schedule.yaml`) selects, so
+  every backup holds them as they are in the cluster, and whoever reads the backup
+  bucket reads the passwords.
+
+`helm/README.md` lists these readers, so that an installation that turns the users on
+knows who holds their passwords.
 
 Alternatives: no default users (every platform starts with `realm_user` only, which
 holds every role and is shared by the tests); one Secret with every password (one
-`kubectl` read hands out every role).
+`kubectl` read hands out every role); on by default everywhere (a permanent
+`Factory-Admin` password on every production platform, readable by the subjects above
+and in every backup); no backup label (a restored platform would get new passwords that
+do not match the users in its restored database).
 
 ### 14. The first superuser is `tenant-admin`, with a one-time password
 

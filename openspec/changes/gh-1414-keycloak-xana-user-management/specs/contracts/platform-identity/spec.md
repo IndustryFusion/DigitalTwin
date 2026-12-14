@@ -187,8 +187,9 @@ away. Its other roles SHALL be unchanged.
 
 ### Requirement: A default user for each operator role
 
-The realm SHALL contain, unless the value `keycloak.defaultUsers.enabled` is `false`
-(default `true`), these users, created by the realm import on a new realm:
+The realm SHALL contain, when the value `keycloak.defaultUsers.enabled` is `true`
+(default `false`; `true` in the local environment, `helm/environment/default.yaml`),
+these users, created by the realm import on a new realm:
 
 | User | Roles |
 |---|---|
@@ -205,6 +206,11 @@ The realm SHALL contain, unless the value `keycloak.defaultUsers.enabled` is `fa
 
 - **WHEN** the platform is rendered with `keycloak.defaultUsers.enabled` set to `false`
 - **THEN** neither the realm import nor the upgrade Job creates the default users, and there are no Secrets for them
+
+#### Scenario: Only the local environment has default users
+
+- **WHEN** the platform is rendered for the local environment, and for an environment that does not set `keycloak.defaultUsers.enabled`
+- **THEN** the first has the default users and their Secrets, the second has neither
 
 ### Requirement: The default users' passwords are in Secrets
 
@@ -701,6 +707,21 @@ the local environment.
 
 - **WHEN** an administrator follows the `kcadm.sh` steps of `helm/README.md` to reset the password of `tenant-admin`
 - **THEN** `tenant-admin` has a temporary password and the required action `UPDATE_PASSWORD`, and signs in with it once to set an own password
+
+### Requirement: Who can read the identity Secrets is documented
+
+`helm/README.md` SHALL list, for the Secrets of this capability (the default users', the
+tenant admin's and the XANA clients'), who can read them in the platform's namespace:
+cluster administrators and subjects with Kubernetes' `admin` or `edit` role there, the
+ServiceAccounts `kms-deployer` and `beamservices-operator`, and Velero, whose backups
+hold every Secret labelled `velero-backup: "true"`, so that whoever reads the backup
+bucket reads them. It SHALL say that the default users are on only in the local
+environment and what turning them on elsewhere means.
+
+#### Scenario: An installation sees who holds the passwords
+
+- **WHEN** an administrator reads the default users' part of `helm/README.md`
+- **THEN** it names the readers above and the backup, and the value that turns the users on
 
 ### Requirement: Default users that existed before are documented
 
