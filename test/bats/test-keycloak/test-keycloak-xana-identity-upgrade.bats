@@ -548,7 +548,7 @@ setup() {
 @test "the Job adds xana-operator with its security settings, role scope and the secret of its Secret" {
     f="${BATS_FILE_TMPDIR}/operator-first"
     jq -c .client "${f}" > "${BATS_TEST_TMPDIR}/client"
-    same "${BATS_TEST_TMPDIR}/client" "{\"publicClient\":false,\"standardFlowEnabled\":true,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"serviceAccountsEnabled\":false,\"fullScopeAllowed\":false,\"redirectUris\":[\"${REDIRECT_URI}\"],\"pkce\":\"S256\",\"loginTheme\":\"xana\"}"
+    same "${BATS_TEST_TMPDIR}/client" "{\"publicClient\":false,\"standardFlowEnabled\":true,\"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"serviceAccountsEnabled\":false,\"fullScopeAllowed\":false,\"redirectUris\":[\"${REDIRECT_URI}\"],\"webOrigins\":[],\"pkce\":\"S256\",\"loginTheme\":\"xana\"}"
     run jq -e '(.defaultScopes + .optionalScopes) | index("offline_access")' "${f}"
     [ "${status}" -ne 0 ]
     jq -e '.defaultScopes | index("roles") and index("profile") and index("email") and index("pgrest_role")' "${f}" > /dev/null
