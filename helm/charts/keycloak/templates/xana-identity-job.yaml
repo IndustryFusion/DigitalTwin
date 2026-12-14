@@ -18,9 +18,10 @@
 # whose realm exists already: the realm import applies only when the realm is
 # created, so every upgrade reads the live realm through the admin API and adds
 # what is missing. Nothing that exists is changed or removed, except the realm's
-# and xana-operator's security settings, which are set, and the roles of the
-# service accounts of xana and xana-user-admin, which are set exactly; a second
-# run changes nothing. An existing user's password is never set.
+# and xana-operator's security settings, role scope and protocol mappers, which are
+# set, and the roles and groups of the service accounts of xana and xana-user-admin,
+# which are set exactly (a run fails if their effective roles differ afterwards); a
+# second run changes nothing. An existing user's password is never set.
 #
 # Credentials: the container kcadm holds the Keycloak credentials and no
 # Kubernetes token; it logs in with KC_CLI_PASSWORD on the login command only,
@@ -30,6 +31,12 @@
 # the Secret credential-iff-tenant-admin and nothing else, and no Keycloak
 # credential: it empties that Secret's password once tenant-admin has set an own
 # one, as the kcadm container tells it through the file /handoff/tenant-admin.
+#
+# Both containers run without privileges, on a read-only root file system, with
+# memory emptyDirs for what they write. Every value the script takes from the chart's
+# values is checked when the chart is rendered (keycloak.xanaIdentityCheckValues,
+# keycloak.xanaOperatorCheckUris), so none holds a quote, blank or shell character.
+{{- include "keycloak.xanaIdentityCheckValues" . }}
 {{- $defaultUsers := include "keycloak.defaultUsers" . | fromJsonArray }}
 {{- $operatorScope := include "keycloak.xanaOperatorScope" . | fromJson }}
 {{- $tenantAdmin := .Values.keycloak.tenantAdmin.enabled }}
@@ -54,6 +61,10 @@ spec:
       restartPolicy: OnFailure
       # no Kubernetes token for the container with the Keycloak credentials
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       {{- if $tenantAdmin }}
       serviceAccountName: keycloak-xana-identity
       {{- end }}
@@ -63,9 +74,19 @@ spec:
         emptyDir:
           medium: Memory
           sizeLimit: 1Mi
+      # the JVM's temporary files of kcadm.sh, on a read-only root file system
+      - name: kcadm-tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
       {{- if $tenantAdmin }}
       # one word from the kcadm container to the tenant-admin-secret container
       - name: handoff
+        emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+      # the tenant-admin-secret container's header file with its token, only in its container
+      - name: curl-tmp
         emptyDir:
           medium: Memory
           sizeLimit: 1Mi
@@ -84,6 +105,12 @@ spec:
       containers:
       - name: kcadm
         image: '{{ .Values.mainRegistry }}/{{ .Values.mainRepo }}/keycloak:{{ .Values.mainVersion }}'
+        securityContext:
+          runAsUser: 1000  # the Keycloak image's user keycloak
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         command: ["/bin/sh", "-c"]
         args:
         - |
@@ -108,13 +135,31 @@ spec:
           trap on_exit EXIT
           {{- end }}
           kc() { "${KCADM}" "$@" --config "${KCADM_CONFIG}"; }
-          json_string() {  # json_string <text>: the text escaped for a JSON string; printf is a builtin, no argument of a process
-            printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+          # sed expressions that turn each control character into its JSON escape \u00XX
+          JSON_CONTROL=""
+          i=1
+          while [ "${i}" -lt 32 ]; do
+            h=$(printf '%02x' "${i}")
+            JSON_CONTROL="${JSON_CONTROL}s/\\x${h}/\\\\u00${h}/g;"
+            i=$((i + 1))
+          done
+          # json_string <text>: the text escaped for a JSON string: \, " and every control
+          # character. The texts are client ids, secrets and passwords from Secrets, which may
+          # hold anything; printf is a builtin, no argument of a process, and sed -z reads the
+          # text as one record, newlines included (a value from the environment has no NUL)
+          json_string() {
+            printf '%s' "$1" | sed -z -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "${JSON_CONTROL}"
           }
           # the admin password only in the environment of the login command, never as an
           # argument; not exported, or every later kcadm.sh call would log in again
+          tries=0
           until KC_CLI_PASSWORD="${ADMIN_PASSWORD}" "${KCADM}" config credentials --config "${KCADM_CONFIG}" \
               --server "${KEYCLOAK_URL}" --realm master --user "${ADMIN_USER}" > /dev/null 2>&1; do
+            tries=$((tries + 1))
+            if [ "${tries}" -ge 60 ]; then
+              echo "ERROR Keycloak at ${KEYCLOAK_URL} did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes); stopping"
+              exit 1
+            fi
             echo "Waiting for Keycloak at ${KEYCLOAK_URL} ..."
             sleep 10
           done
@@ -195,9 +240,11 @@ spec:
           }
           DEFAULT_ROLE=$(kc get "realms/${REALM}" --fields 'defaultRole(name)' --format csv --noquotes)
           # exact_roles <clientId> <client of its roles> <role>...: the service account of
-          # <clientId> holds exactly these roles of that client and the realm's default role.
-          # A role given to it by anyone else is removed and named in the log; a disabled
-          # service-account user is left disabled, an administrator may have cut it off.
+          # <clientId> is in no group and holds exactly these roles of that client and the
+          # realm's default role. A group it was put in and a role given to it by anyone else
+          # are removed and named in the log; then its effective roles must be exactly what
+          # its roles imply, or the run fails (exact_effective). A disabled service-account
+          # user is left disabled, an administrator may have cut it off.
           exact_roles() {
             sa_client=$1
             role_client=$2
@@ -207,6 +254,15 @@ spec:
             if [ "${sa#*,}" != true ]; then
               echo "WARNING client ${sa_client}: its service-account user service-account-${sa_client} is disabled, left disabled"
             fi
+            # a group's roles, and those of its parent groups, are its members' too, and
+            # manage-users may put any user in any group
+            groups=$(kc get "users/${uid}/groups" -r "${REALM}" --fields id,path --format csv --noquotes)
+            printf '%s\n' "${groups}" | while IFS=, read -r g path; do
+                if [ -n "${g}" ]; then
+                  kc delete "users/${uid}/groups/${g}" -r "${REALM}"
+                  echo "client ${sa_client}: service account left group ${path}, which it must not be in"
+                fi
+              done
             add=""
             for r in "$@"; do add="${add} --rolename ${r}"; done
             # shellcheck disable=SC2086 # one --rolename per role
@@ -235,6 +291,83 @@ spec:
                   done
               done
             echo "client ${sa_client}: service account holds exactly $* on ${role_client} and ${DEFAULT_ROLE}"
+            exact_effective "${uid}" "${sa_client}" "${role_client}" "$@"
+          }
+          # role_closure <id,composite>...: the ids of these roles and of every role they
+          # imply through composites, one per line
+          role_closure() {
+            todo=$*
+            seen=""
+            while :; do
+              # shellcheck disable=SC2086 # one word per role
+              set -- ${todo}
+              [ "$#" -gt 0 ] || break
+              r=${1%%,*}
+              composite=${1#*,}
+              shift
+              todo=$*
+              case " ${seen} " in *" ${r} "*) continue ;; esac
+              seen="${seen} ${r}"
+              if [ "${composite}" = true ]; then
+                more=$(kc get "roles-by-id/${r}/composites" -r "${REALM}" --fields id,composite --format csv --noquotes)
+                todo="${todo} $(printf '%s' "${more}" | tr '\n' ' ')"
+              fi
+            done
+            # shellcheck disable=SC2086 # one line per id
+            printf '%s\n' ${seen}
+          }
+          # exact_effective <user id> <clientId> <client of its roles> <role>...: fails the run
+          # unless the service account's effective roles, of the realm and of every client, are
+          # exactly the roles and composites of these roles and of the realm's default role.
+          # After exact_roles nothing else should give it a role; this checks that nothing does.
+          exact_effective() {
+            uid=$1
+            sa_client=$2
+            role_client=$3
+            shift 3
+            start=$(kc get "roles/${DEFAULT_ROLE}" -r "${REALM}" --fields id,composite --format csv --noquotes)
+            rc=$(client_id "${role_client}")
+            for r in "$@"; do
+              start="${start} $(kc get "clients/${rc}/roles/${r}" -r "${REALM}" --fields id,composite --format csv --noquotes)"
+            done
+            # shellcheck disable=SC2086 # one word per role
+            expected=$(role_closure ${start})
+            # what it holds in effect, as "<id>,<realm or clientId>/<role>": the master realm's
+            # admin may list every client, so no client is left out
+            held=$(kc get "users/${uid}/role-mappings/realm/composite" -r "${REALM}" --fields id,name --format csv --noquotes)
+            held=$(printf '%s\n' "${held}" | sed 's|^\([^,]*\),|\1,realm/|')
+            clients=$(kc get clients -r "${REALM}" --fields id,clientId --format csv --noquotes)
+            while IFS=, read -r c name; do
+              if [ -n "${c}" ]; then
+                roles=$(kc get "users/${uid}/role-mappings/clients/${c}/composite" -r "${REALM}" --fields id,name --format csv --noquotes)
+                held="${held}
+          $(printf '%s\n' "${roles}" | sed "s|^\([^,]*\),|\1,${name}/|")"
+              fi
+            done <<EOF_CLIENTS
+          ${clients}
+          EOF_CLIENTS
+            extra=""
+            while IFS=, read -r rid role; do
+              if [ -n "${rid}" ] && ! printf '%s\n' "${expected}" | grep -qxF "${rid}"; then
+                extra="${extra} ${role}"
+              fi
+            done <<EOF_HELD
+          ${held}
+          EOF_HELD
+            missing=""
+            for rid in ${expected}; do
+              printf '%s\n' "${held}" | grep -q "^${rid}," || missing="${missing} ${rid}"
+            done
+            if [ -n "${extra}" ]; then
+              echo "ERROR client ${sa_client}: service account still holds${extra} after the removals, which neither its roles nor ${DEFAULT_ROLE} imply; stopping"
+            fi
+            if [ -n "${missing}" ]; then
+              echo "ERROR client ${sa_client}: service account lacks the roles with the ids${missing}, which its roles and ${DEFAULT_ROLE} imply; stopping"
+            fi
+            if [ -n "${extra}${missing}" ]; then
+              exit 1
+            fi
+            echo "client ${sa_client}: service account's effective roles are exactly those its roles and ${DEFAULT_ROLE} imply"
           }
 
           realm_role kms-admin "May deploy and undeploy KMS packages (XANA: KMS deployer)"
@@ -412,26 +545,64 @@ spec:
           operator_scope {{ $c }} {{ $r }}
           {{- end }}
           {{- end }}
-          add_mapper() {  # add_mapper <client uuid> <clientId> <name>, the mapper's JSON on stdin: only if missing
-            if kc get "clients/$1/protocol-mappers/models" -r "${REALM}" --fields name --format csv --noquotes | grep -qx "$3"; then
-              echo "client $2: mapper $3 present"
-            else
+          # operator_wanted <realm|clientId> <role>: 0 when the client's tokens may carry the role
+          operator_wanted() {
+            case "$1/$2" in
+              {{ $wanted := list }}{{- range $c, $roles := $operatorScope }}{{- range $r := $roles }}{{ $wanted = append $wanted (printf "%s/%s" $c $r) }}{{- end }}{{- end }}{{ join "|" $wanted }}) return 0 ;;
+            esac
+            return 1
+          }
+          # a scope mapping added by hand goes: its tokens carry no other role
+          held=$(kc get "clients/${id}/scope-mappings/realm" -r "${REALM}" --fields name --format csv --noquotes)
+          printf '%s\n' "${held}" | while IFS= read -r r; do
+              if [ -n "${r}" ] && ! operator_wanted realm "${r}"; then
+                role=$(kc get "roles/${r}" -r "${REALM}")
+                printf '[%s]' "${role}" | kc delete "clients/${id}/scope-mappings/realm" -r "${REALM}" -f -
+                echo "client ${OPERATOR_ID}: scope realm ${r} removed, its tokens must not carry it"
+              fi
+            done
+          # the clients whose roles it may carry: "client" appears only in clientMappings
+          held=$(kc get "clients/${id}/scope-mappings" -r "${REALM}")
+          printf '%s\n' "${held}" | sed -n 's/^ *"client" : "\(.*\)",\{0,1\}$/\1/p' | while IFS= read -r c; do
+              scoped=$(client_id "${c}")
+              roles=$(kc get "clients/${id}/scope-mappings/clients/${scoped}" -r "${REALM}" --fields name --format csv --noquotes)
+              printf '%s\n' "${roles}" | while IFS= read -r r; do
+                  if [ -n "${r}" ] && ! operator_wanted "${c}" "${r}"; then
+                    role=$(kc get "clients/${scoped}/roles/${r}" -r "${REALM}")
+                    printf '[%s]' "${role}" | kc delete "clients/${id}/scope-mappings/clients/${scoped}" -r "${REALM}" -f -
+                    echo "client ${OPERATOR_ID}: scope ${c} ${r} removed, its tokens must not carry it"
+                  fi
+                done
+            done
+          # set_mapper <client uuid> <clientId> <name>, the mapper's JSON on stdin: created when
+          # missing, else put back as configured (its type and its whole config), over a change by hand
+          set_mapper() {
+            models=$(kc get "clients/$1/protocol-mappers/models" -r "${REALM}" --fields id,name --format csv --noquotes)
+            mapper=$(printf '%s\n' "${models}" | sed -n "s/^\([^,]*\),$3\$/\1/p")
+            if [ -z "${mapper}" ]; then
               kc create "clients/$1/protocol-mappers/models" -r "${REALM}" -f - > /dev/null
               echo "client $2: mapper $3 added"
+            else
+              # the whole representation with its id: --no-merge replaces the config instead of
+              # merging it into the one set by hand
+              sed "1s/^{/{\"id\": \"${mapper}\", /" | kc update "clients/$1/protocol-mappers/models/${mapper}" -r "${REALM}" --no-merge -f -
+              echo "client $2: mapper $3 present, set to the configured one"
             fi
           }
-          add_mapper "${id}" "${OPERATOR_ID}" mqtt-broker-audience <<EOF_MAPPER
+          set_mapper "${id}" "${OPERATOR_ID}" mqtt-broker-audience <<EOF_MAPPER
           {"name": "mqtt-broker-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
            "config": {"included.client.audience": "${MQTT_BROKER}", "access.token.claim": "true", "id.token.claim": "false"}}
           EOF_MAPPER
-          add_mapper "${id}" "${OPERATOR_ID}" sub <<'EOF_MAPPER'
+          set_mapper "${id}" "${OPERATOR_ID}" sub <<'EOF_MAPPER'
           {"name": "sub", "protocol": "openid-connect", "protocolMapper": "oidc-sub-mapper",
            "config": {"access.token.claim": "true", "introspection.token.claim": "true"}}
           EOF_MAPPER
+          {{- $mappers := list "mqtt-broker-audience" "sub" }}
           {{- range $name := list "ifric_company_id" "ifric_factory_id" }}
           {{- $value := ternary $.Values.keycloak.ifric.companyId $.Values.keycloak.ifric.factoryId (eq $name "ifric_company_id") }}
           {{- if $value }}
-          add_mapper "${id}" "${OPERATOR_ID}" {{ $name }} <<'EOF_MAPPER'
+          {{- $mappers = append $mappers $name }}
+          set_mapper "${id}" "${OPERATOR_ID}" {{ $name }} <<'EOF_MAPPER'
           {"name": "{{ $name }}", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
            "config": {"claim.value": {{ $value | toJson }}, "userinfo.token.claim": "true", "id.token.claim": "true",
                       "access.token.claim": "true", "claim.name": "{{ $name }}", "jsonType.label": "String",
@@ -439,6 +610,18 @@ spec:
           EOF_MAPPER
           {{- end }}
           {{- end }}
+          # a mapper added by hand goes: its tokens carry only the configured claims
+          models=$(kc get "clients/${id}/protocol-mappers/models" -r "${REALM}" --fields id,name --format csv --noquotes)
+          printf '%s\n' "${models}" | while IFS=, read -r mapper name; do
+              case "${name}" in
+                {{ join "|" $mappers }}) ;;
+                *)
+                  if [ -n "${mapper}" ]; then
+                    kc delete "clients/${id}/protocol-mappers/models/${mapper}" -r "${REALM}"
+                    echo "client ${OPERATOR_ID}: mapper ${name} removed, it is not a configured one"
+                  fi ;;
+              esac
+            done
           rm -f "${KCADM_CONFIG}"
           {{- if $tenantAdmin }}
           # the run is complete: tell the tenant-admin-secret container what to do
@@ -495,6 +678,8 @@ spec:
         volumeMounts:
         - name: kcadm-session
           mountPath: /kcadm
+        - name: kcadm-tmp
+          mountPath: /tmp
         {{- if $tenantAdmin }}
         - name: handoff
           mountPath: /handoff
@@ -504,7 +689,15 @@ spec:
       # without a Keycloak credential. It waits for the kcadm container's word and
       # empties the password of credential-iff-tenant-admin only on "used".
       - name: tenant-admin-secret
+        # the KMS deployer's curl image, by tag: the offline and air-gapped installations
+        # copy images with docker pull, tag and push, which changes their digest
         image: {{ .Values.externalRegistry }}/curlimages/curl:8.11.1
+        securityContext:
+          runAsUser: 100  # the curl image's user curl_user
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         command: ["/bin/sh", "-c"]
         args:
         - |
@@ -545,6 +738,8 @@ spec:
         volumeMounts:
         - name: handoff
           mountPath: /handoff
+        - name: curl-tmp
+          mountPath: /tmp
         - name: kube-api-access
           mountPath: /var/run/secrets/keycloak-xana-identity
           readOnly: true

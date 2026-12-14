@@ -78,13 +78,17 @@ have today, without offline_access, so that its refresh tokens are never offline
 {{/*
 Refuses the rendering for a redirect or post-logout redirect URI of xana-operator
 that is not absolute, has a wildcard or a fragment, is a post-logout "+" (Keycloak's
-"the redirect URIs"), or uses plain http while
-keycloak.xanaOperator.allowHttpRedirectUris is not true: a mistake in the values
-fails the deployment instead of weakening the client.
+"the redirect URIs"), uses plain http while keycloak.xanaOperator.allowHttpRedirectUris
+is not true, or is not of the strict form scheme://host[:port][/path], with a host of
+letters, digits, "." and "-" and a path of RFC 3986's unreserved characters, "/" and
+percent-encodings only (no query); and for a login theme that is not a theme's name.
+A mistake in the values fails the deployment instead of weakening the client, and no
+value with a quote, blank or shell character reaches the Job's script.
 */}}
 {{- define "keycloak.xanaOperatorCheckUris" -}}
 {{- $op := .Values.keycloak.xanaOperator -}}
 {{- $schemes := ternary "^(https|http)://[^/?#*]+" "^https://[^/?#*]+" (eq (toString $op.allowHttpRedirectUris) "true") -}}
+{{- $strict := "^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/([A-Za-z0-9._~/-]|%[0-9A-Fa-f]{2})*)?$" -}}
 {{- range $value, $uris := dict "keycloak.xanaOperator.redirectUris" $op.redirectUris "keycloak.xanaOperator.postLogoutRedirectUris" $op.postLogoutRedirectUris -}}
 {{- range $uri := $uris -}}
 {{- $u := toString $uri -}}
@@ -98,7 +102,53 @@ fails the deployment instead of weakening the client.
 {{- fail (printf "%s: %q uses plain http; use https, or set keycloak.xanaOperator.allowHttpRedirectUris (local platforms only)" $value $u) -}}
 {{- else if not (regexMatch $schemes $u) -}}
 {{- fail (printf "%s: %q is not an absolute https URI" $value $u) -}}
+{{- else if not (regexMatch $strict $u) -}}
+{{- fail (printf "%s: %q is not of the form https://host[:port]/path: the host takes letters, digits, . and -, the path letters, digits, -._~/ and %%XX, and there is no query" $value $u) -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9-]*$" (toString $op.loginTheme)) -}}
+{{- fail (printf "keycloak.xanaOperator.loginTheme: %q is not a theme's name (lower-case letters, digits and -, or empty for the realm's theme)" (toString $op.loginTheme)) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Refuses the rendering for a value that the Job keycloak-xana-identity writes into its
+script and that is not of the form its use needs: names (the realm, clients, users,
+the internal service) of letters, digits, ".", "_" and "-", a port of digits, a path of
+"/"-separated names, booleans true or false, event types of upper-case letters and "_".
+So no value with a quote, blank or shell character reaches the script, which holds the
+master realm's admin credentials.
+*/}}
+{{- define "keycloak.xanaIdentityCheckValues" -}}
+{{- $k := .Values.keycloak -}}
+{{- $s := $k.realmSecurity -}}
+{{- range $value, $v := dict "keycloak.xana.realm" $k.xana.realm "keycloak.scorpio.client" $k.scorpio.client
+      "keycloak.fuseki.client" $k.fuseki.client "keycloak.oisp.mqttBroker.client" $k.oisp.mqttBroker.client
+      "keycloak.realmTestUser.username" $k.realmTestUser.username
+      "keycloak.internalAuthService.name" $k.internalAuthService.name -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" (toString $v)) -}}
+{{- fail (printf "%s: %q is not a name (letters, digits, ., _ and -)" $value (toString $v)) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (regexMatch "^[0-9]{1,5}$" (toString $k.internalAuthService.port)) -}}
+{{- fail (printf "keycloak.internalAuthService.port: %q is not a port" (toString $k.internalAuthService.port)) -}}
+{{- end -}}
+{{- if not (regexMatch "^(/[A-Za-z0-9._~-]+)*/?$" (toString $k.internalAuthService.path)) -}}
+{{- fail (printf "keycloak.internalAuthService.path: %q is not a path of names" (toString $k.internalAuthService.path)) -}}
+{{- end -}}
+{{- range $value, $v := dict "keycloak.realmSecurity.events.enabled" $s.events.enabled
+      "keycloak.realmSecurity.events.adminEnabled" $s.events.adminEnabled
+      "keycloak.realmSecurity.events.adminEventsDetailsEnabled" $s.events.adminEventsDetailsEnabled
+      "keycloak.realmSecurity.bruteForce.enabled" $s.bruteForce.enabled
+      "keycloak.realmSecurity.bruteForce.permanentLockout" $s.bruteForce.permanentLockout -}}
+{{- if not (has (toString $v) (list "true" "false")) -}}
+{{- fail (printf "%s: %q is neither true nor false" $value (toString $v)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $t := $s.events.types -}}
+{{- if not (regexMatch "^[A-Z_]+$" (toString $t)) -}}
+{{- fail (printf "keycloak.realmSecurity.events.types: %q is not an event type" (toString $t)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
