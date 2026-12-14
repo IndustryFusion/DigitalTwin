@@ -45,8 +45,10 @@ The roles SHALL mean the following to every component that checks them:
 `Factory-Admin` on `scorpio` may read and change the factory's data in the broker;
 `Factory-Reader` on `scorpio` may read it; on `fuseki` the factory roles give the same
 rights; `kms-admin` may deploy and undeploy KMS packages; `Tenant-Admin` may manage
-the realm's users in XANA and SHALL give no data rights by itself.
-`helm/README.md` SHALL state this table.
+the realm's users in XANA. No component SHALL give a token a data right because it
+carries `Tenant-Admin`. Since a `Tenant-Admin` may give users `Factory-Admin`,
+`Factory-Reader` and `kms-admin` through XANA, `helm/README.md` SHALL state that the role
+is as strong as those roles, and SHALL state this table.
 
 #### Scenario: Tenant-Admin alone reads no data
 
@@ -56,7 +58,7 @@ the realm's users in XANA and SHALL give no data rights by itself.
 #### Scenario: The documentation names every role
 
 - **WHEN** an operator reads the platform's Keycloak section of `helm/README.md`
-- **THEN** it lists `Factory-Admin`, `Factory-Reader`, `Subscriber`, `kms-admin` and `Tenant-Admin`, with where each lives and what it allows
+- **THEN** it lists `Factory-Admin`, `Factory-Reader`, `Subscriber`, `kms-admin` and `Tenant-Admin`, with where each lives and what it allows, and for `Tenant-Admin` that its holder may create users with the data roles through XANA
 
 ### Requirement: Subscriber manages subscriptions, not data
 
@@ -524,8 +526,9 @@ On an existing realm, upgrading the Keycloak chart SHALL create `xana` and
 `xana-user-admin` if they are missing, with the secrets from their Secrets, and SHALL
 give their service accounts the roles above where they lack them, also when a client
 exists. It SHALL change no setting or secret of an existing `xana` or `xana-user-admin`
-but `xana`'s audience, and remove no client, role, user or role mapping. Repeating the
-upgrade SHALL change nothing further.
+but `xana`'s audience, and remove no client, role, user or role mapping but the extra
+role mappings of their service accounts (*The upgrade sets the XANA service accounts'
+roles exactly*). Repeating the upgrade SHALL change nothing further.
 
 #### Scenario: Upgrading a platform without the clients
 
@@ -546,6 +549,77 @@ upgrade SHALL change nothing further.
 
 - **WHEN** the chart is upgraded on a realm in which a client `xana` exists already
 - **THEN** that client's settings and secret are unchanged, except that the audience mapper of `mqtt-broker` is added if it was missing
+
+### Requirement: The upgrade sets the XANA service accounts' roles exactly
+
+Since `manage-users` lets a holder of `xana-user-admin`'s secret give any user, service
+accounts included, any role that is no `realm-management` role it lacks, and Keycloak
+does not prevent it, every upgrade SHALL set the role mappings of the service accounts of
+`xana` and `xana-user-admin` to exactly their roles: for `xana`, `scorpio`'s
+`Factory-Reader` and `Subscriber`; for `xana-user-admin`, `realm-management`'s
+`manage-users`; for both, no other client role and no realm role but Keycloak's default
+role of the realm. It SHALL remove every other role mapping of the two service-account
+users and log one line per removed role naming the client and the role. It SHALL NOT
+enable a disabled service-account user, and SHALL log a warning for one. Between a
+grant and the next upgrade the extra role works; this requirement is a repair at each
+upgrade, not a prevention.
+
+#### Scenario: Keycloak lets the user-management client give itself a data role
+
+- **WHEN** a token of `xana-user-admin` gives its own service-account user `scorpio`'s `Factory-Admin`
+- **THEN** Keycloak accepts it, and the next client-credentials token of `xana-user-admin` carries `Factory-Admin` (what the upgrade has to repair)
+
+#### Scenario: The upgrade removes a self-granted data role
+
+- **WHEN** the service-account user of `xana-user-admin` holds `scorpio`'s `Factory-Admin`, `fuseki`'s `Factory-Reader`, the realm role `Tenant-Admin` and `realm-management`'s `query-clients` next to `manage-users`, and the chart is upgraded
+- **THEN** afterwards it holds only `manage-users` and Keycloak's default role, a `xana-user-admin` token carries no `scorpio` or `fuseki` role, and the upgrade Job's log names each of the four removed roles
+
+#### Scenario: The upgrade removes an extra role of xana
+
+- **WHEN** the service-account user of `xana` holds `scorpio`'s `Factory-Admin` and `realm-management`'s `manage-users` next to `Factory-Reader` and `Subscriber`, and the chart is upgraded
+- **THEN** afterwards it holds only `Factory-Reader` and `Subscriber` on `scorpio` and Keycloak's default role, a `xana` token's attribute change in the broker is refused with `403`, and the log names both removed roles
+
+#### Scenario: The upgrade does not enable a disabled service account
+
+- **WHEN** an administrator disabled the service-account user of `xana`, and the chart is upgraded
+- **THEN** afterwards it is still disabled, and the upgrade Job's log has a warning that names it
+
+#### Scenario: The user-admin client cannot set a service account's password
+
+- **WHEN** a token of `xana-user-admin` sets a password on the service-account user of `xana`
+- **THEN** Keycloak refuses it with `400`, and the user has no password credential
+
+### Requirement: XANA's user management refuses what Keycloak allows
+
+Keycloak lets `manage-users` act on every user and give every role but the
+`realm-management` roles the caller lacks. XANA's user management, which holds the secret
+of `xana-user-admin`, SHALL therefore refuse, before any call that changes a user:
+
+- giving or removing any role outside its three role sets (`Factory-Admin` on `scorpio`
+  and `fuseki`; `Factory-Reader` on both; `kms-admin`), in particular every role of
+  `realm-management` and the realm role `Tenant-Admin`;
+- changing, resetting the password of, enabling, disabling, ending the sessions of or
+  deleting a user who is a service-account user (`serviceAccountClientId` set), who
+  holds a role of `realm-management` among its direct role mappings (`realm_user`
+  among them), who holds `Tenant-Admin` among its effective realm roles, or who is the
+  signed-in operator;
+- listing service-account users.
+
+XANA SHALL record in its audit record, for every change, the operator, the target user
+and each role it gave or removed by name. These refusals hold only for requests through
+XANA; a holder of the secret bypasses them, which the upgrade repairs for the service
+accounts (*The upgrade sets the XANA service accounts' roles exactly*) and Keycloak's
+admin events record (`helm/keycloak-realm-security`).
+
+#### Scenario: XANA gives no role outside its sets
+
+- **WHEN** a `Tenant-Admin` asks XANA to give a user `Tenant-Admin`, `Subscriber` or a role of `realm-management`
+- **THEN** XANA refuses the request and makes no call that changes the user
+
+#### Scenario: XANA does not change an administrator or a superuser
+
+- **WHEN** a `Tenant-Admin` asks XANA to reset the password of, disable, delete or change the roles of `realm_user`, another `Tenant-Admin` holder, a service-account user or itself
+- **THEN** XANA refuses the request and makes no call that changes the user
 
 ### Requirement: How to give the roles is documented
 

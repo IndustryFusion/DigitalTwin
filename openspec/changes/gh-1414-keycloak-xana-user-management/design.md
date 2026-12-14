@@ -41,7 +41,9 @@ change: the first uses `xana` for automatic diagnostic runs, the second uses
 - XANA signs operators in at Keycloak's login page, so that Keycloak's required
   actions, brute-force protection and session limits apply to them.
 - XANA gets two clients, each with the least rights for its task.
-- The upgrade of an existing platform adds identity objects and never changes them.
+- The upgrade of an existing platform adds identity objects and never changes them,
+  except the security settings (decisions 9 and 17) and the role mappings of XANA's two
+  service accounts (decision 5).
 - The realm records security events, ends idle interactive sessions and slows down
   password guessing, with limits each installation may choose; on an upgrade these
   realm settings are set to the configured values (decision 9), the one thing the Job
@@ -70,9 +72,14 @@ asks for yet.
 ### 2. `Tenant-Admin` is a realm role, held by `tenant-admin`
 
 The role is about the realm, not about the broker's data, so it is a realm role and not
-a client role on `scorpio`, whose roles the broker reads. It is not composite: a
-superuser who should also work with data is given `Factory-Admin` as well. Only the
-installer gives it; XANA never does (its allowlist). Who holds it from the start is
+a client role on `scorpio`, whose roles the broker reads. It is not composite: no token
+carries a data right because of it, and the broker, Fuseki and the MQTT bridge treat a
+user who holds only `Tenant-Admin` as a user without roles. It is still as strong as
+the roles it can give: through XANA a `Tenant-Admin` creates users with `Factory-Admin`,
+`Factory-Reader` or `kms-admin`, and so can reach the data through a user it created.
+XANA refuses changes to the `Tenant-Admin` holders themselves, the caller included
+(decision 21), so a superuser does not give itself a data role through XANA. Only the
+installer gives `Tenant-Admin`; XANA never does (its allowlist). Who holds it from the start is
 decision 14: the user `tenant-admin`, not `realm_user`.
 
 Alternatives: a client role on `scorpio` (mixes identity administration into the
@@ -127,7 +134,18 @@ the default users and `tenant-admin` with their roles (decisions 13 and 14); eac
 `mqtt-broker` (decision 8). An existing client keeps its
 settings and secret, but its service account is given the roles it lacks, so that a run
 that stopped after creating a client completes it on the retry. Adding a role mapping
-the user holds already changes nothing, so the Job may run on every upgrade. The Job
+the user holds already changes nothing, so the Job may run on every upgrade.
+
+The service accounts of `xana` and `xana-user-admin` are the other exception to "only
+adds" (decision 21): on every run the Job reads their role mappings and sets them
+exactly. `xana`'s service account holds `scorpio`'s `Factory-Reader` and `Subscriber`
+and no other client role; `xana-user-admin`'s holds `realm-management`'s
+`manage-users` and no other client role; the realm roles of both are only Keycloak's
+default role of the realm (`default-roles-<realm>`). Every other mapping, of any client
+or realm role, is removed, and the Job logs one line per removed role
+(`client xana-user-admin: service account lost <client>/<role>, which it must not hold`).
+A disabled service-account user is not enabled again, since an administrator may have
+cut XANA off on purpose; the Job logs a warning. The Job
 uses `kcadm.sh` from the platform's own Keycloak image, which has no `jq`; the
 `curl` image of the KMS deployer's Job would need JSON parsing in shell for this many
 lookups.
@@ -692,6 +710,70 @@ Alternatives:
 - The Job writing the client ids into the Secret or a ConfigMap for XANA: the ids change
   when a client is recreated, and the Job runs only on an upgrade.
 
+### 21. What `manage-users` still allows, and who stops which part
+
+`manage-users` is Keycloak's right to manage every user of the realm. It does not end
+at the users XANA shows. Measured on the throwaway Keycloak 25.0.0 of decision 20, with a
+service account holding only `manage-users` (the results with the first proposal's set
+were the same, except where noted):
+
+| Call by the user-management service account | Answer |
+|---|---|
+| Give its own service-account user `scorpio`'s `Factory-Admin` | `204`; its next client-credentials token carries `Factory-Admin` |
+| Give `xana`'s service-account user `Factory-Admin` | `204` |
+| Disable `xana`'s service-account user | `204`; `xana`'s client credentials are then refused (`401`, "User 'service-account-xana' disabled") |
+| Delete `xana`'s service-account user | `204`; Keycloak creates a new one on the next use, without its role mappings |
+| Set a password on a service-account user (`reset-password`, or `credentials` in `PUT /users/{id}`) | `400` "You can not manage credentials for this user"; no credential stored |
+| Reset the password of a user who holds `Tenant-Admin` | `204`; the new password signs in |
+| Give a user the realm role `Tenant-Admin` | `204` |
+| Give a user `realm-management`'s `manage-users`, `view-users`, `query-users`, `query-groups`, `query-clients` or `query-realms` | `204` (roles it holds or that `manage-users` implies) |
+| Give a user `realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm` or `impersonation` | `403` |
+| Impersonate a user | `403` |
+| Create a client or a realm role; read the realm's events | `403` |
+| Read or regenerate a client secret | `403` (with the first proposal's set the read answered `200`) |
+
+Keycloak checks only the caller's own right for a user (`UserPermissions.canManage(user)`
+is the realm-wide `manage-users`), not the target's roles, so a password reset also works
+on a user who holds `realm-management` roles, such as `realm_user` (read from the code;
+measured on a `Tenant-Admin` holder).
+
+A leaked `xana-user-admin` secret therefore gives:
+
+- data rights: the attacker gives its own service account, or a user it creates, any
+  data role (`Factory-Admin` on `scorpio` and `fuseki`, `Subscriber`, `kms-admin`);
+- account takeover: it resets the password of any user, every operator, the
+  `Tenant-Admin` holders and `realm_user` included, and signs in as them (a temporary
+  password with `UPDATE_PASSWORD` or a permanent one, as it chooses);
+- lasting access: it creates users, gives them `Tenant-Admin` or `manage-users`, and
+  disables or deletes users, among them the service-account users of `xana` (XANA's
+  automatic runs stop) and of the other clients;
+- not: a realm administrator, a client or role change, a client secret, impersonation,
+  the realm's events.
+
+Who stops which part:
+
+| Guarantee | From |
+|---|---|
+| No `realm-management` role it does not hold or imply (`realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm`, `impersonation`, `view-events`); no impersonation; no change of clients, roles or realm settings; no client secret; no events; no password on a service-account user | Keycloak, on every call |
+| The service accounts of `xana` and `xana-user-admin` hold exactly their roles: an extra role given to them (a data role on the user-management account, `Factory-Admin` on `xana`, any `realm-management` role on `xana`) is removed, and the Job's log names it | the Job, on every upgrade only: between a grant and the next upgrade the extra role works |
+| A user created or changed through XANA gets only the roles of XANA's three sets; XANA never acts on a service-account user, on a user holding a `realm-management` role (`realm_user` among them), on a `Tenant-Admin` holder or on the signed-in operator | XANA, for requests through XANA only; a holder of the secret bypasses it |
+| Who gave which role to whom | Keycloak's admin events with their representation (decision 10) for every caller; XANA's audit record for requests through XANA |
+
+The Job's enforcement (decision 5) covers the service accounts it owns. It does not take
+roles away from human users: it cannot tell a grant by an attacker from one by an
+administrator. What is left after a leak — users created or taken over, `Tenant-Admin`
+given — is found in the admin events and undone by an administrator, who also rotates
+the secret (`helm/README.md`). Only XANA's namespace holds a copy of the secret, and
+XANA keeps it in its backend (XANA-AI-PDT, `tenant-user-management`).
+
+Alternatives: fine-grained admin permissions to keep `manage-users` away from service
+accounts and superusers (decision 20: preview, and version 1 cannot scope users but by
+group); the superuser's own token against the admin API instead of a standing secret
+(decision 4: every superuser could then bypass XANA's rules in Keycloak's console);
+enforcing the service accounts' roles continuously (a controller or a CronJob with the
+master realm's admin: a standing admin credential in a long-running pod, for a check an
+upgrade already makes).
+
 ## Architectural implications
 
 - `contracts/platform-identity` becomes the place that names the realm's roles and the
@@ -704,8 +786,13 @@ Alternatives:
 - XANA-AI-PDT's change `operator-sessions` relies on `xana-operator` and its token
   contents (decisions 15 and 16) and drops the password grant on `scorpio`.
 - The realm gains a standing secret that can manage users. It is as powerful as
-  `realm_user`'s `manage-users`, limited to non-admin roles by Keycloak and to XANA's
-  allowlist by XANA.
+  `realm_user`'s `manage-users`: data rights and the takeover of any user's account for
+  whoever holds it (decision 21). Keycloak keeps it from admin roles, impersonation and
+  client secrets; the Job resets the service accounts' roles on every upgrade; XANA's
+  refusals hold only for requests through XANA.
+- The Job `keycloak-xana-identity` also sets the role mappings of the service accounts
+  of `xana` and `xana-user-admin` exactly (decision 5); its rule becomes "adds identity
+  objects, sets the security settings and the service accounts' roles".
 - `gh-1328-kms-deployer`'s design names a realm role `Factory-Admin` that the chart
   does not create; this change does not alter that, and states it here.
 
@@ -752,7 +839,15 @@ Alternatives:
   MQTT broker's SparkplugB topics, and can create,
   change or delete any subscription, sending the data to an endpoint of their choice or
   stopping XANA's and other components' notifications; no entity can be changed.
-- [The secret of `xana-user-admin` leaks] → an attacker can create users with any
-  non-admin role. Only XANA's namespace gets a copy. Rotating it means regenerating the
-  client's secret in Keycloak, writing it to the Secret and redeploying XANA, as
-  documented in `helm/README.md`.
+- [The secret of `xana-user-admin` leaks] → the attacker gets data rights and takes over
+  any user's account (decision 21): it gives its own service account or new users data
+  roles and `Tenant-Admin`, and resets any user's password. No realm administrator, no
+  client secret, no impersonation. The next upgrade removes extra roles of the two
+  service accounts; users it created or took over are found in the admin events and
+  undone by an administrator. Only XANA's namespace gets a copy. Rotating it means setting
+  a new secret on the client in Keycloak, writing it to the Secret and redeploying XANA,
+  as documented in `helm/README.md`.
+- [XANA's user management still uses the first proposal's lookups when the upgrade takes
+  `view-clients` away] → its role lookups find no client and it refuses every role
+  change until XANA's `tenant-user-management` uses the lookups of decision 20. XANA's
+  user management is not released yet, so it ships with the new lookups.

@@ -26,7 +26,9 @@ hand or is missing.
     (they exist in the import today; the Job adds them where they are missing);
   - `kms-admin`, a realm role (new): may deploy and undeploy KMS packages in XANA;
   - `Tenant-Admin`, a realm role (new): the tenant's superuser, who manages the realm's
-    users in XANA. It grants no data rights by itself;
+    users in XANA. No token carries a data right because of it, but through XANA its
+    holder creates users with `Factory-Admin`, `Factory-Reader` or `kms-admin`, so it is
+    as strong as those roles;
   - `Subscriber`, a client role on `scorpio` (new): may create, update and delete the
     broker's subscriptions, which the broker allows only to `Factory-Admin` and
     `Subscriber`. It grants no entity writes.
@@ -80,7 +82,9 @@ hand or is missing.
   the admin API, and changes or removes nothing that exists, except the realm's
   security settings and the security settings of `xana-operator` (flows, PKCE,
   redirect URIs, role scope, no `offline_access`, login theme), which it sets to the
-  configured values. It never changes an existing user's password and only adds missing
+  configured values, and the role mappings of the service accounts of `xana` and
+  `xana-user-admin`, which it sets to exactly their roles, removing and logging every
+  other role. It never changes an existing user's password and only adds missing
   roles. Its log names, per default user, whether it added the user with the password of
   its Secret, or found it existing, so that the Secret's password may not apply; the Job
   stays after a successful run, so that `kubectl logs` shows it until the next upgrade.
@@ -143,7 +147,9 @@ hand or is missing.
 - The `factory-admin` client scope and its role mapper (`scorpio.Factory-Admin`), which
   `ngsild-updates` and `kms-deployer` use, are left as they are. The new `xana` client
   does not use that scope, since it must not get `Factory-Admin`.
-- Fine-grained admin permissions in Keycloak: XANA enforces which roles may be given.
+- Fine-grained admin permissions in Keycloak (a preview feature in Keycloak 25, whose
+  version 1 cannot keep `manage-users` away from particular users): XANA enforces which
+  roles may be given and to whom, the upgrade enforces the service accounts' roles.
 
 ## Impact
 
@@ -186,9 +192,14 @@ hand or is missing.
   already checks; the context broker's contract test checks it.
 - Security: a new standing secret that can manage the realm's users. It sits in a
   Secret of the platform namespace and is copied only into XANA's namespace by XANA's
-  chart; the service account cannot grant `realm-admin` or any other admin role it
-  does not hold, because Keycloak refuses that; it could grant its own five, which XANA
-  refuses.
+  chart. `manage-users` reaches every user of the realm: whoever holds the secret can
+  give its own service account or new users data roles and `Tenant-Admin`, and reset
+  any user's password (measured on Keycloak 25.0.0). Keycloak refuses it admin roles it
+  does not hold, impersonation, client and realm changes and client secrets; the
+  upgrade removes extra roles of XANA's two service accounts; XANA refuses, for
+  requests through XANA, roles outside its three sets and changes to service accounts,
+  administrators, superusers and the caller. The design (decision 21) says which
+  guarantee comes from where.
 - No change for running clients: existing clients, roles and users are left as they are.
   The realm's security settings change as described above.
 - New standing passwords: the default users' and `tenant-admin`'s, each in a Secret of
