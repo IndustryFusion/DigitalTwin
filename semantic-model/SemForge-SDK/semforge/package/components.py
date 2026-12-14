@@ -610,11 +610,15 @@ def apply_to_text(text, overrides, prefixes=None):
         file_prefixes, _ = _prefixes(text)
         table = dict(prefixes or {})
         table.update(file_prefixes)
-        block = TurtleIndex(text).block_for(_iri(override.shape, table))
-        if block is None:
+        # Every statement about the shape: Turtle lets a file say more about it
+        # in a second statement, and a constraint may be in either (#1441).
+        subject = str(_iri(override.shape, table))
+        blocks = [b for b in TurtleIndex(text).blocks if b.subject == subject]
+        if not blocks:
             results.append((0, []))
             continue
         if override.deactivate and not override.chain:
+            block = blocks[0]
             end = block.end - 1
             while end > block.start and text[end] != '.':
                 end -= 1
@@ -625,28 +629,32 @@ def apply_to_text(text, overrides, prefixes=None):
             results.append((1, []))
             continue
         chain = [_iri(p, table) for p in override.chain]
-        targets = _follow(property_blocks(text, block), chain, table)
-        if override.deactivate:
-            for target in sorted(targets, key=lambda b: b.start, reverse=True):
-                text = add_parameter(text, target, 'sh:deactivated', 'true')
-            results.append((len(targets), []))
-            continue
         name = _sh(override.constraint)
-        holders = targets if len(chain) > 1 else _layers(targets, name, table)
-        located = [(h, h.parameter(name)) for h in holders if h.parameter(name)]
-        before = [value for _, (_, _, value) in located]
-        for holder, _ in sorted(located, key=lambda item: item[1][0], reverse=True):
-            if override.remove:
-                text = remove_parameter(text, holder, name)
-            else:
-                text = set_parameter(text, holder, name,
-                                     _turtle(override.value, holder.parameter(name)[2]))
-        results.append((len(located), before))
+        matched, before = 0, []
+        # From the last statement to the first: an edit moves only what follows it.
+        for block in sorted(blocks, key=lambda b: b.start, reverse=True):
+            targets = _follow(property_blocks(text, block), chain, table)
+            if override.deactivate:
+                for target in sorted(targets, key=lambda b: b.start, reverse=True):
+                    text = add_parameter(text, target, 'sh:deactivated', 'true')
+                matched += len(targets)
+                continue
+            holders = targets if len(chain) > 1 else _layers(targets, name, table)
+            located = [(h, h.parameter(name)) for h in holders if h.parameter(name)]
+            before = [value for _, (_, _, value) in located] + before
+            for holder, _ in sorted(located, key=lambda item: item[1][0], reverse=True):
+                if override.remove:
+                    text = remove_parameter(text, holder, name)
+                else:
+                    text = set_parameter(text, holder, name,
+                                         _turtle(override.value, holder.parameter(name)[2]))
+            matched += len(located)
+        results.append((matched, [] if override.deactivate else before))
     return text, results
 
 
 # Raised when the way overrides are applied changes: copies made before are not reused.
-EFFECTIVE_VERSION = 2
+EFFECTIVE_VERSION = 3
 
 
 def _overrides_key(overrides, prefixes=None):
