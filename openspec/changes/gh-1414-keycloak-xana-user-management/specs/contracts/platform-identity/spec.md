@@ -1,0 +1,579 @@
+# contracts/platform-identity Specification
+
+## Purpose
+
+Defines the identity the platform's Keycloak realm provides to other components: the
+roles operators are given and that components check, who holds which role from the
+start (the tenant admin and the default users), and the Keycloak clients the platform
+provides to XANA-AI-PDT, with their rights, the contents of their tokens and the
+Secrets that carry their credentials, on a new realm and on one that exists already.
+
+## ADDED Requirements
+
+### Requirement: The roles operators are given exist by default
+
+The platform's realm SHALL contain, without any manual step, the client roles
+`Factory-Admin` and `Factory-Reader` on the broker's client (`scorpio`) and on the
+Fuseki client (`fuseki`), the client role `Subscriber` on `scorpio`, the realm role
+`kms-admin` and the realm role `Tenant-Admin`.
+This SHALL hold for a realm the chart creates and for a realm that existed before the
+chart was upgraded. A role that exists SHALL be left as it is.
+
+#### Scenario: A new platform has every role
+
+- **WHEN** the platform is installed and its realm is created
+- **THEN** the realm has the client roles `Factory-Admin` and `Factory-Reader` on `scorpio` and on `fuseki`, the client role `Subscriber` on `scorpio`, and the realm roles `kms-admin` and `Tenant-Admin`
+
+#### Scenario: An upgraded platform gets the missing roles
+
+- **WHEN** the Keycloak chart is upgraded on a platform whose realm has no `kms-admin` and no `Tenant-Admin`
+- **THEN** after the upgrade the realm has both realm roles, and its existing roles, their descriptions and their holders are unchanged
+
+#### Scenario: An upgraded platform gets the Subscriber role
+
+- **WHEN** the Keycloak chart is upgraded on a platform whose `scorpio` client has no role `Subscriber`
+- **THEN** after the upgrade `scorpio` has the client role `Subscriber`, and its other roles and their holders are unchanged
+
+#### Scenario: A role that exists is not changed
+
+- **WHEN** the chart is upgraded on a realm in which `kms-admin` exists with a description set by hand
+- **THEN** the role keeps that description and its holders
+
+### Requirement: Each role's meaning
+
+The roles SHALL mean the following to every component that checks them:
+`Factory-Admin` on `scorpio` may read and change the factory's data in the broker;
+`Factory-Reader` on `scorpio` may read it; on `fuseki` the factory roles give the same
+rights; `kms-admin` may deploy and undeploy KMS packages; `Tenant-Admin` may manage
+the realm's users in XANA and SHALL give no data rights by itself.
+`helm/README.md` SHALL state this table.
+
+#### Scenario: Tenant-Admin alone reads no data
+
+- **WHEN** a user who holds only `Tenant-Admin` asks the broker for an entity with a token of the `scorpio` client
+- **THEN** the broker refuses the request as it refuses a user without roles
+
+#### Scenario: The documentation names every role
+
+- **WHEN** an operator reads the platform's Keycloak section of `helm/README.md`
+- **THEN** it lists `Factory-Admin`, `Factory-Reader`, `Subscriber`, `kms-admin` and `Tenant-Admin`, with where each lives and what it allows
+
+### Requirement: Subscriber manages subscriptions, not data
+
+`Subscriber` on `scorpio` SHALL mean, to every component that checks it, that its
+holder may create, update and delete the broker's subscriptions; it SHALL give no right
+to change entities, and it SHALL NOT be implied by `Factory-Reader`, so that a user with
+only `Factory-Reader` cannot subscribe. `helm/README.md` SHALL state it in the roles
+table. The broker's side of this rule is `contracts/context-broker`'s *Subscriber
+manages subscriptions*.
+
+#### Scenario: Factory-Reader alone does not subscribe
+
+- **WHEN** a user who holds only `scorpio`'s `Factory-Reader` creates a subscription in the broker
+- **THEN** the broker refuses it with `403`
+
+### Requirement: The tenant admin is the first superuser
+
+The realm SHALL contain, unless the value `keycloak.tenantAdmin.enabled` is `false`
+(default `true`), a user `tenant-admin` who holds the realm role `Tenant-Admin` and no
+data role: neither `Factory-Admin`, `Factory-Reader` nor `Subscriber` on `scorpio` or
+`fuseki`, nor `kms-admin`. On a new realm the realm import SHALL create it.
+
+#### Scenario: A new platform has the tenant admin
+
+- **WHEN** the platform is installed with the default values
+- **THEN** the realm has the user `tenant-admin`, its realm roles contain `Tenant-Admin`, and it holds no role of `scorpio` or `fuseki` and not `kms-admin`
+
+#### Scenario: The tenant admin turned off
+
+- **WHEN** the platform is rendered with `keycloak.tenantAdmin.enabled` set to `false`
+- **THEN** neither the realm import nor the upgrade Job creates `tenant-admin`, and there is no Secret `credential-iff-tenant-admin`
+
+### Requirement: The tenant admin's password is a one-time password
+
+The password of `tenant-admin` SHALL be generated once and kept across upgrades in the
+Secret `credential-iff-tenant-admin` (keys `username` and `password`), and SHALL be
+temporary: the user SHALL have the required action `UPDATE_PASSWORD`, so that Keycloak
+asks for an own password at the first sign-in. The user SHALL have a first and last
+name and a verified e-mail address, so that Keycloak asks for nothing else.
+
+#### Scenario: The Secret holds the one-time password
+
+- **WHEN** the platform is installed with the default values
+- **THEN** the Secret `credential-iff-tenant-admin` holds the username and password of `tenant-admin`, and the user has the required action `UPDATE_PASSWORD`
+
+#### Scenario: The first sign-in asks for a new password
+
+- **WHEN** a user with a temporary password and `Tenant-Admin`, as `tenant-admin` is, signs in through `xana-operator`'s login page
+- **THEN** Keycloak asks for a new password, and after it is set the sign-in completes with a token that carries `Tenant-Admin`
+
+#### Scenario: The one-time password gives no token by itself
+
+- **WHEN** a password grant on `scorpio` is attempted for `tenant-admin` with the password from its Secret before an own password was set
+- **THEN** Keycloak refuses it, since the account is not fully set up
+
+### Requirement: An upgraded realm gets the tenant admin without changing it
+
+On an existing realm the upgrade SHALL create `tenant-admin`, with the password of its
+Secret, if no user of that name exists, and SHALL give an existing `tenant-admin`
+`Tenant-Admin` if it lacks it. It SHALL NOT change the password, the required actions or
+the other roles of a `tenant-admin` that exists.
+
+#### Scenario: An upgraded platform gets the tenant admin
+
+- **WHEN** the chart is upgraded on a platform without a user `tenant-admin`
+- **THEN** afterwards `tenant-admin` exists with `Tenant-Admin`, the required action `UPDATE_PASSWORD` and the password of its Secret
+
+#### Scenario: An upgrade keeps the tenant admin's own password
+
+- **WHEN** `tenant-admin` has set an own password, and the chart is upgraded
+- **THEN** the own password still works, and the user has no required action
+
+### Requirement: realm_user is not the superuser of a new realm
+
+The installer's user `realm_user` SHALL NOT hold `Tenant-Admin` on a new realm. On an
+existing realm the upgrade SHALL neither give `realm_user` `Tenant-Admin` nor take it
+away. Its other roles SHALL be unchanged.
+
+#### Scenario: realm_user is no superuser on a new platform
+
+- **WHEN** the platform is installed
+- **THEN** a token of `realm_user` for the `scorpio` client does not carry `Tenant-Admin`, and carries its `Factory-Admin`
+
+#### Scenario: An upgrade leaves realm_user's Tenant-Admin as it is
+
+- **WHEN** the chart is upgraded on a platform whose `realm_user` holds `Tenant-Admin`, and again on one whose `realm_user` does not
+- **THEN** the first `realm_user` still holds `Tenant-Admin` afterwards, and the second still does not
+
+### Requirement: A default user for each operator role
+
+The realm SHALL contain, unless the value `keycloak.defaultUsers.enabled` is `false`
+(default `true`), these users, created by the realm import on a new realm:
+
+| User | Roles |
+|---|---|
+| `factory-admin` | `Factory-Admin` on `scorpio` and on `fuseki` |
+| `factory-reader` | `Factory-Reader` on `scorpio` and on `fuseki` |
+| `kms-deployer-user` | the realm role `kms-admin` |
+
+#### Scenario: Each default user signs in with the password of its Secret
+
+- **WHEN** each default user's token is fetched with a password grant on `scorpio` and the username and password of its Secret
+- **THEN** Keycloak issues it, and the token of `factory-admin` carries `Factory-Admin` among its `scorpio` and `fuseki` roles, that of `factory-reader` `Factory-Reader` among both and not `Factory-Admin`, and that of `kms-deployer-user` the realm role `kms-admin` and no `scorpio` role
+
+#### Scenario: The default users turned off
+
+- **WHEN** the platform is rendered with `keycloak.defaultUsers.enabled` set to `false`
+- **THEN** neither the realm import nor the upgrade Job creates the default users, and there are no Secrets for them
+
+### Requirement: The default users' passwords are in Secrets
+
+Each default user's password SHALL be permanent, generated once and kept across upgrades
+in its own Secret `credential-iff-<username>` with the keys `username` and `password`.
+Each default user SHALL have a first and last name and a verified e-mail address and no
+required action, so that Keycloak asks for nothing at the sign-in.
+
+#### Scenario: A default user's password survives an upgrade
+
+- **WHEN** the chart is upgraded
+- **THEN** each Secret `credential-iff-<username>` holds the same password as before, and the user signs in with it
+
+### Requirement: An upgraded realm gets the default users without changing them
+
+On an existing realm the upgrade SHALL create each default user that is missing, with
+the password of its Secret, and SHALL give an existing one the roles of the table it
+lacks. It SHALL NOT change an existing user's password, remove a role from it or change
+its other settings.
+
+#### Scenario: An upgraded platform gets the default users
+
+- **WHEN** the chart is upgraded on a platform without the default users
+- **THEN** afterwards each exists with its roles and signs in with the password of its Secret
+
+#### Scenario: An upgrade changes no password and removes no role
+
+- **WHEN** an administrator changed the password of `factory-reader` and gave it another role, and the chart is upgraded
+- **THEN** the changed password still works and the user keeps every role it held
+
+#### Scenario: An upgrade adds a missing role
+
+- **WHEN** `factory-admin` exists without `fuseki`'s `Factory-Admin`, and the chart is upgraded
+- **THEN** it holds `Factory-Admin` on `scorpio` and on `fuseki` afterwards
+
+### Requirement: The upgrade says whether a default user's Secret applies
+
+The upgrade SHALL log one line for each default user and for `tenant-admin`: for a user
+it creates, that it was added with the password of its Secret
+`credential-iff-<username>`; for a user that exists, that its password was not changed
+and that the password in its Secret may not apply to it. The log SHALL be readable after
+a successful upgrade, until the next upgrade.
+
+#### Scenario: The upgrade's log names a user it adds
+
+- **WHEN** the chart is upgraded on a platform without the user `factory-reader`
+- **THEN** the upgrade Job's log has the line `user factory-reader: added with the password of Secret credential-iff-factory-reader`
+
+#### Scenario: The upgrade's log warns that a Secret may not apply
+
+- **WHEN** `factory-reader` exists, an administrator changed its password, and the chart is upgraded
+- **THEN** the upgrade Job's log has the line `user factory-reader: exists, password not changed; the password in Secret credential-iff-factory-reader may not apply to it`, and the changed password still works
+
+### Requirement: XANA's client for automatic runs reads and subscribes to live data
+
+The realm SHALL contain a confidential client `xana` with a service account and no
+browser or password sign-in. Its service account SHALL hold `scorpio`'s
+`Factory-Reader` and `Subscriber` directly, so that its tokens may read the factory's
+data and manage the broker's subscriptions for XANA's live updates and machine events
+whatever its client scopes map, and SHALL hold no role that changes entities or users,
+in particular not `Factory-Admin`.
+
+#### Scenario: The xana token carries its two roles
+
+- **WHEN** a token is fetched with the client credentials from `keycloak-client-secret-xana`
+- **THEN** it carries `Factory-Reader` and `Subscriber` among its `scorpio` roles, and not `Factory-Admin`
+
+#### Scenario: The xana client reads an entity
+
+- **WHEN** a token is fetched with the client credentials from `keycloak-client-secret-xana` and an entity is read from the broker with it
+- **THEN** the broker answers with the entity
+
+#### Scenario: The xana client creates and deletes a subscription
+
+- **WHEN** the same token creates a subscription to an entity type in the broker and then deletes it
+- **THEN** the broker accepts both, with `201` and `204`
+
+#### Scenario: The xana client cannot change data
+
+- **WHEN** the same token is used to change an attribute in the broker
+- **THEN** the broker refuses the change with `403`
+
+#### Scenario: The xana client cannot sign in users
+
+- **WHEN** a password grant is attempted for the `xana` client
+- **THEN** Keycloak refuses it
+
+### Requirement: XANA's client is accepted by the platform's MQTT broker
+
+The access tokens of `xana` SHALL carry `mqtt-broker` in their audience, as those of
+`scorpio` do, so that the MQTT bridge, which accepts only tokens for that audience,
+lets XANA connect to the MQTT broker for its live updates. This SHALL hold on a new
+realm and, after the chart's upgrade, for an existing `xana`. It SHALL give `xana` no
+right beyond the bridge's for `Factory-Reader`: subscribing to its realm's SparkplugB
+topics, not publishing there.
+
+#### Scenario: The xana token is for the MQTT broker
+
+- **WHEN** a token is fetched with the client credentials from `keycloak-client-secret-xana`
+- **THEN** its `aud` claim contains `mqtt-broker`
+
+#### Scenario: The MQTT broker accepts a xana token
+
+- **WHEN** a client connects to the platform's MQTT broker with the username `xana-explorer` and that token as its password, and subscribes to a SparkplugB topic of the realm (`spBv1.0/<realm>/DDATA/<gateway>/<device>`), and the broker's admin then publishes a message on that topic
+- **THEN** the connection and the subscription are accepted, and the subscriber receives the message
+
+#### Scenario: The xana token publishes no device data
+
+- **WHEN** a client connected with a `xana` token publishes on a SparkplugB topic of the realm
+- **THEN** the broker drops the message, and a subscriber of that topic receives nothing
+
+#### Scenario: An upgraded xana gets the audience
+
+- **WHEN** the chart is upgraded on a platform whose client `xana` exists without the audience of `mqtt-broker`
+- **THEN** afterwards a `xana` token's `aud` contains `mqtt-broker`, and the client's other settings, its secret and its service account's roles are unchanged
+
+### Requirement: XANA's client for operators signs in with authorization code and PKCE
+
+The realm SHALL contain a confidential client for XANA's operators, named by the value
+`keycloak.xanaOperator.client` (default `xana-operator`), through which XANA signs
+operators in at Keycloak's login page with the authorization code flow. It SHALL have
+the standard flow on, the password grant, the implicit flow and the service account
+off, and SHALL require PKCE with the method `S256`.
+
+#### Scenario: An operator signs in with code and PKCE
+
+- **WHEN** an authorization request for the client carries a `S256` code challenge and a configured redirect URI, the user signs in on the login page, and the code is exchanged with the code verifier and the secret of `keycloak-client-secret-xana-operator`
+- **THEN** Keycloak redirects to that redirect URI with a code, and the exchange returns an access token and a refresh token
+
+#### Scenario: A code exchange without the verifier is refused
+
+- **WHEN** a code of such a request is exchanged with the client's secret but without the code verifier
+- **THEN** Keycloak refuses the exchange
+
+#### Scenario: An authorization request without PKCE is refused
+
+- **WHEN** an authorization request for the client carries no code challenge
+- **THEN** Keycloak issues no code
+
+#### Scenario: No password grant on the operator client
+
+- **WHEN** a password grant is attempted for the client with its secret and a user's valid password
+- **THEN** Keycloak refuses it
+
+### Requirement: The operator client redirects only to configured URIs
+
+The operator client's redirect URIs SHALL be exactly the value
+`keycloak.xanaOperator.redirectUris` and its post-logout redirect URIs exactly
+`keycloak.xanaOperator.postLogoutRedirectUris`, without wildcards. In the local
+environment they SHALL default to `http://xana.local/api/auth/callback` and
+`http://xana.local/`; elsewhere they SHALL be empty until an installation sets them,
+and the client SHALL exist all the same.
+
+#### Scenario: Another redirect URI is refused
+
+- **WHEN** an authorization request for the client names a redirect URI that is not configured
+- **THEN** Keycloak refuses it and redirects nowhere
+
+#### Scenario: The local environment's URIs
+
+- **WHEN** the platform is rendered for the local environment
+- **THEN** the client's redirect URIs are `http://xana.local/api/auth/callback` and its post-logout redirect URIs `http://xana.local/`
+
+### Requirement: The operator client's credentials are in a Secret
+
+The id and secret of the operator client SHALL be in the Secret
+`keycloak-client-secret-xana-operator` in the platform's namespace, with the keys
+`CLIENT_ID` and `CLIENT_SECRET`, and the Secret SHALL keep its secret across upgrades.
+
+#### Scenario: The operator client's secret survives an upgrade
+
+- **WHEN** the chart is upgraded
+- **THEN** `keycloak-client-secret-xana-operator` holds the same `CLIENT_SECRET` as before, and a code exchange with it succeeds
+
+### Requirement: Operator tokens carry what XANA and the platform need
+
+An access token of the operator client SHALL carry, for the signed-in user, the claims
+read from an operator's token today: the user's `Factory-Admin`, `Factory-Reader` and
+`Subscriber` on `scorpio` and `Factory-Admin` and `Factory-Reader` on `fuseki`, the realm
+roles `Tenant-Admin` and `kms-admin`, the audience `mqtt-broker`, the PostgREST claim
+`role`, the IFRIC claims where the platform sets them, and the user's name and e-mail.
+It SHALL carry no other role of the user.
+
+#### Scenario: An operator's token carries the operator's roles
+
+- **WHEN** `factory-admin` signs in through the operator client
+- **THEN** the access token carries `Factory-Admin` among its `scorpio` and `fuseki` roles, `mqtt-broker` in its `aud`, the claim `role`, and the user's `preferred_username` and e-mail, and neither `offline_access` nor a role of `realm-management`
+
+#### Scenario: The broker accepts an operator's token
+
+- **WHEN** `factory-reader` signs in through the operator client and reads an entity from the broker with the access token
+- **THEN** the broker answers with the entity
+
+### Requirement: Operator tokens name the user by id
+
+An access token of the operator client SHALL carry the user's id as `sub`, through a mapper
+of the client itself: Keycloak 25 adds `sub` only through its client scope `basic`, which a
+realm imported before Keycloak 25 lacks.
+
+#### Scenario: An operator's token names the user by id
+
+- **WHEN** a user signs in through the operator client on a realm without the client scope `basic`
+- **THEN** the access token's `sub` is the user's id in the realm
+
+#### Scenario: The upgrade adds the id to operator tokens
+
+- **WHEN** the chart is upgraded on a platform whose operator client has no mapper `sub`
+- **THEN** afterwards an operator's access token carries `sub`, the user's id
+
+### Requirement: Operator sessions are never offline
+
+The operator client SHALL have the client scope `offline_access` neither as a default
+nor as an optional scope, and its tokens SHALL NOT carry the realm role
+`offline_access`, so that its refresh tokens are never offline tokens and the realm's
+session limits end an operator's session.
+
+#### Scenario: The refresh token is not an offline token
+
+- **WHEN** a user signs in through the operator client, also when the authorization request asks for the scope `offline_access`
+- **THEN** no refresh token Keycloak issues for it is an offline token (`typ` `Refresh`, not `Offline`)
+
+### Requirement: An existing realm gets the operator client with its security settings
+
+On an existing realm the upgrade SHALL create the operator client if it is missing, with
+the secret from its Secret, and SHALL set on every upgrade, also over a change by hand,
+its security settings to the configured values: its flows, PKCE `S256`, its redirect
+URIs, the roles its tokens may carry and no `offline_access` scope. It SHALL NOT change
+the secret of an existing operator client.
+
+#### Scenario: Upgrading a platform without the operator client
+
+- **WHEN** the chart is upgraded on a platform whose realm has no operator client
+- **THEN** afterwards the client exists with the settings above, and an operator signs in through it with code and PKCE
+
+#### Scenario: Upgrading resets a weakened operator client
+
+- **WHEN** the operator client exists with the password grant on, PKCE off, a wildcard redirect URI and `offline_access` among its default scopes, and the chart is upgraded
+- **THEN** afterwards the password grant is off, PKCE `S256` is required, the redirect URIs are the configured ones, `offline_access` is neither a default nor an optional scope, and the client's secret is unchanged
+
+### Requirement: The operator client's sign-in pages look like XANA
+
+The operator client SHALL have the client attribute `login_theme` set to the value
+`keycloak.xanaOperator.loginTheme` (default `xana`, a login theme of the platform's
+Keycloak image); an empty value SHALL leave it with the realm's theme. The realm's
+login theme SHALL stay `fusion` for every other client. The upgrade SHALL set the
+attribute to the configured value on every run, as it sets the client's other security
+settings.
+
+#### Scenario: An operator's sign-in page looks like XANA
+
+- **WHEN** an authorization request for the operator client is sent with the default values
+- **THEN** Keycloak answers with the sign-in form of the theme `xana`: its styles come from the theme's resources (`/resources/…/login/xana/`), and its title is "Sign in to XANA"
+
+#### Scenario: Other clients keep the realm's theme
+
+- **WHEN** an authorization request for another client of the realm, such as Keycloak's account console, is sent
+- **THEN** Keycloak answers with the sign-in form of the theme `fusion`, and the page has none of the theme `xana`'s resources
+
+#### Scenario: The realm's login theme stays fusion
+
+- **WHEN** the platform is rendered with the default values
+- **THEN** the realm import's `loginTheme` is `fusion`, and only the operator client has the attribute `login_theme`
+
+#### Scenario: An upgrade sets the operator client's login theme
+
+- **WHEN** the operator client exists without the attribute `login_theme`, or with another value, and the chart is upgraded
+- **THEN** afterwards the attribute is the value of `keycloak.xanaOperator.loginTheme`, and the client's secret is unchanged
+
+### Requirement: The XANA login theme covers an operator's pages
+
+The theme `xana` SHALL show XANA's name, mark and colours on every page an operator can
+reach in a sign-in through the operator client: the sign-in form ("Sign in to XANA"),
+the new-password page of a temporary password ("Set your own password to continue to
+XANA"), the error, information and expired-sign-in pages and the sign-out confirmation.
+It SHALL load nothing from outside Keycloak.
+
+#### Scenario: A temporary password is replaced on a XANA page
+
+- **WHEN** a user with a temporary password signs in through the operator client
+- **THEN** the page that asks for a new password is of the theme `xana` and says "Set your own password to continue to XANA"
+
+#### Scenario: The theme loads nothing from outside
+
+- **WHEN** a page of the theme `xana` is rendered
+- **THEN** every style, script and image it names is under Keycloak's own `/resources/` path, its fonts are the system's, and it offers no "forgot password" or "register" link that the realm does not allow
+
+### Requirement: XANA's client for user management has only user rights
+
+The realm SHALL contain a confidential client `xana-user-admin` with a service account
+and no browser or password sign-in. Its service account SHALL hold exactly the
+`realm-management` roles `view-users`, `query-users`, `manage-users`, `view-clients`
+and `view-realm`, and SHALL hold neither `realm-admin` nor any role that changes the
+realm's clients, roles or settings, nor any data role.
+
+#### Scenario: The user-admin client creates a user with a factory role
+
+- **WHEN** a token of `xana-user-admin` creates a user in the realm and gives it `scorpio`'s `Factory-Reader`
+- **THEN** Keycloak accepts both, and the user's token for `scorpio` carries `Factory-Reader`
+
+#### Scenario: The user-admin client cannot grant admin roles it does not hold
+
+- **WHEN** a token of `xana-user-admin` tries to give a user the `realm-management` role `realm-admin`, `manage-realm` or `manage-clients`
+- **THEN** Keycloak refuses it, and the user's roles are unchanged
+
+#### Scenario: The user-admin client cannot change the realm
+
+- **WHEN** a token of `xana-user-admin` tries to create a client or a realm role
+- **THEN** Keycloak refuses it
+
+#### Scenario: The user-admin client reads no data
+
+- **WHEN** a token of `xana-user-admin` reads an entity from the broker
+- **THEN** the broker refuses it
+
+### Requirement: The XANA clients' credentials are in Secrets
+
+The id and secret of `xana` SHALL be in the Secret `keycloak-client-secret-xana`, and
+those of `xana-user-admin` in `keycloak-client-secret-xana-user-admin`, both in the
+platform's namespace with the keys `CLIENT_ID` and `CLIENT_SECRET`. Each Secret SHALL
+keep its secret across upgrades.
+
+#### Scenario: Both Secrets give working credentials
+
+- **WHEN** a token is fetched with the client-credentials grant and the id and secret of each Secret
+- **THEN** Keycloak issues a token for `xana` and one for `xana-user-admin`
+
+#### Scenario: The secret survives an upgrade
+
+- **WHEN** the chart is upgraded
+- **THEN** both Secrets hold the same `CLIENT_SECRET` as before, and the clients accept them
+
+### Requirement: An existing realm gets the clients without other changes
+
+On an existing realm, upgrading the Keycloak chart SHALL create `xana` and
+`xana-user-admin` if they are missing, with the secrets from their Secrets, and SHALL
+give their service accounts the roles above where they lack them, also when a client
+exists. It SHALL change no setting or secret of an existing `xana` or `xana-user-admin`
+but `xana`'s audience, and remove no client, role, user or role mapping. Repeating the
+upgrade SHALL change nothing further.
+
+#### Scenario: Upgrading a platform without the clients
+
+- **WHEN** the chart is upgraded on a platform whose realm has neither client
+- **THEN** both clients exist afterwards with the roles above, and fetching a token with each Secret's credentials succeeds
+
+#### Scenario: Upgrading a platform whose xana lacks Subscriber
+
+- **WHEN** the chart is upgraded on a platform whose client `xana` exists and whose service account holds only `scorpio`'s `Factory-Reader`
+- **THEN** the service account holds `Factory-Reader` and `Subscriber` afterwards, and the client's settings and secret are unchanged
+
+#### Scenario: Upgrading twice
+
+- **WHEN** the chart is upgraded a second time
+- **THEN** the upgrade succeeds, and the clients, roles and users are as after the first upgrade
+
+#### Scenario: A client that exists is left alone
+
+- **WHEN** the chart is upgraded on a realm in which a client `xana` exists already
+- **THEN** that client's settings and secret are unchanged, except that the audience mapper of `mqtt-broker` is added if it was missing
+
+### Requirement: How to give the roles is documented
+
+`helm/README.md` SHALL describe how the first superuser exists (`tenant-admin`, where
+its one-time password is, and that Keycloak asks for a new one at the first sign-in),
+how a `Tenant-Admin` gives users the roles `Factory-Admin`, `Factory-Reader` and
+`kms-admin` in XANA's user management, and how an administrator gives them by hand in
+Keycloak's admin console, on both `scorpio` and `fuseki` for the factory roles. It
+SHALL name the Secrets of the three XANA clients.
+
+#### Scenario: Following the documentation by hand
+
+- **WHEN** an administrator follows the manual steps in `helm/README.md` to give a new user `Factory-Reader`
+- **THEN** that user's token for `scorpio` carries `Factory-Reader` and the broker lets the user read an entity
+
+### Requirement: The operator client's login theme is documented
+
+`helm/README.md` SHALL describe the login theme `xana` of the operator client: which
+pages it covers, that every other client keeps the realm's theme `fusion`, the value
+`keycloak.xanaOperator.loginTheme`, and how to switch it off (empty, the realm's theme)
+or to choose another theme of the Keycloak image.
+
+#### Scenario: Switching the theme off by the documentation
+
+- **WHEN** an administrator sets `keycloak.xanaOperator.loginTheme` to an empty value as `helm/README.md` says, and upgrades the chart
+- **THEN** a sign-in through the operator client shows the realm's theme `fusion`
+
+### Requirement: The default users are documented
+
+`helm/README.md` SHALL list each default user, `tenant-admin` and `realm_user` with its
+purpose, its roles and the command that reads its password from its Secret; how to turn
+the default users and the tenant admin off; how to reset the tenant admin's one-time
+password through Keycloak's admin console and with `kcadm.sh` in the Keycloak pod; how
+to unlock a locked account; and which redirect URIs the operator client needs outside
+the local environment.
+
+#### Scenario: Resetting the tenant admin's one-time password
+
+- **WHEN** an administrator follows the `kcadm.sh` steps of `helm/README.md` to reset the password of `tenant-admin`
+- **THEN** `tenant-admin` has a temporary password and the required action `UPDATE_PASSWORD`, and signs in with it once to set an own password
+
+### Requirement: Default users that existed before are documented
+
+`helm/README.md` SHALL say that the password in a default user's or `tenant-admin`'s
+Secret does not apply to a user that existed before the chart created it or whose
+password was changed; how to see this in the upgrade Job's log; and how to make the
+Secret's password apply (with `kcadm.sh` in the Keycloak pod or in the admin console) or
+to have the next upgrade recreate the user with it (by deleting the user).
+
+#### Scenario: Making a Secret's password apply to an existing user
+
+- **WHEN** `factory-admin` existed before the upgrade with another password, and an administrator follows the `kcadm.sh` steps of `helm/README.md` to set the password of its Secret
+- **THEN** `factory-admin` signs in with the password of `credential-iff-factory-admin`
