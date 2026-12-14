@@ -58,6 +58,7 @@ const TOKEN = {
   adminClient: token({ resource_access: { scorpio: { roles: ['Factory-Admin'] } } }),
   adminRealm: token({ realm_access: { roles: ['Factory-Admin'] } }),
   reader: token({ resource_access: { scorpio: { roles: ['Factory-Reader'] } } }),
+  subscriber: token({ resource_access: { scorpio: { roles: ['Factory-Reader', 'Subscriber'] } } }),
   noRole: token({})
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -742,6 +743,33 @@ async function main () {
     return (r.status === 200 && r.json && r.json.id === subId) || `answered ${r.status} ${r.text.slice(0, 200)}, not 200 with the subscription (CIM 009 6.11.3.1)`;
   }, { platformOnly: true });
   await call('DELETE', `/subscriptions/${encodeURIComponent(subId)}`);
+
+  // Roles on subscriptions: after the MQTT scenario, which needs the broker's first subscription (A4), and on a
+  // type without entities, so that these subscriptions never notify
+  const roleSubscription = sid => ({
+    id: sid,
+    type: 'Subscription',
+    entities: [{ type: `${X}RoleTest${RUN}` }],
+    notification: { endpoint: { uri: `${SINK_IN}/notify`, accept: 'application/json' } },
+    '@context': CORE
+  });
+  await check('Subscriber manages subscriptions', 'Subscriber creates and deletes a subscription', async () => {
+    const sid = id('sub-subscriber');
+    const created = await call('POST', '/subscriptions', roleSubscription(sid), { ct: 'application/ld+json', token: TOKEN.subscriber });
+    const deleted = await call('DELETE', `/subscriptions/${encodeURIComponent(sid)}`, undefined, { token: TOKEN.subscriber });
+    if (deleted.status !== 204) await call('DELETE', `/subscriptions/${encodeURIComponent(sid)}`);
+    return (created.status === 201 && deleted.status === 204) || `create ${created.status}, delete ${deleted.status}`;
+  }, { platformOnly: true });
+  await check('Subscriber manages subscriptions', 'Subscriber writes no entity', async () => {
+    const r = await create({ id: id('subscriber'), type: T, [X + 'a']: { type: 'Property', value: 1 } }, { token: TOKEN.subscriber });
+    return r.status === 403 || `create answered ${r.status}`;
+  }, { platformOnly: true });
+  await check('Subscriber manages subscriptions', 'Reader may not subscribe', async () => {
+    const sid = id('sub-reader');
+    const r = await call('POST', '/subscriptions', roleSubscription(sid), { ct: 'application/ld+json', token: TOKEN.reader });
+    if (r.status === 201) await call('DELETE', `/subscriptions/${encodeURIComponent(sid)}`);
+    return r.status === 403 || `subscription create answered ${r.status}`;
+  }, { platformOnly: true });
 
   await check("The broker's health reflects its notifications", 'Healthy broker', async () => {
     const started = await call('GET', `${BROKER}/q/health/started`, undefined, { token: null });
