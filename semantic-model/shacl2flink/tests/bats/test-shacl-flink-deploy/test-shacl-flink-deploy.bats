@@ -45,9 +45,14 @@
 #    restarted, no deploy) changes nothing downstream: the job reads every
 #    re-sent knowledge row and keeps running, writes no constraint trigger,
 #    and no SHACL alert is sent again (#1152).
-# 6. No kept fingerprint: replaced.
-# 7. An interrupted replacement is replaced again by the next deploy.
-# 8. A deploy with no validation running closes what a previous one left open.
+# 6. Identical attribute values sent again many times, as the data service
+#    does on every read (mqtt-bridge writes them byte for byte), change
+#    nothing downstream: no constraint trigger, no SHACL alert sent again, for
+#    a count, a value constraint and an sh:node, satisfied and violated
+#    (#1234).
+# 7. No kept fingerprint: replaced.
+# 8. An interrupted replacement is replaced again by the next deploy.
+# 9. A deploy with no validation running closes what a previous one left open.
 #
 # Driven by `make test-flink-e2e` before the other suites, which then run
 # against the deployment of tests/e2e-kms that this suite leaves behind. The
@@ -175,6 +180,12 @@ setup() {
     EXISTING="urn:e2e-deploy-existing:${RUN_ID}"
     LINKED_TWO="urn:e2e-deploy-linked-two:${RUN_ID}"
     LINKED_THREE="urn:e2e-deploy-linked-three:${RUN_ID}"
+    RESEND_MACHINE="urn:e2e-deploy-resend-machine:${RUN_ID}"
+    RESEND_RANGE="urn:e2e-deploy-resend-range:${RUN_ID}"
+    RESEND_PART="urn:e2e-deploy-resend-part:${RUN_ID}"
+    RESEND_BARE_PART="urn:e2e-deploy-resend-bare-part:${RUN_ID}"
+    RESEND_OWNER="urn:e2e-deploy-resend-owner:${RUN_ID}"
+    RESEND_BARE_OWNER="urn:e2e-deploy-resend-bare-owner:${RUN_ID}"
     ALERTA_KEY=$(k get secret alerta -o jsonpath='{.data.alerta-admin-key}' | base64 -d)
     if [ "${BATS_TEST_NUMBER}" -gt 1 ] && [ ! -e "${BATS_FILE_TMPDIR}/passed.$(( BATS_TEST_NUMBER - 1 ))" ]; then
         skip "an earlier test of this file failed"
@@ -200,6 +211,10 @@ teardown_file() {
     delete_entity "urn:e2e-deploy-existing:${RUN_ID}" >/dev/null 2>&1 || true
     delete_entity "urn:e2e-deploy-linked-two:${RUN_ID}" >/dev/null 2>&1 || true
     delete_entity "urn:e2e-deploy-linked-three:${RUN_ID}" >/dev/null 2>&1 || true
+    local resend
+    for resend in machine range part bare-part owner bare-owner; do
+        delete_entity "urn:e2e-deploy-resend-${resend}:${RUN_ID}" >/dev/null 2>&1 || true
+    done
 }
 
 get_token() {
@@ -648,6 +663,88 @@ assert_closed() {  # assert_closed <resource> <event>
     { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "${BATS_FILE_TMPDIR}/quiet.after"
     diff "${BATS_FILE_TMPDIR}/quiet.before" "${BATS_FILE_TMPDIR}/quiet.after" \
         || { progress "the re-snapshot changed the trigger topic or the SHACL alerts"; false; }
+    [ "$(job_of)" = "${job}" ]
+    [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = "RUNNING" ]
+}
+
+# ---------------------------------------------------------------- #1234: identical values sent again
+
+RANGE_TYPE=${BASE}/E2ERangeMachine
+OWNER_TYPE=${BASE}/E2EOwner
+PART_TYPE=${BASE}/E2EPart
+ATTRIBUTES_TOPIC=iff.ngsild.attributes
+# How often each attribute record is sent again: the load test that found
+# #1234 sent every value once per read, 44 messages/s.
+RESENDS=${RESENDS:-30}
+
+# create_with <id> <type> <attributes as JSON members>: 201 when created
+create_with() {
+    printf '{"@context":"%s","id":"%s","type":"%s",%s}' "${CONTEXT}" "$1" "$2" "$3" \
+        | curl -s -m 30 -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $(get_token)" \
+            -H 'Content-Type: application/ld+json' \
+            --data-binary @- "${NGSILD_URL}/entities/"
+}
+
+# latest_attributes <id>...: the last record of each attribute instance (the
+# value's "id"; the key is the entity's) of iff.ngsild.attributes that belongs
+# to one of the entities, as "<key>|||<value>" lines
+latest_attributes() {
+    local ids
+    ids=$(printf '"entityId":"%s"|' "$@")
+    k exec my-cluster-nodes-0 -- sh -c "KAFKA_HEAP_OPTS='-Xmx192M' bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${ATTRIBUTES_TOPIC} --from-beginning --timeout-ms 20000 --property print.key=true --property key.separator='|||' 2>/dev/null" </dev/null \
+        | grep -E "${ids%|}" \
+        | awk '{ match($0, /"id":"[^"]*"/); last[substr($0, RSTART, RLENGTH)] = $0 } END { for (k in last) print last[k] }' | sort
+}
+
+@test "identical attribute values sent again many times change no constraint trigger and no alert" {
+    local job counted=0 sent before
+    job=$(job_of)
+    [ -n "${job}" ]
+    # A count satisfied (hasE2EState) and a value constraint violated (hasE2ERange
+    # 50 is in neither range of the sh:xone), an sh:node satisfied (the part has
+    # its level) and one violated (the other part has none).
+    [ "$(create_with "${RESEND_MACHINE}" "${MACHINE_TYPE}" "\"${BASE}/hasE2EState\":{\"type\":\"Property\",\"value\":\"on\"}")" = 201 ]
+    [ "$(create_with "${RESEND_RANGE}" "${RANGE_TYPE}" "\"${BASE}/hasE2ERange\":{\"type\":\"Property\",\"value\":50}")" = 201 ]
+    [ "$(create_with "${RESEND_PART}" "${PART_TYPE}" "\"${BASE}/hasE2ELevel\":{\"type\":\"Property\",\"value\":1.5}")" = 201 ]
+    [ "$(create_entity "${RESEND_BARE_PART}" "${PART_TYPE}")" = 201 ]
+    [ "$(create_with "${RESEND_OWNER}" "${OWNER_TYPE}" "\"${BASE}/hasE2EPart\":{\"type\":\"Relationship\",\"object\":\"${RESEND_PART}\"}")" = 201 ]
+    [ "$(create_with "${RESEND_BARE_OWNER}" "${OWNER_TYPE}" "\"${BASE}/hasE2EPart\":{\"type\":\"Relationship\",\"object\":\"${RESEND_BARE_PART}\"}")" = 201 ]
+    assert_open "${RESEND_RANGE}" XoneConstraintComponent
+    assert_open "${RESEND_BARE_OWNER}" NodeConstraintComponent
+    wait_quiet "${BATS_FILE_TMPDIR}/resend.before"
+    # Without both violations, and the others not alerting, the comparison would prove nothing.
+    grep -qF "${RESEND_RANGE}" "${BATS_FILE_TMPDIR}/resend.before"
+    grep -qF "${RESEND_BARE_OWNER}" "${BATS_FILE_TMPDIR}/resend.before"
+    if grep -qF -e "${RESEND_MACHINE}" -e "${RESEND_OWNER}	" "${BATS_FILE_TMPDIR}/resend.before"; then
+        progress "an alert of an entity that conforms: $(grep -F -e "${RESEND_MACHINE}" -e "${RESEND_OWNER}	" "${BATS_FILE_TMPDIR}/resend.before")"
+        false
+    fi
+    progress "settled: $(head -1 "${BATS_FILE_TMPDIR}/resend.before") trigger records, $(( $(wc -l < "${BATS_FILE_TMPDIR}/resend.before") - 1 )) open SHACL alerts"
+    # The attribute records as the data service's re-sends reach the job: the
+    # same key and value, byte for byte, again and again.
+    latest_attributes "${RESEND_MACHINE}" "${RESEND_RANGE}" "${RESEND_PART}" "${RESEND_OWNER}" "${RESEND_BARE_OWNER}" \
+        > "${BATS_FILE_TMPDIR}/resend.records"
+    counted=$(wc -l < "${BATS_FILE_TMPDIR}/resend.records")
+    [ "${counted}" -ge 5 ] || { progress "only ${counted} attribute records of the entities found"; false; }
+    before=$(records_of "${ATTRIBUTES_TOPIC}")
+    for _ in $(seq 1 "${RESENDS}"); do cat "${BATS_FILE_TMPDIR}/resend.records"; done \
+        | k exec -i my-cluster-nodes-0 -- sh -c "KAFKA_HEAP_OPTS='-Xmx192M' bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ${ATTRIBUTES_TOPIC} --property parse.key=true --property key.separator='|||' >/dev/null 2>&1"
+    sent=$(( $(records_of "${ATTRIBUTES_TOPIC}") - before ))
+    [ "${sent}" -ge $(( counted * RESENDS )) ] || { progress "${sent} of $(( counted * RESENDS )) records sent again"; false; }
+    progress "sent ${counted} attribute records again ${RESENDS} times (${sent} records)"
+    local waited=0
+    until has_read "${job}" "${ATTRIBUTES_TOPIC}"; do
+        [ "${waited}" -lt "${TIMEOUT}" ] || { progress "the job ${job} did not read the re-sent attributes within ${TIMEOUT}s"; false; }
+        sleep "${POLL}"
+        waited=$(( waited + POLL ))
+    done
+    # Nothing changed downstream: no trigger written, no alert sent again
+    # (same alerts, duplicate counts and last receives), the same job.
+    sleep "${QUIET}"
+    { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "${BATS_FILE_TMPDIR}/resend.after"
+    diff "${BATS_FILE_TMPDIR}/resend.before" "${BATS_FILE_TMPDIR}/resend.after" \
+        || { progress "the re-sent values changed the trigger topic or the SHACL alerts"; false; }
     [ "$(job_of)" = "${job}" ]
     [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = "RUNNING" ]
 }
