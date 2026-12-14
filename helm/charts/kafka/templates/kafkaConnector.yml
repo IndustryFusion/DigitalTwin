@@ -20,7 +20,11 @@ spec:
     database.password: "password not found in secrets"
     {{ end }}
     database.dbname: {{ .Values.db.scorpioDb | quote}}
-    database.server.name: {{ .Values.kafka.connect.debeziumTopicPrefix | quote }}
+    # The prefix of the topic names, <prefix>.<schema>.<table>, and of the
+    # offsets (database.server.name before Debezium 2.0, #976).
+    topic.prefix: {{ .Values.kafka.connect.debeziumTopicPrefix | quote }}
+    # The default, stated: the Patroni slots are decoderbufs slots too.
+    plugin.name: decoderbufs
     table.include.list: {{ .Values.kafka.connect.tableIncludeList | quote }}
     # Bound the snapshot's heap use; see kafka.connect.producerBufferMemory.
     producer.override.buffer.memory: {{ .Values.kafka.connect.producerBufferMemory | default "2097152" | quote }}
@@ -54,7 +58,8 @@ spec:
     database.user: {{ .Values.flink.db.replicationUser | quote}}
     database.password: '{{ (dig "data" "password" "" $sec | b64dec | default "PLACEHOLDER") }}'
     database.dbname: {{ .Values.flink.db.name | quote }}
-    database.server.name: {{ .Values.kafka.connect.rdfTopicPrefix | quote }}
+    topic.prefix: {{ .Values.kafka.connect.rdfTopicPrefix | quote }}
+    plugin.name: decoderbufs
     table.include.list: {{ .Values.kafka.connect.rdfTable | quote }}
     slot.name : {{ .Values.kafka.connect.rdfSlotName | quote }}
     # Bound the snapshot's heap use; see kafka.connect.producerBufferMemory.
@@ -74,4 +79,8 @@ spec:
     transforms.Reroute.topic.replacement: "$1.$2"
     # — only pass through the `after` object —
     transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    # A deleted row is dropped, delete event and tombstone alike, as Debezium
+    # 1.x did by default. The default of 3.2 and later would emit a record
+    # whose value is the JSON text null (#976).
+    transforms.unwrap.delete.tombstone.handling.mode: drop
     transforms.Reroute.key.enforce.uniqueness: "false"

@@ -76,12 +76,13 @@ run() {
    "connector.class":"io.debezium.connector.postgresql.PostgresConnector","tasks.max":"1",
    "snapshot.mode":"always","database.hostname":"postgres","database.port":"5432",
    "database.user":"postgres","database.password":"pw","database.dbname":"flink",
-   "database.server.name":"iff","table.include.list":"public.rdf","slot.name":"rdf_slot",
+   "topic.prefix":"iff","plugin.name":"decoderbufs","table.include.list":"public.rdf","slot.name":"rdf_slot",
    "key.converter":"org.apache.kafka.connect.json.JsonConverter","value.converter":"org.apache.kafka.connect.json.JsonConverter",
    "key.converter.schemas.enable":"false","value.converter.schemas.enable":"false",
    "transforms":"Reroute, unwrap","transforms.Reroute.type":"io.debezium.transforms.ByLogicalTableRouter",
    "transforms.Reroute.topic.regex":"(.*)\\.public\\.(.*)","transforms.Reroute.topic.replacement":"$1.$2",
-   "transforms.unwrap.type":"io.debezium.transforms.ExtractNewRecordState","transforms.Reroute.key.enforce.uniqueness":"false"
+   "transforms.unwrap.type":"io.debezium.transforms.ExtractNewRecordState","transforms.unwrap.delete.tombstone.handling.mode":"drop",
+   "transforms.Reroute.key.enforce.uniqueness":"false"
    '"$2"' }}'
   echo "$cfg" | dc exec -T connect curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' --data @- localhost:8083/connectors || { echo "register-failed 0 0"; return; }
   local peak=0 res=timeout h log

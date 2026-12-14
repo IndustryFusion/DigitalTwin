@@ -79,6 +79,30 @@ cat ngsildUpdates.json | tr -d '\n' | kafkacat -P -t iff.alerts -b my-cluster-ka
 The debezium bridge maps the updates from the NGSILD entity tabe to StreamingSQL tables.
 Concept TBD.
 
+### Its input: the Debezium records of the entity table
+
+The Kafka Connect image runs the Debezium PostgreSQL connector 3.1.3.Final
+(`DebeziumPostgresConnector/Dockerfile`, #976). The connector
+`entity-table-connector` (`helm/charts/kafka/templates/kafkaConnector.yml`)
+writes every change of Scorpio's `public.entity` table to
+`iff.ngsild.public.entity`, as JSON without schemas:
+
+- the key: `{"id": "<entity id>"}`;
+- the value: the Debezium envelope with `before` and `after` (the table's
+  row: `id`, `entity` as JSON text, `createdat` and `modifiedat` in
+  microseconds, `location` as `{"wkb", "srid"}`, `e_types`, `scopes`; the
+  table has REPLICA IDENTITY FULL, so an update carries its `before`), `op`
+  (`r` snapshot, `c`, `u`, `d`), `source`, `ts_ms`, `ts_us`, `ts_ns` and
+  `transaction`;
+- a delete is the `d` record followed by a tombstone (a record without value).
+
+The bridge reads only `before` and `after`, and skips a tombstone.
+Debezium 3.1.3 added `ts_us` and `ts_ns` (in the envelope and in `source`)
+to what 1.8.1 wrote, writes its version into `source.version`, and marks the
+first record of a snapshot `source.snapshot: "first"` (1.8.1: `"true"`).
+`test/debezium-records` pins the records, the topic names and the two log
+lines the platform watchdog and `shacl_resync.sh` match.
+
 ## TimescaledDB Bridge
 
 This service which listens at specific Kafka topic ("entityTopic": "iff.ngsild.entities","attributeTopic": "iff.ngsild.attributes") and forwards NGSI-LD data to timescaledb(tsdb) running in postgres database.

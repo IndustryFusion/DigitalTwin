@@ -247,8 +247,9 @@ kafka:
     #   buffer 2 MB                       complete, 51 MB (4x table: 53 MB)
     #   buffer 2 MB + queue 2048/512      complete, 44 MB (4x table: 44 MB, 14 s)
     # The peak no longer grows with the table, and the snapshot is faster.
-    # max.queue.size.in.bytes is NOT usable: on Debezium 1.8.1 it fails the
-    # task with a NullPointerException in ChangeEventQueue.drainRecords.
+    # max.queue.size.in.bytes is not used: on Debezium 1.8.1 it failed the
+    # task with a NullPointerException in ChangeEventQueue.drainRecords
+    # (DBZ-6104, fixed in 2.1.4); the count bounds above are what was measured.
     #
     # buffer.memory must stay above the producer's max.request.size (1 MB),
     # or a single large record cannot be sent at all.

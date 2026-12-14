@@ -683,6 +683,48 @@ helm uninstall reads the resource policy from the release's stored manifest, not
 
 Rolling `sql-core` or `shacl` back (`helm rollback`) to a revision from before this ownership is not supported: helm fails with `no KafkaTopic with the name … found`. To go back to older charts, run `helmfile apply` from the older checkout instead. That is an upgrade, and the `keep` on the live KafkaTopics stops it from deleting the topics the older charts leave out. A validation from an older checkout declares `iff.ngsild.entities` again: its `make flink-deploy` deletes the platform's entity topic and recreates it under the `shacl` release, as it did before this ownership.
 
+## Debezium on Upgrade and Rollback
+
+Kafka Connect runs two Debezium connectors, `entity-table-connector` (Scorpio's entities) and `rdf-table-connector`
+(the knowledge). The release that brings Debezium 3.1.3 (before: 1.8.1) needs no step of its own for the **upgrade**:
+
+- The new connectors read the offsets of the old ones. As after every restart of Kafka Connect, they then publish both
+  tables once completely (`snapshot.mode: always`).
+- For about a minute both connector tasks are `FAILED`, as the new image starts before Strimzi applies the renamed
+  options. The platform watchdog may raise `ConnectorState` for both; the alerts close by themselves.
+
+A **rollback** to 1.8.1 needs a preparation. After a snapshot, 3.1.3 stores `"snapshot": "INITIAL"` in the offset; 1.8.1
+expects `true` or `false` there, its task fails with a `ClassCastException`, and no restart helps. The first change of a
+table after the snapshot removes the field. Entities change all the time, the knowledge hardly ever does.
+
+Before the rollback, write one row of each table unchanged, after the last restart of Kafka Connect, and wait for more
+than a minute, until Connect has stored the offsets:
+
+```bash
+PRIMARY=$(kubectl -n iff get pod -l cluster-name=acid-cluster,spilo-role=master -o name)
+kubectl -n iff exec $PRIMARY -c postgres -- psql -U postgres -d ngb -c \
+  "update public.entity set id=id where id=(select min(id) from public.entity)"
+kubectl -n iff exec $PRIMARY -c postgres -- psql -U postgres -d flink -c \
+  "update public.rdf set subject=subject where ctid=(select min(ctid) from public.rdf)"
+sleep 70
+# no "snapshot" in either answer: the rollback is safe
+for c in entity rdf; do kubectl -n iff exec kafka-connect-connect-0 -- \
+  curl -s localhost:8083/connectors/$c-table-connector/offsets; echo; done
+```
+
+An update of an empty table (`UPDATE 0`) changes nothing; then, or when a connector already fails after the rollback,
+correct its offset. For `rdf-table-connector`, with `jq` on the machine `kubectl` runs on:
+
+```bash
+CONNECT="kubectl -n iff exec kafka-connect-connect-0 -- curl -s -H Content-Type:application/json"
+URL=localhost:8083/connectors/rdf-table-connector
+$CONNECT -X PUT $URL/stop
+$CONNECT $URL/status      # go on when the connector is STOPPED
+OFFSETS=$($CONNECT $URL/offsets | jq -c 'del(.offsets[].offset.snapshot_completed) | .offsets[].offset.snapshot = true')
+$CONNECT -X PATCH $URL/offsets -d "$OFFSETS"
+$CONNECT -X PUT $URL/resume
+```
+
 ## Fuseki Access on Upgrade
 
 Since #1370, Fuseki is reachable in the cluster only as [helm/charts/fuseki/README.md](charts/fuseki/README.md) describes. Port 3030 serves only queries; updates and graph writes go to 3031. A NetworkPolicy admits only the ingress controller, the KMS deployer and the listed readers. Before upgrading a platform, check its in-cluster Fuseki clients:

@@ -535,7 +535,8 @@ jobs:
         cd semantic-model/kms-deployer && make setup lint test
 
   # Does a Debezium snapshot of the large knowledge table fit the Connect heap
-  # the chart deploys? Needs only Docker: Kafka, Postgres and the platform's
+  # the chart deploys, and do the connectors write what they wrote (records,
+  # topics, log lines)? Needs only Docker: Kafka, Postgres and the platform's
   # own Connect image, built here from docker-compose.yml.
   debezium-snapshot-memory:
     runs-on: ubuntu-24.04
@@ -550,6 +551,12 @@ jobs:
       run: |
         export $(grep -v '^#' .env | xargs)
         bash test/debezium-snapshot-memory/test.sh
+    # What the connectors write: topic names, records, the log lines the
+    # watchdog and the resync match, and a lost slot (#976).
+    - name: The records of both connectors
+      run: |
+        export $(grep -v '^#' .env | xargs)
+        bash test/debezium-records/test.sh
 
   # The example KMS packages built from OPC UA models (openspec
   # gh-944-opcua-kms-package): generated and verified here, never committed.
