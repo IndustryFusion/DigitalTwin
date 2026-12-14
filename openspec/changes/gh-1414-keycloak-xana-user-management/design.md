@@ -144,6 +144,16 @@ and no other client role; `xana-user-admin`'s holds `realm-management`'s
 default role of the realm (`default-roles-<realm>`). Every other mapping, of any client
 or realm role, is removed, and the Job logs one line per removed role
 (`client xana-user-admin: service account lost <client>/<role>, which it must not hold`).
+A group's roles, and its parent groups' roles, are its members' roles, so the Job also
+removes both service accounts from every group and logs each
+(`client xana: service account left group <path>, which it must not be in`). Then it
+compares each service account's effective roles (`role-mappings/realm/composite` and
+`role-mappings/clients/<client>/composite` for every client of the realm, which the
+master realm's admin may list) with the closure of its expected roles and the default
+role, computed from the roles' composites in Keycloak, and fails the run, naming each
+difference, if they differ: after the removals nothing in Keycloak 25 should give them
+another role, and the check makes sure nothing does (a membership or grant made while the
+Job runs, or a source a later Keycloak adds).
 A disabled service-account user is not enabled again, since an administrator may have
 cut XANA off on purpose; the Job logs a warning. The Job
 uses `kcadm.sh` from the platform's own Keycloak image, which has no `jq`; the
@@ -657,13 +667,18 @@ As with the realm's security settings (decision 9), the client's security settin
 set, not only added: on every run the Job sets `publicClient` false, the standard flow
 on, the password grant, the implicit flow and the service account off,
 `fullScopeAllowed` false, the PKCE method `S256`, the redirect URIs and post-logout
-redirect URIs to the configured ones; adds the scope mappings of decision 16; and
-removes `offline_access` from the client's default and optional scopes if it is there.
-It creates the client if missing, with the secret from its Secret, the default scopes
-and the protocol mappers of decision 16, and adds a missing mapper by name. It never
+redirect URIs to the configured ones; sets the scope mappings to exactly those of
+decision 16 (adds a missing one, removes every other, realm or client role, and logs
+each removal); and removes `offline_access` from the client's default and optional
+scopes if it is there. It creates the client if missing, with the secret from its
+Secret, the default scopes and the protocol mappers of decision 16; on a client that
+exists it creates a missing mapper, puts each configured mapper back whole (its type and
+its whole config, `kcadm.sh update --no-merge` with the mapper's id), and removes every
+mapper that is not configured, logging each. It never
 changes the secret of a client that exists: XANA reads the Secret, and rotating it is
 documented (decision 6). A weakened client (a hand-made password grant, a wildcard
-redirect URI, `offline_access`) is therefore put back on the next upgrade. Redirect URIs
+redirect URI, `offline_access`, a scope mapping or mapper added by hand, a changed `sub`
+mapper) is therefore put back on the next upgrade. Redirect URIs
 are changed through the values, not the admin console; `helm/README.md` says so.
 
 Alternatives: creating it only (a client weakened by hand stays weak); a separate Job
@@ -857,6 +872,7 @@ were the same, except where noted):
 | Give `xana`'s service-account user `Factory-Admin` | `204` |
 | Disable `xana`'s service-account user | `204`; `xana`'s client credentials are then refused (`401`, "User 'service-account-xana' disabled") |
 | Delete `xana`'s service-account user | `204`; Keycloak creates a new one on the next use, without its role mappings |
+| Create a group; put `xana`'s service-account user in it | `201`; `204` (measured on the throwaway Keycloak 25.0.0 of the security review of the implementation): the group's roles, which an administrator or any holder of a role-mapping right gives it, become the service account's |
 | Set a password on a service-account user (`reset-password`, or `credentials` in `PUT /users/{id}`) | `400` "You can not manage credentials for this user"; no credential stored |
 | Reset the password of a user who holds `Tenant-Admin` | `204`; the new password signs in |
 | Give a user the realm role `Tenant-Admin` | `204` |
@@ -878,7 +894,8 @@ A leaked `xana-user-admin` secret therefore gives:
 - account takeover: it resets the password of any user, every operator, the
   `Tenant-Admin` holders and `realm_user` included, and signs in as them (a temporary
   password with `UPDATE_PASSWORD` or a permanent one, as it chooses);
-- lasting access: it creates users, gives them `Tenant-Admin` or `manage-users`, and
+- lasting access: it creates users and groups, puts users (service accounts included) in
+  groups, gives them `Tenant-Admin` or `manage-users`, and
   disables or deletes users, among them the service-account users of `xana` (XANA's
   automatic runs stop) and of the other clients;
 - not: a realm administrator, a client or role change, a client secret, impersonation,
@@ -889,7 +906,7 @@ Who stops which part:
 | Guarantee | From |
 |---|---|
 | No `realm-management` role it does not hold or imply (`realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm`, `impersonation`, `view-events`); no impersonation; no change of clients, roles or realm settings; no client secret; no events; no password on a service-account user | Keycloak, on every call |
-| The service accounts of `xana` and `xana-user-admin` hold exactly their roles: an extra role given to them (a data role on the user-management account, `Factory-Admin` on `xana`, any `realm-management` role on `xana`) is removed, and the Job's log names it | the Job, on every upgrade only: between a grant and the next upgrade the extra role works |
+| The service accounts of `xana` and `xana-user-admin` hold exactly their roles: an extra role given to them (a data role on the user-management account, `Factory-Admin` on `xana`, any `realm-management` role on `xana`) is removed, and the Job's log names it; they are in no group, a membership is removed and named in the log; afterwards their effective roles, composites included, must be exactly what their roles and the default role imply, or the run fails | the Job, on every upgrade only: between a grant or membership and the next upgrade the extra role works |
 | A user created or changed through XANA gets only the roles of XANA's three sets; XANA never acts on a service-account user, on a user holding a `realm-management` role (`realm_user` among them), on a `Tenant-Admin` holder or on the signed-in operator | XANA, for requests through XANA only; a holder of the secret bypasses it |
 | Who gave which role to whom | Keycloak's admin events with their representation (decision 10) for every caller; XANA's audit record for requests through XANA |
 
@@ -937,6 +954,33 @@ list processes in the container or on the node while it runs. Now:
   image's file system.
 - The pod has `automountServiceAccountToken: false`; the only Kubernetes token is the
   one of decision 14's `tenant-admin-secret` container.
+- The Job's pod runs as non-root (`runAsNonRoot`, the images' own users: `1000` for the
+  Keycloak image, `100` for the `curl` image) with the seccomp profile `RuntimeDefault`;
+  each container without privilege escalation, with every capability dropped and a
+  read-only root file system. What they write is in memory `emptyDir`s: `kcadm.sh`'s
+  session in `/kcadm`, the JVM's temporary files in a `/tmp` of the `kcadm` container, the
+  handoff word in `/handoff`, and the token header file in a `/tmp` of the
+  `tenant-admin-secret` container only. Measured with Docker (`--read-only`, `--user`,
+  `--cap-drop ALL`, `no-new-privileges`): the script runs against a throwaway Keycloak
+  25.0.0 with the realm import; `kcadm.sh` with `--config` writes nothing else; the `curl`
+  container needs its `/tmp`.
+- The script holds the master realm's admin credentials, so no value of the chart's
+  values reaches it unchecked: rendering fails for an operator-client URI outside the
+  strict form `https://host[:port]/path` (a host of letters, digits, `.` and `-`; a path
+  of RFC 3986's unreserved characters, `/` and percent-encodings; no query), a login
+  theme that is not of lower-case letters, digits and `-`, and a name, port, path, boolean
+  or event type the script uses that is not of its form. `squote` and `quote` alone would
+  not do: neither escapes a quote inside the value for the shell.
+- `json_string`, which puts client ids, secrets and passwords from the Secrets into the
+  JSON on stdin, escapes `\`, `"` and every control character (`\u00XX`, with `sed -z`
+  so that newlines are included): the Keycloak image has no `jq`, and a Secret may hold
+  anything.
+- The wait for Keycloak's login ends after 60 tries of 10 seconds, failing the run with
+  a message, instead of waiting until Helm's hook timeout.
+- The `curl` image is the KMS deployer Job's, by tag: the offline and air-gapped
+  installations copy images with `docker pull`, `tag` and `push`, which changes the
+  digest, so a digest in the chart would not resolve there (*Open questions and
+  follow-ups*).
 - An end-to-end check reads the Job's log after a run and finds none of the values of the
   Secrets the Job reads (`keycloak-initial-admin`, the three
   `keycloak-client-secret-xana*`, the `credential-iff-*` of the default users and
@@ -1027,6 +1071,14 @@ realm declares none that an authorization uses, so there is nothing to protect y
   Job; the Job reads it from `keycloak-initial-admin`, passes it to `kcadm.sh` in the
   environment of the login only, and prints no secret (decision 22). An admin limited to
   the realm `iff` is a follow-up.
+- [The Job reads the effective roles of each service account for every client] → about
+  25 more `kcadm.sh` calls per service account (each a JVM start, about a second);
+  measured on a throwaway Keycloak 25.0.0 with the realm import, a run takes about 140
+  seconds. The stable admin API has no call for a user's effective roles of all clients;
+  the admin console's `ui-ext/effective-roles/users/{id}` has, but it is undocumented.
+- [The effective-role check fails an upgrade] → the log names the service account and
+  each role; an administrator finds where it comes from (a group or grant made during the
+  run, a role's composites) and runs the upgrade again.
 - [A hand-made client named `xana` with other settings] → left as it is (spec); the
   Job logs that it exists, and XANA's health shows what fails.
 - [A default user's or `tenant-admin`'s Secret is read by someone with access to the
@@ -1075,6 +1127,12 @@ Out of scope for this change, each with an issue of its own:
   targets need a rule of their own.
 
 Follow-ups without an issue yet:
+
+- The `curl` image of the Jobs pinned by digest, once the offline and air-gapped
+  installations copy images by digest (decision 22).
+- `xana-operator`'s default and optional client scopes set exactly, like its scope
+  mappings and mappers; today the Job only removes `offline_access`, so a client scope
+  added by hand (for example one with a user-attribute mapper, decision 23) stays.
 
 - An admin of the master realm limited to the realm `iff` (the roles of the master
   realm's client `iff-realm`) for this Job and the `kms-deployer` and `scorpio` mapper

@@ -373,8 +373,14 @@ and the client SHALL exist all the same.
 Rendering the platform SHALL fail, naming the value, when a redirect or post-logout
 redirect URI is not absolute, contains `*` or a fragment, or uses another scheme than
 `https` while `keycloak.xanaOperator.allowHttpRedirectUris` is not `true` (it is `true`
-only in the local environment), or when a post-logout redirect URI is `+`. The client's
-`webOrigins` SHALL be empty, in the realm import and after every upgrade.
+only in the local environment), or when a post-logout redirect URI is `+`. It SHALL also
+fail, naming the value, for a URI not of the strict form `<scheme>://<host>[:<port>][<path>]`:
+the scheme `https` (or `http` as above), a host of letters, digits, `.` and `-`, a port of
+digits, and a path of `/`, RFC 3986's unreserved characters (letters, digits, `-`, `.`,
+`_`, `~`) and percent-encodings only, without a query; and for a login theme
+(`keycloak.xanaOperator.loginTheme`) that is not empty or of lower-case letters, digits
+and `-`. The client's `webOrigins` SHALL be empty, in the realm import and after every
+upgrade.
 
 #### Scenario: The local environment's URIs
 
@@ -385,6 +391,16 @@ only in the local environment), or when a post-logout redirect URI is `+`. The c
 
 - **WHEN** the platform is rendered with a redirect URI `https://xana.example.com/*` or a post-logout redirect URI `+`
 - **THEN** the rendering fails with a message that names the value
+
+#### Scenario: A URI with a quote, blank or shell character fails the rendering
+
+- **WHEN** the platform is rendered with a redirect or post-logout redirect URI that holds a quote, a blank, a newline, `;`, `&`, `|`, `$`, a backtick, `\`, `<`, `>`, a parenthesis or brace, or a query (`?`)
+- **THEN** the rendering fails with a message that names the value
+
+#### Scenario: A login theme that is not a theme's name fails the rendering
+
+- **WHEN** the platform is rendered with `keycloak.xanaOperator.loginTheme` `xana' -s x='y`
+- **THEN** the rendering fails with a message that names `keycloak.xanaOperator.loginTheme`
 
 #### Scenario: A plain http URI fails outside the local environment
 
@@ -489,6 +505,18 @@ the secret of an existing operator client.
 
 - **WHEN** the operator client exists with the password grant on, PKCE off, a wildcard redirect URI and `offline_access` among its default scopes, and the chart is upgraded
 - **THEN** afterwards the password grant is off, PKCE `S256` is required, the redirect URIs are the configured ones, `webOrigins` is empty, `offline_access` is neither a default nor an optional scope, and the client's secret is unchanged
+
+### Requirement: The upgrade sets the operator client's role scope and mappers exactly
+
+On every upgrade the operator client's scope mappings SHALL become exactly the roles its
+tokens may carry, and its protocol mappers exactly the configured ones, each with its
+configured type and config. The upgrade SHALL remove every other scope mapping and
+mapper, also one added by hand, and log each.
+
+#### Scenario: Upgrading resets the operator client's role scope and mappers
+
+- **WHEN** the operator client has the realm role `offline_access` and `scorpio`'s `Factory-Writer` among its scope mappings, a mapper added by hand, and its mapper `sub` changed to put the id into no access token, and the chart is upgraded
+- **THEN** afterwards its scope mappings are exactly the configured ones, the mapper added by hand is gone, the mapper `sub` has its configured config again, and the upgrade Job's log names each removed scope mapping and mapper
 
 ### Requirement: The operator client's sign-in pages look like XANA
 
@@ -669,6 +697,29 @@ service-account user. It repairs; it does not prevent a grant between upgrades.
 - **WHEN** a token of `xana-user-admin` sets a password on the service-account user of `xana`
 - **THEN** Keycloak refuses it with `400`, and the user has no password credential
 
+### Requirement: The upgrade takes the XANA service accounts out of every group
+
+A group's roles, and those of its parent groups, are its members' roles, and
+`manage-users` may put any user in any group. Every upgrade SHALL therefore remove the
+service accounts of `xana` and `xana-user-admin` from every group and log each group.
+
+#### Scenario: The upgrade takes a service account out of a group
+
+- **WHEN** the service-account users of `xana` and `xana-user-admin` are members of a group that holds `scorpio`'s `Factory-Admin`, or of a subgroup of it, and the chart is upgraded
+- **THEN** afterwards neither is a member of any group, their effective roles are again only those of their role mappings and the default role, and the upgrade Job's log names each group they left
+
+### Requirement: The upgrade checks the XANA service accounts' effective roles
+
+After its removals, every upgrade SHALL compare the effective roles of the service
+accounts of `xana` and `xana-user-admin`, of the realm and of every client, with the
+roles that their role mappings and Keycloak's default role imply through composites,
+and SHALL fail, naming the service account and each difference, if they differ.
+
+#### Scenario: An effective role left after the removals fails the upgrade
+
+- **WHEN** a service account still holds an effective role after the upgrade Job's removals that neither its role mappings nor the default role imply
+- **THEN** the upgrade Job fails, and its log names the service account and the role
+
 ### Requirement: XANA's user management gives only its three role sets
 
 XANA's user management, which holds the secret of `xana-user-admin`, SHALL give or
@@ -723,6 +774,36 @@ log SHALL hold none of the values of the Secrets it reads.
 
 - **WHEN** the upgrade Job has run on a platform where it created the XANA clients and the default users and `tenant-admin`
 - **THEN** its log contains none of the values of `keycloak-initial-admin`, the three `keycloak-client-secret-xana*` Secrets and the `credential-iff-*` Secrets of the default users and `tenant-admin`
+
+### Requirement: The upgrade Job runs without privileges
+
+The upgrade Job's pod SHALL run as a non-root user with the runtime's default seccomp
+profile, and each of its containers without privilege escalation, without capabilities
+and with a read-only root file system, writing only to memory volumes. Its wait for
+Keycloak SHALL end after 10 minutes, failing the run with a message.
+
+#### Scenario: The Job's containers have no privileges
+
+- **WHEN** the chart is rendered with the default values
+- **THEN** the Job's pod runs as non-root with the seccomp profile `RuntimeDefault`, and each container has `allowPrivilegeEscalation` false, every capability dropped and a read-only root file system
+
+### Requirement: The upgrade Job takes only checked values into its script
+
+Every value of the chart's values that the upgrade Job writes into its script SHALL be
+checked when the platform is rendered, against the form its use needs (a name, a port, a
+path, a boolean, an event type, the operator client's URIs and login theme as above), and
+rendering SHALL fail, naming the value, for any other. The Job SHALL escape every client
+id, secret and password it sends to Keycloak as JSON, control characters included.
+
+#### Scenario: The checked forms
+
+- **WHEN** the chart is rendered
+- **THEN** the realm, client, user and internal service names of the Job are letters, digits, `.`, `_` and `-`, its port digits, its path such names, its booleans `true` or `false`, and its event types upper-case letters and `_`, or the rendering fails
+
+#### Scenario: A value with a shell character fails the rendering
+
+- **WHEN** the platform is rendered with the realm name or a client name of the Job holding a quote, a blank or `$(…)`
+- **THEN** the rendering fails with a message that names the value
 
 ### Requirement: No authorization from a user attribute
 
