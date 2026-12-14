@@ -8,7 +8,7 @@
 
   Verified by a per-scenario list in the PR body (scenario → unit test → end-to-end case). A scenario the generator does not meet stops the change and is reported on the issue.
 - [x] 1.2 Confirm from the expected instances of `test_placeholder_rule_count` and `test_pumps_instanceexample` that each instance sits under the attribute its scenario names, with the `datasetId` it names, and from the expected validation result that `has<X>` reports more than one value. Verified by reading the expected files and by `tests/owl2instances/test.bash` passing in CI.
-- [ ] 1.3 Run the lint and unit tests of `semantic-model/opcua` as in the Build workflow. Verified by the opcua-tools job passing; this change touches no generator code, so its coverage is unchanged.
+- [x] 1.3 Run the lint and unit tests of `semantic-model/opcua` as in the Build workflow. Verified by the opcua-tools job passing; this change touches no generator code, so its coverage is unchanged.
 
 ## 2. Documentation
 
