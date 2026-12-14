@@ -83,10 +83,14 @@ def _ngsild(path):
     means the same thing tomorrow; offline, it is written unpinned and `check`
     says so. A local one is written relative to the package.
     """
-    from ..ngsild.vocabulary import Source, default_source, locate
+    from ..ngsild.vocabulary import ENVIRONMENT, Source, locate
+    from .offline import VOCABULARY_DIR
     from .registry import digest
 
-    source = default_source()
+    # The complete vocabulary the SDK ships, copied into the package below; the
+    # official url declares only Property and Relationship, so a new package
+    # pinning it failed its own check (openspec gh-1418-init-local-vocabulary).
+    source = os.environ.get(ENVIRONMENT, '').strip() or os.path.join(VOCABULARY_DIR, 'ngsild.ttl')
     if not Source(source).is_remote:
         # A package is standalone: a local vocabulary outside it is copied in,
         # so the package means the same thing wherever it is unpacked.
@@ -103,8 +107,8 @@ def _ngsild(path):
     lines = [
         '',
         '# The NGSI-LD vocabulary: what ngsild:Property, hasValue, observedAt',
-        '# ... mean. A local file (relative to this package) while you work on',
-        '# it, the official url once it is published -- pinned by its sha256.',
+        '# ... mean. A copy inside the package, so it means the same wherever it',
+        '# is unpacked and needs no network; a url works too, pinned by its sha256.',
         'ngsild:',
     ]
     if not Source(source).is_remote:
