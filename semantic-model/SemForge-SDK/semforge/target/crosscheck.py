@@ -175,7 +175,11 @@ def _build(package, workdir, shacl2flink_dir, python_exe):
             [python_exe, os.path.join(shacl2flink_dir, script), *arguments],
             cwd=workdir, env=environment, capture_output=True, text=True)
         if result.returncode != 0:
-            raise RuntimeError(f'{script} failed:\n{result.stderr.strip()[-800:]}')
+            # The reason, wherever the step wrote it: a step that prints its
+            # error to stdout must not leave the warning ending in "failed:" (#1437).
+            reason = result.stderr.strip() or result.stdout.strip() or \
+                f'exit status {result.returncode}, no output'
+            raise RuntimeError(f'{script} failed:\n{reason[-800:]}')
 
 
 def pcre_extension():

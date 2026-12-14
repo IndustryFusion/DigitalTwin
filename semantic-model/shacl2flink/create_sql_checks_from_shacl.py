@@ -78,7 +78,7 @@ def main(shaclfile, knowledgefile, context, maps_namespace, output_folder='outpu
                 context = yaml_dict['ontology']['baseUri'] + 'context.jsonld'
         except Exception:
             print("Could neither derive context file implicitly, nor by commandline. Check if common.yaml \
-is accessible.")
+is accessible.", file=sys.stderr)
             sys.exit(1)
     try:
         context_graph = rdflib.Graph()
@@ -87,10 +87,10 @@ is accessible.")
             prefixes[prefix] = rdflib.Namespace(namespace)
     except Exception as e:
         print(f"Could not derive prefixes from context file. Check if contextfile {context} is valid and \
-accessible: {e}")
+accessible: {e}", file=sys.stderr)
         sys.exit(1)
     if 'base' not in prefixes.keys():
-        print(f"No prefix 'base:' is found in your given context {context}. This is needed!")
+        print(f"No prefix 'base:' is found in your given context {context}. This is needed!", file=sys.stderr)
         sys.exit(1)
     utils.create_output_folder(output_folder)
 
