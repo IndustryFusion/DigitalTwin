@@ -205,6 +205,40 @@ def test_a_filter_names_the_end_of_a_path_or_stands_alone(platform, name):
     assert violating and violating != semantics.MACHINES
 
 
+# Arithmetic (#1209) with the casts (#1439) and IN (#1324), beside the suite as FILTER_FORMS: a computed number is
+# written by its value with both methods, a cast to xsd:double or xsd:decimal too.
+SPEED = '$this ex:speed [ ngsild:hasValue ?v ] . '
+SPEED_AND_LIMIT = SPEED + '$this ex:limit [ ngsild:hasValue ?l ] . '
+COMPUTED = {
+    'a cast': SPEED + 'BIND(STR(xsd:double(?v)) AS ?text)',
+    'a decimal cast': SPEED + 'BIND(STR(xsd:decimal(?v)) AS ?text)',
+    'a bound cast': SPEED + 'BIND(xsd:double(?v) AS ?d) BIND(CONCAT("is ", STR(?d)) AS ?text)',
+    'the cast itself': SPEED + 'BIND(xsd:double(?v) AS ?text)',
+    'a cast and a sum': SPEED + 'BIND(STR(xsd:double(?v) + 1) AS ?text)',
+    'a cast of a quotient': SPEED + 'BIND(STR(xsd:double(?v / 8)) AS ?text)',
+    'a bound cast in a quotient': SPEED + 'BIND(xsd:decimal(?v) AS ?d) BIND(STR(?d / 4) AS ?text)',
+    'a float stays a float': SPEED + 'BIND(STR(xsd:float(?v / 4)) AS ?text)',
+    'a sum in a list': SPEED + 'FILTER(?v + 1 IN (10, 11, 101.5)) BIND(STR(?v + 1) AS ?text)',
+    'a cast in a list': SPEED + 'FILTER(xsd:double(?v) IN (9, 10.0)) BIND(STR(xsd:double(?v)) AS ?text)',
+    'an integer cast in a list': SPEED + 'FILTER(xsd:integer(?v) IN (9, 10)) BIND(STR(xsd:integer(?v)) AS ?text)',
+    'a float cast against a number': SPEED + 'FILTER(xsd:float(?v) != 9) BIND(STR(?v + 0) AS ?text)',
+    'a cast against a cast': SPEED_AND_LIMIT + 'FILTER(xsd:double(?v) != xsd:decimal(?l)) BIND(STR(?v + 0) AS ?text)',
+    'a cast against a value': SPEED_AND_LIMIT + 'FILTER(xsd:double(?v) = ?l) BIND(STR(?v + 0) AS ?text)',
+    'a cast against a difference': SPEED_AND_LIMIT + 'FILTER(xsd:double(?v) = ?l - 1) BIND(STR(?l - 1) AS ?text)',
+    'a condition of an optional': (
+        SPEED_AND_LIMIT + 'OPTIONAL { $this ex:bound [ ngsild:hasValue ?b ] FILTER(?b + 1 > xsd:double(?v)) } '
+        'BIND(IF(BOUND(?b), STR(?b - ?v), "no") AS ?text)'),
+}
+
+
+@pytest.mark.parametrize('name', sorted(COMPUTED))
+def test_a_computed_number_is_the_same_text(platform, name):
+    (alerts, _), ladder = check(platform, f'computed {name}', 'sparql', select(COMPUTED[name]))
+    assert ladder is not None
+    texts = [text for _, severity, text in alerts if severity != 'ok']
+    assert texts and not any(text.endswith('.0') for text in texts if name != 'a float stays a float')
+
+
 def test_the_name_a_filter_gives_is_in_the_text(platform):
     where = '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) ' \
             'BIND(CONCAT("reaches ", STR(?c)) AS ?text)'

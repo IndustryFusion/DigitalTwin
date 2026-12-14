@@ -983,6 +983,7 @@ def format_node_type(node):
 
 
 NUMBER_TEXT = r'^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'
+NUMBER_TEXT_RE = re.compile(NUMBER_TEXT)
 
 
 def json_number_macro(column, keys):
@@ -1029,6 +1030,59 @@ def double_text(match, isSqlite):
             f"FROM (SELECT CAST({value} AS REAL) AS dt_d))))")
 
 
+def _plain_number(sign, mantissa, exponent, sql):
+    """The plain decimal of sign || mantissa * 10^exponent, the mantissa one digit, maybe a point and more digits.
+    `sql` names the dialect's functions: zeros(n), rtrim0(x), length(x), substr(x, start[, length])."""
+    digits = sql['rtrim0'](f"REPLACE({mantissa}, '.', '')")
+    point = f'(1 + {exponent})'
+    length = sql['length'](digits)
+    return (f"{sign} || CASE WHEN {point} >= {length} THEN {digits} || {sql['zeros'](f'{point} - {length}')} "
+            f"WHEN {point} <= 0 THEN '0.' || {sql['zeros'](f'-{point}')} || {digits} "
+            f"ELSE {sql['substr'](digits, '1', point)} || '.' || {sql['substr'](digits, f'{point} + 1')} END")
+
+
+FLINK_TEXT = {'zeros': lambda n: f"REPEAT('0', {n})", 'rtrim0': lambda x: f"TRIM(TRAILING '0' FROM {x})",
+              'length': lambda x: f'CHAR_LENGTH({x})',
+              'substr': lambda x, start, length=None: f"SUBSTRING({x}, {start}{f', {length}' if length else ''})"}
+SQLITE_TEXT = {'zeros': lambda n: f"replace(printf('%*s', {n}, ''), ' ', '0')", 'rtrim0': lambda x: f"rtrim({x}, '0')",
+               'length': lambda x: f'length({x})',
+               'substr': lambda x, start, length=None: f"substr({x}, {start}{f', {length}' if length else ''})"}
+
+
+def number_term(match, isSqlite):
+    """SQL_DIALECT_NUMBER_TERM{x}: the term of the number x that arithmetic computed, by its value (#1209): a
+    whole number without a fraction, any other one as its decimal digits, never an exponent; NULL for NULL,
+    NaN and an infinite value; '0' for zero. As the SPARQL ladder writes it (sparql_ladder.number_term and its
+    Java twin): Flink from Java's digits (CAST to STRING), SQLite from the shortest of 15, 16 or 17
+    significant digits that reads back as the same double."""
+    value = match.group(1)
+    if not isSqlite:
+        text = f'CAST(CAST({value} AS DOUBLE) AS STRING)'
+        body = f"(CASE WHEN SUBSTRING({text}, 1, 1) = '-' THEN SUBSTRING({text}, 2) ELSE {text} END)"
+        sign = f"(CASE WHEN SUBSTRING({text}, 1, 1) = '-' THEN '-' ELSE '' END)"
+        at = f"POSITION('E' IN {body})"
+        mantissa = f'SUBSTRING({body}, 1, {at} - 1)'
+        exponent = f'CAST(SUBSTRING({body}, {at} + 1) AS INT)'
+        plain = (f"(CASE WHEN {text} LIKE '%.0' THEN SUBSTRING({text}, 1, CHAR_LENGTH({text}) - 2) "
+                 f"ELSE {text} END)")
+        written = _plain_number(sign, mantissa, exponent, FLINK_TEXT)
+        return (f"(CASE WHEN CAST({value} AS DOUBLE) IS NULL OR {text} IN ('NaN', 'Infinity', '-Infinity') "
+                f"THEN CAST(NULL AS STRING) WHEN CAST({value} AS DOUBLE) = 0 THEN '0' "
+                f"WHEN {at} = 0 THEN {plain} ELSE {written} END)")
+    shortest = ("CASE WHEN CAST(printf('%!.15g', nt_d) AS REAL) = nt_d THEN printf('%!.15g', nt_d) "
+                "WHEN CAST(printf('%!.16g', nt_d) AS REAL) = nt_d THEN printf('%!.16g', nt_d) "
+                "ELSE printf('%!.17g', nt_d) END")
+    written = _plain_number("CASE WHEN substr(nt_g, 1, 1) = '-' THEN '-' ELSE '' END",
+                            "substr(ltrim(nt_g, '-'), 1, instr(nt_g, 'e') - 1 - (substr(nt_g, 1, 1) = '-'))",
+                            "CAST(substr(nt_g, instr(nt_g, 'e') + 1) AS INTEGER)", SQLITE_TEXT)
+    return ("(SELECT CASE WHEN nt_d IS NULL OR abs(nt_d) > 1.7976931348623157e308 THEN NULL "
+            "WHEN nt_d = 0 THEN '0' "
+            "WHEN instr(nt_g, 'e') = 0 THEN CASE WHEN instr(nt_g, '.') > 0 "
+            "THEN rtrim(rtrim(nt_g, '0'), '.') ELSE nt_g END "
+            f"ELSE {written} END "
+            f"FROM (SELECT nt_d, {shortest} AS nt_g FROM (SELECT CAST({value} AS REAL) AS nt_d)))")
+
+
 def process_sql_dialect(expression, isSqlite):
     result_expression = expression
     # One round per level of nesting, and an expression nests as deep as it is written.
@@ -1042,7 +1096,8 @@ def process_sql_dialect(expression, isSqlite):
             or "SQL_DIALECT_STRING_OF_TERM" in result_expression \
             or "SQL_DIALECT_HZ_WINDOW" in result_expression \
             or "SQL_DIALECT_JSON_NUMBER" in result_expression \
-            or "SQL_DIALECT_DOUBLE_TEXT" in result_expression:
+            or "SQL_DIALECT_DOUBLE_TEXT" in result_expression \
+            or "SQL_DIALECT_NUMBER_TERM" in result_expression:
         max_recursion = max_recursion - 1
         if max_recursion == 0:
             raise WrongSparqlStructure("Unexpected problem with SQL_DIALECT macros.")
@@ -1050,6 +1105,8 @@ def process_sql_dialect(expression, isSqlite):
                                    lambda m: json_number(m, isSqlite), result_expression)
         result_expression = re.sub(r'SQL_DIALECT_DOUBLE_TEXT{([^{}]*)}',
                                    lambda m: double_text(m, isSqlite), result_expression)
+        result_expression = re.sub(r'SQL_DIALECT_NUMBER_TERM{([^{}]*)}',
+                                   lambda m: number_term(m, isSqlite), result_expression)
         if isSqlite:
 
             result_expression = re.sub(r'SQL_DIALECT_STRIP_IRI{([^{}]*)}',

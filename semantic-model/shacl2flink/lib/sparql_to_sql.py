@@ -344,31 +344,45 @@ translate gives it a value.')
     return f"{bounds[varname]} IS NOT NULL "
 
 
-def translate_additive_expression(ctx, elem):
-    if isinstance(elem.expr, Variable):
-        expr = utils.unwrap_variables(ctx, elem.expr)
-    else:  # Neither Variable, nor Literal, nor IRI - hope it is further translatable
-        expr = translate(ctx, elem.expr)
+ARITHMETIC = ('AdditiveExpression', 'MultiplicativeExpression')
+NUMERIC_KINDS = ('raw_numbers', 'doubles', 'number_terms')
 
+
+def arithmetic_operand(ctx, elem):
+    """An operand of + - * / as a number of SQL (#1209): a DOUBLE in Flink, a REAL in SQLite, NULL for what
+    reads as no number, as the SPARQL ladder computes. A time is its milliseconds, as before."""
+    if isinstance(elem, Variable):
+        value = utils.unwrap_variables(ctx, elem)       # also notes the variable of an aggregate
+        if elem in ctx['time_variables'] or any(elem in ctx.get(kinds, ()) for kinds in NUMERIC_KINDS):
+            return value
+        if elem in ctx['property_variables'] and elem not in ctx.get('computed', ()):
+            return f'SQL_DIALECT_NUMBER{{{value}}}'
+        return f'SQL_DIALECT_NUMBER{{{brace_free(lexical(ctx, elem))}}}'
+    if isinstance(elem, Literal) and elem.datatype in NUMERIC and utils.NUMBER_TEXT_RE.fullmatch(str(elem)):
+        return f'CAST({elem} AS DOUBLE)'
+    if isinstance(elem, (Literal, URIRef)):
+        return f'SQL_DIALECT_NUMBER{{{brace_free(sql_text(str(elem)))}}}'
+    name = getattr(elem, 'name', '')
+    if name in ARITHMETIC or name in ('Aggregate_Count', 'Aggregate_Sum') or is_number(elem):
+        return f'CAST({translate(ctx, elem)} AS DOUBLE)' if name.startswith('Aggregate') else translate(ctx, elem)
+    return f'SQL_DIALECT_NUMBER{{{brace_free(lexical(ctx, elem))}}}'
+
+
+def translate_arithmetic(ctx, elem):
+    """+ - * / on numbers, the result a number; a division by zero is unbound (NULL) in both dialects."""
+    expr = arithmetic_operand(ctx, elem.expr)
     for op, other in zip(elem.op, elem.other):
-        if isinstance(other, Variable):
-            other_val = utils.unwrap_variables(ctx, other)
-        else:
-            other_val = translate(ctx, other)
-        expr += f" {op} {other_val} "
-
+        operand = arithmetic_operand(ctx, other)
+        expr = f'({expr} / NULLIF({operand}, 0))' if op == '/' else f'({expr} {op} {operand})'
     return expr
+
+
+def translate_additive_expression(ctx, elem):
+    return translate_arithmetic(ctx, elem)
 
 
 def translate_multiplicative_expression(ctx, elem):
-    expr = translate(ctx, elem.expr)
-
-    for op, other in zip(elem.op, elem.other):
-
-        other_val = translate(ctx, other)
-        expr += f" {op} {other_val} "
-
-    return expr
+    return translate_arithmetic(ctx, elem)
 
 
 def translate_function(ctx, function):
@@ -633,6 +647,9 @@ def lexical(ctx, elem):
     if is_json_number(elem):
         # as Java writes a double, in both engines (utils.double_text)
         return f'SQL_DIALECT_DOUBLE_TEXT{{{translate(ctx, elem)}}}'
+    if name in ARITHMETIC or is_double(elem):
+        # by its value, as the ladder writes it (utils.number_term, #1209)
+        return f'SQL_DIALECT_NUMBER_TERM{{{brace_free(translate(ctx, elem))}}}'
     if is_boolean(elem):
         condition = translate(ctx, elem)
         return f"(CASE WHEN {condition} THEN 'true' WHEN NOT ({condition}) THEN 'false' END)"
@@ -696,7 +713,7 @@ def translate_extend(ctx, extend):
             if extend.expr in ctx[kinds]:
                 ctx[kinds] = {**ctx[kinds], extend.var: ctx[kinds][extend.expr]}
                 expression = ctx['bounds'][utils.create_varname(extend.expr)]
-        for kinds in ('computed', 'texts', 'booleans', 'no_texts', 'moments', 'doubles', 'raw_numbers'):
+        for kinds in ('computed', 'texts', 'booleans', 'no_texts', 'moments', 'doubles', 'raw_numbers', 'number_terms'):
             if extend.expr in ctx.get(kinds, ()):
                 ctx[kinds] = ctx[kinds] | {extend.var}
         if extend.expr in ctx.get('lexicals', {}):
@@ -714,6 +731,11 @@ def translate_extend(ctx, extend):
                 utils.get_group_by_vars(ctx) is None:
             # a cast to a number or ifn:jsonNumber: a number of SQL, compared as it is
             ctx['raw_numbers'] = ctx.get('raw_numbers', set()) | {extend.var}
+        if getattr(extend.expr, 'name', None) in ARITHMETIC or is_double(extend.expr):
+            # a number, compared and computed with as one; its text by its value (#1209)
+            ctx['number_terms'] = ctx.get('number_terms', set()) | {extend.var}
+            ctx['lexicals'] = {**ctx.get('lexicals', {}),
+                               extend.var: f'SQL_DIALECT_NUMBER_TERM{{{brace_free(expression)}}}'}
         if is_json_number(extend.expr):
             # a number: no text for CONCAT, and STR writes it as Java writes a double
             ctx['doubles'] = ctx.get('doubles', set()) | {extend.var}
@@ -886,6 +908,9 @@ def wrap_sql_projection(ctx, node):
             expression += ', '
         try:
             column = bounds[utils.create_varname(var)]
+            if var in ctx.get('number_terms', ()):
+                # what arithmetic computed: its text by its value, as STR writes it (#1209)
+                column = ctx['lexicals'][var]
             expression += f'{column} AS `{utils.create_varname(var)}` '
         except Exception:
             # variable could not be bound, bind it with NULL
@@ -1227,6 +1252,11 @@ def as_number(ctx, elem):
     for sure: what is no number at run time is NULL."""
     if isinstance(elem, Literal):
         return str(elem.toPython()) if elem.datatype in NUMERIC else None
+    if getattr(elem, 'name', None) in ARITHMETIC or is_number_function(elem):
+        return translate(ctx, elem)     # a number of SQL, NULL where SPARQL has an error (#1209)
+    if isinstance(elem, Variable) and elem in ctx.get('number_terms', ()):
+        utils.add_aggregate_var_to_context(ctx, utils.create_varname(elem))
+        return ctx['bounds'].get(utils.create_varname(elem))
     if is_literal_variable(ctx, elem):
         utils.add_aggregate_var_to_context(ctx, utils.create_varname(elem))
         column = ctx['bounds'].get(utils.create_varname(elem))
@@ -1238,6 +1268,17 @@ def as_number(ctx, elem):
             column = f'SQL_DIALECT_STRIP_LITERAL{{{column}}}'
         return f'SQL_DIALECT_NUMBER{{{column}}}'
     return None
+
+
+def is_double(elem):
+    """Whether an expression is a cast to xsd:double or xsd:decimal, both a DOUBLE of SQL: a computed number,
+    which the ladder writes by its value (#1439)."""
+    return getattr(elem, 'name', '') == 'Function' and elem.iri in (XSD['double'], XSD['decimal'])
+
+
+def is_number_function(elem):
+    """Whether an expression is a cast to a number or ifn:jsonNumber: a number of SQL."""
+    return getattr(elem, 'name', '') == 'Function' and is_number(elem)
 
 
 def is_number(elem):
@@ -1266,6 +1307,14 @@ def comparable(ctx, elem):
 def equals(ctx, left, right, op='='):
     """SPARQL's = and != : of numbers by their value, else of the terms. A
     text is no number, so a value that reads like one is not equal to it."""
+    for one, other in ((left, right), (right, left)):
+        computed = isinstance(one, Variable) and one in ctx.get('number_terms', ())
+        if getattr(one, 'name', None) in ARITHMETIC or computed or is_number_function(one):
+            # what arithmetic or a cast computed is a number: equal to what reads as the same number (#1209).
+            # Compared with the text '9', Flink refuses the statement (DOUBLE = CHAR).
+            number = as_number(ctx, other)
+            if number is not None:
+                return f'{as_number(ctx, one)} {op} {number}'
     for one, other in ((left, right), (right, left)):
         if is_text(one, ctx) and isinstance(other, Variable) and other in ctx['property_variables'] and \
                 other not in ctx.get('computed', ()) and ctx['property_variables'][other] is not True:

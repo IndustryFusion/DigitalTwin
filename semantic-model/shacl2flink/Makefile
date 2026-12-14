@@ -304,6 +304,8 @@ test-flink-plan:
 			$(PYTHON) tests/flink_plan/run_plan.py $$name.sql --image $(FLINK_PLAN_IMAGE) || exit 1; \
 		done; \
 	done
+	@echo "Write computed numbers in Flink as the SPARQL ladder writes them (#1209)"
+	@$(PYTHON) tests/flink_plan/run_number_terms.py --image $(FLINK_PLAN_IMAGE) --workdir $(FLINK_PLAN_DIR)/number-terms
 	@echo "Run a sparql constraint with rdfs:subClassOf* inside FILTER NOT EXISTS in Flink (#1257)"
 	@$(PYTHON) tests/flink_plan/run_query.py tests/flink_plan/state-value-not-exists.json --image $(FLINK_PLAN_IMAGE) \
 		--workdir $(FLINK_PLAN_DIR)/state-value-not-exists

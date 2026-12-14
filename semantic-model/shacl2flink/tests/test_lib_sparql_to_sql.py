@@ -473,24 +473,18 @@ def test_merge_bgp_context():
 
 @patch('lib.utils.unwrap_variables')
 def test_translate_additive_expression(mock_unwrap_variables):
-    ctx = MagicMock()
+    """Values are read as numbers, a numeric constant is a DOUBLE, a division by zero is NULL (#1209)."""
+    ctx = {'time_variables': {}, 'property_variables': {term.Variable('var1'): False, term.Variable('var2'): False},
+           'bounds': {'var1': 'var1_value', 'var2': 'var2_value'}}
     elem = MagicMock()
     elem.expr = term.Variable('var1')
-    elem.op = ['+']
-    elem.other = [term.Variable('var2')]
-
-    # Mocking utility functions
-    def unwrap_mock(ctx, variable):
-        if variable.toPython() == '?var1':
-            return 'var1_value'
-        elif variable.toPython() == '?var2':
-            return 'var2_value'
-        return ''
-
-    mock_unwrap_variables.side_effect = unwrap_mock
+    elem.op = ['+', '/']
+    elem.other = [term.Variable('var2'), term.Literal(2)]
+    mock_unwrap_variables.side_effect = lambda ctx, variable: ctx['bounds'][variable.toPython()[1:]]
 
     result = lib.sparql_to_sql.translate_additive_expression(ctx, elem)
-    assert result == "var1_value + var2_value "
+    assert result == ("((SQL_DIALECT_NUMBER{var1_value} + SQL_DIALECT_NUMBER{var2_value}) "
+                      "/ NULLIF(CAST(2 AS DOUBLE), 0))")
     assert mock_unwrap_variables.call_count == 2
 
 

@@ -240,8 +240,8 @@ set_eurange_value() {
 LIST_TYPE=${E2E}/E2EListMachine
 # The text E2EQueryMessageShape builds with CONCAT and STR (#1111): name|text.
 QUERY_MESSAGES=(
-    "upper|upper \"60\" > <limit> {50}, no lower, a \"machine\" <q> / a \"machine\" <q>"
-    "message|upper \"70\" > <limit> {50}, lower's 9, a \"machine\" <q> / a \"machine\" <q>"
+    "upper|upper \"60\" > <limit> {50}, no lower, a \"machine\" <q> / a \"machine\" <q>, next 61"
+    "message|upper \"70\" > <limit> {50}, lower's 9, half 4.5, a \"machine\" <q> / a \"machine\" <q>, next 71"
 )
 
 # sh:hasValue with a number (#965), one entity per value written:

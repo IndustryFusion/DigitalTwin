@@ -955,6 +955,19 @@ CONCAT("Max: ", STR(?value))
 </tr>
 </table>
 
+#### Arithmetic
+
+`+`, `-`, `*` and `/` compute with numbers, in SQLite and in Flink alike (#1209). An attribute's value or a
+knowledge value is read as a number by the platform's number pattern (a text such as `"7"` or `"1.5e3"`);
+one that is no number makes the result unbound, as does a division by zero. A computed number is written by
+its value, as the SPARQL ladder writes it: a whole number without a fraction (`?l + 1` with `?l` 7 gives `8`),
+any other as its decimal digits, never with an exponent (`?l * 0.00001` gives `0.00007`). A cast to `xsd:double` or
+`xsd:decimal` is a computed number too (`STR(xsd:double(?l))` gives `7`); `xsd:float` keeps its form (`7.0`). STR, a message's
+`{?var}` and a value a rule constructs all get this text.
+
+This differs from SPARQL only in the lexical form: SPARQL keeps the datatype of the operands, so `"7.0" + 1` is
+the decimal `8.0` there and `8` here, and `?l / 2` with `?l` 7 is `3.5` in both.
+
 A build reports every expression it cannot compile, with its shape, file, line,
 pattern and query, and stops. `make check-queries KMS=<package>` reports the
 same without a build.

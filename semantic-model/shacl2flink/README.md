@@ -219,7 +219,7 @@ of the shapes with SPARQL the ladder compiles, and each shape that falls back wi
 `ladder` prints it:
 
 ```
-SPARQL_ENGINE=ladder: 13 of 16 queries (81 %), 13 of 16 shapes
+SPARQL_ENGINE=ladder: 14 of 17 queries (82 %), 14 of 17 shapes
 SPARQL_ENGINE=ladder: the shape https://industryfusion.github.io/contexts/example/v0/e2e_shacl/E2EQueryListShape runs on classic, the ladder does not support the predicate attribute
 ```
 
@@ -232,8 +232,8 @@ also for a prepared build. `make ladder-coverage` writes the coverage of the sem
 Markdown; the `Build` workflow shows it in its summary.
 
 The goal is 100 % of the queries; the target of release 1.0 is about 80 %, counted in queries. Today the ladder
-compiles 131 of 163 queries (80 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
-`classic` supports) and 13 of 16 queries (81 %) of the e2e KMS.
+compiles 135 of 167 queries (80 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
+`classic` supports) and 14 of 17 queries (82 %) of the e2e KMS.
 
 The end-to-end test runs in a shard of its own, `flink-ladder`, when a pull request changes the files of the ladder,
 and in every nightly run: `SPARQL_ENGINE=ladder make test-flink-e2e` deploys the whole `tests/e2e-kms`, whose

@@ -130,6 +130,11 @@ SAME = {
     'constant iri': '$this ex:state [ ngsild:hasValue ex:on ]',
     'constant text': '$this ex:text [ ngsild:hasValue "abc" ]',
     'constant number': '$this ex:limit [ ngsild:hasValue 10 ]',
+    # arithmetic on numbers (#1209): SQLite divided integers as integers, 7 / 2 = 3
+    'a sum compared': '$this ex:limit [ ngsild:hasValue ?l ] . FILTER(?l + 1 > 10)',
+    'a quotient compared': '$this ex:limit [ ngsild:hasValue ?l ] . FILTER(?l / 2 = 3.5)',
+    'a division by zero is unbound': '$this ex:limit [ ngsild:hasValue ?l ] . BIND(?l / 0 AS ?x) FILTER(!BOUND(?x))',
+    'a product of a declared double': '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v * 2 > 200)',
     'constant object': '$this ex:hasPart [ ngsild:hasObject <urn:p:2> ]',
     # whatever shape says what it is, or none
     'from a shape without target': '$this ex:hasPart [ ngsild:hasObject ?p ]',
@@ -953,3 +958,64 @@ def test_a_message_gets_the_text_of_a_value(platform, name):
     # on Flink, too, only a term which BIND computed loses its delimiters
     stripped = 'REGEXP_EXTRACT(CAST(`text` as STRING)' in flink
     assert stripped == (name not in ('an attribute', 'an IRI of an attribute'))
+
+
+# A computed number, written by its value as the SPARQL ladder writes it (#1209): a whole one without a
+# fraction, any other as its digits, never an exponent.
+ARITHMETIC = {
+    'a sum': ('?l + 1', lambda l: l + 1),
+    'a quotient': ('?l / 2', lambda l: l / 2),
+    'a small product': ('?l * 0.00001', lambda l: l * 0.00001),
+    'a difference with a decimal': ('?l - 1.5', lambda l: l - 1.5),
+}
+
+
+@pytest.mark.parametrize('name', sorted(ARITHMETIC))
+def test_a_computed_number_is_written_by_its_value(platform, name):
+    from lib.sparql_ladder import number_term
+    expression, compute = ARITHMETIC[name]
+    where = f'$this ex:limit [ ngsild:hasValue ?l ] . BIND({expression} AS ?text)'
+    expected = {}
+    for entity in MACHINES:
+        for row in platform[0].query(f'{PREFIXES}SELECT ?l WHERE {{ $this ex:limit [ ngsild:hasValue ?l ] }}',
+                                     initBindings={'this': rdflib.URIRef(entity)}):
+            expected[entity] = f'got {number_term(compute(float(row[0])))}'
+    texts, flink = alert_texts(platform, where)
+    assert texts == expected
+    # Flink computes with numbers too: no text is added to a text (STRING + CHAR, which it refuses)
+    assert 'NULLIF' in flink or '+' in expression or '-' in expression or '*' in expression
+    assert re.search(r"\+ '|- '|\* '|/ '", flink) is None
+
+
+@pytest.mark.parametrize('value', [7.0, 3.5, 5e-05, 1e20, 0.0, -0.0, 0.30000000000000004, 0.1, -2.5, 1e-07,
+                                   123456789012345.6, 1e15, 1e16, 2.5e-05, -80793.06852453283] +
+                         [float(n) / 7 for n in range(-20, 20)])
+def test_sqlite_writes_a_number_as_the_ladder_does(platform, value):
+    """SQLite's text of a number by its value (utils.number_term) is the ladder's (sparql_ladder.number_term)
+    for up to 15 significant digits; beyond, SQLite's printf may differ in the last digit, and both read back
+    as the same double. Flink's is checked against the ladder's UDF in make test-flink-plan."""
+    from lib.sparql_ladder import number_term
+    sql = utils.process_sql_dialect(f'SQL_DIALECT_NUMBER_TERM{{{value!r}}}', True)
+    written = platform[2].execute(f'SELECT {sql}').fetchone()[0]
+    expected = number_term(value)
+    digits = len(expected.replace('-', '').replace('.', '').strip('0'))
+    assert written == expected or (digits > 15 and float(written) == float(expected) == value)
+
+
+@pytest.mark.parametrize('value', ['NULL', '1e999', '-1e999'])
+def test_no_number_and_an_infinite_one_are_unbound(platform, value):
+    sql = utils.process_sql_dialect(f'SQL_DIALECT_NUMBER_TERM{{{value}}}', True)
+    assert platform[2].execute(f'SELECT {sql}').fetchone()[0] is None
+
+
+@pytest.mark.parametrize('condition', ['xsd:double(?v) = 9', 'xsd:decimal(?v) != 9.5', 'xsd:integer(?v) IN (9, 10)',
+                                       'xsd:float(?v) != 9', '9 = xsd:double(?v)'])
+def test_a_cast_is_compared_with_a_number_not_its_text(platform, condition):
+    """Flink refuses DOUBLE = '9' (implicit type conversion between DOUBLE and CHAR), which SQLite converts: a deploy
+    failed on what every SQLite test passed (#1209)."""
+    where = f'$this ex:speed [ ngsild:hasValue ?v ] . FILTER({condition})'
+    sql, _ = translate_sparql(None, None, f'{PREFIXES}SELECT $this WHERE {{ {where} }}', rdflib.URIRef(EX + 'Machine'),
+                              platform[1])
+    flink = utils.process_sql_dialect(sql, False)
+    assert not re.search(r"""(AS (DOUBLE|FLOAT|INTEGER)\)\s*(=|<>)\s*'"?9)|('"?9[.0-9]*"?'\s*(=|<>))""", flink, re.I)
+    assert in_sql(platform, where) == in_sparql(platform[0], where)

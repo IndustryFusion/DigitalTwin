@@ -393,10 +393,13 @@ SELECT $this ?text WHERE {
     ?class e:e2eNote ?note .
     FILTER(?u > 50)
     BIND(CONCAT("upper \\"", STR(?u), "\\" > <limit> {50}",
-                IF(BOUND(?l), CONCAT(", lower's ", STR(?l)), ", no lower"),
-                ", ", ?note, " / ", STR(?note)) AS ?text)
+                IF(BOUND(?l), CONCAT(", lower's ", STR(?l), ", half ", STR(?l / 2)), ", no lower"),
+                ", ", ?note, " / ", STR(?note), ", next ", STR(?u + 1)) AS ?text)
 }
 """ ] .
+
+# Arithmetic on a value (#1209): numbers, the result written by its value, a
+# whole one without a fraction (?u + 1), any other as its decimal (?l / 2).
 
 # ------------------------------------------- sh:class through subclasses
 # A Property whose value is a node of the knowledge, as the OPC UA generator
