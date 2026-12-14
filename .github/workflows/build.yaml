@@ -79,6 +79,11 @@ jobs:
       POSTGRES_LOAD_REQUIRED: "true"
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     # Use conda-incubator to install Miniconda
     - name: Setup Miniconda with Python 3.10
       uses: conda-incubator/setup-miniconda@v2
@@ -95,6 +100,8 @@ jobs:
         source $CONDA/bin/activate
         conda activate py310
         cd semantic-model/shacl2flink && make setup && make lint test build test-kms test-components test-layouts test-opcua-shapes test-pyshacl-compare
+        # the loader of the vendored NGSI-LD contexts every tool installs (#1420)
+        cd ../contexts && python -m pytest -q tests
     - name: Load the generated Postgres files into Postgres
       run: |
         source $CONDA/bin/activate
@@ -119,6 +126,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - name: Maven repository from the cache
       uses: ./.github/actions/maven-cache
       with:
@@ -166,6 +178,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - name: Setup Miniconda with Python 3.10
       uses: conda-incubator/setup-miniconda@v2
       with:
@@ -194,6 +211,11 @@ jobs:
       SEMFORGE_REQUIRE_CHROME: "1"
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     # The runner image ships Google Chrome; nothing to install.
     - name: Find headless Chromium for the page tests
       run: |
@@ -273,6 +295,11 @@ jobs:
         working-directory: semantic-model/SemForge-SDK
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - name: Setup Miniconda with Python 3.10
       uses: conda-incubator/setup-miniconda@v2
       with:
@@ -325,6 +352,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     # npm 11 (Node 24): the lock file's version-ranged overrides are ignored by
     # npm 10, which then installs another tree than the one locked.
     - uses: actions/setup-node@v4
@@ -346,6 +378,11 @@ jobs:
     timeout-minutes: 330
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - name: Setup Miniconda with Python 3.10
       uses: conda-incubator/setup-miniconda@v2
       with:
@@ -467,6 +504,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - uses: actions/setup-python@v5
       with:
         python-version: "3.12"
@@ -500,6 +542,11 @@ jobs:
     timeout-minutes: 150
     steps:
     - uses: actions/checkout@v4
+    # The NGSI-LD core contexts come from the repository, never from
+    # uri.etsi.org (#1420): with the host blocked, a new fetch fails here,
+    # not on the next ETSI outage.
+    - name: Block uri.etsi.org
+      run: echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
     - name: Setup Miniconda with Python 3.10
       uses: conda-incubator/setup-miniconda@v2
       with:

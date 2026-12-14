@@ -18,6 +18,8 @@
 const fs = require('fs');
 const yargs = require('yargs');
 const jsonld = require('jsonld');
+const { jsonldDocumentLoader } = require('./lib/vendoredContexts');
+const documentLoader = jsonldDocumentLoader(jsonld);
 const jsonldUtils = require('./lib/jsonldUtils');
 let jsonFileName;
 const argv = yargs
@@ -87,14 +89,14 @@ if (!Array.isArray(jsonObj)) {
 async function expand (objArr, contextArr) {
   const expanded = await Promise.all(objArr.map(async (jsonObj, index) => {
     jsonObj['@context'] = contextArr[index];
-    const res = await jsonld.expand(jsonObj);
+    const res = await jsonld.expand(jsonObj, { documentLoader });
     return res[0];
   }));
   return expanded;
 }
 
 async function compact (objArr, contextArr) {
-  return await Promise.all(objArr.map(async (jsonObj, index) => jsonld.compact(jsonObj, contextArr[index])));
+  return await Promise.all(objArr.map(async (jsonObj, index) => jsonld.compact(jsonObj, contextArr[index], { documentLoader })));
 }
 
 (async (jsonArr) => {

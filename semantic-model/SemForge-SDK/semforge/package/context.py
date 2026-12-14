@@ -165,6 +165,7 @@ def retarget_model(path, context_value, out_path=None):
 
 CONTEXT_CACHE = os.path.join('.semforge', 'cache', 'contexts')
 _fetched = {}           # url -> parsed document, for the life of the process
+_vendored = {}          # (url, file, sha256) -> vendored document (#1420)
 
 
 def context_cache_dir(package_path):
@@ -181,6 +182,49 @@ def user_context_cache():
     base = os.environ.get('XDG_CACHE_HOME') or os.path.join(
         os.path.expanduser('~'), '.cache')
     return os.path.join(base, 'semforge', 'contexts')
+
+
+_ETSI = 'https://uri.etsi.org/'
+
+
+class VendoredContextMissing(Exception):
+    """A remote @context that may not be fetched: an unvendored uri.etsi.org
+    URL, or any remote one under VENDORED_CONTEXTS_STRICT (#1420)."""
+
+
+def vendored_context(url):
+    """The document vendored for url in contexts/manifest.json, its sha256
+    checked; None when url is not vendored. The NGSI-LD core contexts are
+    never fetched from uri.etsi.org, whose outages failed builds (#1420)."""
+    import hashlib
+
+    from .offline import PINNED, PINNED_DIR
+    if url not in PINNED:
+        return None
+    name, digest = PINNED[url]
+    key = (url, name, digest)          # a changed pin is checked again
+    if key in _vendored:
+        return _vendored[key]
+    with open(os.path.join(PINNED_DIR, name), 'rb') as handle:
+        content = handle.read()
+    if 'sha256:' + hashlib.sha256(content).hexdigest() != digest:
+        raise VendoredContextMissing(f'{url}: the vendored file {name} does not match its sha256 in '
+                                     f'contexts/manifest.json')
+    _vendored[key] = json.loads(content)
+    return _vendored[key]
+
+
+def _remote(url):
+    """The vendored document for a remote url, or None to fetch it as before."""
+    document = vendored_context(url)
+    if document is not None:
+        return document
+    if url.startswith(_ETSI):
+        raise VendoredContextMissing(
+            f'{url} is not vendored: add it to semforge/package/contexts and its manifest.json')
+    if os.environ.get('VENDORED_CONTEXTS_STRICT', '').lower() in ('1', 'true', 'yes'):
+        raise VendoredContextMissing(f'{url} is a remote context, and VENDORED_CONTEXTS_STRICT refuses every one')
+    return None
 
 
 def install_context_cache():
@@ -208,6 +252,9 @@ def install_context_cache():
         if active() is not None:
             return resolve_context(source), None
         if isinstance(source, str) and source.startswith(('http://', 'https://')):
+            document = _remote(source)
+            if document is not None:
+                return document, None
             # rdflib does the download on a miss -- its request is the one the
             # servers already accept -- and what it gets is kept.
             document = fetch_context(

@@ -20,7 +20,8 @@ const url = require('url');
 const fs = require('fs');
 const path = require('path');
 const ContextParser = require('jsonld-context-parser').ContextParser;
-const myParser = new ContextParser();
+const { VendoredDocumentLoader } = require('./vendoredContexts');
+const myParser = new ContextParser({ documentLoader: new VendoredDocumentLoader() });
 
 const RDF = $rdf.Namespace('http://www.w3.org/1999/02/22-rdf-syntax-ns#');
 const SHACL = $rdf.Namespace('http://www.w3.org/ns/shacl#');

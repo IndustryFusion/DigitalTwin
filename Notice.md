@@ -24,6 +24,16 @@ Maintained by hand, beside the generated listing below.
 - **Version**: NGSI-LD API 1.8.1
 - **License**: BSD-3-Clause, Copyright 2024 ETSI; the text is in `semantic-model/SemForge-SDK/semforge/package/contexts/LICENSE-ETSI-BSD-3-Clause` (the repository's `LICENSE` at that tag).
 
+### NGSI-LD core contexts v1.9, v1.6, v1.3 and the unversioned URL
+
+The other core-context URLs the repository's inputs name, so that no build or test fetches one from uri.etsi.org (#1420). Every file, its URL and its sha256 are listed in `semantic-model/SemForge-SDK/semforge/package/contexts/manifest.json`.
+
+- `ngsi-ld-core-context.jsonld`: https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld, byte for byte as it served the document on 2026-12-14: the original core context, without `@version`.
+- `ngsi-ld-core-context-v1.9.jsonld`: https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld, byte for byte (2026-12-14).
+- `ngsi-ld-core-context-v1.6.jsonld`: https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.6.jsonld, byte for byte (2026-12-14).
+- `ngsi-ld-core-context-v1.3.jsonld`: https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.3.jsonld, byte for byte (2026-12-14); the same file as `coreContext/ngsi-ld-core-context-v1.3.jsonld` in https://forge.etsi.org/rep/data/ngsi-ld-openapi at tag `v1.8.1`.
+- **License**: BSD-3-Clause, ETSI; the same `LICENSE-ETSI-BSD-3-Clause`.
+
 ---
 
 

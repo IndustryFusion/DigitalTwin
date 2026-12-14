@@ -81,11 +81,17 @@ ALLOW = '--allow-network'
 # db4324df). Copyright 2024 ETSI, BSD-3-Clause: contexts/LICENSE-ETSI-BSD-3-Clause,
 # and Notice.md at the repository root.
 PINNED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'contexts')
-PINNED = {
-    'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld': (
-        'ngsi-ld-core-context-v1.8.jsonld',
-        'sha256:4ac48e7d00cb0378546570ab0dbc46b3717da78ca4cb0fac98b0e32665046cca'),
-}
+# The list is contexts/manifest.json, shared with every other tool of the
+# repository (semantic-model/contexts/vendored_contexts.py, #1420).
+
+
+def _pinned():
+    with open(os.path.join(PINNED_DIR, 'manifest.json'), encoding='utf-8') as handle:
+        return {url: (entry['file'], entry['sha256'])
+                for url, entry in json.load(handle)['contexts'].items()}
+
+
+PINNED = _pinned()
 
 # NGSI-LD vocabularies the SDK answers itself, the same way: url -> (file in
 # vocabularies/, its sha256). The official one `semforge init` pins by

@@ -353,13 +353,13 @@ for tuple in "${TESTNODESETS[@]}"; do IFS=","
     echo ----------
     if [ -f ${nodeset}.pyshacl ]; then
         echo "Testing custom shacl result"
-        pyshacl -s ${SHACL} -df json-ld -e ${ENTITIES_FILE} ${INSTANCES} -f turtle -o ${PYSHACL_RESULT} || true
+        python3 ./pyshacl_vendored.py -s ${SHACL} -df json-ld -e ${ENTITIES_FILE} ${INSTANCES} -f turtle -o ${PYSHACL_RESULT} || true
         echo "expected <=> result"
         mydiff "Compare CUSTOM SHACL RESULTS" ${nodeset}.pyshacl ${PYSHACL_RESULT} "ttl"
         echo OK
     else
         echo executing pyshacl -s ${SHACL} -df json-ld -e ${ENTITIES_FILE} ${INSTANCES}
-        pyshacl -s ${SHACL} -df json-ld -e ${ENTITIES_FILE} ${INSTANCES} || exit 1
+        python3 ./pyshacl_vendored.py -s ${SHACL} -df json-ld -e ${ENTITIES_FILE} ${INSTANCES} || exit 1
     fi
     if [ -f ${nodeset}.context ]; then
         echo "Comparing context files"

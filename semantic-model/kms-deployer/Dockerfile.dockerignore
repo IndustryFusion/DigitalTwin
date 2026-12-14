@@ -20,6 +20,8 @@
 !semantic-model/shacl2flink
 !semantic-model/kms-deployer
 !semantic-model/SemForge-SDK
+!semantic-model/contexts
+semantic-model/contexts/tests
 
 helm/helmfile
 helm/charts/shacl/templates

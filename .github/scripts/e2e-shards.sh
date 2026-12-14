@@ -122,7 +122,7 @@ shards_for() {
         semantic-model/kms-deployer/*|helm/charts/kms-deployer/*)
             echo flink flink-deploy flink-throughput ;;
         FlinkSqlGateway/*|FlinkOperatorWithCoreServices/*|FlinkSqlServicesOperator/*|\
-        semantic-model/shacl2flink/*|helm/charts/sql-core/*)
+        semantic-model/shacl2flink/*|semantic-model/contexts/*|helm/charts/sql-core/*)
             echo flink flink-deploy ;;
         *) ;;
     esac

@@ -48,5 +48,5 @@ include = ["semforge*"]
 
 # The JSON-LD contexts the SDK pins for offline test runs (package/offline.py).
 [tool.setuptools.package-data]
-semforge = ["package/contexts/*.jsonld", "package/contexts/LICENSE-*",
+semforge = ["package/contexts/*.jsonld", "package/contexts/LICENSE-*", "package/contexts/manifest.json",
             "package/vocabularies/*.ttl"]

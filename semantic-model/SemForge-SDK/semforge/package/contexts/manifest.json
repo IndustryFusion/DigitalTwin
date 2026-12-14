@@ -1,0 +1,40 @@
+{
+  "comment": "The NGSI-LD core contexts every build and test reads from here, never from uri.etsi.org (#1420): semantic-model/contexts/vendored_contexts.py (Python tools), semforge/package/context.py (SDK), datamodel/tools/lib/vendoredContexts.js. Copyright ETSI, BSD-3-Clause: LICENSE-ETSI-BSD-3-Clause. See README.md.",
+  "contexts": {
+    "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld": {
+      "file": "ngsi-ld-core-context.jsonld",
+      "version": "the original core context (no @version, 81 terms)",
+      "source": "The URL, byte for byte, as it served the document on 2026-12-14. Not the latest version (1.8): what every build and test has read under this URL. The same file Scorpio ships as ngsi-ld-core-context.jsonld. If ETSI changes what it serves here, the builds keep this pinned copy until it is replaced.",
+      "checked_against_url": "2026-12-14",
+      "sha256": "sha256:d751b5db4509071dc11b26342cfa36c05d18f85ea15554a4bac71a0705697905"
+    },
+    "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld": {
+      "file": "ngsi-ld-core-context-v1.8.jsonld",
+      "version": "1.8",
+      "source": "The URL, byte for byte; the same JSON as coreContext/ngsi-ld-core-context-v1.8.jsonld in https://forge.etsi.org/rep/data/ngsi-ld-openapi at tag v1.8.1.",
+      "sha256": "sha256:4ac48e7d00cb0378546570ab0dbc46b3717da78ca4cb0fac98b0e32665046cca",
+      "checked_against_url": "2026-12-14"
+    },
+    "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.6.jsonld": {
+      "file": "ngsi-ld-core-context-v1.6.jsonld",
+      "version": "1.6",
+      "source": "The URL, byte for byte. It differs from coreContext/ngsi-ld-core-context-v1.6.jsonld at forge tag v1.6.1 in two terms (attributeCount, attributeDetails are ngsi-ld: IRIs here).",
+      "sha256": "sha256:b43a8fbdf3e2bf1f889d75cfe4f31239fe72e02dab20967f08ff1c7c69b6eb75",
+      "checked_against_url": "2026-12-14"
+    },
+    "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.3.jsonld": {
+      "file": "ngsi-ld-core-context-v1.3.jsonld",
+      "version": "1.3",
+      "source": "The URL, byte for byte; the same file as coreContext/ngsi-ld-core-context-v1.3.jsonld in https://forge.etsi.org/rep/data/ngsi-ld-openapi at tag v1.8.1.",
+      "sha256": "sha256:af3a9bf2e738f9807fa2970a6b4e7063382a9df1c684f8f80119450e45c8a67f",
+      "checked_against_url": "2026-12-14"
+    },
+    "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld": {
+      "file": "ngsi-ld-core-context-v1.9.jsonld",
+      "version": "1.9",
+      "source": "The URL, byte for byte. Named by the context broker in the entities it returns (the device e2e reads them back), not by the repository's own inputs.",
+      "checked_against_url": "2026-12-14",
+      "sha256": "sha256:b076a0ea02a6824acc763bb03c50d854a0820df9ecba6bc37ee5548c79dd34c4"
+    }
+  }
+}

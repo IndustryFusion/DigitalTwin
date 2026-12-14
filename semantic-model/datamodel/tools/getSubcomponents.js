@@ -24,6 +24,8 @@ const { namedNode } = DataFactory;
 const http = require('http');
 const https = require('https');
 const jsonld = require('jsonld');
+const { jsonldDocumentLoader } = require('./lib/vendoredContexts');
+const documentLoader = jsonldDocumentLoader(jsonld);
 
 const myEngine = new QueryEngine();
 const subids = [];
@@ -147,8 +149,8 @@ const analyseNgsildObject = async (id, brokerUrl, token) => {
 
   const store = new N3.Store();
   try {
-    const expanded = await jsonld.expand(result);
-    const quads = await jsonld.toRDF(expanded, { format: 'application/n-quads' });
+    const expanded = await jsonld.expand(result, { documentLoader });
+    const quads = await jsonld.toRDF(expanded, { format: 'application/n-quads', documentLoader });
     const parser = new N3.Parser();
     parser.parse(quads, (error, quad) => {
       if (quad) {

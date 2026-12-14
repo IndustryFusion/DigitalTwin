@@ -18,7 +18,8 @@ const url = require('url');
 const fs = require('fs');
 const ContextParser = require('jsonld-context-parser').ContextParser;
 const ContextUtil = require('jsonld-context-parser').Util;
-const myParser = new ContextParser();
+const { VendoredDocumentLoader } = require('./vendoredContexts');
+const myParser = new ContextParser({ documentLoader: new VendoredDocumentLoader() });
 
 function loadContextFromFile (fileName) {
   const context = fs.readFileSync(fileName, 'utf8');

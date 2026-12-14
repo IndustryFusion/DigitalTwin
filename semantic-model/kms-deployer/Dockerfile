@@ -76,6 +76,8 @@ RUN set -eux; cd test/bats/lib; for f in detik linter utils; do \
             "https://raw.githubusercontent.com/bats-core/bats-detik/${DETIK_VERSION}/lib/${f}.bash" -o "${f}.bash"; \
     done
 COPY --chown=1000:1000 semantic-model/shacl2flink semantic-model/shacl2flink
+# the loader of the vendored NGSI-LD contexts that shacl2flink installs (#1420)
+COPY --chown=1000:1000 semantic-model/contexts semantic-model/contexts
 COPY --chown=1000:1000 semantic-model/kms-deployer semantic-model/kms-deployer
 # The hash of the build inputs (the dry-run cache, gh-1328-kms-deployer): a
 # dry run of the deployed package built from the same inputs needs no build.
