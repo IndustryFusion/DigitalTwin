@@ -97,7 +97,8 @@ Secret. The three operator users (`factory-admin`, `factory-reader`,
 `kms-deployer-user`) are on only in the local environment (`environment/default.yaml`
 sets `keycloak.defaultUsers.enabled: true`; the chart's default is `false`), so that no
 other platform gets standing passwords with data rights unless its environment file
-turns them on:
+turns them on. `default` is also the environment helmfile takes without `-e`: a
+production installation must name its own (*Installation Script*, below):
 
 | User | Purpose | Roles | Password (Secret, keys `username`, `password`) |
 |---|---|---|---|
@@ -185,7 +186,13 @@ namespace `iff` by:
   namespace) and the ServiceAccount `beamservices-operator` (bound to `cluster-admin`);
 * Velero: the Secrets carry the label `velero-backup: "true"`, which the platform's
   Velero Schedule selects, so every backup holds them as they are, and whoever reads the
-  backup bucket reads the passwords.
+  backup bucket reads the passwords. That includes `tenant-admin`'s one-time password
+  in a backup taken before its first sign-in: the password no longer works once
+  `tenant-admin` has set an own one, unless Keycloak's database is restored from a
+  backup of that time too. The label stays on `credential-iff-tenant-admin`, so that a
+  restore brings back the Secret that matches the restored realm; protect the backup
+  bucket like the namespace's Secrets, which it holds anyway (the master realm's admin
+  and the client secrets among them).
 
 An installation that does not want standing passwords with data rights leaves
 `keycloak.defaultUsers.enabled` off; `tenant-admin`'s password works only once (below).
@@ -316,8 +323,9 @@ every user of the realm, not only those XANA shows. Whoever holds the secret can
   `scorpio` and `fuseki`, `Subscriber`, `kms-admin`);
 * reset the password of any user, every operator, the `Tenant-Admin` holders and
   `realm_user` included, and sign in as them;
-* create users, give them `Tenant-Admin` or `manage-users`, and disable or delete users,
-  among them the service-account users of `xana` and of the other clients.
+* create users and groups, put users in groups (the service accounts of `xana` and
+  `xana-user-admin` included), give users `Tenant-Admin` or `manage-users`, and disable or
+  delete users, among them the service-account users of `xana` and of the other clients.
 
 It cannot: become a realm administrator, change clients, roles or realm settings, read or
 regenerate a client secret, impersonate a user, or read the realm's events. Keep the
@@ -326,13 +334,13 @@ Secret as private as an administrator's password. Who stops which part:
 | Guarantee | From |
 |---|---|
 | no `realm-management` role it does not hold (`realm-admin`, `manage-realm`, `manage-clients`, `view-clients`, `view-realm`, `impersonation`, `view-events`), no impersonation, no client, role or realm change, no client secret, no events, no password on a service-account user | Keycloak, on every call |
-| the service accounts of `xana` and `xana-user-admin` hold exactly their roles: every other role is removed and named in the Job's log (`client <client>: service account lost <client>/<role>, which it must not hold`); a disabled service-account user stays disabled, with a warning | the upgrade Job, on every upgrade only: between a grant and the next upgrade the extra role works |
+| the service accounts of `xana` and `xana-user-admin` hold exactly their roles: every other role is removed and named in the Job's log (`client <client>: service account lost <client>/<role>, which it must not hold`); they are in no group, since a group's roles are its members' (`client <client>: service account left group <path>, which it must not be in`); afterwards their effective roles, composites included, must be exactly what their roles and the realm's default role imply, or the upgrade fails with `ERROR client <client>: …` naming each difference; a disabled service-account user stays disabled, with a warning | the upgrade Job, on every upgrade only: between a grant and the next upgrade the extra role works |
 | a user created or changed through XANA gets only `Factory-Admin`, `Factory-Reader` (both on `scorpio` and `fuseki`) or `kms-admin`; XANA leaves service accounts, holders of `realm-management` roles (`realm_user`), `Tenant-Admin` holders and the signed-in operator alone | XANA, for requests through XANA only |
 | who gave which role to whom | the realm's administration events (below), for every caller; XANA's own record for requests through XANA |
 
 **After a leak** of `xana-user-admin`'s secret: set a new secret on the client (*Rotating
 a client secret*, below) and redeploy XANA; upgrade the platform, so that the service
-accounts lose any extra role; read the administration events
+accounts lose any extra role and group; read the administration events
 (`GET /auth/admin/realms/iff/admin-events`, or *Events* → *Admin events* in the admin
 console) for users created, changed or given roles by the client `xana-user-admin`, and
 undo them: delete users it created, remove roles it gave, reset passwords it set.
@@ -343,7 +351,11 @@ undo them: delete users it created, remove roles it gave, reset passwords it set
 naming the value and the URI, for a URI that is not absolute, has a `*` anywhere or a
 fragment (`#`), for a post-logout URI `+` (Keycloak's "the redirect URIs"), and for plain
 `http` unless `keycloak.xanaOperator.allowHttpRedirectUris` is `true`, which only the
-local environment sets: a mistake in the values fails the deployment instead of
+local environment sets, and for a URI not of the strict form
+`https://<host>[:<port>][/<path>]`: a host of letters, digits, `.` and `-`, a path of
+letters, digits, `-`, `.`, `_`, `~`, `/` and percent-encodings (`%2F`), no query, no
+quote, blank or other character. `keycloak.xanaOperator.loginTheme` takes lower-case
+letters, digits and `-` only. A mistake in the values fails the deployment instead of
 weakening the client. The client has no web origins: XANA's backend exchanges the code,
 and the browser never calls Keycloak's token endpoint across origins. The local
 environment (`environment/default.yaml`) sets `http://xana.local/api/auth/callback` and
@@ -361,7 +373,9 @@ keycloak:
 
 The upgrade sets the client's flows, PKCE, redirect URIs, web origins (none), role scope,
 scopes and login theme to these values on every run, also over a change in the admin
-console; it never changes its secret.
+console: a scope mapping or a protocol mapper added by hand is removed, and each mapper of
+the chart gets its configured config back, each named in the Job's log. It never changes
+the client's secret.
 
 Keycloak enforces PKCE; the rest of a safe sign-in is XANA's part (contract *XANA signs
 operators in safely*, implemented in XANA-AI-PDT's `operator-sessions`): a fresh,
@@ -569,6 +583,8 @@ Usage: install-platform.sh [-t label] [-c command] [-e environment] [-olsv] <com
 
 ```
 `-e` picks the profile (see [High-throughput profile](#high-throughput-profile)). The script checks the name against the environments of `helmfile.yaml` before it installs anything, and exports it as `HELMFILE_ENVIRONMENT`, so every helmfile call of the run uses it.
+
+**Warning: the environment `default` is the local one.** Without `-e` (and without `HELMFILE_ENVIRONMENT`), helmfile uses `environment/default.yaml`, which turns on the default users with standing passwords and data rights (`keycloak.defaultUsers.enabled`, see [Default users](#default-users)) and allows plain `http` redirect URIs for XANA's sign-in (`keycloak.xanaOperator.allowHttpRedirectUris`). A production installation must run with `-e <environment>` of its own (for example `-e production`), on every install and upgrade, and every `helmfile` call outside the script with `-e` or `HELMFILE_ENVIRONMENT` as well.
 
 With the `-c` option it can either 
 * install `all` by using `-c all`
