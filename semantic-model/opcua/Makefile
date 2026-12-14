@@ -47,7 +47,7 @@ kms-packages:
 	for entry in $(KMS_EXAMPLES); do \
 		example=$${entry%%:*}; \
 		$(MAKE) -f translate_$$example.make clean && \
-		$(MAKE) -f translate_$$example.make package KMS_OUT="$(KMS_OUT)" \
+		$(MAKE) -f translate_$$example.make package compact KMS_OUT="$(KMS_OUT)" \
 			RULESETS="$(RULESETS)" SEMFORGE="$(SEMFORGE)" || exit 1; \
 	done
 	$(MAKE) kms-eurange-package
@@ -60,7 +60,7 @@ EURANGE_PACKAGE := opcua-pumps-eurange
 
 kms-eurange-package:
 	$(MAKE) -f translate_pumpExample.make clean
-	$(MAKE) -f translate_pumpExample.make package INSTANCE_URL="$(EURANGE_NODESET)" \
+	$(MAKE) -f translate_pumpExample.make package compact INSTANCE_URL="$(EURANGE_NODESET)" \
 		PACKAGE_NAME="$(EURANGE_PACKAGE)" KMS_OUT="$(KMS_OUT)" RULESETS="$(RULESETS)" SEMFORGE="$(SEMFORGE)"
 	$(MAKE) -f translate_pumpExample.make clean
 
@@ -79,10 +79,13 @@ UNITS_CHECK := tests/kms-packages/check_pumps_units.py
 # gh-1300-opcua-rulesets); the checks above read the shapes of both layouts, shacl.ttl and shacl/.
 RULESETS_CHECK := tests/kms-packages/check_pumps_rulesets.py
 
+# Every package and its compacted form (openspec gh-1153-kms-compaction).
 kms-packages-check:
 	for entry in $(KMS_EXAMPLES); do \
 		$(SEMFORGE) verify "$(KMS_OUT)/$${entry##*:}" || exit 1; \
+		$(SEMFORGE) verify "$(KMS_OUT)/$${entry##*:}-compact" || exit 1; \
 	done
+	$(SEMFORGE) verify "$(KMS_OUT)/$(EURANGE_PACKAGE)-compact"
 	for package in $(KMS_VALIDATED); do \
 		$(SEMFORGE) validate "$(KMS_OUT)/$$package" || exit 1; \
 	done

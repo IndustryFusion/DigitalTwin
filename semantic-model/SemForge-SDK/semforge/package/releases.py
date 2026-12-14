@@ -629,6 +629,14 @@ def publish(root, output=None, today=None, compress=True, allow_network=False):
     report = check(root)
     if not report.ok:
         raise PublishRefused(report.problems, report=report)
+    # A compacted form is derived: the source is tested, published and
+    # recorded (openspec gh-1153-kms-compaction).
+    from .compaction import compacted_from
+    record = compacted_from(root)
+    if record is not None:
+        raise PublishRefused([f'this is a compacted form (compactedFrom in {report.descriptor}): publish '
+                              f'the source package, {record.get("digest", "of unknown digest")}'],
+                             report=report)
 
     entry = released(root, report.version)
     if entry is not None:                  # same digest, or check() had failed

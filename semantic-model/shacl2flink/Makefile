@@ -338,6 +338,18 @@ test-pyshacl-compare:
 	cd tests/sql-tests && $(PYTHON) ../pyshacl-compare/compare.py .
 
 
+# A package and its compacted form validate alike (openspec gh-1153-kms-compaction): compacted with the
+# SemForge SDK, both built, the same output files except the rdf table's, no rdf row the source lacks and
+# the same rows of everything its closure is built from, and the same SQLite alerts on the main model and
+# every example (tests/compaction/compare.py). The CI job of the OPC UA packages runs it on those.
+COMPACTION_KMS ?= tests/e2e-kms ../kms/example
+test-compaction:
+	@for kms in $(COMPACTION_KMS); do \
+		echo "Compare $$kms with its compacted form"; \
+		$(PYTHON) tests/compaction/compare.py --semforge "$(SEMFORGE)" --sqlite3 "$(SQLITE3)" "$$kms" || exit 1; \
+	done
+
+
 test-opcua-shapes:
 	@echo Compile the shapes emitted by the opcua generator
 	cd tests/opcua-shapes && bash test.sh

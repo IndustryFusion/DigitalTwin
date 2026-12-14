@@ -143,6 +143,71 @@ make -C ../shacl2flink build KMS=$PWD/plant                  # assembles it itse
 
 Not yet: nested components, a component fetched by URL.
 
+### Compaction
+
+A package's knowledge usually holds far more than its validation reads: a
+generated OPC UA package carries the descriptions, node ids and display names
+of every type of its companion specifications. `semforge compact` writes the
+package's **compacted form**, whose knowledge holds only what validation can
+read (`semforge/package/compaction.py`, openspec change
+`gh-1153-kms-compaction`). Compact when you package; the deploy path takes the
+package as it is and reduces nothing.
+
+```bash
+semforge compact opcua-pumps -o out/opcua-pumps-compact --pack
+#  -> knowledge 217700 -> 29219 triples; checked 1 model(s): the same validation results
+```
+
+A knowledge triple is kept when validation can read it:
+
+- every `rdf:type` and `rdfs:subClassOf` triple: targets and class checks read
+  them, and shacl2flink's transitive closure is built from them;
+- every triple whose predicate a target (`sh:targetSubjectsOf`,
+  `sh:targetObjectsOf`) or a triple rule names, or that is an IRI written in a
+  SPARQL query of the shapes (constraints, components, rules, targets,
+  functions);
+- every triple whose predicate a path or a property-pair constraint names, from
+  an IRI or from a blank node another kept triple names: a path starts at a
+  focus or value node, never at a blank node nothing kept points at (the cells
+  of a list whose owner's predicate is dropped); under `sh:inversePath` the
+  same from the object. A predicate the knowledge declares
+  `owl:TransitiveProperty` is kept whole;
+- the `rdfs:label` of a severity and the `rdfs:domain` of a
+  `sh:targetSubjectsOf` predicate, which shacl2flink's compile reads.
+
+What cannot be bounded is refused, nothing written: a SPARQL variable predicate
+over the knowledge (the NGSI-LD attribute pattern
+`$this ?attribute [ ngsi-ld:hasValue ?v ]` reads entity data and is allowed, as
+long as the knowledge holds no NGSI-LD triple; `$PATH` of a constraint
+component is the shape's path), a negated property path, a closed shape, a
+query that does not parse, and a package with components (`semforge assemble`
+it first).
+
+Where a query or target reads a predicate in every triple (`rdf:first`, say),
+all of them stay, also list cells nothing points at; `compact` then warns how
+many such blank nodes it kept, since shacl2flink labels the rdf table's blank
+nodes canonically, which is slow for many alike ones.
+
+Before it writes anything, `compact` validates the main model and every
+example with the full and the compacted knowledge, and refuses on any
+difference. The compacted form keeps the shapes, model, context, vocabulary and
+examples byte for byte, writes the knowledge as one sorted document
+(`knowledge/knowledge.ttl`, canonical blank-node labels: the same package
+gives the same digest), and records its source in `kms.yaml`:
+
+```yaml
+compactedFrom:
+  digest: sha256:…          # the source package
+  semforge: 0.1.0
+  knowledge: {before: 217700, after: 29219}
+```
+
+`semforge test` runs on it as on any package; `semforge publish` refuses it:
+the source is what is tested, published and recorded. shacl2flink's
+`make test-compaction` proves for the e2e KMS, `kms/example` and the generated
+OPC UA packages that both forms compile to the same statements and raise the
+same alerts.
+
 ## VS Code
 
 `vscode/` holds the extension. See [vscode/README.md](./vscode/README.md) for

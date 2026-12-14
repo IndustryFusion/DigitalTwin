@@ -104,7 +104,7 @@ jobs:
       run: |
         source $CONDA/bin/activate
         conda activate py310
-        cd semantic-model/shacl2flink && make setup && make lint test build test-kms test-components test-layouts test-opcua-shapes test-pyshacl-compare
+        cd semantic-model/shacl2flink && make setup && make lint test build test-kms test-components test-layouts test-opcua-shapes test-pyshacl-compare test-compaction
         # the loader of the vendored NGSI-LD contexts every tool installs (#1420)
         cd ../contexts && python -m pytest -q tests
     - name: Load the generated Postgres files into Postgres
@@ -627,3 +627,14 @@ jobs:
         # which the system one loads in seconds.
         make test-opcua-rulesets SEMFORGE="$GITHUB_WORKSPACE/semantic-model/SemForge-SDK/venv/bin/semforge" \
           SQLITE3=/usr/bin/sqlite3
+    # Each generated package and its compacted form (openspec
+    # gh-1153-kms-compaction): the same statements and the same alerts.
+    - name: Compare the OPC UA packages with their compacted forms
+      timeout-minutes: 45
+      run: |
+        source $CONDA/bin/activate
+        conda activate s2f
+        cd semantic-model/shacl2flink
+        make test-compaction SQLITE3=/usr/bin/sqlite3 \
+          SEMFORGE="$GITHUB_WORKSPACE/semantic-model/SemForge-SDK/venv/bin/semforge" \
+          COMPACTION_KMS="../kms/opcua-pumps ../kms/opcua-pumps-eurange ../kms/opcua-laser ../kms/opcua-simple"

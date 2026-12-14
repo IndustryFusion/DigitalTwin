@@ -34,6 +34,14 @@ this directory ignores them, and the `Build` workflow generates and verifies
 `opcua-pumps`, `opcua-laser` and `opcua-simple`. The `opcua-` prefix is
 reserved for them.
 
+Before a package is deployed, compact it: `semforge compact kms/<name> -o
+<dir>` writes its **compacted form**, whose knowledge holds only what the
+package's validation reads (a generated OPC UA package shrinks about
+sevenfold), checked to validate exactly as the package does. It records its
+source under `compactedFrom` in `kms.yaml`. `make -f translate_<example>.make
+package compact` writes `opcua-<example>-compact` beside the generated
+package. See "Compaction" in [../SemForge-SDK/README.md](../SemForge-SDK/README.md).
+
 Running a package's tests (`semforge verify --tests`, `semforge publish`, and
 so the `kms-check` step of `Build`) is offline: nothing is fetched over the
 network.

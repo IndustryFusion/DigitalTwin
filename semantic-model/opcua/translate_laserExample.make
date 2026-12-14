@@ -130,6 +130,14 @@ package: package-name shacl.ttl instances.jsonld entities.ttl context.jsonld $(I
 		-c context.jsonld -n "$(PACKAGE_NAME)" -v "$(PACKAGE_VERSION)" -o "$(KMS_OUT)/$(PACKAGE_NAME)" \
 		--rulesets "$(RULESETS)" --semforge "$(SEMFORGE)" $(KMS_ALLOW_HOST_ARGS)
 
+# The compacted form beside the package (openspec gh-1153-kms-compaction): the knowledge reduced to what the
+# package's validation reads, checked by validating with both before it is written. Deploy this one; the package
+# itself keeps its whole type system. `make -f translate_laserExample.make package compact`.
+compact: package-name
+	$(if $(strip $(KMS_OUT)),,$(error KMS_OUT must not be empty))
+	rm -rf -- "$(KMS_OUT)/$(PACKAGE_NAME)-compact"
+	$(SEMFORGE) compact "$(KMS_OUT)/$(PACKAGE_NAME)" -o "$(KMS_OUT)/$(PACKAGE_NAME)-compact"
+
 # Clean target to remove generated TTL files
 clean:
 	@echo "Cleaning generated files..."

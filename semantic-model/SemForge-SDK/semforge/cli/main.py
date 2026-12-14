@@ -451,6 +451,55 @@ def pack_command(path, output, store):
     click.echo(f'digest   {packed.digest}')
 
 
+@cli.command('compact')
+@click.argument('path', type=PACKAGE, default='.')
+@click.option('-o', '--out', 'out', type=click.Path(file_okay=False), required=True,
+              help='the directory to write the compacted form to; must not exist or be empty')
+@click.option('--pack', 'and_pack', is_flag=True,
+              help='also pack it, beside the directory, as <name>-<version>.kms.zip')
+def compact_command(path, out, and_pack):
+    """Write the compacted form of a package: its knowledge reduced to what validation reads.
+
+    Kept: every rdf:type and rdfs:subClassOf triple; every triple whose
+    predicate a shape names (path, target, property-pair constraint, triple
+    rule) or a SPARQL query of the shapes writes; the rdfs:label of a severity
+    and the rdfs:domain of a sh:targetSubjectsOf predicate. Before writing,
+    the main model and every example are validated with both knowledges; any
+    difference refuses. The source package is not changed; the compacted form
+    records it in compactedFrom and is not published itself.
+    """
+    from ..package.archive import default_name
+    from ..package.compaction import compact
+    from ..package.conformance import check
+
+    # The compacted form has the source's name and version, so its archive has
+    # the source's file name: one already beside `out` is never replaced.
+    archive = os.path.join(os.path.dirname(os.path.abspath(out)), default_name(check(path, parse=False))) \
+        if and_pack else None
+    if archive and os.path.exists(archive):
+        click.echo(f'not compacted; nothing written: {archive} exists (the compacted form has the source\'s '
+                   f'name and version); write the compacted form into another directory', err=True)
+        sys.exit(2)
+    try:
+        result = compact(path, out)
+    except PackageError as exc:
+        click.echo(f'not compacted; nothing written: {exc}', err=True)
+        sys.exit(2)
+    share = 100.0 * result.after / result.before if result.before else 100.0
+    click.echo(f'compacted {result.name} {result.version} -> {result.path}')
+    click.echo(f'knowledge {result.before} -> {result.after} triples ({share:.1f} %)')
+    click.echo(f'checked   {result.models} model(s): the same validation results')
+    click.echo(f'from      {result.source_digest}')
+    click.echo(f'digest    {result.digest}')
+    if result.unreached:
+        click.echo(f'warning   {result.unreached} kept blank node(s) are reached from no IRI: a SPARQL query or '
+                   f'target reads their predicate in every triple, so they stay. shacl2flink labels the rdf '
+                   f'table\'s blank nodes canonically, which is slow for many alike ones (lists).', err=True)
+    if archive:
+        packed = pack_archive(result.path, output=archive)
+        click.echo(f'packed    {packed.path}')
+
+
 @cli.command('verify')
 @click.argument('target', type=click.Path(exists=True))
 @click.option('--tests', 'with_tests', is_flag=True,
