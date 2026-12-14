@@ -15,6 +15,9 @@
 #
 
 import os.path
+
+import pytest
+import rdflib
 from unittest.mock import patch, MagicMock
 import create_rdf_table
 import lib.utils as utils
@@ -92,3 +95,17 @@ def test_main(mock_utils, mock_configs, mock_create_table, mock_rdflib,
     assert os.path.exists(os.path.join(tmp_path, 'rdf.yaml')) is True
     assert os.path.exists(os.path.join(tmp_path, 'rdf.sqlite')) is True
     assert os.path.exists(os.path.join(tmp_path, 'rdf-kafka.yaml')) is False
+
+
+@pytest.mark.parametrize('skipped', [1, 2, 3])
+def test_empty_trailing_statementsets_are_dropped_in_order(monkeypatch, skipped):
+    """Triples with a Literal subject are skipped, so the last sets stay empty (#1340): two or more of them
+    made the deletion while indexing run past the shortened list."""
+    monkeypatch.setattr(create_rdf_table.configs, 'rdf_max_per_set', 1)
+    graph = rdflib.Graph()
+    graph.add((rdflib.URIRef('urn:a'), rdflib.URIRef('urn:p'), rdflib.URIRef('urn:x')))
+    graph.add((rdflib.URIRef('urn:b'), rdflib.URIRef('urn:p'), rdflib.URIRef('urn:y')))
+    for number in range(skipped):
+        graph.add((rdflib.Literal(f'literal {number}'), rdflib.URIRef('urn:p'), rdflib.URIRef('urn:z')))
+    statementsets = create_rdf_table.create_statementset(graph)
+    assert statementsets == ["('<urn:a>', '<urn:p>', '<urn:x>', 0);", "('<urn:b>', '<urn:p>', '<urn:y>', 0);"]

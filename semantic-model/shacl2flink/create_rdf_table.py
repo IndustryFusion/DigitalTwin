@@ -112,16 +112,10 @@ def create_statementset(graph):
         rows[index].append("(" + utils.format_node_type(s) + ", " + utils.format_node_type(p) +
                            ", " + utils.format_node_type(o) + ", " + str(hash_counter[hex_dig]) + ")")
         num += 1
-    statementsets = [",\n".join(set_rows) for set_rows in rows]
-    for num in range(num_sets):
-        if statementsets[num] != '':
-            statementsets[num] += ";"
-        else:
-            # Why is this needed? Looks like RDFS-Closure creates Literal subjects
-            # which are filtered out by the continue above. This can lead to mismatch between
-            # calculated sets and real-sets.
-            del statementsets[num]
-    return statementsets
+    # The sets are counted from all triples, the Literal subjects (from the
+    # RDFS closure) skipped above leave the last ones empty: they are dropped,
+    # the others keep their order (#1340).
+    return [",\n".join(set_rows) + ";" for set_rows in rows if set_rows]
 
 
 def main(knowledgefile, namespace, output_folder='output', create_yaml_statementsets=False):
