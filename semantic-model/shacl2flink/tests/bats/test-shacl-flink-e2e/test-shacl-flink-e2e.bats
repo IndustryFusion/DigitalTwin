@@ -1106,7 +1106,6 @@ alert_records() {
     # (gh-1300): the text is the sorted messages of all solutions. A change of
     # a value behind a solution that keeps it may change neither the text nor
     # retract the alert: every alert record after it carries the same text.
-    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EQueryListShape (LADDER_REFUSED_E2E)"
     start_alert_capture
     publish_entity "${TEST_LIST}" "${LIST_TYPE}"
     publish_property "${TEST_LIST}" "${HOT_B_PROP}" 120

@@ -102,7 +102,7 @@ select_for() {
                 semantic-model/shacl2flink/tests/sparql-ladder-vectors.json \
                 semantic-model/shacl2flink/tests/sparql-ladder-plan.json semantic-model/shacl2flink/sparql_ladder_joins.py \
                 semantic-model/shacl2flink/tests/bats/test-shacl-flink-ladder/test-shacl-flink-ladder.bats \
-                semantic-model/shacl2flink/tests/e2e-kms/without_shapes.py \
+                semantic-model/shacl2flink/lib/sparql_coverage.py \
                 FlinkSqlGateway/sparql-udf/src/org/industryfusion/sparql/Expression.java; do
         run select_for "${path}"
         [ "${output}" = '["flink","flink-ladder"]' ] || { echo "${path}: ${output}"; false; }

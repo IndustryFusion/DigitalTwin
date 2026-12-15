@@ -63,3 +63,19 @@ flink_get() {
     progress "job ${job}: ${found} ladder joins in the plan, ${expected} built"
     [ -n "${expected}" ] && [ "${found}" = "${expected}" ]
 }
+
+@test "the shapes the ladder refuses are deployed as classic statements" {
+    # openspec shacl2flink/sparql-compilation, "A shape the ladder refuses
+    # falls back to classic" (#1401): the build names them, and each has a
+    # statement of its own beside the ladder's.
+    [ "${SPARQL_ENGINE:-classic}" = ladder ] || skip "SPARQL_ENGINE=ladder only"
+    local maps shape name fallback
+    fallback=$(jq -r '.fallback[].shape' "${SHACL2FLINK}/output/sparql-coverage.json")
+    progress "on classic: ${fallback:-none}"
+    maps=$(k get configmap -o yaml)
+    for shape in ${fallback}; do
+        name=${shape##*/}
+        grep -q "SPARQLConstraintComponent(${name})" <<<"${maps}" \
+            || { echo "no classic statement of ${name}"; false; }
+    done
+}

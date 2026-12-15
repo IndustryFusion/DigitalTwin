@@ -96,7 +96,7 @@ def needs_closure(g):
     return (None, SH.rule, None) in g or (None, RDFS.subPropertyOf, SH.rule) in g
 
 
-def translate(shaclfile, knowledgefile, shapes=None):
+def translate(shaclfile, knowledgefile, shapes=None, only=None, compiled=None):
     """
     Translate shacl properties into SQL constraints.
 
@@ -107,6 +107,8 @@ def translate(shaclfile, knowledgefile, shapes=None):
             knowledge added, as this builds them: then they are not parsed and
             copied again. Only read; a package
             with rules is closed on a graph of its own.
+        only: the shapes (utils.shape_key) to compile, the shapes the ladder falls back for; None: every shape
+        compiled: optional, a dict the number of compiled queries per shape is added to
 
     Returns:
         sql-statement-list: list of plain SQL objects
@@ -138,6 +140,9 @@ def translate(shaclfile, knowledgefile, shapes=None):
     problems = []
 
     for row in qres:
+        shape = utils.shape_key(g, row.nodeshape)
+        if only is not None and shape not in only:
+            continue
         target_class = row.targetclass
         construct = row.construct.toPython() if row.construct else None
         try:
@@ -156,6 +161,8 @@ def translate(shaclfile, knowledgefile, shapes=None):
         sql_command_sqlite = '\n' + sql_command_sqlite
         sqlite += sql_command_sqlite
         statementsets.append(sql_command_yaml)
+        if compiled is not None:
+            compiled[shape] = compiled.get(shape, 0) + 1
         tables_all += map(utils.snake_case_to_kebab_case, tables)
 
     if problems:

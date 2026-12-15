@@ -69,9 +69,6 @@ SPARQL_ENGINE ?= classic
 # helm/common.yaml.
 AGGREGATE_HORIZON ?=
 AGGREGATE_VERSIONS ?=
-# The shapes of tests/e2e-kms that SPARQL_ENGINE=ladder refuses: its end-to-end
-# run deploys the KMS without them (tests/e2e-kms/without_shapes.py).
-LADDER_REFUSED_E2E := E2EQueryAnyAttributeShape E2EQuerySubclassStarShape E2EQueryListShape E2EEURangeShape
 COMMON_CONFIG_FILE = ../../helm/common.yaml
 ENVIRONMENT_CONFIG_FILE = ../../helm/environment/default.yaml
 FUSEKI_HOSTNAME = $$(cat $(ENVIRONMENT_CONFIG_FILE) | yq '.fuseki.externalHostname')
@@ -160,7 +157,7 @@ helm: build
 	mkdir -p ${HELM_DIR}
 	rm -rf ${HELM_DIR}/templates 
 	cp -rf ${OUTPUTDIR} ${HELM_DIR}/templates
-	rm -f ${HELM_DIR}/templates/*.sqlite ${HELM_DIR}/templates/*.postgres ${HELM_DIR}/templates/*.txt ${HELM_DIR}/templates/core.yaml ${HELM_DIR}/templates/knowledge.yaml ${HELM_DIR}/templates/rdf-maps.yaml
+	rm -f ${HELM_DIR}/templates/*.sqlite ${HELM_DIR}/templates/*.postgres ${HELM_DIR}/templates/*.txt ${HELM_DIR}/templates/*.json ${HELM_DIR}/templates/core.yaml ${HELM_DIR}/templates/knowledge.yaml ${HELM_DIR}/templates/rdf-maps.yaml
 	rm -f ${HELM_DIR}/templates/shacl-constraints*.yaml
 	cp Chart.yaml ${HELM_DIR}
 
@@ -242,13 +239,20 @@ test-layouts:
 # INSERT only Postgres refuses leaves its table empty on the platform, and the
 # validation then raises nothing, without an error anywhere (#1176).
 POSTGRES_LOAD_KMS := tests/e2e-kms ../kms/example
+# The coverage of SPARQL_ENGINE=ladder (alpha) as Markdown, the semantics suite
+# and the e2e KMS (tests/ladder_coverage.py): the Build workflow shows it.
+LADDER_COVERAGE_DIR := $(CURDIR)/ladder-coverage
+ladder-coverage:
+	@rm -rf $(LADDER_COVERAGE_DIR) && mkdir -p $(LADDER_COVERAGE_DIR)
+	@cd $(LADDER_COVERAGE_DIR) && $(PYTHON) $(CURDIR)/create_sql_checks_from_shacl.py --sparql-engine ladder \
+		-c $(CURDIR)/../kms/example/context.jsonld $(CURDIR)/tests/e2e-kms/shacl.ttl \
+		$(CURDIR)/tests/e2e-kms/knowledge.ttl > /dev/null 2>&1 \
+		|| { echo "the e2e KMS does not build with SPARQL_ENGINE=ladder" >&2; exit 1; }
+	@$(PYTHON) tests/ladder_coverage.py $(LADDER_COVERAGE_DIR)/output/sparql-coverage.json
+
 test-postgres-load:
 	@for engine in classic ladder; do for kms in $(POSTGRES_LOAD_KMS); do \
 		dir=$$kms; \
-		if [ $$engine = ladder ] && [ $$kms = tests/e2e-kms ]; then \
-			dir=$(CURDIR)/e2e-kms-ladder; \
-			$(PYTHON) tests/e2e-kms/without_shapes.py tests/e2e-kms $$dir $(LADDER_REFUSED_E2E) || exit 1; \
-		fi; \
 		echo "Load the Postgres files of $$kms, SPARQL_ENGINE=$$engine"; \
 		$(MAKE) -s build SPARQL_ENGINE=$$engine SHACL=$$dir/shacl.ttl KNOWLEDGE=$$dir/knowledge.ttl \
 			MODEL=$$dir/model-instance.jsonld > /dev/null || exit 1; \
@@ -256,7 +260,7 @@ test-postgres-load:
 	done; done
 
 # Lets Flink plan every validation statement of the e2e KMS, built with each
-# SPARQL engine (the ladder without the shapes it refuses), with each
+# SPARQL engine (the ladder with its fallback shapes on classic, #1401), with each
 # environment's settings: default (RocksDB) and highthroughput (HashMap,
 # #1271). A statement Flink can't plan otherwise shows only when a K8s shard
 # deploys it, as DEPLOYMENT_FAILURE without the planner's message (#1236).
@@ -284,10 +288,6 @@ test-flink-plan:
 		|| { cat $(FLINK_PLAN_DIR)/sql-core.err; exit 1; }
 	@for engine in classic ladder; do \
 		dir=tests/e2e-kms; \
-		if [ $$engine = ladder ]; then \
-			dir=$(CURDIR)/e2e-kms-ladder; \
-			$(PYTHON) tests/e2e-kms/without_shapes.py tests/e2e-kms $$dir $(LADDER_REFUSED_E2E) || exit 1; \
-		fi; \
 		$(MAKE) -s helm SPARQL_ENGINE=$$engine SHACL=$$dir/shacl.ttl KNOWLEDGE=$$dir/knowledge.ttl \
 			MODEL=$$dir/model-instance.jsonld > /dev/null || exit 1; \
 		for environment in $(FLINK_PLAN_ENVIRONMENTS); do \
@@ -504,21 +504,18 @@ test-full-flink-deployment:
 # The teardown of both must run even when the tests fail, otherwise a red
 # build leaves a statementset behind and the next run inherits it.
 #
-# With SPARQL_ENGINE=ladder (alpha) test-flink-e2e deploys the same KMS
-# without the shapes the ladder refuses; the suites skip what those raise, and
-# test-shacl-flink-ladder checks that the job runs the ladder, joined as often
+# With SPARQL_ENGINE=ladder (alpha) test-flink-e2e deploys the same KMS, the
+# shapes the ladder refuses on classic (#1401), and the suites expect the same
+# alerts; test-shacl-flink-ladder checks that the job runs the ladder, joined as often
 # as the build says. The deployer's Job builds in its own pod, so the same
 # package is built here too, with the same settings (a build is
 # reproducible), for the counts those two suites compare the job with.
-E2E_KMS =$(if $(filter ladder,$(SPARQL_ENGINE)),$(CURDIR)/e2e-kms-ladder,$(CURDIR)/tests/e2e-kms)
+E2E_KMS = $(CURDIR)/tests/e2e-kms
 E2E_KMS_VARS = SHACL=$(E2E_KMS)/shacl.ttl KNOWLEDGE=$(E2E_KMS)/knowledge.ttl MODEL=$(E2E_KMS)/model-instance.jsonld
 
 test-flink-e2e: export SPARQL_ENGINE := $(SPARQL_ENGINE)
 test-flink-e2e:
 	@echo deploy throwaway e2e KMS, SPARQL_ENGINE=$(SPARQL_ENGINE)
-ifeq ($(SPARQL_ENGINE),ladder)
-	$(PYTHON) tests/e2e-kms/without_shapes.py tests/e2e-kms $(E2E_KMS) $(LADDER_REFUSED_E2E)
-endif
 	$(MAKE) flink-deploy $(E2E_KMS_VARS); rc=$$?; \
 		if [ $$rc -eq 0 ]; then \
 			$(MAKE) build $(E2E_KMS_VARS) || rc=1; \
@@ -635,4 +632,4 @@ clean:
 distclean: clean
 	@rm -rf merged-kms
 
-.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts test-postgres-load test-flink-plan flink-plan-image flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components
+.PHONY: FORCE clean distclean validation-prepare kms-files test-layouts ladder-coverage test-postgres-load test-flink-plan flink-plan-image flink-deploy flink-undeploy kms-deployer-build-key validation-deploy validation-undeploy restart-connect deploy-install deploy-install-tables deploy-install-chart shacl-resync fuseki-deploy-kms fuseki-undeploy-kms test-flink-e2e test-flink-deploy-e2e test-flink-throughput-e2e test-opcua-shapes test-pyshacl-compare test-components

@@ -280,7 +280,7 @@ def insert_rows(rows, table):
     return f'INSERT INTO {table} VALUES\n{values};\n'
 
 
-def translate(shaclfile, knowledgefile, knowledge, prefixes):
+def translate(shaclfile, knowledgefile, knowledge, prefixes, coverage=None):
     """
     Compile all SPARQL constraints and rules.
 
@@ -288,6 +288,8 @@ def translate(shaclfile, knowledgefile, knowledge, prefixes):
         shaclfile, knowledgefile: filenames
         knowledge: the parsed knowledge
         prefixes: of the KMS
+        coverage: a sparql_ladder.Coverage: the shapes the ladder refuses are collected there and left out,
+            instead of stopping at the first refused query
 
     Returns:
         sqlite script, (Flink statements, tables, views), postgres script
@@ -295,7 +297,7 @@ def translate(shaclfile, knowledgefile, knowledge, prefixes):
     g = utils.transitive_closure(utils.load_graph(shaclfile, knowledgefile))
     shapes = rdflib.Graph()
     shapes.parse(shaclfile)
-    rules = ladder.compile_rules(g, shapes + knowledge, prefixes)
+    rules = ladder.compile_rules(g, shapes + knowledge, prefixes, coverage)
     if not rules:
         return '', ([], [], []), ''
     levels = {}

@@ -33,6 +33,19 @@ ALERTA_PORT=${ALERTA_PORT:-8080}
 FLINK_SERVICE=${FLINK_SERVICE:-svc/flink-jobmanager-rest}
 FLINK_PORT=${FLINK_PORT:-8081}
 
+# sparql_fallback: the SPARQL shapes of the build in OUTPUTDIR that run on
+# classic, although it was built with SPARQL_ENGINE=ladder (alpha), with the
+# coverage (lib/sparql_coverage.py writes sparql-coverage.json). Nothing for a
+# classic build, a ladder build without a fallback, or a build without the file.
+sparql_fallback() {
+    local report="${OUTPUTDIR:-output}/sparql-coverage.json"
+    [ -f "$report" ] || return 0
+    jq -r 'select(.engine == "ladder" and (.fallback | length) > 0)
+        | "SPARQL_ENGINE=ladder: \(.queries.ladder) of \(.queries.all) queries, \(.shapes.ladder) of \(.shapes.all) shapes on the ladder",
+          (.fallback[] | "SPARQL_ENGINE=ladder: the shape \(.shape) runs on classic, the ladder does not support \(.reasons | map(split("\n")[0]) | join("; "))")' \
+        "$report"
+}
+
 cleanup_work() {
     local pid
     if [ -f "${WORK}/pids" ]; then

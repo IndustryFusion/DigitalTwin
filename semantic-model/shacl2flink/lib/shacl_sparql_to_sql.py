@@ -344,13 +344,15 @@ def add_variables_to_message(message, terms=(), sqlite=True):
     return re.sub(r"\{([\?\$])(\w*)\}", column, message)
 
 
-def translate(shaclfile, knowledgefile, prefixes):
+def translate(shaclfile, knowledgefile, prefixes, only=None, compiled=None):
     """
     Translate shacl properties into SQL constraints.
 
     Parameters:
         shaclname: filename of SHACL file
         knowledgename: filename of knowledge file
+        only: the shapes (utils.shape_key) to compile, the shapes the ladder falls back for; None: every shape
+        compiled: optional, a dict the number of compiled queries per shape is added to
 
     Returns:
         sql-statement-list: list of plain SQL objects
@@ -369,6 +371,9 @@ def translate(shaclfile, knowledgefile, prefixes):
     qres = utils.in_stable_order(g.query(sparql_get_all_sparql_nodes, initNs=prefixes))
     problems = []
     for row in qres:
+        shape = utils.shape_key(g, row.nodeshape)
+        if only is not None and shape not in only:
+            continue
         target_class = row.targetclass
         message = row.message.toPython() if row.message else None
         select = row.select.toPython() if row.select else None
@@ -438,6 +443,8 @@ WHERE sub.name = '{name}' AND IFNULL(sub.`deleted`, FALSE) IS FALSE AND IFNULL(a
         sql_command_yaml += ";"
         sqlite += sql_command_sqlite
         statementsets.append(sql_command_yaml)
+        if compiled is not None:
+            compiled[shape] = compiled.get(shape, 0) + 1
         tables_all += map(utils.snake_case_to_kebab_case, tables)
 
     if problems:

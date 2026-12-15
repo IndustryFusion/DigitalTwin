@@ -480,23 +480,6 @@ def test_the_bare_history_is_counted():
         assert bare_reads('FROM attributes_view AS A JOIN attributes_insert AS B', sqlite) == 0
 
 
-def ladder_copy(tmp_path):
-    """SHAPES without the shape the ladder refuses"""
-    sys.path.insert(0, str(ROOT / 'tests' / 'e2e-kms'))
-    try:
-        from without_shapes import without
-    finally:
-        sys.path.pop(0)
-    g = rdflib.Graph()
-    g.parse(SHAPES / 'shacl.ttl')
-    target = tmp_path / 'ladder'
-    target.mkdir()
-    without(g, [VARIABLE_PREDICATE]).serialize(str(target / 'shacl.ttl'), format='turtle')
-    for name in ('knowledge.ttl', 'context.jsonld'):
-        (target / name).symlink_to(SHAPES / name)
-    return target
-
-
 def test_every_form_of_an_aggregating_query_reads_the_window(tmp_path):
     """sql-cases/aggregate-horizon-shapes: (a) a variable predicate, (b) a relationship read from its bound
     object and (c) the first table of a group in an OPTIONAL each count within the window of PT1H: classic
@@ -513,10 +496,12 @@ def test_every_form_of_an_aggregating_query_reads_the_window(tmp_path):
     with pytest.raises(sparql_ladder.UnsupportedQuery, match='does not support the predicate attribute'):
         sparql_ladder_sql.translate(str(SHAPES / 'shacl.ttl'), str(SHAPES / 'knowledge.ttl'), knowledge,
                                     prefixes_of(str(SHAPES / 'context.jsonld')))
-    folder = ladder_copy(tmp_path)
+    # the build leaves that shape to classic and compiles the others with the ladder
+    coverage = sparql_ladder.Coverage()
     ladder, (flink_ladder, _, _), _ = sparql_ladder_sql.translate(
-        str(folder / 'shacl.ttl'), str(folder / 'knowledge.ttl'), knowledge,
-        prefixes_of(str(SHAPES / 'context.jsonld')))
+        str(SHAPES / 'shacl.ttl'), str(SHAPES / 'knowledge.ttl'), knowledge,
+        prefixes_of(str(SHAPES / 'context.jsonld')), coverage)
+    assert [shape.rsplit('/', 1)[-1] for shape in coverage.refused] == [VARIABLE_PREDICATE]
     goodcount = 'https://industry-fusion.com/oee/v0.9/goodCount'
     assert written(scripts, ladder, sparql_ladder.register_sqlite) == [row for row in expected if row[1] != goodcount]
     assert bare_reads(ladder, True) == 0 and bare_reads('\n'.join(flink_ladder), False) == 0

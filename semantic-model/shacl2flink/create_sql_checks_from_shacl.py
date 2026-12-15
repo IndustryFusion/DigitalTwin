@@ -22,7 +22,9 @@ from lib.shacl_properties_to_sql import translate as translate_properties
 import lib.shacl_properties_to_sql as properties
 from lib.shacl_sparql_to_sql import translate as translate_sparql
 from lib.shacl_construct_to_sql import translate as translate_construct
+import lib.sparql_ladder as ladder
 import lib.sparql_ladder_sql as ladder_sql
+import lib.sparql_coverage as sparql_coverage
 import lib.horizon as horizon
 import lib.fast_yaml as fast_yaml
 from lib.sparql_ladder_sql import translate as translate_ladder
@@ -107,19 +109,41 @@ accessible: {e}")
     errors = []
     problems = []
     ladder_rows = ''
+    coverage = ladder.Coverage()
     if sparql_engine == 'ladder':
-        # ALPHA. A query it cannot compile stops the build: there is no silent
-        # fallback to the classic method.
+        # ALPHA. A shape it refuses is compiled by the classic method, as a
+        # whole, and named (sparql_coverage); a query neither compiles stops
+        # the build.
         sqlite2, (statementsets2, tables2, views2) = '', ([], [], [])
         sqlite3, (statementsets3, tables3, views3) = '', ([], [], [])
         try:
             sqlite3, (statementsets3, tables3, views3), ladder_rows = \
-                translate_ladder(shaclfile, knowledgefile, knowledge, prefixes)
+                translate_ladder(shaclfile, knowledgefile, knowledge, prefixes, coverage)
         except utils.UnsupportedShape as unsupported:
             errors.append(str(unsupported))
         except utils.UnsupportedQueries as unsupported:
             problems += unsupported.problems
+        fallback = set(coverage.refused)
+        compiled = {}
+        if fallback:
+            # the rules before the properties, which change the shapes graph
+            try:
+                sqlite2, (statementsets2, tables2, views2) = \
+                    translate_construct(shaclfile, knowledge, shapes, only=fallback, compiled=compiled)
+            except utils.UnsupportedQueries as unsupported:
+                problems += unsupported.problems
+            try:
+                sqlite4, (statementsets4, tables4, views4) = \
+                    translate_sparql(shaclfile, knowledgefile, prefixes, only=fallback, compiled=compiled)
+                sqlite2, statementsets2 = sqlite4 + sqlite2, statementsets4 + statementsets2
+                tables2, views2 = tables4 + tables2, views4 + views2
+            except utils.UnsupportedQueries as unsupported:
+                problems += unsupported.problems
+        if not errors and not problems:
+            errors += sparql_coverage.dropped(coverage.queries, fallback, compiled)
     else:
+        # read before the properties change the shapes graph
+        coverage.queries = sparql_coverage.count_queries(shapes, prefixes)
         try:
             sqlite3, (statementsets3, tables3, views3) = \
                 translate_construct(shaclfile, knowledge, shapes)
@@ -152,6 +176,10 @@ accessible: {e}")
             for number, problem in enumerate(problems, 1):
                 print(f'\n{number}) {problem}', file=sys.stderr)
         sys.exit(1)
+
+    report = sparql_coverage.report(sparql_engine, coverage.queries, coverage.refused)
+    for line in sparql_coverage.lines(report):
+        print(line, file=sys.stderr)
 
     # sorted, not just deduplicated: set iteration order varies per process, so
     # an unsorted list here reshuffles the tables/views of every generated
@@ -188,6 +216,8 @@ accessible: {e}")
         print(postgres_constraints, file=postgresf)
         if ladder_rows:
             print(ladder_rows, file=postgresf)
+    # the deploy names the shapes on classic from it (validation_job.sh, sparql_fallback)
+    sparql_coverage.write(output_folder, report)
     # the e2e test compares it with the running job's plan
     with open(os.path.join(output_folder, "shared-join-statements.txt"), "w") as sharedf:
         print(properties.SHARED_STATEMENTS, file=sharedf)

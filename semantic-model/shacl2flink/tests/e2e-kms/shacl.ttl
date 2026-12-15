@@ -529,7 +529,7 @@ GROUP BY $this
 # gh-1300-opcua-rulesets. The message names a variable: the text of the
 # entity's alert lists the message of every solution, sorted and joined with
 # "; ", and a value that changes without changing a message keeps the text.
-# The ladder refuses the variable predicate (LADDER_REFUSED_E2E).
+# The ladder refuses the variable predicate: the shape runs on classic (#1401).
 :E2EQueryListShape a sh:NodeShape ;
     sh:targetClass iffBaseEntities:E2EListMachine ;
     sh:sparql [ a sh:SPARQLConstraint ;
@@ -603,7 +603,7 @@ WHERE {
 # the JSON range of its sub-attribute opcua:hasEURange, read with
 # ifn:jsonNumber. $this is an attribute which carries opcua:hasEURange, at any
 # depth (sh:targetSubjectsOf), of an entity of any type. The ladder refuses the
-# target (LADDER_REFUSED_E2E).
+# target: the shape runs on classic (#1401).
 :E2EEURangeShape a sh:NodeShape ;
     sh:targetSubjectsOf <http://opcfoundation.org/UA/hasEURange> ;
     sh:severity sh:Warning ;

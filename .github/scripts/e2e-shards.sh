@@ -107,8 +107,8 @@ shards_for() {
         # tests, before the rules of shacl2flink and the gateway
         semantic-model/shacl2flink/lib/sparql_ladder*|semantic-model/shacl2flink/tests/test_sparql_ladder*|\
         semantic-model/shacl2flink/sparql_ladder_joins.py|semantic-model/shacl2flink/tests/sparql-ladder-*.json|\
-        semantic-model/shacl2flink/tests/e2e-kms/without_shapes.py|semantic-model/shacl2flink/tests/bats/test-shacl-flink-ladder/*|\
-        semantic-model/shacl2flink/tests/test_e2e_without_shapes.py|FlinkSqlGateway/sparql-udf/*)
+        semantic-model/shacl2flink/lib/sparql_coverage.py|semantic-model/shacl2flink/tests/bats/test-shacl-flink-ladder/*|\
+        FlinkSqlGateway/sparql-udf/*)
             echo flink flink-ladder ;;
         # the throughput test and its record source, before the rule of shacl2flink
         semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/*|\

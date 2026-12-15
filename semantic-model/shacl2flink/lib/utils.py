@@ -104,6 +104,33 @@ def in_stable_order(rows):
     return sorted(rows, key=lambda row: tuple(str(value) for value in row))
 
 
+def shape_key(graph, shape):
+    """
+    What names a shape in every graph its file is parsed into: its IRI, or for
+    a shape without one a name made of what its SPARQL constraints and rules
+    say. A blank node's id is another one in every parse, and a build parses
+    the shapes several times. Two shapes that share the name have the same
+    targets, queries and messages, so a method compiles both or neither.
+
+    Args:
+        graph: the graph `shape` is a node of
+        shape: the node
+
+    Returns:
+        string: the IRI, or _:<target>-<hash>
+    """
+    if not isinstance(shape, rdflib.BNode):
+        return str(shape)
+    targets = sorted(str(o) for p in (rdflib.SH.targetClass, rdflib.SH.targetSubjectsOf)
+                     for o in graph.objects(shape, p))
+    said = sorted([str(held), str(p), str(o)] for held in (rdflib.SH.sparql, rdflib.SH.rule)
+                  for node in graph.objects(shape, held)
+                  for p in (rdflib.SH.select, rdflib.SH.construct, rdflib.SH.message)
+                  for o in graph.objects(node, p))
+    digest = hashlib.sha256(json.dumps([targets, said]).encode()).hexdigest()[:12]
+    return f'_:{strip_class(targets[0]) if targets else "shape"}-{digest}'
+
+
 # How many levels of attribute nesting a shape may use. 1 means an attribute
 # and one sub-attribute; the OPC UA generator needs 2 for its
 # hasC ==> hasE ==> hasValueList chains.

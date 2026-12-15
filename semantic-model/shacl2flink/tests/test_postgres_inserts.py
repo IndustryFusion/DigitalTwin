@@ -34,8 +34,7 @@ import rdflib
 import create_rdf_table
 import lib.shacl_properties_to_sql as props
 import lib.utils as utils
-from lib import sparql_ladder_sql
-from tests import test_e2e_without_shapes as e2e
+from lib import sparql_ladder, sparql_ladder_sql
 from tests import test_sparql_ladder as ladder
 from tests.test_zero_valued_parameters import PREFIXES
 
@@ -157,11 +156,14 @@ def assert_fields_typed_as_columns(statement, table):
                     f'{utils.postgres_type(typ)}'
 
 
+E2E_KMS = os.path.join(os.path.dirname(__file__), 'e2e-kms')
+
+
 def ladder_postgres(tmp_path):
-    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
-    shacl, knowledgefile = str(tmp_path / 'kms' / 'shacl.ttl'), str(tmp_path / 'kms' / 'knowledge.ttl')
+    # the shapes the ladder refuses run on classic: they have no rows
+    shacl, knowledgefile = os.path.join(E2E_KMS, 'shacl.ttl'), os.path.join(E2E_KMS, 'knowledge.ttl')
     _, _, postgres = sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile),
-                                                 ladder.PREFIXES)
+                                                 ladder.PREFIXES, sparql_ladder.Coverage())
     return postgres
 
 

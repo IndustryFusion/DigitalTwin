@@ -52,7 +52,26 @@ AGGREGATES = ('count', 'sum')
 
 
 class UnsupportedQuery(utils.UnsupportedShape):
-    """A query the ladder cannot compile: a build error, never a silent gap."""
+    """A query the ladder cannot compile: a build error, unless the build falls back to classic for its shape."""
+
+
+class Coverage:
+    """
+    What the ladder compiles of a build. Given to compile_rules, a refused query does not stop it: its shape is
+    refused as a whole, as the constraints of a shape share one alert, and the build compiles the shape with the
+    classic method (openspec shacl2flink/sparql-compilation, "A shape the ladder refuses falls back to classic").
+    """
+
+    def __init__(self):
+        # a shape is named by utils.shape_key: the constraints, the rules and classic each read another graph
+        self.queries = {}           # shape -> the number of its SPARQL constraints and rules
+        self.refused = {}           # shape -> what the ladder does not support in it, one text per refused query
+
+    def count(self, shape):
+        self.queries[shape] = self.queries.get(shape, 0) + 1
+
+    def refuse(self, shape, err):
+        self.refused.setdefault(shape, []).append(str(err))
 
 
 def term(node):
@@ -565,11 +584,14 @@ def scoped(shape, text, algebra):
     return algebra
 
 
-def constraint_rules(g, prefixes, relationships):
+def constraint_rules(g, prefixes, relationships, coverage=None):
     rules = []
     for num, row in enumerate(utils.in_stable_order(g.query(sparql_get_all_sparql_nodes, initNs=prefixes))):
         name = f'S{num}'
         text = row.select.toPython()
+        shape = utils.shape_key(g, row.nodeshape)
+        if coverage is not None:
+            coverage.count(shape)
         try:
             # an invalid ifa:horizon on the shape stops the build, as for a rule (construct_rules)
             horizon_ms = horizon.of_rule(g, None, row.nodeshape)
@@ -583,7 +605,11 @@ def constraint_rules(g, prefixes, relationships):
             rule.root_key = [rule.value('this')]
             msg = to_json(message_ast(row.message.toPython(), rule))
         except UnsupportedQuery as err:
-            raise failing_for(row.nodeshape, text, err) from err
+            if coverage is None:
+                raise failing_for(row.nodeshape, text, err) from err
+            coverage.refuse(shape, err)
+            continue
+        rule.shape = shape
         event = f'SPARQLConstraintComponent({utils.strip_class(row.nodeshape.toPython())})'
         severity = row.severitylabel.toPython() if row.severitylabel is not None else 'warning'
         types = {str(row.targetclass)}
@@ -612,13 +638,16 @@ def output_attributes(template, relationships):
     return sorted(result)
 
 
-def construct_rules(g, relationships):
+def construct_rules(g, relationships, coverage=None):
     rules = []
     found = sorted(g.query(sparql_get_all_rule_nodes),
                    key=lambda r: (str(r.nodeshape), str(r.construct), str(r.targetclass)))
     for num, row in enumerate(found):
         name = f'C{num}'
         text = row.construct.toPython()
+        shape = utils.shape_key(g, row.nodeshape)
+        if coverage is not None:
+            coverage.count(shape)
         try:
             algebra = scoped(row.nodeshape, text, parse(text))
             query = Query(relationships)
@@ -637,7 +666,11 @@ def construct_rules(g, relationships):
             rule.rows = [construct_row(rule, *output)
                          for output in output_attributes(algebra.template, relationships)]
         except UnsupportedQuery as err:
-            raise failing_for(row.nodeshape, text, err) from err
+            if coverage is None:
+                raise failing_for(row.nodeshape, text, err) from err
+            coverage.refuse(shape, err)
+            continue
+        rule.shape = shape
         rules.append(rule)
     return rules
 
@@ -664,19 +697,25 @@ def construct_row(rule, entity, attribute, var):
     return 'aggregate', row
 
 
-def compile_rules(g, knowledge_graph, prefixes):
+def compile_rules(g, knowledge_graph, prefixes, coverage=None):
     """
     Args:
         g: shapes and knowledge with the closure of the classes, for the constraints
         knowledge_graph: shapes and knowledge, for the rules
         prefixes: of the queries over the graphs
+        coverage: a Coverage, to collect the refused shapes instead of stopping at the first refused query.
+            Every rule of a refused shape is left out, also those compiled; the others keep their names.
     """
     # The same reading of the shapes as the classic method.
     relationships = set()
     for graph in (g, knowledge_graph):
         sparql_to_sql.read_attributes(graph)
         relationships |= set(sparql_to_sql.relationships)
-    return constraint_rules(g, prefixes, relationships) + construct_rules(knowledge_graph, relationships)
+    rules = constraint_rules(g, prefixes, relationships, coverage) + \
+        construct_rules(knowledge_graph, relationships, coverage)
+    if coverage is None:
+        return rules
+    return [rule for rule in rules if rule.shape not in coverage.refused]
 
 
 # ---------------------------------------------------------------------------

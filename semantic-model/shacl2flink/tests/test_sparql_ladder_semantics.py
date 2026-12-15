@@ -91,6 +91,11 @@ LADDER_REFUSED = {
 @pytest.fixture(scope='module')
 def platform(tmp_path_factory):
     """(folder, graph the queries are written against, database with the data)."""
+    return build_platform(tmp_path_factory)
+
+
+def build_platform(tmp_path_factory):
+    """The platform fixture, also of tests/test_sparql_ladder_fallback.py."""
     root = tmp_path_factory.mktemp('ladder-platform')
     (root / 'knowledge.ttl').write_text(semantics.KNOWLEDGE)
     (root / 'shacl.ttl').write_text(semantics.SHAPES)

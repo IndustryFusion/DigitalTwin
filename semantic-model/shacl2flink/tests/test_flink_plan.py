@@ -241,7 +241,8 @@ def test_the_make_target_plans_both_engines_with_both_environments():
     assert 'FLINK_PLAN_ENVIRONMENTS := default highthroughput' in makefile
     recipe = makefile.split('\ntest-flink-plan:', 1)[1].split('\n\n', 1)[0]
     assert 'for engine in classic ladder' in recipe
-    assert '$(LADDER_REFUSED_E2E)' in recipe
+    # the ladder's build plans the whole e2e KMS, its fallback shapes on classic beside the ladder (#1401)
+    assert 'without_shapes' not in recipe and 'dir=tests/e2e-kms;' in recipe
     assert 'for environment in $(FLINK_PLAN_ENVIRONMENTS)' in recipe
     assert "--expect-failure 'Encountered \"one\"'" in recipe
 

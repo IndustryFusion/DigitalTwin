@@ -25,12 +25,18 @@ Alternatives:
 
 `scoped` (a `BIND` of what its group does not bind) keeps raising `UnsupportedShape`: `classic` refuses the same form with the same check (`lib/sparql_scope.py`), so falling back cannot help, and the build stops as today.
 
+A shape is named by its IRI. A blank node has another id in every parse, and a build parses the shapes several times: the ladder's constraints, its rules and the two classic translations each read another graph. Such a shape is named by what it says, `_:<target class>-<hash of its targets, queries and messages>`, which every parse gives alike. Two shapes that share the name say the same, so they are refused or compiled alike, and they count as one shape.
+
 Alternatives:
+- Pass one graph to all four readers. Rejected for now: each needs another closure of the knowledge, and the properties change theirs.
+- Refuse a shape without an IRI. Rejected: `classic` compiles it.
 - Catch the exception per query in the build and retry. Rejected: the ladder's rule names and rows are built in one pass, and the build would have to know the ladder's internals to restart it.
 
 ### D3. `classic` compiles the fallback shapes only
 
 `translate_sparql` and `translate_construct` take an optional set of shapes; without it they compile every shape as today. The build passes the refused shapes. Their problems (`UnsupportedQueries`) join the other errors and stop the build with all of them listed, as `classic` does.
+
+After the fallback the build compares, per refused shape, the queries `classic` compiled with the queries the ladder counted. Where they differ it stops and names the shape, so that no error in the matching can drop a query while the report says it runs on `classic`.
 
 The statements, tables and views of both methods are merged as today: tables and views as a sorted union, the statement sets appended. Without a refused shape `classic` is not called, so the generated files are byte for byte those of today's ladder build (scenario "Asked for, nothing refused"). The rule names of the ladder (`S<n>`, `C<n>`) keep their numbering over all queries, so the rows of a shape do not change when another shape starts or stops falling back.
 

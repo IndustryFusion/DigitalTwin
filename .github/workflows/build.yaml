@@ -107,6 +107,11 @@ jobs:
         source $CONDA/bin/activate
         conda activate py310
         cd semantic-model/shacl2flink && make test-postgres-load
+    - name: Report the coverage of the SPARQL ladder
+      run: |
+        source $CONDA/bin/activate
+        conda activate py310
+        cd semantic-model/shacl2flink && make -s ladder-coverage >> "$GITHUB_STEP_SUMMARY"
     - name: Setup tmate session
       if: ${{ failure() && (contains(github.event.pull_request.labels.*.name, 'ci-debug') || inputs.debug) }}
       uses: mxschmitt/action-tmate@v3

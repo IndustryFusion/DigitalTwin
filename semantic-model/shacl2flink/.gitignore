@@ -6,7 +6,7 @@ __pycache__/
 # Everything `make build` generates
 output/
 merged-kms/
-e2e-kms-ladder/
+ladder-coverage/
 flink-plan/
 
 # Compile artifacts from the opcua shape check

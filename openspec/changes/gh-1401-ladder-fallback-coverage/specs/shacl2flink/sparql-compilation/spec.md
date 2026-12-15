@@ -48,6 +48,17 @@ With `ladder`, a shape with a SPARQL constraint or rule which `ladder` does not 
 - **WHEN** the KMS is built with `SPARQL_ENGINE=ladder`
 - **THEN** both constraints of the shape are compiled by `classic`, and the shape raises one alert as with `SPARQL_ENGINE=classic`
 
+#### Scenario: A shape without an IRI
+- **GIVEN** a shape which is a blank node, with a SPARQL constraint, a rule, or both, one of which `ladder` refuses
+- **WHEN** the KMS is built with `SPARQL_ENGINE=ladder`
+- **THEN** all its constraints and rules are compiled by `classic`, with the alerts and attributes of a build with `SPARQL_ENGINE=classic`
+- **AND** the build names the shape by a name which is the same in every build
+
+#### Scenario: A query neither method compiled
+- **GIVEN** a shape that falls back, of which `classic` compiled fewer SPARQL constraints and rules than it has
+- **WHEN** the KMS is built with `SPARQL_ENGINE=ladder`
+- **THEN** the build exits with a non-zero status and names the shape, and never reports that it runs on `classic`
+
 #### Scenario: Refused by both methods
 - **WHEN** a KMS with a `UNION` in a SPARQL constraint is built with `SPARQL_ENGINE=ladder`
 - **THEN** the build exits with a non-zero status, and the message names the shape and `UNION`

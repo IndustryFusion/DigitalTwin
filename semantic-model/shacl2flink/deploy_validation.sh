@@ -167,6 +167,8 @@ if [ "$KNOWN_ONLY" = true ]; then
 fi
 
 NEW=$(fingerprint)
+# who reads the deploy's output (make flink-deploy, the KMS deployer's Job log) sees which shapes run on classic
+sparql_fallback
 kept=$(kube get configmap "$FINGERPRINT_CONFIGMAP" --ignore-not-found -o json) \
     || fail "the ConfigMap ${FINGERPRINT_CONFIGMAP} can't be read"
 [ -n "$kept" ] || kept='{}'

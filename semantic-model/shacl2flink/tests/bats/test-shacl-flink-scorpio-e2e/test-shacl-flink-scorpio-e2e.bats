@@ -205,14 +205,8 @@ QUERY_CASES=(
 )
 # A target class the knowledge does not declare (#1144)
 UNDECLARED_TYPE=${E2E}/E2EUndeclaredMachine
-# SPARQL_ENGINE=ladder (alpha) deploys the KMS without the shapes it refuses
-# (LADDER_REFUSED_E2E in the Makefile): nothing of them is expected.
-if [ "${SPARQL_ENGINE:-classic}" = ladder ]; then
-    QUERY_SHAPES=${QUERY_SHAPES/AnyAttribute /}
-    QUERY_CASES=("${QUERY_CASES[@]/note|AnyAttribute|/note||}")
-    QUERY_SHAPES=${QUERY_SHAPES/SubclassStar /}
-    QUERY_CASES=("${QUERY_CASES[@]/notaclass|SubclassStar SubclassStarConst|/notaclass|SubclassStarConst|}")
-fi
+# SPARQL_ENGINE=ladder (alpha) deploys the whole KMS: the shapes the ladder
+# refuses run on classic (#1401), and every case expects the same alerts.
 # The rule EURange (gh-1300-opcua-rulesets): a value against the JSON range of
 # its sub-attribute opcua:hasEURange, through Scorpio and the bridge.
 EURANGE_TYPE=${E2E}/E2EEURangeMachine
@@ -925,7 +919,6 @@ bare_event() {
     # text listing every solution, sorted. The same rule gives the same
     # verdicts in SQLite and pySHACL (sql-cases/sparql-subattributes-json,
     # kms-constraints/test39): "Three engines".
-    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EEURangeShape (LADDER_REFUSED_E2E)"
     local out="urn:e2e-eurange-out:${RUN_ID}" inside="urn:e2e-eurange-in:${RUN_ID}" code
     code=$(create_entity "${out}" "${EURANGE_TYPE}" \
         "$(eurange_json hasE2ETemperature 500 '{"xsd:Low":0.0,"xsd:High":400.0}'),$(eurange_json hasE2EPressure 12 '{"xsd:High":10}')")
@@ -968,7 +961,6 @@ bare_event() {
     # hasE2ETemperature (depth 2), are out of range and listed in one text;
     # hasE2ETemperature is in range, and hasE2EFlow is above any range but
     # carries none, so it is no focus node.
-    [ "${SPARQL_ENGINE:-classic}" = ladder ] && skip "the ladder refuses E2EEURangeShape (LADDER_REFUSED_E2E)"
     local id="urn:e2e-eurange-device:${RUN_ID}" code
     local pressure_out pressure_in
     pressure_out=$(eurange_json hasE2EPressure 12 '{"xsd:High":10}')

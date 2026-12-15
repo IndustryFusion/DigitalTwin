@@ -24,11 +24,11 @@ from pathlib import Path
 import rdflib
 
 import sparql_ladder_joins
-from lib import sparql_ladder_sql
-import test_e2e_without_shapes as e2e
+from lib import sparql_ladder, sparql_ladder_sql
 import test_sparql_ladder as unit
 
 HERE = Path(__file__).resolve().parent
+KMS = HERE / 'e2e-kms'
 # The Join nodes of a job of tests/e2e-kms on Flink 1.20.4: the ladder's five
 # and a dozen of the other validations.
 PLAN = json.loads((HERE / 'sparql-ladder-plan.json').read_text())
@@ -58,10 +58,11 @@ def test_main_prints_the_number(tmp_path, capsys):
     assert capsys.readouterr().out == '5\n'
 
 
-def test_the_build_counts_the_joins_of_the_e2e_kms(tmp_path):
-    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
-    shacl, knowledgefile = str(tmp_path / 'kms' / 'shacl.ttl'), str(tmp_path / 'kms' / 'knowledge.ttl')
-    sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile), unit.PREFIXES)
+def test_the_build_counts_the_joins_of_the_e2e_kms():
+    # the shapes the ladder refuses run on classic: no join of theirs is the ladder's
+    shacl, knowledgefile = str(KMS / 'shacl.ttl'), str(KMS / 'knowledge.ttl')
+    sparql_ladder_sql.translate(shacl, knowledgefile, rdflib.Graph().parse(knowledgefile), unit.PREFIXES,
+                                sparql_ladder.Coverage())
     # 6 since #1144: the outer join that gives rdfs:subClassOf* its zero-length step is a level of its own;
     # 9 since the aggregate horizon (#1263): E2EReadingsOfTheLastHourShape runs on the ladder over the history
     assert sparql_ladder_sql.joins == 9
@@ -82,7 +83,6 @@ def test_statements_on_one_ladder_count_its_levels_once(tmp_path):
 def test_the_same_package_builds_the_same_in_every_process(tmp_path):
     """A deploy of an unchanged package keeps the job only if its build is the same (#1165's
     fingerprint): the ladder's rows may not follow the order of a process's hash seed."""
-    e2e.without_shapes.main(str(e2e.KMS), str(tmp_path / 'kms'), e2e.ladder_refused())
     root = HERE.parent
     outputs = []
     for seed in ('1', '2', '3', '4'):
@@ -90,7 +90,7 @@ def test_the_same_package_builds_the_same_in_every_process(tmp_path):
         work.mkdir()
         subprocess.run([sys.executable, str(root / 'create_sql_checks_from_shacl.py'), '--sparql-engine', 'ladder',
                         '-c', str(root.parent / 'kms' / 'example' / 'context.jsonld'),
-                        str(tmp_path / 'kms' / 'shacl.ttl'), str(tmp_path / 'kms' / 'knowledge.ttl')],
+                        str(KMS / 'shacl.ttl'), str(KMS / 'knowledge.ttl')],
                        cwd=work, check=True, capture_output=True,
                        env={**os.environ, 'PYTHONHASHSEED': seed, 'PYTHONPATH': str(root)})
         outputs.append({path.name: path.read_bytes() for path in sorted((work / 'output').iterdir())})
