@@ -43,11 +43,11 @@ was meant.
 import functools
 from dataclasses import dataclass, replace
 
-from rdflib import URIRef
 from rdflib.namespace import SH
 
 from ..errors import PackageError
 from ..ngsild.kinds import LIST_PAYLOADS, NGSILD, PAYLOAD_NAME
+from .places import place
 from .expression import (Leaf, Op, _apply, _canonical, _conditions, _read_root, _split,
                          _uncommented, _value, normalize_root, to_json)
 
@@ -253,9 +253,7 @@ def write_value(package, shape, chain, forms):
     from .tree import _write_verified
 
     shape, chain = str(shape), list(chain)
-    holder = package.index('shapes').file_for(URIRef(shape))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     before = read_value(package, text, shape, chain)
@@ -317,8 +315,7 @@ TYPE = ('sh:class', 'sh:datatype', 'sh:nodeKind')
 
 
 def _unchanged(package, shape, chain):
-    holder = package.index('shapes').file_for(URIRef(str(shape)))
-    return {'file': holder, 'line': 0, 'changed': False}
+    return {'file': place(package, shape, chain).path, 'line': 0, 'changed': False}
 
 
 def set_type(package, shape, chain, value):
@@ -328,9 +325,7 @@ def set_type(package, shape, chain, value):
     from .constrain import _attribute, _resolve, _turtle_name, _value_layer
     from ..ngsild.kinds import is_relationship
 
-    holder = package.index('shapes').file_for(URIRef(str(shape)))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     current = read_value(package, text, str(shape), list(chain))
@@ -370,9 +365,7 @@ def edit_value(package, shape, chain, action):
     action: {'op': 'lists' (value: bool) | 'addform' (kind) | 'removeform' | 'formkind' (kind) |
     'empty' (value: bool) | any edit of cooked/expression.py, 'form': index}.
     """
-    holder = package.index('shapes').file_for(URIRef(str(shape)))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     value = read_value(package, text, str(shape), list(chain))

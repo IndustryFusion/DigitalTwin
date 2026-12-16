@@ -87,6 +87,16 @@ def _statement(package, shape):
         return path, handle.read()
 
 
+def _one_statement(package, shape, name):
+    """Refuses a shape written in several statements (#1476): folding one of
+    them would leave the rest behind, or set a second block beside its like."""
+    found = package.index('shapes').blocks_for(shape)
+    if len(found) > 1:
+        where = ', '.join(f'{os.path.relpath(path, package.path)}:{block.start_line}' for path, block in found)
+        raise PackageError(f'{name} is written in {len(found)} statements ({where}); join them in '
+                           f'the .ttl first. Nothing written.')
+
+
 def _block(text, shape):
     block = TurtleIndex(text).block_for(str(shape))
     if block is None:
@@ -213,6 +223,8 @@ def plan(package, source, into):
         raise PackageError(f'{name} sets {", ".join(extra)} on the shape itself; merge '
                            f'it by hand, deciding what {into_name} should say')
 
+    for shape, named in ((source, name), (into, into_name)):
+        _one_statement(package, shape, named)
     source_path, source_text = _statement(package, source)
     target_path, target_text = _statement(package, into)
     source_block = _block(source_text, source)

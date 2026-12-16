@@ -660,15 +660,11 @@ def _as_override(package, shape, chain, parameter, value, remove):
         return None
     # A constraint the package itself added to the component's shape is its
     # own: edited, not overridden.
-    from ..cooked.tree import find_block, property_blocks
-    from ..cooked.additions import own_block
-    own_path, own = own_block(package, shape)
-    if own_path is not None:
-        mine = find_block(property_blocks(package.index('shapes').source_of(own_path), own),
-                          list(chain))
-        name = parameter if ':' in parameter else f'sh:{parameter}'
-        if mine is not None and mine.parameter(name) is not None:
-            return None
+    from ..cooked.places import places
+    name = parameter if ':' in parameter else f'sh:{parameter}'
+    if any(package.component_of(mine.path) is None and mine.group.parameter(name) is not None
+           for mine in places(package, shape, list(chain))):
+        return None
     from rdflib import URIRef
 
     from ..package.component_ops import add_override

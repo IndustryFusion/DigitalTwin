@@ -49,7 +49,7 @@ from rdflib import URIRef
 from rdflib.namespace import RDFS, SH
 
 from ..errors import PackageError
-from ..rdfio import (find_block, property_blocks, remove_parameter,
+from ..rdfio import (property_blocks, remove_parameter,
                      set_parameter)
 from ..validate.normalise import curie, local
 from ..validate.shapes import class_targets, node_shapes
@@ -330,46 +330,49 @@ def _mark_inherited(node, shape, cls, locator):
         _mark_inherited(child, shape, cls, locator)
 
 
-def _shape_node(package, shape, text, index, line_of=None):
-    block = index.block_for(shape)
-    if block is None:
-        return None
-    groups = property_blocks(text, block)
-
-    def locate(offset):
-        return _at(index.path, line_of, offset) if line_of else ''
-
-    node = CookedNode(kind='shape', label=curie(package.shapes, shape),
-                      detail=f'{len(groups)} attribute(s)', shape=str(shape),
-                      defined_at=index.locator(shape))
+def _shape_node(package, shape, counters):
+    """The shape with what every statement about it says, whichever file it is
+    in (places.py). `counters` keeps each file's line counter between shapes."""
     from .payloads import prefixes_of
+    from .places import statements
 
+    about = statements(package, shape)
+    if not about:
+        return None
     prefixes = prefixes_of(package)
-    for group in groups:
-        node.children.append(_attribute_node(group, str(shape), [], locate, prefixes))
+    attributes = []
+    for path, text, block in about:
+        if path not in counters:
+            counters[path] = _line_counter(text)
+
+        def locate(offset, path=path):
+            return _at(path, counters[path], offset)
+
+        attributes.extend(_attribute_node(group, str(shape), [], locate, prefixes)
+                          for group in property_blocks(text, block))
+    first, _, opening = about[0]
+    defined_at = f'{first}:{opening.start_line}'
+    node = CookedNode(kind='shape', label=curie(package.shapes, shape),
+                      detail=f'{len(attributes)} attribute(s)', shape=str(shape),
+                      defined_at=defined_at)
+    node.children.extend(attributes)
     if (shape, SH.sparql, None) in package.shapes:
         node.children.append(CookedNode(
             kind='raw', label='SPARQL constraint',
             detail='a query body is not a form — edit in the .ttl',
-            shape=str(shape), defined_at=index.locator(shape)))
+            shape=str(shape), defined_at=defined_at))
     if (shape, SH.rule, None) in package.shapes:
         node.children.append(CookedNode(
             kind='raw', label='SPARQL rule',
             detail='a rule body is not a form — edit in the .ttl',
-            shape=str(shape), defined_at=index.locator(shape)))
+            shape=str(shape), defined_at=defined_at))
     return node
 
 
 def shape_node(package, shape):
     """One shape as a cooked node, whatever it targets -- or None when it is
     not a statement in the shapes files (a shape only named, never written)."""
-    index = package.index('shapes')
-    path = index.file_for(URIRef(shape))
-    if path is None:
-        return None
-    text = index.source_of(path)
-    return _shape_node(package, URIRef(shape), text, index.indexes[path],
-                       _line_counter(text))
+    return _shape_node(package, URIRef(shape), {})
 
 
 def build_tree(package):
@@ -397,18 +400,7 @@ def build_tree(package):
 
 
 def _build_tree(package):
-    # Per file, because a role may be a directory: the text a shape is read
-    # from has to be the text it was WRITTEN in, or the spans address the wrong
-    # document.
-    index = package.index('shapes')
-    texts = {path: index.source_of(path) for path in index.paths}
-    counters = {path: _line_counter(text) for path, text in texts.items()}
-
-    def source_of(shape):
-        path = index.file_for(shape)
-        if path is None:
-            return None, '', None
-        return path, texts[path], counters[path]
+    counters = {}
 
     by_class = {}
     for shape in node_shapes(package.shapes):
@@ -431,11 +423,7 @@ def _build_tree(package):
         node = CookedNode(kind='type', label=local(cls), target_class=str(cls))
         own = 0
         for shape in by_class.get(cls, []):
-            path, text, line_of = source_of(shape)
-            if path is None:
-                continue
-            child = _shape_node(package, shape, text, index.indexes[path],
-                                line_of)
+            child = _shape_node(package, shape, counters)
             if child is not None:
                 node.children.append(child)
                 own += 1
@@ -443,14 +431,10 @@ def _build_tree(package):
         inherited = 0
         for ancestor in _ancestors(package.knowledge, cls)[1:]:
             for shape in by_class.get(ancestor, []):
-                path, text, line_of = source_of(shape)
-                if path is None:
-                    continue
-                child = _shape_node(package, shape, text, index.indexes[path],
-                                    line_of)
+                child = _shape_node(package, shape, counters)
                 if child is None:
                     continue
-                _mark_inherited(child, shape, ancestor, index.locator(shape))
+                _mark_inherited(child, shape, ancestor, child.defined_at)
                 child.detail = (f'inherited from {local(ancestor)} — '
                                 f'{child.detail}')
                 node.children.append(child)
@@ -463,28 +447,11 @@ def _build_tree(package):
 
 
 def _locate(package, shape, path_chain):
-    index = package.index('shapes')
-    source_path, block = index.block_for(shape)
-    if block is None:
-        raise PackageError(
-            f'{shape} is not a statement in '
-            + ', '.join(os.path.basename(p) for p in index.paths))
-    text = index.source_of(source_path)
-    if getattr(package, 'components', None):
-        # What the package itself says about a component's shape comes first:
-        # that is what it may change (components.py).
-        from .additions import own_block
-        own_path, own = own_block(package, shape)
-        if own_path is not None:
-            own_text = index.source_of(own_path)
-            mine = find_block(property_blocks(own_text, own), path_chain)
-            if mine is not None:
-                return own_path, own_text, mine
-    target = find_block(property_blocks(text, block), path_chain)
-    if target is None:
-        raise PackageError(
-            f'no property shape at {" / ".join(path_chain)} in {local(shape)}')
-    return source_path, text, target
+    """(file, text, block) of the one property shape at `path_chain`."""
+    from .places import place
+
+    found = place(package, shape, list(path_chain))
+    return found.path, found.text, found.group
 
 
 def impossible_counts(graph):
@@ -842,12 +809,11 @@ def _add_to_component_shape(package, shape, chain, parameter, value, layer):
     package's own, or the package already wrote a property shape for the
     attribute (then that one is edited as usual)."""
     from .additions import ensure_own_statement, is_components, own_block
+    from .places import places
 
     if not is_components(package, shape):
         return None
-    own_path, own = own_block(package, shape)
-    if own_path is not None and find_block(
-            property_blocks(package.index('shapes').source_of(own_path), own), chain[:1]):
+    if any(package.component_of(p.path) is None for p in places(package, shape, chain[:1])):
         return None
     if len(chain) != 1:
         raise PackageError("a constraint on a sub-attribute of a component's shape is "
@@ -916,13 +882,15 @@ def component_carries(package, shape, chain, parameter, layer='value'):
 
 
 def _locate_in_component(package, shape, chain):
-    """(path, text, property block) of the component's own statement."""
-    index = package.index('shapes')
-    path, block = index.block_for(shape)
-    if path is None:
+    """(path, text, property block) of the attribute in the component's
+    statements -- the first with a value layer, when several constrain it."""
+    from .places import component_places
+
+    found = sorted(component_places(package, shape, chain[:1]),
+                   key=lambda p: not any(c.path in VALUE_PATHS for c in p.group.children))
+    if not found:
         return None, '', None
-    source = index.source_of(path)
-    return path, source, find_block(property_blocks(source, block), chain[:1])
+    return found[0].path, found[0].text, found[0].group
 
 
 def _prefixes_for(package, text, tokens):
@@ -967,13 +935,9 @@ def _list_note(package, text, shape, chain, layer):
 
 def _found_in(text, shape, chain):
     """The value block of the attribute at `chain` in `text`, or (…, None)."""
-    from ..rdfio import TurtleIndex
+    from .places import group_in
 
-    statement = TurtleIndex(text).block_for(str(shape))
-    if statement is None:
-        raise PackageError(f'{shape} is not in the text')
-    attribute = find_block(property_blocks(text, statement), list(chain))
-    for child in attribute.children if attribute is not None else ():
+    for child in group_in(text, str(shape), list(chain)).children:
         if child.path in VALUE_PATHS:
             return child.path, child
     return None, None
@@ -1030,9 +994,13 @@ def override_constraint(package, shape, path_chain, parameter, value):
     """
     from ..rdfio import add_parameter, add_property_constraint
 
+    from .places import SeveralPlaces
+
     source_path, text, target = None, None, None
     try:
         source_path, text, target = _locate(package, shape, path_chain)
+    except SeveralPlaces:
+        raise
     except PackageError:
         target = None
 

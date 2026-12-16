@@ -533,17 +533,10 @@ def attribute_places(package, attribute):
 # --- editing an attribute in place (the type page) ------------------------------------
 
 def _group_in(text, shape, path_chain):
-    """The property group at `path_chain` in `shape`, read from `text`."""
-    from ..rdfio import TurtleIndex, find_block
+    """The one property group at `path_chain` in `shape`, read from `text`."""
+    from .places import group_in
 
-    block = TurtleIndex(text).block_for(str(shape))
-    if block is None:
-        raise PackageError(f'{shape} is not in this file any more')
-    group = find_block(property_blocks(text, block), list(path_chain))
-    if group is None:
-        raise PackageError(f'no property shape at {" / ".join(path_chain)} in '
-                           f'{local(shape)}; the file has changed')
-    return group
+    return group_in(text, str(shape), list(path_chain))
 
 
 def _value_slot(package, group):
@@ -639,16 +632,19 @@ def edit_attribute(package, shape, path_chain, presence=None, value=None, counts
     writer cannot read exactly, it refuses.
     Returns {'file', 'line'}.
     """
+    from .places import place
     from .tree import _write_verified
     from .knowledge import _turtle_name
 
-    shape = str(shape)
-    holder = package.index('shapes').file_for(URIRef(shape))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    shape, chain = str(shape), list(path_chain)
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
-    chain = list(path_chain)
+    if value is not None:
+        # The value is written last, by set_type. What it refuses for standing
+        # in several places is refused here, before the presence is written.
+        from .valueforms import read_value
+        read_value(package, text, shape, chain)
 
     if presence is not None:
         if presence not in ('required', 'optional'):
@@ -710,24 +706,29 @@ def _indent_of(text, at):
     return re.match(r'[ \t]*', text[line_start:]).group(0) + '    '
 
 
+def _enclosing(groups, group):
+    """The property block `group` stands directly in, or None on the shape itself."""
+    for candidate in groups:
+        if candidate.start < group.start < candidate.end:
+            return _enclosing(candidate.children, group) or candidate
+    return None
+
+
 def remove_property_group(package, shape, path_chain):
     """Take one attribute's property shape out of one shape -- the attribute
     stays declared, and stays constrained wherever else it is."""
+    from .places import place
     from .remove_attribute import _remove_span
     from .tree import _write_verified
-    from ..rdfio import TurtleIndex, find_block
+    from ..rdfio import TurtleIndex
 
-    shape = str(shape)
-    holder = package.index('shapes').file_for(URIRef(shape))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    shape, chain = str(shape), list(path_chain)
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
-    statement = TurtleIndex(text).block_for(shape)
-    chain = list(path_chain)
     group = _group_in(text, shape, chain)
-    parent = find_block(property_blocks(text, statement), chain[:-1]) \
-        if len(chain) > 1 else None
+    statement = next(b for b in TurtleIndex(text).blocks_for(shape) if b.start <= group.start < b.end)
+    parent = _enclosing(property_blocks(text, statement), group)
     start, end = (parent.start + 1, parent.end - 1) if parent else \
         (statement.start, statement.end)
     updated = _remove_span(text, group, start, end)

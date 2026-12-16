@@ -234,24 +234,29 @@ def _value_of(package, node):
     """The attribute's value as its forms (cooked/valueforms.py) -- the one
     reader the page, the value editor and the constraints view share."""
     from ..rdfio.frozen import derived
+    from dataclasses import replace
+
+    from .places import SeveralPlaces, alone, place, places
     from .valueforms import Value, read_value
 
     # Kept with the shapes graph: an edit gives the package a new one.
     known = derived(package.shapes, 'row_values', dict, depends=(package.knowledge,),
                     key=(package.path,))
-    key = (node.shape, tuple(node.path_chain))
+    key = (node.shape, tuple(node.path_chain), node.defined_at)
     if key in known:
         return known[key]
-    index = package.index('shapes')
-    holder = index.file_for(URIRef(node.shape)) if node.shape else None
-    if holder is None:
-        value = Value((), '', editable=False, reason='its shape is in no shapes file')
-    else:
-        try:
-            value = read_value(package, index.source_of(holder), node.shape,
-                               list(node.path_chain))
-        except PackageError as exc:
-            value = Value((), '', editable=False, reason=str(exc))
+    chain = list(node.path_chain)
+    try:
+        text = place(package, node.shape, chain).text
+        value = read_value(package, text, node.shape, chain)
+    except SeveralPlaces as exc:
+        # Not edited here, but still said: what the value is at this row's place.
+        mine = next((p for p in places(package, node.shape, chain)
+                     if f'{p.path}:{p.line}' == node.defined_at), None)
+        value = replace(read_value(package, alone(mine, node.shape), node.shape, chain[-1:])
+                        if mine is not None else Value((), ''), editable=False, reason=str(exc))
+    except PackageError as exc:
+        value = Value((), '', editable=False, reason=str(exc))
     known[key] = value
     return value
 

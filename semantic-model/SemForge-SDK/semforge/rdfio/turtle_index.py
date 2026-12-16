@@ -226,9 +226,19 @@ class TurtleIndex:
         self.source = source
         self.path = path
         self.blocks, self._by_subject = _blocks(source)
+        self._all = None
 
     def block_for(self, subject):
+        """One statement about the subject: the last, when there are several."""
         return self._by_subject.get(str(subject))
+
+    def blocks_for(self, subject):
+        """Every statement about the subject, in the order of the file."""
+        if self._all is None:
+            self._all = {}
+            for block in self.blocks:
+                self._all.setdefault(block.subject, []).append(block)
+        return self._all.get(str(subject), [])
 
     def locator(self, subject):
         """'file:line' for a subject, or '' when it is not in this file."""
@@ -313,6 +323,11 @@ class PackageIndex:
             if block is not None:
                 return path, block
         return None, None
+
+    def blocks_for(self, subject):
+        """[(path, block)] of every statement about a subject, in every file."""
+        return [(path, block) for path in self.paths
+                for block in self.indexes[path].blocks_for(subject)]
 
     def files_for(self, subject):
         """Every file with a statement about this subject."""

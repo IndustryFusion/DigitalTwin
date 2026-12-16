@@ -24,6 +24,7 @@ by type; this is the other half, every shape whatever it targets, so a shape
 that belongs to no type still has somewhere to be found.
 """
 
+import os
 import re
 
 from rdflib import URIRef
@@ -335,7 +336,19 @@ def remove_target(package, shape, kind, value):
     target_iri = URIRef(str(value).strip('<>'))
     if (shape, predicate, target_iri) not in package.shapes:
         raise PackageError(f'{curie(package.shapes, shape)} does not select that')
-    path, text, block = _statement(package, shape)
+    # In whichever statement about the shape says it (#1476); said in several,
+    # taking one out would leave the shape selecting it.
+    from .places import saying
+
+    said = saying(package, shape, predicate, target_iri)
+    if len(said) > 1:
+        where = ', '.join(f'{os.path.relpath(path, package.path)}:{block.start_line}' for path, _, block in said)
+        raise PackageError(f'{curie(package.shapes, shape)} selects that in {len(said)} statements ({where}); '
+                           f'removing it from one would leave the others. Nothing was changed: remove it '
+                           f'in the .ttl.')
+    if not said:
+        raise PackageError(f'no statement about {curie(package.shapes, shape)} says that target')
+    path, text, block = said[0]
     statement = block.text(text)
     pred_forms = {_turtle_name(text, predicate), f'<{predicate}>'}
     obj_forms = {_turtle_name(text, target_iri), f'<{target_iri}>'}

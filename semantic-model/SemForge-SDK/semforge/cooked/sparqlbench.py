@@ -118,14 +118,11 @@ def _bodies(package, shape):
     from ..rdfio.blocks import _match_bracket
 
     index = package.index('shapes')
-    path, block = index.block_for(URIRef(shape))
-    if path is None:
+    places = index.blocks_for(shape)               # every statement about it (#1476)
+    if not places:
         raise PackageError(f'{shape} is not a shape written in this package')
-    places = [(path, block)]
     if getattr(package, 'components', None):
-        paths = sorted(index.files_for(str(shape)),
-                       key=lambda where: package.component_of(where) is None)
-        places = [(where, index.indexes[where].block_for(str(shape))) for where in paths]
+        places.sort(key=lambda found: package.component_of(found[0]) is None)
     out = []
     for path, block in places:
         text = index.source_of(path)

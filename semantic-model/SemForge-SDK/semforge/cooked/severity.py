@@ -179,6 +179,11 @@ def set_severity(package, shape, path=None, holder=None, severity=None):
         raise PackageError(f'{shape} is not a shape written in this package')
     with open(path_file, encoding='utf-8') as handle:
         text = handle.read()
+    if holder is None and path:
+        from .places import place
+        path_file = place(package, shape, list(path)).path
+        with open(path_file, encoding='utf-8') as handle:
+            text = handle.read()
     if holder is not None:
         from .sparqlbench import _bodies
         bodies = _bodies(package, shape)

@@ -851,10 +851,8 @@ def shapes_feature(ls, params):
 def value_forms_feature(ls, params):
     """What an attribute's value may be: its forms, each with its conditions
     (cooked/valueforms.py) -- the value editor."""
-    from rdflib import URIRef
-
+    from ..cooked.places import place
     from ..cooked.valueforms import read_value, to_payload
-    from ..errors import PackageError
 
     root = package_root(uri_to_path(field(params, 'uri', '')))
     if root is None:
@@ -862,10 +860,7 @@ def value_forms_feature(ls, params):
     try:
         package = session.package_for(root)
         shape, chain = field(params, 'shape'), list(field(params, 'path') or [])
-        holder = package.index('shapes').file_for(URIRef(shape))
-        if holder is None:
-            raise PackageError(f'{shape} is not in any shapes file')
-        with open(holder, encoding='utf-8') as handle:
+        with open(place(package, shape, chain).path, encoding='utf-8') as handle:
             value = read_value(package, handle.read(), shape, chain)
         return dict(to_payload(value), ok=True)
     except Exception as exc:                       # noqa: BLE001

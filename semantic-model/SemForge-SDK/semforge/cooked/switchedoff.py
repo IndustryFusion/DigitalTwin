@@ -281,18 +281,21 @@ def locate(package, shape, chain, query='', table=None):
     property shape (expanded chain) or a check (query), or None.
 
     The package's own file first: that is the statement Switch on can change."""
+    return next(iter(_written(package, shape, chain, query, table)), None)
+
+
+def _written(package, shape, chain, query='', table=None):
+    """Every place `locate` looks for, in every statement about the shape."""
     from .payloads import prefixes_of
 
     table = dict(prefixes_of(package)) if table is None else table
     index = package.index('shapes')
-    paths = sorted(index.files_for(str(shape)),
-                   key=lambda where: package.component_of(where) is not None)
+    statements = sorted(index.blocks_for(str(shape)),
+                        key=lambda found: package.component_of(found[0]) is not None)
     kind = 'check' if query else ('property' if chain else 'shape')
-    for path in paths:
+    out = []
+    for path, block in statements:
         text = index.source_of(path)
-        block = index.indexes[path].block_for(str(shape))
-        if block is None:
-            continue
         if kind == 'shape':
             target = _top_level(text, block)
         elif kind == 'property':
@@ -303,8 +306,8 @@ def locate(package, shape, chain, query='', table=None):
         located = target.parameter(PARAMETER) if target is not None else None
         if located is not None and located[2].strip() == 'true':
             start = text.rfind(PARAMETER, target.start, located[0])
-            return path, start, located[1]
-    return None
+            out.append((path, start, located[1]))
+    return out
 
 
 # -- the mark on every row ------------------------------------------------------
@@ -391,6 +394,14 @@ def switch_on(package, shape, path=(), query='', override=None):
         raise PackageError(f'the component {component.name} switches it off itself, and a '
                            f'component is read-only; nothing written')
     text = package.index('shapes').source_of(file)
+    own = [(path, at) for path, at, _ in _written(package, shape, chain, query, table)
+           if package.component_of(path) is None]
+    if len(own) > 1:
+        where = ', '.join(f'{os.path.relpath(path, package.path)}:'
+                          f'{package.index("shapes").source_of(path).count(chr(10), 0, at) + 1}'
+                          for path, at in own)
+        raise PackageError(f'sh:deactivated true is written in {len(own)} places ({where}); taking one '
+                           f'out would leave it switched off. Remove them in the .ttl. Nothing written.')
     _write(file, _without(text, start, end))
     return {'file': file, 'switchedOn': 'sh:deactivated true removed'}
 

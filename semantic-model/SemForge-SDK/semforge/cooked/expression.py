@@ -44,6 +44,7 @@ from rdflib.collection import Collection
 from rdflib.namespace import RDF, SH, XSD
 
 from ..errors import PackageError
+from .places import place
 
 CONNECTIVES = ('or', 'and', 'xone', 'not')
 WORDS = {'or': 'any of', 'and': 'all of', 'xone': 'exactly one of', 'not': 'not'}
@@ -370,9 +371,7 @@ def write_layer(package, shape, chain, root):
     from .tree import _write_verified
 
     shape, chain = str(shape), list(chain)
-    holder = package.index('shapes').file_for(URIRef(shape))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     before = read_layer(package, text, shape, chain)
@@ -465,9 +464,7 @@ def edit(package, shape, chain, action):
     """
     from .valueforms import read_value, write_value
 
-    holder = package.index('shapes').file_for(URIRef(str(shape)))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     value = read_value(package, text, str(shape), list(chain))

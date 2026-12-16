@@ -207,10 +207,9 @@ def attribute_units(package, shape, path_chain):
     """{'codes', 'required'}: the units an attribute's instances may say, as
     its shape writes them, and whether one is required."""
     from .constrain import _group_in
+    from .places import place
 
-    holder = package.index('shapes').file_for(URIRef(str(shape)))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, path_chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     block = _unit_group(_group_in(text, str(shape), list(path_chain)))
@@ -225,6 +224,7 @@ def set_units(package, shape, path_chain, codes, required=False):
     """Write which units an attribute's instances may say -- or, with no codes,
     take the unit constraint out. Every code must be a known unit."""
     from .constrain import _add_line, _group_in
+    from .places import place
     from .remove_attribute import _remove_span
     from .tree import _term, _write_verified
 
@@ -234,9 +234,7 @@ def set_units(package, shape, path_chain, codes, required=False):
         raise PackageError(f'{", ".join(unknown)}: not a unit this package knows -- '
                            f'add it as one of its own first (New unit…)')
     shape = str(shape)
-    holder = package.index('shapes').file_for(URIRef(shape))
-    if holder is None:
-        raise PackageError(f'{shape} is not in any shapes file')
+    holder = place(package, shape, path_chain).path
     with open(holder, encoding='utf-8') as handle:
         text = handle.read()
     chain = list(path_chain)
