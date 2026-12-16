@@ -218,7 +218,20 @@ case "${args}" in
                 cut -f2 > "${STATE}/marker.json"
                 date +%s > "${STATE}/marker_written" ;;
             *kafka-console-consumer.sh*"--topic iff.rdf "*)
-                cat "${STATE}/rdf.topic" 2>/dev/null || true ;;
+                [ -e "${STATE}/rdf.topic" ] || exit 0
+                first=$(awk '{ print $2 }' "${STATE}/topics/iff.rdf.start")
+                # compacted: the copies that are gone leave a gap in the offsets,
+                # and the last record is still the one before the end offset
+                if [ -n "${STUB_RDF_COMPACTED:-}" ]; then
+                    first=$(( $(awk '{ print $2 }' "${STATE}/topics/iff.rdf.end") - $(grep -c . "${STATE}/rdf.topic") ))
+                fi
+                # a consumer that stops early once: what it had read by then
+                if [ -n "${STUB_RDF_SLOW_ONCE:-}" ] && [ "$(count rdf_reads)" -eq 1 ]; then
+                    head -n 1 "${STATE}/rdf.topic"
+                else
+                    cat "${STATE}/rdf.topic"
+                fi | awk -v n="${first}" -v offsets="$(grep -c print.offset=true <<<"${cmd}")" \
+                    '{ print (offsets ? "Offset:" n "\t" : "") $0; n++ }' ;;
             *) echo "unexpected tool ${cmd}" >&2; exit 1 ;;
         esac ;;
     *)
@@ -1483,7 +1496,33 @@ step2_calls() {
     echo "${output}"
     [ "$status" -ne 0 ]
     [ ! -e "${STATE}/rdf.tombstones" ]
-    [[ "${output}" == *"only 2 of the 9 records of iff.rdf could be read"* ]]
+    [[ "${output}" == *"iff.rdf could be read only up to offset 3, its last record is at 10"* ]]
+}
+
+@test "a compacted iff.rdf, with fewer records than offsets, is read completely (#1472)" {
+    package_install
+    # 2 records are left of 9 offsets. s3 is not in the new package.
+    printf '%s\t%s\n' '{"subject":"s1","predicate":"p","index":0}' '{"object":"o1"}' \
+        '{"subject":"s3","predicate":"p","index":0}' '{"object":"o3"}' > "${STATE}/resend"
+    resend_on_install
+    export RESEND_GAP=7 STUB_RDF_COMPACTED=1
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"2 live keys in iff.rdf, 1 of them removed by a tombstone"* ]]
+    # the key's own bytes, without the offset the read asks for
+    [ "$(cat "${STATE}/rdf.tombstones")" = "$(printf '%s\t%s' '{"subject":"s3","predicate":"p","index":0}' '__shacl_resync_tombstone__')" ]
+}
+
+@test "a read of iff.rdf that ends early is tried once more before the step fails (#1472)" {
+    package_install
+    cp "${STATE}/rdf.topic" "${STATE}/resend"
+    resend_on_install
+    export STUB_RDF_SLOW_ONCE=1
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 0 ]
+    [[ "${output}" == *"2 live keys in iff.rdf, 0 of them removed by a tombstone"* ]]
 }
 
 @test "the same knowledge again: no tombstone is written" {

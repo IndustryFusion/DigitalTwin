@@ -1085,3 +1085,31 @@ step 8/8 end the degraded state: done" ]
     [ "$(grep -c -- '-3$' "${STATE}/compacted")" -eq $(( keys - removed )) ]
 }
 
+# resync_read <topic>: the topic as shacl_resync.sh reads iff.rdf, with its own
+# functions, in "<key><TAB><value>" lines
+resync_read() {
+    # shellcheck disable=SC2016  # expanded by the inner shell
+    NAMESPACE="${NAMESPACE}" KAFKA_POD="${KAFKA_POD}" KUBECTL_TIMEOUT=120 bash -c '
+        set -eu
+        kube() { kubectl -n "${NAMESPACE}" "$@"; }
+        for f in kafka_tool offsets read_records; do
+            code=$(sed -n "/^${f}() {/,/^}/p" "$1"); [ -n "${code}" ]; eval "${code}"
+        done
+        start=$(offsets "$2" -2 | cut -d" " -f2); end=$(offsets "$2" -1 | cut -d" " -f2)
+        read_records "$2" "${start}" "${end}" "$3" || { echo "read only up to ${READ_UP_TO} of ${end}" >&2; exit 1; }
+        cat "$3"' resync_read "${BATS_TEST_DIRNAME}/../../../shacl_resync.sh" "$1" "${BATS_TEST_TMPDIR}/records"
+}
+
+@test "the resync reads a compacted topic to its end, though it holds fewer records than offsets (#1472)" {
+    # The topic of the test before. A deployment onto a platform without a
+    # validation reads iff.rdf this way, and failed as soon as Kafka had
+    # compacted it, an hour after its first copies.
+    local written
+    written=$(offsets "${COMPACTION_TOPIC}" -1 | awk '{ print $2 }')
+    resync_read "${COMPACTION_TOPIC}" > "${STATE}/resync.read"
+    echo "# ${COMPACTION_TOPIC}: $(wc -l < "${STATE}/resync.read") records read of ${written} offsets" >&3
+    [ "$(wc -l < "${STATE}/resync.read")" -lt "${written}" ]
+    # every key and its newest value, as any other reader finds them
+    diff <(tr "${SEP}" '\t' < "${STATE}/compacted" | sort) <(sort "${STATE}/resync.read")
+}
+

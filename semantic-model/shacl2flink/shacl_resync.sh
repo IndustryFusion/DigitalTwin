@@ -856,6 +856,37 @@ print(live, file=sys.stderr)
 ' "$1" "$2"
 }
 
+# read_records <topic> <start> <end> <file>: the records of the topic's only
+# partition from offset <start> up to <end>, "<key><TAB><value>" per line.
+# Fails when the read didn't reach the end; READ_UP_TO is how far it came.
+#
+# The end is known by its offset, not by a number of records: in a compacted
+# topic the older copies of a key are gone and leave gaps, so it holds fewer
+# records than end - start (#1472). The record before the end offset is always
+# there, as Kafka never compacts the open segment. --max-messages ends the read
+# at once when nothing was compacted; otherwise it ends when no record comes
+# for --timeout-ms. A consumer that got stuck gets a second, longer try.
+READ_UP_TO=-1
+read_records() {
+    local tab timeout_ms
+    tab=$(printf '\t')
+    READ_UP_TO=$(( $2 - 1 ))
+    : > "$4"
+    [ "$2" -lt "$3" ] || return 0
+    for timeout_ms in 10000 60000; do
+        kafka_tool kafka-console-consumer.sh "--topic $1 --partition 0 --offset $2 --max-messages $(( $3 - $2 )) --timeout-ms ${timeout_ms} --property print.offset=true --property print.key=true --property key.separator='${tab}'" \
+            > "$4.read" 2>/dev/null || true
+        READ_UP_TO=$(awk -F '\t' -v last=$(( $2 - 1 )) 'sub(/^Offset:/, "", $1) { last = $1 } END { print last }' "$4.read")
+        if [ "$READ_UP_TO" -ge "$(( $3 - 1 ))" ]; then
+            # without the offset, and without what was written after <end>
+            awk -v end="$3" '{ offset = $0; sub(/^Offset:/, "", offset); sub(/\t.*/, "", offset); sub(/^Offset:[0-9]+\t/, "") } offset + 0 < end + 0' "$4.read" > "$4"
+            rm -f "$4.read"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # A dropped table emits no deletes, so RDF_TOPIC keeps every key any earlier
 # package had, and a new job, which reads it from the beginning, sees them all
 # (#1165 D6). Each key that is live in RDF_TOPIC (its last record is not a
@@ -868,19 +899,13 @@ drop_removed_knowledge() {
     # An empty table would turn every key into a tombstone: refuse instead.
     [ -s "${WORK}/rdf.table" ] || fail "the rdf table is empty or can't be read: no knowledge is removed"
     # From the earliest offset to the end taken now: exactly those records, so
-    # the read ends on a topic that is written to meanwhile. The timeout only
-    # guards a consumer that gets stuck.
+    # the read ends on a topic that is written to meanwhile.
     local start end
     start=$(offsets "$RDF_TOPIC" -2 | awk 'NR == 1 { print $2 }') || fail "the start offset of ${RDF_TOPIC} can't be read"
     end=$(offsets "$RDF_TOPIC" -1 | awk 'NR == 1 { print $2 }') || fail "the end offset of ${RDF_TOPIC} can't be read"
     [ "$(offsets "$RDF_TOPIC" -1 | wc -l)" -eq 1 ] || fail "${RDF_TOPIC} has more than one partition"
-    : > "${WORK}/rdf.topic"
-    if [ "$(( end - start ))" -gt 0 ]; then
-        kafka_tool kafka-console-consumer.sh "--topic ${RDF_TOPIC} --from-beginning --max-messages $(( end - start )) --timeout-ms 60000 --property print.key=true --property key.separator='${tab}'" \
-            > "${WORK}/rdf.topic" 2>/dev/null || true
-        [ "$(grep -c . "${WORK}/rdf.topic")" -ge "$(( end - start ))" ] \
-            || fail "only $(grep -c . "${WORK}/rdf.topic") of the $(( end - start )) records of ${RDF_TOPIC} could be read"
-    fi
+    read_records "$RDF_TOPIC" "$start" "$end" "${WORK}/rdf.topic" \
+        || fail "${RDF_TOPIC} could be read only up to offset ${READ_UP_TO}, its last record is at $(( end - 1 ))"
     # The key is kept as written, so its tombstone has exactly its bytes.
     removed_keys "${WORK}/rdf.table" "${WORK}/rdf.topic" > "${WORK}/rdf.drop" 2> "${WORK}/rdf.live" \
         || fail "the keys of ${RDF_TOPIC} can't be compared with the rdf table"
