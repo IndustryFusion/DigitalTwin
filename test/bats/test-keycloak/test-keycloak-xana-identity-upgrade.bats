@@ -166,7 +166,7 @@ scope_uuid() {  # scope_uuid <name>: the client scope's id, empty when it does n
 }
 
 clients_without_sub() {  # the clients that issue tokens without the user's id, as a sorted JSON list
-    api GET /clients | jq -c '[.[] | select(.protocol == "openid-connect" and (.bearerOnly | not))
+    api GET /clients | jq -c '[.[] | select(.protocol == "openid-connect" and (.bearerOnly | not) and .clientId != "realm-management")
         | select((.defaultClientScopes | index("basic") | not)
                  and ([.protocolMappers[]?.protocolMapper] | index("oidc-sub-mapper") | not)) | .clientId] | sort'
 }

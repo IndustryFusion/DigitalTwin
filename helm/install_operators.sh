@@ -18,6 +18,14 @@ set -e
 
 . env.sh
 
+# install_operators.sh [keycloak]: every operator, for a new platform, or Keycloak's alone,
+# for its upgrade (README.md, Keycloak on Upgrade and Rollback)
+ONLY=${1:-}
+if [ -n "$ONLY" ] && [ "$ONLY" != "keycloak" ]; then
+  echo "Usage: $0 [keycloak]" >&2
+  exit 2
+fi
+
 printf "\n"
 printf "\033[1mCreate Namspaces ${NAMESPACE}, ${EMQX_OPERATOR_NAMESPACE}\n"
 printf -- "------------------------\033[0m\n"
@@ -28,13 +36,38 @@ printf "\n"
 printf "\033[1mInstalling Keycloak Operator\n"
 printf -- "------------------------\033[0m\n"
 if [ "$OFFLINE" = "true" ]; then
-  kubectl -n ${NAMESPACE} apply -f ${OFFLINE_DIR}/keycloaks.k8s.keycloak.org-v1.yml
-  kubectl -n ${NAMESPACE} apply -f ${OFFLINE_DIR}/keycloakrealmimports.k8s.keycloak.org-v1.yml
+  for crd in ${KEYCLOAK_CRDS}; do
+    kubectl -n ${NAMESPACE} apply -f ${OFFLINE_DIR}/${crd}.k8s.keycloak.org-v1.yml
+  done
+else
+  for crd in ${KEYCLOAK_CRDS}; do
+    kubectl -n ${NAMESPACE} apply -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/${crd}.k8s.keycloak.org-v1.yml
+  done
+fi
+# An existing platform: the operator of Keycloak 26 creates the Secret keycloak-initial-admin
+# itself, unless the Keycloak resource names another one. The platform's chart owns that
+# Secret, and the operator would stop there and take Keycloak down until the chart is
+# upgraded. So the resource names a copy of it before the operator changes; the chart
+# adopts the copy (its annotations) and sets the same.
+if kubectl -n ${NAMESPACE} get keycloak keycloak > /dev/null 2>&1; then
+  if ! kubectl -n ${NAMESPACE} get secret keycloak-bootstrap-admin > /dev/null 2>&1; then
+    kubectl -n ${NAMESPACE} get secret keycloak-initial-admin -o yaml \
+      | yq '.metadata = {"name": "keycloak-bootstrap-admin", "labels": {"app.kubernetes.io/managed-by": "Helm"},
+          "annotations": {"meta.helm.sh/release-name": "keycloak", "meta.helm.sh/release-namespace": "'${NAMESPACE}'"}}' \
+      | kubectl -n ${NAMESPACE} create -f -
+  fi
+  kubectl -n ${NAMESPACE} patch keycloak keycloak --type merge \
+    -p '{"spec":{"bootstrapAdmin":{"user":{"secret":"keycloak-bootstrap-admin"}}}}'
+fi
+if [ "$OFFLINE" = "true" ]; then
   kubectl -n ${NAMESPACE} apply -f ${OFFLINE_DIR}/kubernetes.yml
 else
-  kubectl -n ${NAMESPACE} apply -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloaks.k8s.keycloak.org-v1.yml
-  kubectl -n ${NAMESPACE} apply -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml
   kubectl -n ${NAMESPACE} apply -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/kubernetes.yml
+fi
+
+# On an upgrade only this operator changes, and not every step below can run twice
+if [ "$ONLY" = "keycloak" ]; then
+  exit 0
 fi
 
 printf "\n"

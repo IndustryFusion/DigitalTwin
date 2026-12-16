@@ -165,6 +165,21 @@ operator and chart, and checks them; then it restores the dump and signs in on 2
 not prove XANA's pages, an `https` ingress or the time a large database needs. The first two are
 checked by hand on a local cluster, with the maintainer's agreement.
 
+### 10. Found on a cluster
+
+The measurements above had no operator. The upgrade test found three things it does differently:
+
+- The operator of 26 creates the Secret `keycloak-initial-admin` itself, unless the `Keycloak` resource
+  names another one, and gives up at the one the chart owns. So the resource names a copy,
+  `keycloak-bootstrap-admin`. On an existing platform `install_operators.sh keycloak` sets that up
+  before it changes the operator; otherwise Keycloak would be gone until the chart is upgraded.
+- It starts an image of one's own with `--optimized`, and Keycloak 26 then refuses the options that
+  are not built into the image. `startOptimized: false` keeps the behaviour of 25: the server builds
+  itself at each start.
+- The operator of 25.0.0 crashes on a resource with `bootstrapAdmin`, so the way back removes it first.
+
+Keycloak 26 also refuses every change of its client `realm-management`; the Job leaves it alone.
+
 ## Risks / Trade-offs
 
 - [26.8.3 is one day old] → a newer patch is taken if there is one before the merge; the dump is the

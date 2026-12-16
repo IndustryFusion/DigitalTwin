@@ -456,3 +456,23 @@ teardown_file() {
         "${KEYCLOAK_URL}/admin/realms/${REALM}/clients/$(client_uuid "${token}" alerta-ui)/evaluate-scopes/generate-example-access-token?scope=openid&userId=${id}" \
         | jq -e --arg id "${id}" '.sub == $id'
 }
+
+@test "a token that is not for the admin API is refused there" {
+    # realm_user holds manage-users, but scorpio's tokens are for data
+    token=$(curl -sf -X POST "${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token" \
+        --data-urlencode grant_type=password --data-urlencode client_id=scorpio --data-urlencode username=realm_user \
+        --data-urlencode "password=$(secret_value credential-iff-realm-user-iff password)" | jq -r .access_token)
+    [ "$(admin_api "${token}" GET /users)" = 401 ]
+}
+
+@test "the issuer follows the ingress' scheme, and no forged host gets into it" {
+    issuer() {  # issuer <header>...: the issuer Keycloak names, asked past the ingress, which sets the headers itself
+        local args=()
+        for h in "$@"; do args+=(-H "${h}"); done
+        kubectl -n "${NAMESPACE}" run "issuer-${RANDOM}" --rm -i --restart=Never --quiet --image=curlimages/curl:8.11.1 -- \
+            -s "${args[@]}" "http://keycloak-service:8080/auth/realms/${REALM}/.well-known/openid-configuration" | jq -r .issuer
+    }
+    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: http' 'X-Forwarded-Port: 80')" = "http://keycloak.local/auth/realms/${REALM}" ]
+    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443')" = "https://keycloak.local/auth/realms/${REALM}" ]
+    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443' 'X-Forwarded-Host: evil.example')" = "https://keycloak.local/auth/realms/${REALM}" ]
+}

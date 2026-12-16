@@ -103,8 +103,10 @@ for image in ${IMAGES[@]}; do
     fi
 done
 
-wget --no-clobber --directory-prefix ${OFFLINE_DIR} https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloaks.k8s.keycloak.org-v1.yml
-wget --no-clobber --directory-prefix ${OFFLINE_DIR} https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml
+for crd in ${KEYCLOAK_CRDS}; do
+  # overwritten, not --no-clobber: files of another Keycloak version have the same names
+  wget -O ${OFFLINE_DIR}/${crd}.k8s.keycloak.org-v1.yml https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/${crd}.k8s.keycloak.org-v1.yml
+done
 wget -O- https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/kubernetes.yml 2>/dev/null | sed "s/quay\.io/$LOCAL_REGISTRY/g" > ${OFFLINE_DIR}/kubernetes.yml
 wget -O- https://github.com/cert-manager/cert-manager/releases/download/v${CERT_MANAGER_VERSION}/cert-manager.yaml 2>/dev/null | sed "s/quay\.io/$LOCAL_REGISTRY/g" > ${OFFLINE_DIR}/cert-manager.yaml
 wget -O- https://github.com/strimzi/strimzi-kafka-operator/releases/download/${STRIMZI_VERSION}/strimzi-cluster-operator-${STRIMZI_VERSION}.yaml 2>/dev/null \

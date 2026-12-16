@@ -70,6 +70,9 @@ releases:
   namespace: {{ .Values.namespace }}
   needs:
   - postgres
+  # an upgrade restarts Keycloak, migrates its database and then runs the Jobs, which
+  # together can take longer than helm's 5 minutes
+  timeout: 1200
   values:
   - values.yaml.gotmpl
 - name: alerta

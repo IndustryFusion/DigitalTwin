@@ -140,3 +140,13 @@ EOF
     [ "$status" -ne 0 ]
     [ "$(emqx_attempts)" -eq 10 ]
 }
+
+@test "for Keycloak's upgrade only its operator is installed" {
+    run bash -c "cd '${T}/helm' && PATH='${BIN}:${PATH}' bash ./install_operators.sh keycloak"
+    [ "${status}" -eq 0 ]
+    grep -q 'kubernetes/kubernetes.yml' "${LOG}"
+    grep -q 'keycloaksamlclients' "${LOG}"
+    run ! grep -qE '^helm|strimzi|cert-manager' "${LOG}"
+    run bash -c "cd '${T}/helm' && PATH='${BIN}:${PATH}' bash ./install_operators.sh strimzi"
+    [ "${status}" -eq 2 ]
+}

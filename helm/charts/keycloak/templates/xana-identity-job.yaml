@@ -152,12 +152,18 @@ spec:
           }
           # the admin password only in the environment of the login command, never as an
           # argument; not exported, or every later kcadm.sh call would log in again
+          # During an upgrade the previous Keycloak may still answer, or stop in the middle
+          # of this script: wait for the new one, whose migration of the realm, before it
+          # serves, adds the client scope kc-admin-api.
+          new_server() {
+            kc get client-scopes -r "${REALM}" --fields name --format csv --noquotes 2> /dev/null | grep -qx kc-admin-api
+          }
           tries=0
           until KC_CLI_PASSWORD="${ADMIN_PASSWORD}" "${KCADM}" config credentials --config "${KCADM_CONFIG}" \
-              --server "${KEYCLOAK_URL}" --realm master --user "${ADMIN_USER}" > /dev/null 2>&1; do
+              --server "${KEYCLOAK_URL}" --realm master --user "${ADMIN_USER}" > /dev/null 2>&1 && new_server; do
             tries=$((tries + 1))
             if [ "${tries}" -ge 60 ]; then
-              echo "ERROR Keycloak at ${KEYCLOAK_URL} did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes); stopping"
+              echo "ERROR Keycloak at ${KEYCLOAK_URL} did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes), or is still the version before 26.8; stopping"
               exit 1
             fi
             echo "Waiting for Keycloak at ${KEYCLOAK_URL} ..."
@@ -671,6 +677,11 @@ spec:
           each_client() {
             clients=$(kc get clients -r "${REALM}" \
               --fields 'id,clientId,bearerOnly,protocol,attributes(*),defaultClientScopes,optionalClientScopes,protocolMappers(protocolMapper)')
+            # an empty answer would pass the check below without one client having been read
+            case "${clients}" in
+              *'"clientId" : '*) ;;
+              *) echo "ERROR realm ${REALM}: Keycloak listed no clients; stopping" >&2; return 1 ;;
+            esac
             c=""
             name=""
             wants_sub=true
@@ -679,7 +690,11 @@ spec:
             printf '%s\n' "${clients}" | while IFS= read -r line; do
                 case "${line}" in
                   '  "id" : '*) c=${line#*: \"}; c=${c%%\"*} ;;
-                  '  "clientId" : '*) name=${line#*: \"}; name=${name%\"*} ;;
+                  '  "clientId" : '*)
+                    name=${line#*: \"}; name=${name%\"*}
+                    # Keycloak's own for its permissions: they issue no tokens, and Keycloak
+                    # 26 refuses to change them (403), so the rest of the client is skipped
+                    case "${name}" in realm-management|admin-permissions) c="" ;; esac ;;
                   '  "bearerOnly" : true'*|'  "protocol" : "saml"'*) wants_sub=false ;;
                   '  "defaultClientScopes" : '*|'  "optionalClientScopes" : '*)
                     case "${line}" in '  "default'*'"basic"'*) wants_sub=false ;; esac
@@ -719,6 +734,14 @@ spec:
             exit 1
           fi
           echo "realm ${REALM}: every client's tokens carry sub, checked"
+          # Keycloak's admin API accepts only tokens with the client scope kc-admin-api, which
+          # its migration gives to its own clients only
+          id=$(client_id "${USER_ADMIN_ID}")
+          held=$(kc get "clients/${id}/default-client-scopes" -r "${REALM}" --fields name --format csv --noquotes)
+          if ! printf '%s\n' "${held}" | grep -qx kc-admin-api; then
+            kc update "clients/${id}/default-client-scopes/$(scope_id kc-admin-api)" -r "${REALM}" -b '{}'
+            echo "client ${USER_ADMIN_ID}: client scope kc-admin-api added, the admin API accepts its tokens"
+          fi
           rm -f "${KCADM_CONFIG}"
           {{- if $tenantAdmin }}
           # the run is complete: tell the tenant-admin-secret container what to do

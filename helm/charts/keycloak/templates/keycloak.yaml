@@ -1,4 +1,4 @@
-apiVersion: k8s.keycloak.org/v2alpha1
+apiVersion: k8s.keycloak.org/v2beta1
 kind: Keycloak
 metadata:
   name: keycloak
@@ -9,10 +9,21 @@ metadata:
 spec:
   instances: {{ .Values.custom_resource.instances }}
   image: '{{ .Values.mainRegistry }}/{{ .Values.mainRepo }}/keycloak:{{ .Values.mainVersion }}'
+  # options below, such as /auth and the features, are Keycloak's build-time options: the
+  # server builds itself with them at each start. Without this the operator starts our image
+  # with --optimized, and Keycloak 26 then refuses every option that is not in the image.
+  startOptimized: false
   hostname:
     hostname: {{ .Values.keycloak.externalAuthService.domainname }}
+  bootstrapAdmin:
+    user:
+      secret: keycloak-bootstrap-admin
   http:
     httpEnabled: true
+  # the ingress ends TLS: without this, an https installation's tokens would name an
+  # http issuer, which every component refuses
+  proxy:
+    headers: xforwarded
   db:
     vendor: postgres
     usernameSecret:
@@ -31,14 +42,9 @@ spec:
       value: /auth
     - name: http-management-relative-path
       value: /
-    - name: hostname-strict-https
-      value: "false"
-    - name: proxy
-      value: edge
   features:
     enabled:
-      - admin-fine-grained-authz
-      - token-exchange
+      # the device mappers of Keycloak/iff-js-providers
       - scripts
   unsupported:
     podTemplate:

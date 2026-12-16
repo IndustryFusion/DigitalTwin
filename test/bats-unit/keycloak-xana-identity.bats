@@ -1295,7 +1295,7 @@ stub_service_account() {  # stub_service_account <dir>: xana's service account a
     s=$(script)
     body=$(sed -n '/^tries=0$/,/^done$/p' <<<"${s}")
     grep -qF 'if [ "${tries}" -ge 60 ]; then' <<<"${body}"
-    grep -qF 'did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes); stopping' <<<"${body}"
+    grep -qF 'did not accept the admin of Secret keycloak-initial-admin within 60 tries (10 minutes), or is still the version before 26.8; stopping' <<<"${body}"
     grep -qx ' *exit 1' <<<"${body}"
     grep -qx ' *sleep 10' <<<"${body}"
 }
@@ -1420,7 +1420,11 @@ sub_part() {  # sub_part <dir>: runs the Job's part that gives every client sub,
             # a kcadm.sh that read the rest of the clients would skip them
             case "$1 $2" in "update clients/"*) cat > /dev/null ;; esac
             # after the changes the realm answers with clients that have all of it
-            if [ "$1 $2" = "get clients" ] && [ -f "$D/seen" ] && [ ! -f "$D/stuck" ]; then return 0; fi
+            if [ "$1 $2" = "get clients" ] && [ -f "$D/seen" ] && [ ! -f "$D/stuck" ]; then
+                [ -f "$D/empty" ] || printf "[ {\n  \"id\" : \"c\",\n  \"clientId\" : \"x\",\n  \"defaultClientScopes\" : [ \"basic\" ]\n} ]\n"
+                [ ! -f "$D/down" ] || return 1
+                return 0
+            fi
             [ "$1 $2" != "get clients" ] || touch "$D/seen"
             case "$*" in *"-f -"*) cat >> "$D/bodies" ;; esac
             f="$D/$1_$(printf "%s" "$2" | tr / _)"; if [ "$1" = create ] && [ "$2" = client-scopes ]; then echo "s-basic,basic" >> "$D/get_client-scopes"; fi
@@ -1478,6 +1482,13 @@ sub_clients() {  # the answer of kcadm.sh for a realm's clients: each case the J
     "protocolMapper" : "oidc-sub-mapper"
   } ],
   "defaultClientScopes" : [ ]
+}, {
+  "id" : "c-internal",
+  "clientId" : "realm-management",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "defaultClientScopes" : [ ],
+  "optionalClientScopes" : [ "offline_access" ]
 }, {
   "id" : "c-bearer",
   "clientId" : "broker",
@@ -1566,4 +1577,15 @@ EOF_CLIENTS
     grep -qx 'client has-basic: its offline sessions do not end after 2592000 seconds' <<<"${output}"
     grep -q '^ERROR realm iff: these clients are not as configured after the run' <<<"${output}"
     run ! grep -q 'checked' <<<"${output}"
+}
+
+@test "the Job fails when the second read of the clients fails or lists none" {
+    for how in empty down; do
+        d="${BATS_TEST_TMPDIR}/${how}"
+        mkdir -p "${d}"
+        sub_clients > "${d}/get_clients"
+        touch "${d}/${how}"
+        run ! sub_part "${d}"
+        run ! grep -q 'checked' <<<"${output}"
+    done
 }

@@ -13,7 +13,11 @@ export CERT_MANAGER_VERSION="1.9.1"
 export STRIMZI_VERSION="0.45.1"
 export OFFLINE=${OFFLINE:-false}
 export OFFLINE_DIR=$(cd $DIRNAME/airgap-deployment; pwd)
-export KEYCLOAK_VERSION=25.0.0
+# the Keycloak operator; the server's version is in Keycloak/Dockerfile and must be the same
+export KEYCLOAK_VERSION=26.8.3
+# the operator's resource definitions, which install_operators.sh, uninstall_operators.sh
+# and prepare-airgap.bash take from keycloak-k8s-resources
+export KEYCLOAK_CRDS="keycloaks keycloakrealmimports keycloakoidcclients keycloaksamlclients"
 export RELOADER_HELM_VERSION=v1.0.67
 export ALERTA_VERSION="9.0.4"
 COMMON_MAIN_REGISTRY=$(yq ".mainRegistry" < $DIRNAME/common.yaml)

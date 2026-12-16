@@ -20,12 +20,14 @@ printf "\n"
 printf "\033[1mRemoving Keycloak Operator\n"
 printf -- "------------------------\033[0m\n"
 if [ "$OFFLINE" = "true" ]; then
-  kubectl -n ${NAMESPACE} delete -f ${OFFLINE_DIR}/keycloaks.k8s.keycloak.org-v1.yml
-  kubectl -n ${NAMESPACE} delete -f ${OFFLINE_DIR}/keycloakrealmimports.k8s.keycloak.org-v1.yml
+  for crd in ${KEYCLOAK_CRDS}; do
+    kubectl -n ${NAMESPACE} delete --ignore-not-found -f ${OFFLINE_DIR}/${crd}.k8s.keycloak.org-v1.yml
+  done
   kubectl -n ${NAMESPACE} delete -f ${OFFLINE_DIR}/kubernetes.yml
 else
-  kubectl -n ${NAMESPACE} delete -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloaks.k8s.keycloak.org-v1.yml
-  kubectl -n ${NAMESPACE} delete -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/keycloakrealmimports.k8s.keycloak.org-v1.yml
+  for crd in ${KEYCLOAK_CRDS}; do
+    kubectl -n ${NAMESPACE} delete --ignore-not-found -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/${crd}.k8s.keycloak.org-v1.yml
+  done
   kubectl -n ${NAMESPACE} delete -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/${KEYCLOAK_VERSION}/kubernetes/kubernetes.yml
 fi
 

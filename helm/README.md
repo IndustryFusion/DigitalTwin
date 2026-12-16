@@ -741,6 +741,79 @@ $CONNECT -X PATCH $URL/offsets -d "$OFFSETS"
 $CONNECT -X PUT $URL/resume
 ```
 
+## Keycloak on Upgrade and Rollback
+
+The release that brings Keycloak 26.8 (before: 25.0.0) changes Keycloak's database, so it needs a
+backup first. Nobody can sign in or renew a token while Keycloak restarts, usually for some minutes
+(with millions of sessions longer: Keycloak migrates about 7,500 session rows per second). Access
+tokens live 5 minutes, so components may refuse requests until it is back.
+
+1. List the sign-ins the new limits end, and onboard those devices again or raise the limit
+   ([Realm security settings](#realm-security-settings)): `./list-offline-sessions.sh`
+2. Dump Keycloak's database, before anything else changes, and note the image that runs now; the
+   way back needs both:
+
+   ```bash
+   ./keycloak-db.sh dump keycloak-25.dump
+   kubectl -n iff get keycloak keycloak -o jsonpath='{.spec.image}'
+   ```
+
+   The file holds all password hashes and client secrets. Only you can read it; keep it as safe as
+   the platform's Secrets, outside the cluster, and delete it once you have accepted the upgrade.
+3. Upgrade Keycloak's operator with `bash install_operators.sh keycloak`. On an offline platform run
+   `prepare-airgap.bash` first and set `OFFLINE=true`, or the operator's image comes from quay.io. The
+   old server restarts once and goes on.
+
+   Then upgrade the release, with the same environment and `--set` options as at the installation
+   (`helm -n iff get values keycloak` shows the registries and `mainVersion`):
+   `./helmfile -l app=keycloak apply`. A platform with images of its own needs the new Keycloak image
+   in its registry before. The preview lists Secrets as changed, because it cannot see their present
+   content; the upgrade keeps them. The Job `keycloak-xana-identity` waits for
+   the new server and then adjusts the realm.
+   Keycloak is away twice, for about a minute altogether on a small platform. Bridges that need a
+   token in that time may restart and recover by themselves.
+4. Check: `kubectl -n iff logs job/keycloak-xana-identity --all-containers` ends without `ERROR`, and
+   a user signs in.
+
+The operator reads the admin's credentials from the Secret `keycloak-bootstrap-admin`, a copy of
+`keycloak-initial-admin`, which stays the one to use. Keycloak uses them only to create the admin of a
+new platform.
+
+**What stays:** users, passwords, roles, clients and their secrets, device sign-ins within the limits,
+and the address (issuer) in every token. **What changes:**
+
+* Keycloak's admin API accepts only tokens with the client scope `kc-admin-api`. The chart gives it
+  to `xana-user-admin`. A client of your own that calls the admin API with its own token needs it
+  too: admin console → *Clients* → the client → *Client scopes* → *Add client scope*.
+* The Keycloak features `token-exchange` and `admin-fine-grained-authz` are off, as no component uses
+  them. If a tool of yours exchanges tokens the old way, add `token-exchange:v1` and
+  `admin-fine-grained-authz:v1` to `spec.features.enabled` in `charts/keycloak/templates/keycloak.yaml`.
+* Keycloak sets *Full scope allowed* at its own two admin clients, `admin-cli` and
+  `security-admin-console`, whose tokens no longer list the roles. This is part of its own migration.
+* A password sign-in through the token endpoint with a wrong password is answered with `400`
+  instead of `401` (`invalid_grant` in both cases).
+
+**The way back** is the dump. Never let Keycloak 25 run on the upgraded database: it starts, but
+writes sessions that Keycloak 26 does not find later. Everything since the dump is lost: new users,
+changed passwords and new device sign-ins.
+
+```bash
+# stop Keycloak, and wait until its pod is gone
+kubectl -n iff patch keycloak keycloak --type merge -p '{"spec":{"instances":0}}'
+kubectl -n iff wait --for=delete pod/keycloak-0 --timeout=300s
+./keycloak-db.sh restore keycloak-25.dump
+# the old operator does not know this field
+kubectl -n iff patch keycloak keycloak --type merge -p '{"spec":{"bootstrapAdmin":null}}'
+# the old operator; the new resource definitions stay, as Kubernetes refuses the old ones over them
+kubectl -n iff apply -f https://raw.githubusercontent.com/keycloak/keycloak-k8s-resources/25.0.0/kubernetes/kubernetes.yml
+kubectl -n iff rollout status deployment/keycloak-operator --timeout=300s
+# start the old server, with the image noted in step 2; never the new one on the restored database
+kubectl -n iff patch keycloak keycloak --type merge -p '{"spec":{"instances":1,"image":"<image of step 2>"}}'
+kubectl -n iff wait --for=jsonpath='{.status.readyReplicas}'=1 statefulset/keycloak --timeout=600s
+# then, in a checkout of the release before
+./helmfile -l app=keycloak apply
+```
+
 ## Fuseki Access on Upgrade
 
 Since #1370, Fuseki is reachable in the cluster only as [helm/charts/fuseki/README.md](charts/fuseki/README.md) describes. Port 3030 serves only queries; updates and graph writes go to 3031. A NetworkPolicy admits only the ingress controller, the KMS deployer and the listed readers. Before upgrading a platform, check its in-cluster Fuseki clients:

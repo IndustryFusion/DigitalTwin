@@ -12,7 +12,7 @@ keycloakrealms_crd:
 ## Enable the keycloakrealms_crd deployment
   enabled: true 
   name: keycloakrealmimports.k8s.keycloak.org
-  versions: v2alpha1
+  versions: v2beta1
   scope: Namespaced
   storage: true
   served: true
@@ -22,7 +22,7 @@ keycloaks_crd:
 ## Enable the keycloaks_crd deployment
   enabled: true 
   name: keycloaks.k8s.keycloak.org
-  versions: v2alpha1
+  versions: v2beta1
   scope: Namespaced
   storage: true
   served: true
@@ -55,7 +55,7 @@ service_account:
 custom_resource:
 ## Enable the custom_resource deployment & service
   enabled: true
-  apiVersion: k8s.keycloak.org/v2alpha1
+  apiVersion: k8s.keycloak.org/v2beta1
   name: keycloak
   instances: 1
   ingress:

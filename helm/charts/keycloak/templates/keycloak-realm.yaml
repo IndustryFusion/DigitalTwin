@@ -11,7 +11,7 @@
 {{- $defaultUsers := include "keycloak.defaultUsers" . | fromJsonArray -}}
 {{- $operatorScope := include "keycloak.xanaOperatorScope" . | fromJson -}}
 {{- $operator := .Values.keycloak.xanaOperator -}}
-apiVersion: k8s.keycloak.org/v2alpha1
+apiVersion: k8s.keycloak.org/v2beta1
 kind: KeycloakRealmImport
 metadata:
   name: iff-keycloak-realm-import
@@ -92,6 +92,24 @@ spec:
             config:
               access.token.claim: "true"
               introspection.token.claim: "true"
+      # Keycloak's admin API accepts only tokens with this scope (since 26.8.2). Keycloak
+      # creates it by itself, but after the clients, so a client can name it only if the
+      # import declares it, as Keycloak does. It grants no right.
+      - name: kc-admin-api
+        description: Grants access to the Keycloak Admin REST API by adding its required audience to the token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - name: admin-api-audience
+            protocol: openid-connect
+            protocolMapper: oidc-admin-api-audience-mapper
+            consentRequired: false
+            config:
+              access.token.claim: "true"
+              introspection.token.claim: "true"
+              lightweight.claim: "true"
       - id: b697f384-0390-4f5e-80b8-2a6bc3f07c96
         name: pgrest_role
         protocol: openid-connect
@@ -737,6 +755,7 @@ spec:
         directAccessGrantsEnabled: false
         defaultClientScopes:
           - basic
+          - kc-admin-api
           - roles
         {{ if $xanauseradminsecret }}
         secret: {{ $xanauseradminsecret.data.CLIENT_SECRET | b64dec }}

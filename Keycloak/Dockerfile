@@ -1,4 +1,4 @@
-ARG KEYCLOAK_VERSION="25.0.0"
+ARG KEYCLOAK_VERSION="26.8.3"
 
 FROM alpine:3 AS keycloak-modules-builder
 

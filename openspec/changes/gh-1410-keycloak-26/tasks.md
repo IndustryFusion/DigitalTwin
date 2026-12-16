@@ -12,18 +12,18 @@
 
 ## 2. Keycloak 26 (second pull request, #1410)
 
-- [ ] 2.1 An upgrade test in CI: install 25.0.0 with the chart before this pull request, sign in users and a device, dump, upgrade operators and chart, check after the operators' step that Keycloak still serves with the old `Keycloak` resource, and at the end every scenario of "keeps users, clients and device sign-ins"; restore with the operator of 25.0.0 on the resource definitions of 26 and check the way back. Verified: it runs on a hosted runner, and fails when one of 2.3 to 2.6 is taken out.
-- [ ] 2.2 Check if a newer 26.8 patch is out, read its notes, and pin it in `helm/env.sh` and `Keycloak/Dockerfile`; a unit test compares the two. Verified: the test fails with two different versions.
-- [ ] 2.3 The `Keycloak` resource: `proxy.headers`, without the removed options and the two features. Verified: unit test on the rendering; an end-to-end test reads the issuer with forwarded `http`, `https` and a forged host.
-- [ ] 2.4 `kc-admin-api` in the import (scope and client) and in the Job. Verified: the existing tests of XANA's user management pass on a new and an upgraded realm; a `scorpio` token is refused with `401`.
-- [ ] 2.5 Operator installation, removal and airgap files with all resource definitions of 26.8; `v2beta1` for both resources. Verified: the script installs and removes them on a test cluster; a unit test compares the online and offline lists.
-- [ ] 2.6 The theme `fusion` uses `vendor/patternfly-v3`; the theme tests fetch every resource a page names. Verified: the test fails on the old path.
-- [ ] 2.7 `helm/keycloak-db.sh` with `dump` and `restore`; the dump holds password hashes and client secrets, so only its owner can read it. Verified: 2.1, and unit tests for its refusals and the file's mode.
-- [ ] 2.8 `helm/README.md`: the upgrade, the way back, where to keep the dump and when to delete it, own clients of the admin API, the removed features. Verified: a reviewer follows it on a local cluster.
+- [x] 2.1 An upgrade test in CI: install 25.0.0 with the chart before this pull request, sign in users and a device, dump, upgrade operators and chart, check after the operators' step that Keycloak still serves with the old `Keycloak` resource, and at the end every scenario of "keeps users, clients and device sign-ins"; restore with the operator of 25.0.0 on the resource definitions of 26 and check the way back. Verified: it runs on a hosted runner; it failed until the points of design decision 10 were solved.
+- [x] 2.2 Check if a newer 26.8 patch is out, read its notes, and pin it in `helm/env.sh` and `Keycloak/Dockerfile`; a unit test compares the two. Verified: the test fails with two different versions.
+- [x] 2.3 The `Keycloak` resource: `proxy.headers`, without the removed options and the two features. Verified: unit test on the rendering; an end-to-end test reads the issuer with forwarded `http`, `https` and a forged host.
+- [x] 2.4 `kc-admin-api` in the import (scope and client) and in the Job. Verified: the existing tests of XANA's user management pass on a new and an upgraded realm; a `scorpio` token is refused with `401`.
+- [x] 2.5 Operator installation, removal and airgap files with all resource definitions of 26.8; `v2beta1` for both resources. Verified: the script installs and removes them on a test cluster; a unit test compares the online and offline lists.
+- [x] 2.6 The theme `fusion` uses `vendor/patternfly-v3`; the theme tests fetch every resource a page names. Verified: the test fails on the old path.
+- [x] 2.7 `helm/keycloak-db.sh` with `dump` and `restore`; the dump holds password hashes and client secrets, so only its owner can read it. Verified: 2.1, and unit tests for its refusals and the file's mode.
+- [x] 2.8 `helm/README.md`: the upgrade, the way back, where to keep the dump and when to delete it, own clients of the admin API, the removed features. Verified: a reviewer follows it on a local cluster.
 
 ## 3. Verification
 
-- [ ] 3.1 Every end-to-end shard passes on a new installation with 26.8. Verified: the run is linked in the pull request.
+- [x] 3.1 Every end-to-end shard passes on a new installation with 26.8. Verified: the run is linked in the pull request.
 - [ ] 3.2 On a local cluster, after the maintainer's agreement, with a baseline before and a restore after: the upgrade by the README, sign-in to XANA, its Users area, every page of both themes as screenshots, Alerta, an `https` ingress, a device renewing across the upgrade. Verified: the outcome is recorded per item.
 - [ ] 3.3 Check every scenario of the specs against the result. Verified: one passing check per scenario.
 - [x] 3.4 File an issue for a device sign-in with a key of its own (design, decision 6). Verified: #1488 names this change.

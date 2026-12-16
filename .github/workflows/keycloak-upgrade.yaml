@@ -1,0 +1,59 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# The upgrade from Keycloak 25.0.0 to this checkout's Keycloak and the way back, on a
+# cluster of its own with the platform's first part only (test/keycloak-upgrade). The new
+# installation is covered by K8s e2e.
+name: Keycloak upgrade test
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'Keycloak/**'
+      - 'helm/charts/keycloak/**'
+      - 'helm/env.sh'
+      - 'helm/install_operators.sh'
+      - 'helm/keycloak-db.sh'
+      - 'test/keycloak-upgrade/**'
+      - '.github/workflows/keycloak-upgrade.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keycloak-upgrade-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      KUBECONFIG: /home/runner/.kube/config
+    steps:
+    - uses: actions/checkout@v4
+    - name: Prepare the runner and the k3d cluster
+      run: bash test/prepare-platform-for-github-runner.sh cluster
+    - name: Upgrade, and go back
+      run: bash test/keycloak-upgrade/test.sh
+    - name: Pods on failure
+      if: failure()
+      run: |
+        kubectl get pods -A -o wide || true
+        kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+        kubectl -n iff logs job/keycloak-xana-identity --all-containers --tail=80 || true

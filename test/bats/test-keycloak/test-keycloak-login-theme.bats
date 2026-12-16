@@ -134,6 +134,28 @@ setup() {
     if grep -Eq '<input[^>]*type="email"[^>]*name="username"' "${PAGE}"; then return 1; fi
 }
 
+# resources_load: every stylesheet, script and image $PAGE names is served
+resources_load() {
+    local urls url
+    urls=$(grep -oE '(href|src)="[^"]*/resources/[^"]+"' "${PAGE}" | sed -e 's/^[a-z]*="//' -e 's/"$//' | sort -u)
+    [ -n "${urls}" ]
+    while IFS= read -r url; do
+        [[ "${url}" == http* ]] || url="${KEYCLOAK_URL%/auth}${url}"
+        [ "$(curl -s -o /dev/null -w '%{http_code}' "${url}")" = 200 ] || { echo "not served: ${url}"; return 1; }
+    done <<<"${urls}"
+}
+
+@test "every resource the login pages of fusion and xana name is served" {
+    get "$(auth_url)" > /dev/null
+    grep -q 'patternfly' "${PAGE}"
+    resources_load
+    run get "$(auth_url | sed -e 's/client_id=account-console/client_id=xana-operator/' \
+        -e "s|redirect_uri=[^&]*|redirect_uri=$(jq -rn '"http://xana.local/api/auth/callback"|@uri')|")"
+    [ "${output}" = "200" ]
+    grep -q 'data-login-theme="xana"' "${PAGE}"
+    resources_load
+}
+
 @test "the forgot-password page renders" {
     get "$(auth_url)" > /dev/null
     run get "${KEYCLOAK_URL}/realms/${REALM}/login-actions/reset-credentials?client_id=account-console"
@@ -176,5 +198,5 @@ setup() {
     run password_grant_status "${NEW_PASSWORD}"
     [ "${output}" = "200" ]
     run password_grant_status "${TEMP_PASSWORD}"
-    [ "${output}" = "401" ]
+    [ "${output}" = "400" ]
 }
