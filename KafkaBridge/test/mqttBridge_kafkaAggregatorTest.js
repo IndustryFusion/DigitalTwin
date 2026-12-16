@@ -13,12 +13,13 @@
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/* global describe it beforeEach */
+/* global describe it beforeEach afterEach */
 'use strict';
 
 const chai = require('chai');
 const assert = chai.assert;
 const rewire = require('rewire');
+const sinon = require('sinon');
 
 const ToTest = rewire('../mqttBridge/sparkplug_data_ingestion.js');
 
@@ -64,10 +65,17 @@ const buildAggregator = function (producer, onFatal, overrides) {
 };
 
 describe('Test KafkaAggregator delivery', function () {
+  // A fake clock: these windows are a few milliseconds, which a busy CI runner
+  // misses by more than that (#1467).
+  let clock;
+  let restoreTimers;
   let producer;
   let capturedKafkaOptions;
 
   beforeEach(function () {
+    clock = sinon.useFakeTimers();
+    // rewire gave the module its own copies of the globals when it loaded it
+    restoreTimers = ToTest.__set__({ setTimeout, clearTimeout, Date });
     producer = fakeProducer();
     capturedKafkaOptions = {};
     ToTest.__set__('Kafka', function () {
@@ -78,6 +86,11 @@ describe('Test KafkaAggregator delivery', function () {
         }
       };
     });
+  });
+
+  afterEach(function () {
+    restoreTimers();
+    clock.restore();
   });
 
   it('Should create an idempotent producer so retries cannot reorder the topic', function () {
@@ -161,7 +174,7 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.start(1);
     const feeder = setInterval(() => aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC), 1);
 
-    await new Promise(resolve => setTimeout(resolve, 150));
+    await clock.tickAsync(150);
     clearInterval(feeder);
     aggregator.stop();
 
@@ -183,7 +196,7 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.start(5);
     aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC);
 
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await clock.tickAsync(60);
     aggregator.stop();
 
     assert.isAbove(calls, 1, 'one bad flush must not end the flush loop');
@@ -195,7 +208,7 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.start(1);
     aggregator.stop();
     aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC);
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await clock.tickAsync(30);
     assert.equal(producer.sent.length, 0);
   });
   it('Should resolve a message only once Kafka has it', async function () {
@@ -211,7 +224,7 @@ describe('Test KafkaAggregator delivery', function () {
     const promise = aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC)
       .then(() => { delivered = true; });
 
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await clock.tickAsync(30);
     assert.isFalse(delivered, 'resolving before the broker acknowledged would let the MQTT side ack too early');
     releaseSend();
     await promise;
@@ -226,11 +239,11 @@ describe('Test KafkaAggregator delivery', function () {
     let delivered = false;
     aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC).then(() => { delivered = true; });
 
-    await new Promise(resolve => setTimeout(resolve, 40));
+    await clock.tickAsync(40);
     assert.isFalse(delivered, 'an unresolved message is what keeps the broker holding it');
 
     producer.failing = false;
-    await new Promise(resolve => setTimeout(resolve, 40));
+    await clock.tickAsync(40);
     assert.isTrue(delivered, 'and it must resolve once the broker recovers');
     assert.equal(producer.sent.length, 1);
     aggregator.stop();
@@ -241,7 +254,7 @@ describe('Test KafkaAggregator delivery', function () {
     let delivered = false;
     producer.send = function () { return new Promise(() => {}); };
     aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC).then(() => { delivered = true; });
-    await new Promise(resolve => setTimeout(resolve, 10));
+    await clock.tickAsync(10);
     assert.isTrue(delivered, 'the opt-out has to stay non-blocking');
   });
 
@@ -252,10 +265,10 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.addMessage({ key: 'k', value: 'v' }, NGSILD_TOPIC);
     aggregator.start(5);
 
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await clock.tickAsync(20);
     assert.deepEqual(fatals, [], 'a short outage is not a reason to restart');
 
-    await new Promise(resolve => setTimeout(resolve, 40));
+    await clock.tickAsync(40);
     assert.isAbove(fatals.length, 0, 'a bridge that stopped acknowledging must not sit there looking healthy');
     assert.include(fatals[0], 'nothing delivered to Kafka');
     aggregator.stop();
@@ -267,7 +280,7 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.start(5);
     for (let i = 0; i < 6; i++) {
       aggregator.addMessage({ key: String(i), value: 'v' }, NGSILD_TOPIC);
-      await new Promise(resolve => setTimeout(resolve, 15));
+      await clock.tickAsync(15);
     }
     assert.deepEqual(fatals, [], 'a bridge that keeps delivering must never be called stalled');
     aggregator.stop();

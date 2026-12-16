@@ -65,8 +65,8 @@ build_tools() {
 }
 
 test_tools() {
+    bash ../.github/scripts/apt-update.sh -qq
     # Retries: the mirrors answer GitHub's runners with 503 at times.
-    sudo apt-get -o Acquire::Retries=5 update -qq
     sudo apt-get -o Acquire::Retries=5 install -y -qq jq kcat bats mosquitto-clients postgresql-client \
         sqlite3 libsqlite3-dev libpcre2-dev psmisc
     command -v kafkacat >/dev/null || sudo ln -s "$(command -v kcat)" /usr/local/bin/kafkacat

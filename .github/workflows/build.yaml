@@ -26,9 +26,13 @@ permissions:
 # A failed job opens a tmate shell only when asked for: the label ci-debug on
 # the pull request, or the input debug of a manual run. Otherwise it would
 # wait for a connection until it times out, and the failure would show late.
+# Every job has a timeout-minutes: GitHub's own limit is 6 hours, which a hung
+# test once used up (#1467). It is at least twice the job's longest successful
+# run (measured in December 2026) and leaves room for the 30 min tmate shell.
 jobs:
   docker-images:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@v4
     - name: Debezium plugin archive from the cache
@@ -57,6 +61,7 @@ jobs:
 
   shacl2flink:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     # A real Postgres, the platform's major version
     # (helm/charts/postgres/templates/minimal-postgres-manifest.yaml): the
     # generated Postgres files must load there, which SQLite cannot show
@@ -129,6 +134,7 @@ jobs:
   # compares the answer with SQLite's (#1257): planning is not answering.
   flink-plan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@v4
     # The NGSI-LD core contexts come from the repository, never from
@@ -181,6 +187,7 @@ jobs:
 
   dataservice:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@v4
     # The NGSI-LD core contexts come from the repository, never from
@@ -210,6 +217,7 @@ jobs:
 
   semforge-sdk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 80
     # The page tests run the pages' scripts in headless Chromium. Without one
     # they skip locally; here a missing browser fails them instead.
     env:
@@ -267,6 +275,7 @@ jobs:
   # and always in the nightly and a manual run, which have nothing to compare.
   semforge-changes:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       sdk: ${{ steps.paths.outputs.sdk }}
     steps:
@@ -328,7 +337,7 @@ jobs:
     - name: Install the extension's dependencies and xvfb
       run: |
         cd vscode && npm ci --no-audit --no-fund
-        sudo apt-get update -q && sudo apt-get install -y -q xvfb
+        bash "${GITHUB_WORKSPACE}/.github/scripts/apt-update.sh" -q && sudo apt-get install -y -q xvfb
     - name: The extension's unit tests
       run: cd vscode && npm run test:unit
     - name: The pinned VS Code version
@@ -355,6 +364,7 @@ jobs:
 
   datamodel-tools:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@v4
     # The NGSI-LD core contexts come from the repository, never from
@@ -439,6 +449,7 @@ jobs:
 
   iff-agent:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
     - uses: actions/checkout@v4
     - name: Build iff-agent
@@ -458,6 +469,7 @@ jobs:
   # install.
   test-scripts:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
     # Without apt: its mirrors answer GitHub's runners with 503 at times.
@@ -507,6 +519,7 @@ jobs:
   # SemForge SDK of this commit; the image itself is built by build-images.
   kms-deployer:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
     # The NGSI-LD core contexts come from the repository, never from

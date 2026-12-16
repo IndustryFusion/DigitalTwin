@@ -207,9 +207,10 @@ def fake_docker(tmp_path, monkeypatch, output, code=0):
 def test_the_command_runs_sql_client_in_the_image_and_passes(tmp_path, monkeypatch, capsys):
     script = fake_docker(tmp_path, monkeypatch, SUCCEEDED * 2 + PLAN * 2)
     assert run_plan.main([script, '--image', 'plan:test']) == 0
+    # a fixed heap: the machine's default was too little for the statement set at times (#1467)
     assert (tmp_path / 'args').read_text().split() == [
-        'run', '--rm', '-v', f'{tmp_path}:/plan:ro', 'plan:test', '/opt/flink/bin/sql-client.sh', '-f',
-        '/plan/plan.sql']
+        'run', '--rm', '-e', 'JVM_ARGS=-Xmx8g', '-v', f'{tmp_path}:/plan:ro', 'plan:test',
+        '/opt/flink/bin/sql-client.sh', '-f', '/plan/plan.sql']
     assert 'Flink planned all 2 plans' in capsys.readouterr().out
 
 

@@ -4,7 +4,7 @@
   "description": "IFF IoT agent",
   "scripts": {
     "start": "node agent",
-    "test": "mocha 'test/**/*.test.js'",
+    "test": "mocha --exit 'test/**/*.test.js'",
     "lint": "./node_modules/.bin/eslint bin/*.js  ./lib/*.js ./lib/*/*.js; shellcheck util/*.sh"
   },
   "author": "Intel",

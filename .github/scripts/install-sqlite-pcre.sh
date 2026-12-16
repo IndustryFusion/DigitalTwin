@@ -19,8 +19,8 @@
 # looks for it.
 set -e
 
+bash "$(dirname "${BASH_SOURCE[0]}")/apt-update.sh" -qq
 # Retries: the mirrors answer GitHub's runners with 503 at times.
-sudo apt-get -o Acquire::Retries=5 update -qq
 sudo apt-get -o Acquire::Retries=5 install -y sqlite3 libsqlite3-dev libpcre2-dev
 sudo mkdir -p /usr/lib/sqlite3
 # Pinned: the build compiles and installs whatever the clone holds, so it

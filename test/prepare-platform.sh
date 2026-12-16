@@ -18,6 +18,8 @@
 K3S_IMAGE=rancher/k3s:v1.33.13-k3s2
 CURR_DIR=$(pwd)
 SCRIPT_PATH=$(realpath $0)
+# apt-get update without the package servers nothing here installs from
+APT_UPDATE=$(dirname "${SCRIPT_PATH}")/../.github/scripts/apt-update.sh
 
 # Optional corporate proxy support.
 # Build (this script) and deploy (install-platform.sh/helm/env.sh, run
@@ -42,7 +44,7 @@ fi
 
 printf "\033[1mInstalling docker\n"
 printf -- "-----------------\033[0m\n"
-sudo apt -qq update
+bash "${APT_UPDATE}" -qq
 sudo apt-get -qq install apt-transport-https ca-certificates curl gnupg-agent software-properties-common mosquitto-clients postgresql-client-common postgresql-client
 sudo install -m 0755 -d /etc/apt/keyrings
 sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
@@ -51,7 +53,7 @@ sudo chmod a+r /etc/apt/keyrings/docker.asc
 echo \
   "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
   sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt -qq update
+bash "${APT_UPDATE}" -qq
 sudo apt-get install -y docker-ce=5:27.2.1-1~ubuntu.$(lsb_release -sr)~$(lsb_release -cs) docker-ce-cli=5:27.2.1-1~ubuntu.$(lsb_release -sr)~$(lsb_release -cs) containerd.io
 printf "\033[1mSuccessfully installed %s\033[0m\n" "$(docker --version)"
 printf "\n"
@@ -187,7 +189,7 @@ fi
 
 echo Install rdflib
 echo --------------
-sudo apt update
+bash "${APT_UPDATE}"
 sudo apt install python3-rdflib
 
 

@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --lines 80",
+    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --exit --lines 80",
     "lint": "./node_modules/.bin/eslint {alerta,debeziumBridge,mqttBridge,ngsildUpdates}/*.js  ./lib/*.js ./test/*.js ./lib/*/*.js"
   },
   "author": "Marcel Wagner",

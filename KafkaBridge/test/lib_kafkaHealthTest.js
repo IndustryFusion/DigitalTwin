@@ -13,7 +13,7 @@
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/* global describe it */
+/* global describe it beforeEach afterEach */
 'use strict';
 
 const chai = require('chai');
@@ -21,6 +21,7 @@ const assert = chai.assert;
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const sinon = require('sinon');
 
 const KafkaHealth = require('../lib/kafkaHealth.js');
 
@@ -73,6 +74,13 @@ const tmpFiles = function (name) {
 };
 
 describe('Test KafkaHealth', function () {
+  // A fake clock: the windows below are a few milliseconds, which a busy CI
+  // runner misses by more than that. It also drops every timer a failed
+  // assertion leaves behind, which kept mocha alive for 6 hours (#1467).
+  let clock;
+  beforeEach(function () { clock = sinon.useFakeTimers(); });
+  afterEach(function () { clock.restore(); });
+
   it('Should write ready and healthy files on start', function () {
     const files = tmpFiles('start');
     const health = new KafkaHealth(fakeConsumer(), fakeLogger(), files);
@@ -146,7 +154,7 @@ describe('Test KafkaHealth', function () {
     assert.isTrue(fs.existsSync(files.healthyFile));
   });
 
-  it('Should exit when the consumer loop goes quiet, and not before', function (done) {
+  it('Should exit when the consumer loop goes quiet, and not before', function () {
     const files = tmpFiles('watchdog');
     const consumer = fakeConsumer();
     const exits = [];
@@ -157,16 +165,16 @@ describe('Test KafkaHealth', function () {
     // Keep the loop ticking across more than one staleness window: a bridge on
     // an idle topic still emits FETCH, and must not be restarted for it.
     const keepAlive = setInterval(() => consumer.emit(EVENTS.FETCH), 10);
-    setTimeout(function () {
-      assert.deepEqual(exits, [], 'an idle but live consumer must not be restarted');
-      clearInterval(keepAlive);
-      // Now let it go silent.
-      setTimeout(function () {
-        assert.deepEqual(exits, [1]);
-        assert.isFalse(fs.existsSync(files.healthyFile));
-        done();
-      }, 90);
-    }, 100);
+    clock.tick(100);
+    assert.deepEqual(exits, [], 'an idle but live consumer must not be restarted');
+
+    // Now let it go silent: alive for the whole window, gone right after it.
+    clearInterval(keepAlive);
+    clock.tick(40);
+    assert.deepEqual(exits, [], 'the window is not over yet');
+    clock.tick(10);
+    assert.deepEqual(exits, [1]);
+    assert.isFalse(fs.existsSync(files.healthyFile));
   });
 
   it('Should report a stopped consumer only once', function () {

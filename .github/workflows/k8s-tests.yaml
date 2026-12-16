@@ -31,6 +31,8 @@ jobs:
   build:
     needs: clean-docker
     runs-on: private
+    # A full run takes 220 to 260 min (December 2026)
+    timeout-minutes: 340
     steps:
     - uses: actions/checkout@v4
     - name: Prepare K3d cluster

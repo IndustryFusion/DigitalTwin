@@ -79,7 +79,8 @@ shards_for() {
         helm/charts/postgres/*|helm/charts/kafka/*|helm/charts/keycloak/*|\
         helm/charts/seaweedfs/*|helm/charts/cert-manager/*|\
         test/bats/lib/*|test/bats/prepare-test.sh|\
-        .github/workflows/k8s-e2e.yaml|.github/workflows/e2e-labels.yaml|.github/scripts/e2e-shards.sh)
+        .github/workflows/k8s-e2e.yaml|.github/workflows/e2e-labels.yaml|.github/scripts/e2e-shards.sh|\
+        .github/scripts/apt-update.sh)
             echo all ;;
         KafkaBridge/*|helm/charts/kafka-bridges/*) echo device broker flink flink-deploy ;;
         DebeziumPostgresConnector/*|.github/actions/debezium-archive/*) echo broker flink flink-deploy ;;

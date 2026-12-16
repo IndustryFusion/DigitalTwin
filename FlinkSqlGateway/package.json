@@ -26,7 +26,7 @@
     "rewire": "^6.0.0"
   },
   "scripts": {
-    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --lines 80",
+    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --exit --lines 80",
     "lint": "./node_modules/.bin/eslint *.js ./lib/*.js ./test/*.js"
   },
   "author": "Marcel Wagner",

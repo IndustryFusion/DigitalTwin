@@ -2,6 +2,14 @@ name: Nigthly
 on:
   schedule:
     - cron: '0 0 * * *'
+  # By hand, from main: it clears the self-hosted runner's images and pushes
+  # the nightly images to Docker Hub, as the scheduled run does.
+  workflow_dispatch:
+
+# One at a time: cleanup removes the images a running nightly tests and pushes.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -9,6 +17,7 @@ permissions:
 jobs:
   cleanup:
     runs-on: private
+    timeout-minutes: 30
     steps:
       - name: Clear registry and unused images
         shell: bash
@@ -29,6 +38,7 @@ jobs:
   push-images:
     needs: call-test
     runs-on: private
+    timeout-minutes: 60
     env:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}

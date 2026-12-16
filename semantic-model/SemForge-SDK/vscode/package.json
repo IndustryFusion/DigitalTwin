@@ -1985,7 +1985,7 @@
     "vscode-languageclient": "^9.0.1"
   },
   "scripts": {
-    "test:unit": "node --test test/unit/*.test.js",
+    "test:unit": "node --test --test-force-exit test/unit/*.test.js",
     "test:e2e": "node test/e2e/run.js"
   },
   "devDependencies": {

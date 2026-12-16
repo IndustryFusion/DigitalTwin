@@ -39,6 +39,9 @@ import sys
 
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 RESULT = re.compile(r'\[INFO\] Execute statement succeeded\.|== Abstract Syntax Tree ==')
+# The validation of the e2e KMS with 1000 subclasses, planned as one job, keeps up to 3 GB alive. The JVM's default
+# heap, a quarter of the machine's memory, was 4 GB on a CI runner and ran out at times (#1467).
+HEAP = '-Xmx8g'
 ERROR = '[ERROR] Could not execute SQL statement. Reason:'
 # what sql-client prints after the message of the statement that failed
 MESSAGE_END = re.compile(r'^(Shutting down the session|Flink SQL>)', re.M)
@@ -77,7 +80,7 @@ def verdict(output, statements):
 def run(script, image):
     """sql-client's output for the script, embedded in the image."""
     script = os.path.abspath(script)
-    command = ['docker', 'run', '--rm', '-v', f'{os.path.dirname(script)}:/plan:ro', image,
+    command = ['docker', 'run', '--rm', '-e', f'JVM_ARGS={HEAP}', '-v', f'{os.path.dirname(script)}:/plan:ro', image,
                '/opt/flink/bin/sql-client.sh', '-f', f'/plan/{os.path.basename(script)}']
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode != 0 and ERROR not in result.stdout:

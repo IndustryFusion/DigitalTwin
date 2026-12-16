@@ -13,7 +13,7 @@
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/* global describe it */
+/* global describe it beforeEach afterEach */
 'use strict';
 
 const chai = require('chai');
@@ -21,6 +21,7 @@ const assert = chai.assert;
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const sinon = require('sinon');
 
 const MqttHealth = require('../lib/mqttHealth.js');
 
@@ -51,6 +52,13 @@ const tmpFiles = function (name) {
 };
 
 describe('Test MqttHealth', function () {
+  // A fake clock: the windows below are a few milliseconds, which a busy CI
+  // runner misses by more than that. It also drops every timer a failed
+  // assertion leaves behind, which kept mocha alive for 6 hours (#1467).
+  let clock;
+  beforeEach(function () { clock = sinon.useFakeTimers(); });
+  afterEach(function () { clock.restore(); });
+
   it('Should claim neither probe merely because bind was called', function () {
     const files = tmpFiles('notready');
     const health = new MqttHealth(fakeBroker(false), fakeLogger(),
@@ -77,11 +85,16 @@ describe('Test MqttHealth', function () {
     health.shutdown();
   });
 
-  it('Should still exit when the subscription never arrives after serving', function (done) {
+  it('Should still exit when the subscription never arrives after serving', function () {
     const files = tmpFiles('serving-then-dead');
+    const exits = [];
     const health = new MqttHealth(fakeBroker(false), fakeLogger(),
-      Object.assign({ startupTimeoutMs: 20, exit: () => { done(); } }, files));
+      Object.assign({ startupTimeoutMs: 20, exit: code => exits.push(code) }, files));
     health.start().serving();
+    clock.tick(19);
+    assert.deepEqual(exits, []);
+    clock.tick(1);
+    assert.deepEqual(exits, [1]);
   });
 
   it('Should become ready once the subscription is granted', function () {
@@ -94,35 +107,30 @@ describe('Test MqttHealth', function () {
     health.shutdown();
   });
 
-  it('Should exit when the subscription never arrives', function (done) {
+  it('Should exit when the subscription never arrives', function () {
     const files = tmpFiles('deadline');
     const logger = fakeLogger();
     const exits = [];
     const health = new MqttHealth(fakeBroker(false), logger,
       Object.assign({ startupTimeoutMs: 30, exit: code => exits.push(code) }, files));
     health.start();
-    setTimeout(function () {
-      assert.deepEqual(exits, [1]);
-      assert.include(logger.errors[0], 'not established');
-      health.shutdown();
-      done();
-    }, 70);
+    clock.tick(70);
+    assert.deepEqual(exits, [1]);
+    assert.include(logger.errors[0], 'not established');
   });
 
-  it('Should not fire the startup deadline once ready', function (done) {
+  it('Should not fire the startup deadline once ready', function () {
     const files = tmpFiles('deadline-ok');
     const exits = [];
     const health = new MqttHealth(fakeBroker(true), fakeLogger(),
       Object.assign({ startupTimeoutMs: 30, checkIntervalMs: 1000, exit: code => exits.push(code) }, files));
     health.start().ready();
-    setTimeout(function () {
-      assert.deepEqual(exits, []);
-      health.shutdown();
-      done();
-    }, 70);
+    clock.tick(70);
+    assert.deepEqual(exits, []);
+    health.shutdown();
   });
 
-  it('Should tolerate a short disconnect and exit on a long one', function (done) {
+  it('Should tolerate a short disconnect and exit on a long one', function () {
     const files = tmpFiles('flap');
     const broker = fakeBroker(true);
     const exits = [];
@@ -132,18 +140,19 @@ describe('Test MqttHealth', function () {
 
     // A blip mqtt.js repairs by itself must not restart the pod.
     broker.state = false;
-    setTimeout(function () { broker.state = true; }, 30);
-    setTimeout(function () {
-      assert.deepEqual(exits, [], 'a reconnect within the grace window is normal');
-      assert.isTrue(fs.existsSync(files.healthyFile));
-      // Now stay down past the grace window.
-      broker.state = false;
-      setTimeout(function () {
-        assert.deepEqual(exits, [1]);
-        assert.isFalse(fs.existsSync(files.healthyFile));
-        done();
-      }, 110);
-    }, 60);
+    clock.tick(30);
+    broker.state = true;
+    clock.tick(30);
+    assert.deepEqual(exits, [], 'a reconnect within the grace window is normal');
+    assert.isTrue(fs.existsSync(files.healthyFile));
+
+    // Now stay down past the grace window.
+    broker.state = false;
+    clock.tick(60);
+    assert.deepEqual(exits, [], 'the grace window is not over yet');
+    clock.tick(10);
+    assert.deepEqual(exits, [1]);
+    assert.isFalse(fs.existsSync(files.healthyFile));
   });
 
   it('Should exit when the subscription fails outright', function () {
@@ -158,7 +167,7 @@ describe('Test MqttHealth', function () {
     assert.include(logger.errors[0], 'Maximal connection tries reached');
   });
 
-  it('Should not report a failure when shutting down gracefully', function (done) {
+  it('Should not report a failure when shutting down gracefully', function () {
     const files = tmpFiles('graceful');
     const broker = fakeBroker(true);
     const exits = [];
@@ -167,12 +176,10 @@ describe('Test MqttHealth', function () {
     health.start().ready();
     health.shutdown();
     broker.state = false;
-    setTimeout(function () {
-      assert.deepEqual(exits, [], 'SIGTERM must not look like a broker outage');
-      done();
-    }, 60);
+    clock.tick(60);
+    assert.deepEqual(exits, [], 'SIGTERM must not look like a broker outage');
   });
-  it('Should ignore a second ready(), so a resubscribe does not stack watchdogs', function (done) {
+  it('Should ignore a second ready(), so a resubscribe does not stack watchdogs', function () {
     const files = tmpFiles('twice');
     const broker = fakeBroker(true);
     const exits = [];
@@ -180,10 +187,8 @@ describe('Test MqttHealth', function () {
       Object.assign({ graceMs: 20, checkIntervalMs: 5, exit: code => exits.push(code) }, files));
     health.start().ready().ready();
     broker.state = false;
-    setTimeout(function () {
-      // One watchdog means one report, not one per ready() call.
-      assert.equal(exits.length, 1, 'a second ready() must not start a second watchdog');
-      done();
-    }, 60);
+    clock.tick(60);
+    // One watchdog means one report, not one per ready() call.
+    assert.equal(exits.length, 1, 'a second ready() must not start a second watchdog');
   });
 });

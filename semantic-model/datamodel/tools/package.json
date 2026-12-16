@@ -4,7 +4,7 @@
   "description": "This package contains tools for validating NGSI-LD data for the Process Data Twin (PDT)",
   "main": "validate.js",
   "scripts": {
-    "test": "./node_modules/.bin/nyc --lines 80 --check-coverage ./node_modules/.bin/mocha tests/*.js",
+    "test": "./node_modules/.bin/nyc --lines 80 --check-coverage ./node_modules/.bin/mocha --exit tests/*.js",
     "lint": "./node_modules/.bin/eslint *.js tests/*.js lib/*.js"
   },
   "author": "Marcel Wagner",
