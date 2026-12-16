@@ -224,7 +224,9 @@ check_vanilla_device_token() {
 check_vanilla_refresh_token() {
     jwt=$(echo "$1" | jq -R 'split(".") | .[1] | @base64d | fromjson')
     check_json_field "${jwt}" "azp" "device" || return 1
-    check_device_token_scope "${jwt}" || return 1
+    # a refresh token lists every client scope it was issued with, also basic, which puts
+    # only the claim sub into access tokens and is not in their scope
+    check_json_field "${jwt}" "scope | split(\" \") | sort | join(\" \")" "basic ${DEVICE_TOKEN_SCOPE}" || return 1
 }
 
 check_dedicated_device_token() {

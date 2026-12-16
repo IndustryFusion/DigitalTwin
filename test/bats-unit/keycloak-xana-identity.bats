@@ -59,6 +59,10 @@ keycloak:
     sessions:
       ssoSessionIdleTimeout: 3600
       ssoSessionMaxLifespan: 43200
+    offlineSessions:
+      idleTimeout: 864000
+      deviceMaxLifespan: 7776000
+      maxLifespan: 86400
     bruteForce:
       failureFactor: 5
       maxFailureWaitSeconds: 300
@@ -151,7 +155,7 @@ job() {
 
 # The realm's security settings as the import renders them, and as the Job's
 # script sets them, comparable with each other.
-SESSION_KEYS='["ssoSessionIdleTimeout","ssoSessionMaxLifespan","rememberMe"]'
+SESSION_KEYS='["ssoSessionIdleTimeout","ssoSessionMaxLifespan","rememberMe","offlineSessionIdleTimeout","offlineSessionMaxLifespanEnabled","offlineSessionMaxLifespan"]'
 BRUTE_FORCE_KEYS='["bruteForceProtected","permanentLockout","maxTemporaryLockouts","failureFactor","waitIncrementSeconds","maxFailureWaitSeconds","maxDeltaTimeSeconds","quickLoginCheckMilliSeconds","minimumQuickLoginWaitSeconds"]'
 EVENT_KEYS='["eventsEnabled","eventsExpiration","enabledEventTypes","adminEventsEnabled","adminEventsDetailsEnabled"]'
 
@@ -379,11 +383,10 @@ job_file() {
     done
 }
 
-@test "an interactive session ends after 8 hours idle and 24 hours, offline sessions keep 30 days" {
+@test "an interactive session ends after 8 hours idle and 24 hours, an offline one after 30 days idle and a year" {
     [ "$(import_settings "${BATS_FILE_TMPDIR}/realm.json" "${SESSION_KEYS}")" \
-        = '{"ssoSessionIdleTimeout":28800,"ssoSessionMaxLifespan":86400,"rememberMe":false}' ]
+        = '{"ssoSessionIdleTimeout":28800,"ssoSessionMaxLifespan":86400,"rememberMe":false,"offlineSessionIdleTimeout":2592000,"offlineSessionMaxLifespanEnabled":true,"offlineSessionMaxLifespan":31536000}' ]
     [ "$(realm '[.ssoSessionIdleTimeoutRememberMe, .ssoSessionMaxLifespanRememberMe]')" = '[0,0]' ]
-    [ "$(realm '[.offlineSessionIdleTimeout, .offlineSessionMaxLifespanEnabled]')" = '[2592000,false]' ]
 }
 
 @test "the device client's refresh tokens are offline tokens, through its default scope offline_access" {
@@ -646,9 +649,10 @@ OPERATOR_SCOPE='{"realm":["Tenant-Admin","kms-admin"],"scorpio":["Factory-Admin"
         = '[["https://xana.example.com/api/auth/callback","https://xana.example.com/other/callback"],"https://xana.example.com/"]' ]
 }
 
-@test "xana-operator has scorpio's default scopes but offline_access, and no optional scope" {
+@test "xana-operator has scorpio's default scopes but offline_access and basic, and no optional scope" {
+    # basic only puts sub into tokens, for which xana-operator has a mapper of its own
     c=$(client xana-operator)
-    [ "$(jq -c '.defaultClientScopes | sort' <<<"${c}")" = "$(jq -c '.defaultClientScopes - ["offline_access"] | sort' <<<"$(client scorpio)")" ]
+    [ "$(jq -c '.defaultClientScopes | sort' <<<"${c}")" = "$(jq -c '.defaultClientScopes - ["offline_access", "basic"] | sort' <<<"$(client scorpio)")" ]
     run jq -e '.defaultClientScopes | index("offline_access")' <<<"${c}"
     [ "${status}" -ne 0 ]
     [ "$(jq -c '.optionalClientScopes // []' <<<"${c}")" = '[]' ]
@@ -1388,4 +1392,178 @@ b}")
     [ "${kept}" = "$(jq -c '[.protocolMappers[].name] | sort' <<<"$(client xana-operator)")" ]
     grep -qF 'kc delete "clients/${id}/protocol-mappers/models/${mapper}" -r "${REALM}"' <<<"${s}"
     grep -qF 'echo "client ${OPERATOR_ID}: mapper ${name} removed, it is not a configured one"' <<<"${s}"
+}
+
+# --- every token names its user by id (openspec gh-1410-keycloak-26, issue #1409) ---
+
+@test "the realm import declares the client scope basic with the sub mapper, for new clients too" {
+    s=$(realm '.clientScopes[] | select(.name == "basic")')
+    [ "$(jq -c '[.protocol, .attributes["include.in.token.scope"]]' <<<"${s}")" = '["openid-connect","false"]' ]
+    [ "$(jq -c '[.protocolMappers[] | {protocolMapper, access: .config["access.token.claim"], introspection: .config["introspection.token.claim"]}]' <<<"${s}")" \
+        = '[{"protocolMapper":"oidc-sub-mapper","access":"true","introspection":"true"}]' ]
+    [ "$(realm .defaultDefaultClientScopes)" = '["basic"]' ]
+}
+
+@test "every client of the realm import has basic or a sub mapper of its own" {
+    [ "$(realm '.clients | length')" -gt 5 ]
+    # realm-management issues no token; Keycloak itself owns it
+    [ "$(realm '[.clients[] | select(.clientId != "realm-management")
+        | select(((.defaultClientScopes // []) | index("basic") | not)
+                 and ([.protocolMappers[]?.protocolMapper] | index("oidc-sub-mapper") | not)) | .clientId]')" = '[]' ]
+}
+
+sub_part() {  # sub_part <dir>: runs the Job's part that gives every client sub, with a kc that answers from files and records its calls
+    {
+        echo 'set -e; REALM=iff'
+        # shellcheck disable=SC2016,SC2028 # expanded by the script that is run
+        echo 'kc() { printf "%s\n" "$*" >> "$D/calls"
+            # a kcadm.sh that read the rest of the clients would skip them
+            case "$1 $2" in "update clients/"*) cat > /dev/null ;; esac
+            # after the changes the realm answers with clients that have all of it
+            if [ "$1 $2" = "get clients" ] && [ -f "$D/seen" ] && [ ! -f "$D/stuck" ]; then return 0; fi
+            [ "$1 $2" != "get clients" ] || touch "$D/seen"
+            case "$*" in *"-f -"*) cat >> "$D/bodies" ;; esac
+            f="$D/$1_$(printf "%s" "$2" | tr / _)"; if [ "$1" = create ] && [ "$2" = client-scopes ]; then echo "s-basic,basic" >> "$D/get_client-scopes"; fi
+            [ -f "$f" ] || return 0
+            # as kcadm.sh does, no attribute without (*)
+            case "$*" in *"get clients "*"attributes(*)"*|*"get client-"*|*"get default-"*) cat "$f" ;; *) grep -v "max.lifespan" "$f" ;; esac; }'
+        jq -r '.spec.template.spec.containers[0].args | join("\n")' "$(job_file)" \
+            | sed -n "/^scope_id() {/,/every client's tokens carry sub, checked/p"
+    } > "$1/script"
+    D=$1 sh "$1/script"
+}
+
+sub_clients() {  # the answer of kcadm.sh for a realm's clients: each case the Job tells apart
+    cat <<'EOF_CLIENTS'
+[ {
+  "id" : "c-old",
+  "clientId" : "old, \"quoted\"",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "protocolMappers" : [ {
+    "protocolMapper" : "oidc-audience-mapper"
+  } ],
+  "defaultClientScopes" : [ "roles", "basic-data" ]
+}, {
+  "id" : "c-has",
+  "clientId" : "has-basic",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "attributes" : {
+    "client.offline.session.max.lifespan" : "60"
+  },
+  "defaultClientScopes" : [ "roles", "basic" ],
+  "optionalClientScopes" : [ "offline_access" ]
+}, {
+  "id" : "c-device",
+  "clientId" : "device",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "defaultClientScopes" : [ "offline_access", "basic" ]
+}, {
+  "id" : "c-limited",
+  "clientId" : "limited",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "attributes" : {
+    "client.offline.session.max.lifespan" : "2592000"
+  },
+  "defaultClientScopes" : [ "offline_access", "basic" ]
+}, {
+  "id" : "c-own",
+  "clientId" : "own-mapper",
+  "bearerOnly" : false,
+  "protocol" : "openid-connect",
+  "protocolMappers" : [ {
+    "protocolMapper" : "oidc-sub-mapper"
+  } ],
+  "defaultClientScopes" : [ ]
+}, {
+  "id" : "c-bearer",
+  "clientId" : "broker",
+  "bearerOnly" : true,
+  "protocol" : "openid-connect"
+}, {
+  "id" : "c-saml",
+  "clientId" : "saml",
+  "bearerOnly" : false,
+  "protocol" : "saml"
+}, {
+  "id" : "c-last",
+  "clientId" : "last",
+  "bearerOnly" : false
+} ]
+EOF_CLIENTS
+}
+
+@test "the Job adds basic with its mapper, and gives it to every client that issues tokens without sub" {
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    sub_clients > "${d}/get_clients"
+    run -0 sub_part "${d}"
+    grep -qx 'client scope basic: added' <<<"${output}"
+    [ "$(grep -o '"protocolMapper": "oidc-sub-mapper"' "${d}/bodies" | wc -l)" -eq 1 ]
+    grep -q '^update default-default-client-scopes/s-basic ' "${d}/calls"
+    [ "$(grep -o '^update clients/[^ ]*/default-client-scopes/[^ ]*' "${d}/calls")" = "$(printf '%s\n' \
+        'update clients/c-old/default-client-scopes/s-basic' 'update clients/c-last/default-client-scopes/s-basic')" ]
+}
+
+@test "the Job changes nothing on a realm whose clients all have sub" {
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    sub_clients | sed 's/max.lifespan" : "60"/max.lifespan" : "2592000"/; s/"basic-data"/"basic"/; s/"clientId" : "last",/&\n  "defaultClientScopes" : [ "basic" ],/' > "${d}/get_clients"
+    echo 's-basic,basic' > "${d}/get_client-scopes"
+    echo 'oidc-sub-mapper' > "${d}/get_client-scopes_s-basic_protocol-mappers_models"
+    echo 'basic' > "${d}/get_default-default-client-scopes"
+    run -0 sub_part "${d}"
+    grep -q '^get clients ' "${d}/calls"
+    run ! grep -vE '^get ' "${d}/calls"
+}
+
+@test "the Job gives an existing basic without the sub mapper that mapper" {
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    sub_clients > "${d}/get_clients"
+    echo 's-basic,basic' > "${d}/get_client-scopes"
+    echo 'oidc-usersessionmodel-note-mapper' > "${d}/get_client-scopes_s-basic_protocol-mappers_models"
+    run -0 sub_part "${d}"
+    grep -q '^create client-scopes/s-basic/protocol-mappers/models ' "${d}/calls"
+    run ! grep -q '^create client-scopes -r' "${d}/calls"
+}
+
+# --- offline sessions end (openspec gh-1410-keycloak-26, issue #1416) ---
+
+@test "every client of the import that may issue offline tokens has the shorter maximum, but device" {
+    [ "$(realm '[.clients[] | select(((.defaultClientScopes // []) + (.optionalClientScopes // [])) | index("offline_access"))
+        | select(.attributes["client.offline.session.max.lifespan"] != "2592000") | .clientId]')" = '["device"]' ]
+    [ "$(realm '[.clients[] | select(.attributes["client.offline.session.max.lifespan"])] | length')" -gt 3 ]
+}
+
+@test "an installation's own offline limits reach the import and the Job" {
+    [ "$(jq -c '[.offlineSessionIdleTimeout, .offlineSessionMaxLifespan, (.clients[] | select(.clientId == "scorpio") | .attributes["client.offline.session.max.lifespan"])]' \
+        "${BATS_FILE_TMPDIR}/custom-realm.json")" = '[864000,7776000,"86400"]' ]
+    script=$(jq -r '.spec.template.spec.containers[0].args | join("\n")' "${BATS_FILE_TMPDIR}/custom-job.json")
+    grep -qF -- '-s offlineSessionMaxLifespan=7776000' <<<"${script}"
+    grep -qx 'OFFLINE_MAX=86400' <<<"${script}"
+}
+
+@test "the Job sets the offline maximum only where it differs, and not at device" {
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    sub_clients > "${d}/get_clients"
+    run -0 sub_part "${d}"
+    [ "$(grep 'client.offline.session.max.lifespan' "${d}/calls")" = \
+        'update clients/c-has -r iff -s attributes."client.offline.session.max.lifespan"=2592000' ]
+}
+
+@test "the Job fails and names the clients when they still lack sub or the limit after the run" {
+    d="${BATS_TEST_TMPDIR}/kc"
+    mkdir -p "${d}"
+    sub_clients > "${d}/get_clients"
+    touch "${d}/stuck"
+    run -1 sub_part "${d}"
+    grep -qx 'client last: its tokens lack sub' <<<"${output}"
+    grep -qx 'client has-basic: its offline sessions do not end after 2592000 seconds' <<<"${output}"
+    grep -q '^ERROR realm iff: these clients are not as configured after the run' <<<"${output}"
+    run ! grep -q 'checked' <<<"${output}"
 }

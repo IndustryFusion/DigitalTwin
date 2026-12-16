@@ -181,7 +181,9 @@ describe('CloudProxy', function () {
       const refreshTokenData = JSON.stringify({
         access_token: 'new_access_token',
         refresh_token: 'new_refresh_token',
+        refresh_expires_in: 3600,
       });
+      const refreshed = sinon.spy(cloudProxy.signInWatch, 'refreshed');
 
       const reqMock = {
         on: sinon.stub(),
@@ -208,6 +210,7 @@ describe('CloudProxy', function () {
       expect(commonStub.saveToDeviceConfig).to.have.been.calledWith('refresh_token', 'new_refresh_token');
       expect(spBProxyMock.updateDeviceInfo).to.have.been.called;
       expect(spBProxyMock.init).to.have.been.called;
+      expect(refreshed).to.have.been.calledOnceWith(3600);
     });
   });
 

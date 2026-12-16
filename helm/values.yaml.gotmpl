@@ -478,6 +478,13 @@ keycloak:
     sessions:
       ssoSessionIdleTimeout: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionIdleTimeout" 28800 }}
       ssoSessionMaxLifespan: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionMaxLifespan" 86400 }}
+    # offline tokens (devices and tools): the maximum counts from the sign-in, and no
+    # refresh extends it. deviceMaxLifespan is also the realm's maximum, so maxLifespan,
+    # for every other client, has no effect above it
+    offlineSessions:
+      idleTimeout: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.idleTimeout" 2592000 }}
+      deviceMaxLifespan: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.deviceMaxLifespan" 31536000 }}
+      maxLifespan: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.maxLifespan" 2592000 }}
     bruteForce:
       enabled: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.enabled" true }}
       permanentLockout: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.permanentLockout" false }}

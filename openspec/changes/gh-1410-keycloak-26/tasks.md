@@ -2,13 +2,13 @@
 
 ## 1. `sub` and the offline limits (first pull request, #1409 and #1416)
 
-- [ ] 1.1 Chart unit tests: the import declares `basic` with the `sub` mapper, makes it the realm's default and names it at every client but `realm-management` and `xana-operator`; it sets the offline limits of the realm and the client attribute of every other client with `offline_access`; other values reach the import and the Job. Verified: they fail on main's chart.
-- [ ] 1.2 End-to-end tests in `test/bats/test-keycloak`: `sub` in tokens of `scorpio`, `device` (onboarded and renewed), `alerta-ui` and a client made by hand; an offline token of a dedicated client past a short maximum is refused, a device renews within its own. Verified: the `sub` tests fail on main.
-- [ ] 1.3 Extend the upgrade test: the Job adds the scope and the limits, keeps every other setting, and a second run changes nothing. Verified: it fails before 1.5.
-- [ ] 1.4 Values `keycloak.realmSecurity.offlineSessions` and the realm import. Verified: 1.1.
-- [ ] 1.5 The Job `keycloak-xana-identity`. Verified: 1.3.
-- [ ] 1.6 The agent keeps the end of its sign-in and warns from 30 days before. Verified: unit tests on both sides of the 30 days.
-- [ ] 1.7 `helm/README.md` and `NgsildAgent/README.md`: the limits, the command that lists the sign-ins of every client older than its limit, onboarding again. Verified: the command is run against a realm with one older and one younger session.
+- [x] 1.1 Chart unit tests: the import declares `basic` with the `sub` mapper, makes it the realm's default and names it at every client but `realm-management` and `xana-operator`; it sets the offline limits of the realm and the client attribute of every other client with `offline_access`; other values reach the import and the Job. Verified: they fail on main's chart.
+- [x] 1.2 End-to-end tests in `test/bats/test-keycloak`: `sub` in tokens of `scorpio`, `device` (onboarded and renewed), `alerta-ui` and a client made by hand; an offline token of a dedicated client past a short maximum is refused, a device renews within its own. Verified: the `sub` tests fail on main.
+- [x] 1.3 Extend the upgrade test: the Job adds the scope and the limits, keeps every other setting, and a second run changes nothing. Verified: it fails before 1.5.
+- [x] 1.4 Values `keycloak.realmSecurity.offlineSessions` and the realm import. Verified: 1.1.
+- [x] 1.5 The Job `keycloak-xana-identity`. Verified: 1.3.
+- [x] 1.6 The agent keeps the end of its sign-in and warns from 30 days before. Verified: unit tests on both sides of the 30 days.
+- [x] 1.7 `helm/README.md` and `NgsildAgent/README.md`: the limits, the command that lists the sign-ins of every client older than its limit, onboarding again. Verified: the command is run against a realm with one older and one younger session.
 
 ## 2. Keycloak 26 (second pull request, #1410)
 

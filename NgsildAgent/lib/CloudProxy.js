@@ -31,6 +31,7 @@ const http = require('http');
 const querystring = require('querystring');
 const SparkplugbConnector = require('./SparkplugbConnector');
 const ConnectionError = require('./ConnectionError');
+const SignInWatch = require('./SignInWatch');
 const { Mutex } = require('async-mutex');
 
 function updateToken (token) {
@@ -106,6 +107,7 @@ class CloudProxy {
     const deviceConf = common.getDeviceConfig();
     this.checkOnlineStateMutex = new Mutex();
     this.logger = logger;
+    this.signInWatch = new SignInWatch(logger);
     this.birthMsgStatus = false;
     this.secret = {
       deviceToken: deviceConf.device_token,
@@ -196,6 +198,7 @@ class CloudProxy {
       const data = await refreshToken(this);
       try {
         await updateToken(data);
+        this.signInWatch.refreshed(JSON.parse(data).refresh_expires_in);
         const deviceConf = await updateSecrets(this);
         this.spBProxy.updateDeviceInfo(deviceConf);
         await this.spBProxy.init();

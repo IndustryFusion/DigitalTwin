@@ -87,6 +87,10 @@ answer() {
     cat "${BATS_TEST_TMPDIR}/answer"
 }
 
+admin_api_user_id() {  # admin_api_user_id <username>: the user's id, read with the master admin
+    curl -sf -H "Authorization: Bearer $(admin_token)" "${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=$1&exact=true" | jq -r '.[0].id'
+}
+
 client_uuid() {  # client_uuid <admin token> <clientId>
     admin_api "$1" GET "/clients?clientId=$2" > /dev/null
     answer | jq -r '.[0].id'
@@ -431,4 +435,24 @@ teardown_file() {
     [ "${status}" = 204 ] || [ "${status}" = 400 ]
     admin_api "$(admin_token)" GET "/users/${id}" > /dev/null
     [ "$(answer | jq -c '.attributes.IF_COMPANY // "none"')" = '"none"' ]
+}
+
+@test "a password sign-in's access token names the user by id, through scorpio and through device" {
+    id=$(admin_api_user_id realm_user)
+    [ -n "${id}" ]
+    for c in scorpio device; do
+        token=$(curl -sf -X POST "${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token" \
+            --data-urlencode grant_type=password --data-urlencode "client_id=${c}" --data-urlencode username=realm_user \
+            --data-urlencode "password=$(secret_value credential-iff-realm-user-iff password)" | jq -r .access_token)
+        [ "$(jq -r '.sub // empty' <<<"$(claims "${token}")")" = "${id}" ]
+    done
+}
+
+@test "a browser sign-in through alerta-ui would name the user by id" {
+    # Keycloak's own preview of the token a user gets from the client
+    token=$(admin_token)
+    id=$(admin_api_user_id realm_user)
+    curl -sf -H "Authorization: Bearer ${token}" \
+        "${KEYCLOAK_URL}/admin/realms/${REALM}/clients/$(client_uuid "${token}" alerta-ui)/evaluate-scopes/generate-example-access-token?scope=openid&userId=${id}" \
+        | jq -e --arg id "${id}" '.sub == $id'
 }

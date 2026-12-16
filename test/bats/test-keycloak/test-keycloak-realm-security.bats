@@ -32,6 +32,7 @@ WRONG_PASSWORD=Realm-security-wrong-1
 IDLE_CLIENT=${TEST_PREFIX}idle
 SECRET_CLIENT=${TEST_PREFIX}secret
 IDLE_SECONDS=5
+OFFLINE_SECONDS=20
 UNKNOWN_USER=${TEST_PREFIX}no-such-person
 
 # ---------------------------------------------------------------------------
@@ -147,8 +148,8 @@ teardown() {
 
 @test "the realm has the configured session and brute-force settings" {
     [ "$(api GET "")" = 200 ]
-    [ "$(answer | jq -c '[.ssoSessionIdleTimeout, .ssoSessionMaxLifespan, .rememberMe, .offlineSessionIdleTimeout]')" \
-        = '[28800,86400,false,2592000]' ]
+    [ "$(answer | jq -c '[.ssoSessionIdleTimeout, .ssoSessionMaxLifespan, .rememberMe, .offlineSessionIdleTimeout, .offlineSessionMaxLifespanEnabled, .offlineSessionMaxLifespan]')" \
+        = '[28800,86400,false,2592000,true,31536000]' ]
     [ "$(answer | jq -c '[.bruteForceProtected, .permanentLockout, .maxTemporaryLockouts, .failureFactor, .waitIncrementSeconds, .maxFailureWaitSeconds, .maxDeltaTimeSeconds]')" \
         = '[true,false,0,10,60,900,43200]' ]
 }
@@ -306,12 +307,35 @@ teardown() {
     rt=$(jq -r '.refresh_token // empty' <<<"${output}")
     [ -n "${rt}" ]
     [ "$(jq -r .typ <<<"$(claims "${rt}")")" = Offline ]
+    # it has an end, and the client no shorter maximum than the realm's 365 days
+    [ "$(jq -r .refresh_expires_in <<<"${output}")" -gt 0 ]
+    [ "$(api GET "/clients?clientId=device")" = 200 ]
+    [ "$(answer | jq -r '.[0].attributes["client.offline.session.max.lifespan"] // "none"')" = none ]
 }
 
-@test "a scorpio password grant's refresh token is an offline token too" {
+@test "a scorpio password grant's refresh token is an offline token too, which ends after 30 days at most" {
     create_user scorpio > /dev/null
     run sign_in scorpio "${TEST_PREFIX}scorpio" "${TEST_PASSWORD}"
     rt=$(jq -r '.refresh_token // empty' <<<"${output}")
     [ -n "${rt}" ]
     [ "$(jq -r .typ <<<"$(claims "${rt}")")" = Offline ]
+    [ "$(jq -r .refresh_expires_in <<<"${output}")" -gt 0 ]
+    [ "$(jq -r .refresh_expires_in <<<"${output}")" -le 2592000 ]
+}
+
+@test "an offline token ends with its client's maximum, however often it was refreshed" {
+    [ "$(api POST /clients "{\"clientId\":\"${IDLE_CLIENT}\",\"publicClient\":true,\"standardFlowEnabled\":false,\"directAccessGrantsEnabled\":true,\"defaultClientScopes\":[\"offline_access\"],\"optionalClientScopes\":[],\"attributes\":{\"client.offline.session.max.lifespan\":\"${OFFLINE_SECONDS}\"}}")" = 201 ]
+    create_user offline > /dev/null
+    run sign_in "${IDLE_CLIENT}" "${TEST_PREFIX}offline" "${TEST_PASSWORD}"
+    rt=$(jq -r '.refresh_token // empty' <<<"${output}")
+    [ "$(jq -r .typ <<<"$(claims "${rt}")")" = Offline ]
+    sleep $(( OFFLINE_SECONDS / 2 ))
+    # within the maximum a refresh works, and does not extend it
+    run refresh "${IDLE_CLIENT}" "${rt}"
+    rt=$(jq -r '.refresh_token // empty' <<<"${output}")
+    [ -n "${rt}" ]
+    [ "$(jq -r .refresh_expires_in <<<"${output}")" -le $(( OFFLINE_SECONDS / 2 )) ]
+    sleep $(( OFFLINE_SECONDS / 2 + 3 ))
+    run refresh "${IDLE_CLIENT}" "${rt}"
+    [ "$(jq -r .error <<<"${output}")" = invalid_grant ]
 }

@@ -175,6 +175,9 @@ spec:
             -s ssoSessionIdleTimeout={{ $security.sessions.ssoSessionIdleTimeout | int64 }} \
             -s ssoSessionMaxLifespan={{ $security.sessions.ssoSessionMaxLifespan | int64 }} \
             -s rememberMe=false \
+            -s offlineSessionIdleTimeout={{ $security.offlineSessions.idleTimeout | int64 }} \
+            -s offlineSessionMaxLifespanEnabled=true \
+            -s offlineSessionMaxLifespan={{ $security.offlineSessions.deviceMaxLifespan | int64 }} \
             -s bruteForceProtected={{ $security.bruteForce.enabled }} \
             -s permanentLockout={{ $security.bruteForce.permanentLockout }} \
             -s maxTemporaryLockouts={{ $security.bruteForce.maxTemporaryLockouts | int64 }} \
@@ -622,6 +625,100 @@ spec:
                   fi ;;
               esac
             done
+          # Every token names its user by id: since Keycloak 25 only a mapper puts sub into a
+          # token, which a realm imported before lacks. The client scope basic gets that
+          # mapper, and every client that issues tokens gets the scope, also one made by
+          # hand, unless it has a sub mapper of its own. Last, so that it covers the clients
+          # added above. The same pass gives every client that may issue offline tokens the
+          # maximum of its offline sessions; device keeps the realm's, which is longer.
+          scope_id() {  # scope_id <name>: the client scope's id, empty when it does not exist
+            scopes=$(kc get client-scopes -r "${REALM}" --fields id,name --format csv --noquotes)
+            printf '%s\n' "${scopes}" | sed -n "s/^\([^,]*\),$1\$/\1/p"
+          }
+          basic=$(scope_id basic)
+          if [ -z "${basic}" ]; then
+            kc create client-scopes -r "${REALM}" -f - > /dev/null <<'EOF_SCOPE'
+          {"name": "basic", "protocol": "openid-connect",
+           "description": "OpenID Connect scope for add all basic claims to the token",
+           "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"}}
+          EOF_SCOPE
+            basic=$(scope_id basic)
+            echo "client scope basic: added"
+          fi
+          has_sub() {  # has_sub <clients|client-scopes> <id>: 0 when a mapper of it puts sub into tokens
+            models=$(kc get "$1/$2/protocol-mappers/models" -r "${REALM}" --fields protocolMapper --format csv --noquotes)
+            printf '%s\n' "${models}" | grep -qx oidc-sub-mapper
+          }
+          if ! has_sub client-scopes "${basic}"; then
+            kc create "client-scopes/${basic}/protocol-mappers/models" -r "${REALM}" -f - > /dev/null <<'EOF_MAPPER'
+          {"name": "sub", "protocol": "openid-connect", "protocolMapper": "oidc-sub-mapper",
+           "config": {"access.token.claim": "true", "introspection.token.claim": "true"}}
+          EOF_MAPPER
+            echo "client scope basic: mapper sub added"
+          fi
+          # a client created later gets it too
+          held=$(kc get default-default-client-scopes -r "${REALM}" --fields name --format csv --noquotes)
+          if ! printf '%s\n' "${held}" | grep -qx basic; then
+            kc update "default-default-client-scopes/${basic}" -r "${REALM}" -b '{}'
+            echo "realm ${REALM}: new clients get the client scope basic"
+          fi
+          OFFLINE_MAX={{ $security.offlineSessions.maxLifespan | int64 }}
+          # each_client <set|check>: set gives each client what it lacks; check only names, one
+          # line each, what a client lacks. All clients in one call (each call of kcadm.sh
+          # starts a JVM), read line by line: a client's own fields are indented by two, and it
+          # ends with a brace at the margin; without (*) kcadm.sh prints the attributes empty.
+          # In the loop kcadm.sh gets no stdin, which holds the remaining clients.
+          each_client() {
+            clients=$(kc get clients -r "${REALM}" \
+              --fields 'id,clientId,bearerOnly,protocol,attributes(*),defaultClientScopes,optionalClientScopes,protocolMappers(protocolMapper)')
+            c=""
+            name=""
+            wants_sub=true
+            offline=false
+            limit=""
+            printf '%s\n' "${clients}" | while IFS= read -r line; do
+                case "${line}" in
+                  '  "id" : '*) c=${line#*: \"}; c=${c%%\"*} ;;
+                  '  "clientId" : '*) name=${line#*: \"}; name=${name%\"*} ;;
+                  '  "bearerOnly" : true'*|'  "protocol" : "saml"'*) wants_sub=false ;;
+                  '  "defaultClientScopes" : '*|'  "optionalClientScopes" : '*)
+                    case "${line}" in '  "default'*'"basic"'*) wants_sub=false ;; esac
+                    case "${line}" in *'"offline_access"'*) offline=true ;; esac ;;
+                  '    "client.offline.session.max.lifespan" : '*) limit=${line#*: \"}; limit=${limit%%\"*} ;;
+                  *'"protocolMapper" : "oidc-sub-mapper"'*) wants_sub=false ;;
+                  '}'*)
+                    if [ -n "${c}" ] && [ "${wants_sub}" = true ]; then
+                      if [ "$1" = set ]; then
+                        kc update "clients/${c}/default-client-scopes/${basic}" -r "${REALM}" -b '{}' < /dev/null
+                        echo "client ${name}: client scope basic added, its tokens carry sub"
+                      else
+                        echo "client ${name}: its tokens lack sub"
+                      fi
+                    fi
+                    if [ -n "${c}" ] && [ "${offline}" = true ] && [ "${name}" != device ] && [ "${limit}" != "${OFFLINE_MAX}" ]; then
+                      if [ "$1" = set ]; then
+                        kc update "clients/${c}" -r "${REALM}" -s "attributes.\"client.offline.session.max.lifespan\"=${OFFLINE_MAX}" < /dev/null
+                        echo "client ${name}: its offline sessions end ${OFFLINE_MAX} seconds after the sign-in"
+                      else
+                        echo "client ${name}: its offline sessions do not end after ${OFFLINE_MAX} seconds"
+                      fi
+                    fi
+                    c=""
+                    name=""
+                    wants_sub=true
+                    offline=false
+                    limit="" ;;
+                esac
+              done
+          }
+          each_client set
+          lacking=$(each_client check)
+          if [ -n "${lacking}" ]; then
+            printf '%s\n' "${lacking}"
+            echo "ERROR realm ${REALM}: these clients are not as configured after the run; stopping"
+            exit 1
+          fi
+          echo "realm ${REALM}: every client's tokens carry sub, checked"
           rm -f "${KCADM_CONFIG}"
           {{- if $tenantAdmin }}
           # the run is complete: tell the tenant-admin-secret container what to do

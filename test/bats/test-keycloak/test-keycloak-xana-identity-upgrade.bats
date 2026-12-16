@@ -59,6 +59,7 @@ REDIRECT_URI=http://xana.local/api/auth/callback
 NEW_ONE_TIME_PASSWORD=Upgrade-test-one-time-3
 TENANT_SECRET=credential-iff-tenant-admin
 TEST_GROUP=upgrade-test-data
+HAND_CLIENT=upgrade-test-by-hand
 
 secret_value() {  # secret_value <secret> <key>
     kubectl -n "${NAMESPACE}" get "secret/$1" -o jsonpath="{.data.$2}" | base64 -d
@@ -101,6 +102,7 @@ delete_xana_audience() {  # removes xana's mqtt-broker-audience mapper, if it ha
 security() {  # the realm's security settings and event listeners, comparable between runs
     jq -n -c \
         --argjson realm "$(api GET "" | jq -c '{ssoSessionIdleTimeout, ssoSessionMaxLifespan, rememberMe,
+            offlineSessionIdleTimeout, offlineSessionMaxLifespanEnabled, offlineSessionMaxLifespan,
             bruteForceProtected, permanentLockout, maxTemporaryLockouts, failureFactor, waitIncrementSeconds,
             maxFailureWaitSeconds, maxDeltaTimeSeconds, quickLoginCheckMilliSeconds, minimumQuickLoginWaitSeconds,
             adminEventsExpiration: .attributes.adminEventsExpiration}')" \
@@ -111,7 +113,7 @@ security() {  # the realm's security settings and event listeners, comparable be
 }
 
 set_old_security() {  # the settings of earlier charts: 10-year sessions, no events, no brute force
-    api PUT "" '{"ssoSessionIdleTimeout":315360000,"ssoSessionMaxLifespan":315360000,"bruteForceProtected":false,"failureFactor":30,"maxTemporaryLockouts":5,"attributes":{"adminEventsExpiration":"60"}}'
+    api PUT "" '{"ssoSessionIdleTimeout":315360000,"ssoSessionMaxLifespan":315360000,"offlineSessionMaxLifespanEnabled":false,"offlineSessionMaxLifespan":5184000,"bruteForceProtected":false,"failureFactor":30,"maxTemporaryLockouts":5,"attributes":{"adminEventsExpiration":"60"}}'
     api PUT /events/config '{"eventsEnabled":false,"adminEventsEnabled":false,"adminEventsDetailsEnabled":false,"enabledEventTypes":[]}'
 }
 
@@ -157,6 +159,35 @@ set_required_actions() {  # set_required_actions <username> <JSON list>: the who
 
 same() {  # same <file> <JSON>: equal, whatever the order of their keys
     [ "$(jq -S -c . "$1")" = "$(jq -S -c . <<<"$2")" ]
+}
+
+scope_uuid() {  # scope_uuid <name>: the client scope's id, empty when it does not exist
+    api GET /client-scopes | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'
+}
+
+clients_without_sub() {  # the clients that issue tokens without the user's id, as a sorted JSON list
+    api GET /clients | jq -c '[.[] | select(.protocol == "openid-connect" and (.bearerOnly | not))
+        | select((.defaultClientScopes | index("basic") | not)
+                 and ([.protocolMappers[]?.protocolMapper] | index("oidc-sub-mapper") | not)) | .clientId] | sort'
+}
+
+offline_maxima() {  # the maximum of each client that may issue offline tokens, as a JSON object
+    api GET /clients | jq -S -c '[.[] | select((.defaultClientScopes + .optionalClientScopes) | index("offline_access"))
+        | {(.clientId): (.attributes["client.offline.session.max.lifespan"] // "realm")}] | add'
+}
+
+set_offline_maximum() {  # set_offline_maximum <client> <seconds or empty>
+    local uuid
+    uuid=$(client_uuid "$1")
+    api PUT "/clients/${uuid}" "$(api GET "/clients/${uuid}" | jq -c --arg v "$2" '.attributes["client.offline.session.max.lifespan"] = $v')"
+}
+
+token_names_user() {  # token_names_user <public client>: "yes" when realm_user's access token has its id as sub
+    curl -s -X POST "${KEYCLOAK_URL}/realms/${REALM}/protocol/openid-connect/token" \
+        --data-urlencode grant_type=password --data-urlencode "client_id=$1" --data-urlencode username=realm_user \
+        --data-urlencode "password=$(secret_value credential-iff-realm-user-iff password)" \
+        | jq -r --arg id "$(realm_user_id)" '.access_token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
+            | if .sub == $id then "yes" else "no" end'
 }
 
 operator_uuid() {
@@ -317,6 +348,11 @@ setup_file() {
     api DELETE /roles-by-id/"$(jq -r .id <<<"${tenant}")"
     api DELETE /roles-by-id/"$(api GET /roles/kms-admin | jq -r .id)"
     delete_subscriber_role
+    # a realm imported before Keycloak 25 has no client scope basic; and a client made by hand
+    api DELETE "/client-scopes/$(scope_uuid basic)"
+    api POST /clients "{\"clientId\":\"${HAND_CLIENT}\",\"publicClient\":true,\"directAccessGrantsEnabled\":true,\"optionalClientScopes\":[\"offline_access\"]}"
+    set_offline_maximum scorpio ""
+    clients_without_sub > "${BATS_FILE_TMPDIR}/without-sub-before"
     # the security settings as the realm import created them, then those of earlier charts
     security > "${BATS_FILE_TMPDIR}/security-configured"
     set_old_security
@@ -331,6 +367,9 @@ setup_file() {
         grant_result "${u}" "$(secret_value "credential-iff-${u}" password)" > "${BATS_FILE_TMPDIR}/grant-${u}-first"
     done
     operator_state > "${BATS_FILE_TMPDIR}/operator-first"
+    clients_without_sub > "${BATS_FILE_TMPDIR}/without-sub-first"
+    offline_maxima > "${BATS_FILE_TMPDIR}/offline-maxima-first"
+    token_names_user "${HAND_CLIENT}" > "${BATS_FILE_TMPDIR}/hand-client-sub"
     # changes by hand that the next run must keep
     role=$(api GET /roles/kms-admin | jq -c --arg d "${DESCRIPTION}" '.description = $d')
     api PUT /roles/kms-admin "${role}"
@@ -427,6 +466,8 @@ teardown_file() {
         TOKEN=$(admin_token)
     fi
     kubectl -n "${NAMESPACE}" delete job "${TEST_JOB}" --ignore-not-found
+    hand=$(client_uuid "${HAND_CLIENT}" || true)
+    [ -z "${hand}" ] || api DELETE "/clients/${hand}" || true
     group=$(group_id "${TEST_GROUP}" || true)
     [ -z "${group}" ] || api DELETE "/groups/${group}" || true
     # credential-iff-tenant-admin as installed: its password, no status
@@ -760,4 +801,22 @@ setup() {
         run grep -qF -- "${NEW_ONE_TIME_PASSWORD}" "${BATS_FILE_TMPDIR}/log-${log}"
         [ "${status}" -ne 0 ]
     done
+}
+
+@test "the upgrade makes every client's tokens name the user by id, also a client made by hand" {
+    # before: every client but those with a sub mapper of their own
+    jq -e --arg c "${HAND_CLIENT}" 'index("scorpio") and index("device") and index($c)' "${BATS_FILE_TMPDIR}/without-sub-before"
+    [ "$(cat "${BATS_FILE_TMPDIR}/without-sub-first")" = '[]' ]
+    [ "$(cat "${BATS_FILE_TMPDIR}/hand-client-sub")" = yes ]
+    grep -qx "client ${HAND_CLIENT}: client scope basic added, its tokens carry sub" "${BATS_FILE_TMPDIR}/log-first"
+}
+
+@test "a second run gives no client the scope basic again" {
+    run ! grep -q 'basic' "${BATS_FILE_TMPDIR}/log-second"
+}
+
+@test "the upgrade gives every client that issues offline tokens the 30-day maximum, but device" {
+    jq -e --arg c "${HAND_CLIENT}" '.device == "realm" and .scorpio == "2592000" and .[$c] == "2592000"
+        and (del(.device) | all(.[]; . == "2592000"))' "${BATS_FILE_TMPDIR}/offline-maxima-first"
+    run ! grep -q 'its offline sessions end' "${BATS_FILE_TMPDIR}/log-second"
 }

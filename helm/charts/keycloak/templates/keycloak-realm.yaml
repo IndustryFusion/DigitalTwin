@@ -35,9 +35,9 @@ spec:
     rememberMe: false
     ssoSessionIdleTimeoutRememberMe: 0
     ssoSessionMaxLifespanRememberMe: 0
-    offlineSessionIdleTimeout: 2592000
-    offlineSessionMaxLifespanEnabled: false
-    offlineSessionMaxLifespan: 5184000
+    offlineSessionIdleTimeout: {{ $security.offlineSessions.idleTimeout | int64 }}
+    offlineSessionMaxLifespanEnabled: true
+    offlineSessionMaxLifespan: {{ $security.offlineSessions.deviceMaxLifespan | int64 }}
     clientSessionIdleTimeout: 0
     clientSessionMaxLifespan: 0
     clientOfflineSessionIdleTimeout: 0
@@ -70,7 +70,28 @@ spec:
     minimumQuickLoginWaitSeconds: {{ $security.bruteForce.minimumQuickLoginWaitSeconds | int64 }}
     maxTemporaryLockouts: {{ $security.bruteForce.maxTemporaryLockouts | int64 }}
     displayName: "Basic Realm for Alerta and Scorpio"
+    # every client a later administrator creates gets basic, and with it sub
+    defaultDefaultClientScopes:
+      - basic
     clientScopes:
+      # Keycloak's own scope basic, which an import that lists its client scopes has to
+      # name itself: since Keycloak 25 only its mapper puts the user's id (sub) into tokens
+      # (openspec contracts/platform-identity). The Job keycloak-xana-identity adds it to
+      # an existing realm.
+      - name: basic
+        description: OpenID Connect scope for add all basic claims to the token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "false"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - name: sub
+            protocol: openid-connect
+            protocolMapper: oidc-sub-mapper
+            consentRequired: false
+            config:
+              access.token.claim: "true"
+              introspection.token.claim: "true"
       - id: b697f384-0390-4f5e-80b8-2a6bc3f07c96
         name: pgrest_role
         protocol: openid-connect
@@ -575,6 +596,7 @@ spec:
         standardFlowEnabled: true
         directAccessGrantsEnabled: true
         defaultClientScopes:
+          - basic
           - mqtt-broker
           - device_id
           - offline_access
@@ -589,7 +611,10 @@ spec:
         {{- range .Values.keycloak.alerta.redirectUris}}
         - {{.}}
         {{- end }}
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+        - basic
         {{- range .Values.keycloak.alerta.defaultClientScopes}}
         - {{.}}
         {{- end }}
@@ -603,7 +628,10 @@ spec:
         publicClient: True
         directAccessGrantsEnabled: True
         standardFlowEnabled: True
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+        - basic
         {{- range .Values.keycloak.alerta.defaultClientScopes}}
         - {{.}}
         {{- end }}
@@ -645,7 +673,10 @@ spec:
         clientId: {{ .Values.keycloak.ngsildUpdates.client }}
         publicClient: False
         serviceAccountsEnabled: True
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+          - basic
           - roles
           - factory-admin
           - type
@@ -660,6 +691,7 @@ spec:
         publicClient: False
         serviceAccountsEnabled: True
         defaultClientScopes:
+          - basic
           - roles
           - factory-admin
           - type
@@ -679,6 +711,7 @@ spec:
         implicitFlowEnabled: false
         directAccessGrantsEnabled: false
         defaultClientScopes:
+          - basic
           - roles
           - type
         # the MQTT bridge accepts only tokens for its client, as scorpio's are
@@ -703,6 +736,7 @@ spec:
         implicitFlowEnabled: false
         directAccessGrantsEnabled: false
         defaultClientScopes:
+          - basic
           - roles
         {{ if $xanauseradminsecret }}
         secret: {{ $xanauseradminsecret.data.CLIENT_SECRET | b64dec }}
@@ -763,7 +797,10 @@ spec:
         clientId: {{ .Values.keycloak.oisp.mqttBroker.client }}
         publicClient: false
         directAccessGrantsEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+          - basic
           - role_list
           - profile
           - roles
@@ -781,7 +818,10 @@ spec:
         publicClient: false
         serviceAccountsEnabled: true
         authorizationServicesEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+          - basic
           - offline_access
           - profile
           - role_list
@@ -817,7 +857,10 @@ spec:
               access.token.claim: 'true'
               claim.name: IF_COMPANY
               jsonType.label: long
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+          - basic
           - offline_access
           - role_list
           - profile
@@ -834,7 +877,10 @@ spec:
         publicClient: false
         serviceAccountsEnabled: true
         directAccessGrantsEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
         defaultClientScopes:
+          - basic
           - roles
           - offline_access
         {{ if $fusekisecret }}

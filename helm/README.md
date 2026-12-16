@@ -450,6 +450,9 @@ for example `keycloak.realmSecurity.sessions.ssoSessionIdleTimeout: 3600`:
 | `events.adminEventsExpiration` | `2592000` (30 days) | how long administration events are kept (the realm attribute `adminEventsExpiration`; without it they are kept forever) |
 | `sessions.ssoSessionIdleTimeout` | `28800` (8 hours) | an interactive sign-in session ends after this time without use |
 | `sessions.ssoSessionMaxLifespan` | `86400` (24 hours) | and after this time at most |
+| `offlineSessions.idleTimeout` | `2592000` (30 days) | an offline token (a device's, or a tool's from a password sign-in) ends after this time without use |
+| `offlineSessions.deviceMaxLifespan` | `31536000` (365 days) | a device's offline token ends this long after the onboarding; also the realm's maximum, so no client can have a longer one |
+| `offlineSessions.maxLifespan` | `2592000` (30 days) | the same for every other client |
 | `bruteForce.enabled` | `true` | brute-force detection |
 | `bruteForce.permanentLockout` | `false` | lockouts are always temporary |
 | `bruteForce.failureFactor` | `10` | failed sign-ins before a user is locked |
@@ -460,8 +463,10 @@ for example `keycloak.realmSecurity.sessions.ssoSessionIdleTimeout: 3600`:
 | `bruteForce.minimumQuickLoginWaitSeconds` | `60` | … lock the user for this long |
 | `bruteForce.maxTemporaryLockouts` | `0` | no effect while `permanentLockout` is `false`; pinned so that turning permanent lockout on has a defined meaning: with `0` the first lockout is permanent (the user is disabled until an administrator enables it), with `n` the user is locked temporarily `n` times and then permanently |
 
-Remember-me stays off, and offline sessions keep 30 days without use
-(`offlineSessionIdleTimeout`). Events are in Keycloak's admin console under *Events*,
+Remember-me stays off. The maximum of an offline token counts from the sign-in, and no
+refresh extends it: a device must be onboarded again (`NgsildAgent/README.md`) before its
+365 days are over, and its log warns from 30 days before. A tool signs in with its password
+again. Events are in Keycloak's admin console under *Events*,
 or `GET /auth/admin/realms/iff/events` and `…/admin-events`.
 
 **What the events hold, and who reads them.** A user event holds the time, type, client,
@@ -495,10 +500,21 @@ no brute-force protection, so after the upgrade:
   (`kubectl -n iff logs job/keycloak-xana-identity --all-containers`).
 * The service accounts of `xana` and `xana-user-admin` hold exactly their roles after
   every upgrade; a role given to them by hand is removed, and the log names it.
-* Not affected: devices, whose refresh tokens are offline tokens (the client `device` has
-  the default scope `offline_access`; NgsildAgent uses the password only once, at
-  onboarding, and refreshes from then on); refresh tokens of the other clients with
-  `offline_access` among their default scopes (`scorpio`, `alerta-ui`); and service
+* Offline tokens older than the maximum end with the upgrade: those of devices onboarded
+  more than 365 days ago, and those of other clients (`scorpio`, `alerta-ui`, …) more than
+  30 days after the sign-in. List them **before** the upgrade, with other limits in days
+  as arguments:
+
+  ```bash
+  ./list-offline-sessions.sh 365 30
+  ```
+
+  Onboard the devices it names again, or set a longer `offlineSessions.deviceMaxLifespan`
+  first. Younger offline tokens stay valid: NgsildAgent uses the password only once, at
+  onboarding, and refreshes from then on.
+* Every token names its user by id (claim `sub`): the Job adds the client scope `basic` to
+  each client that lacks it, also to clients made by hand.
+* Not affected: service
   accounts (`ngsild-updates`, `kms-deployer`, `xana`, `xana-user-admin`, `fuseki`),
   which use client credentials and get no refresh token. No platform component uses a
   password grant with a refresh.
