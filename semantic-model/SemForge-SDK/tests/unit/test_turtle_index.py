@@ -93,3 +93,16 @@ def test_a_subject_using_the_base_prefix_is_not_mistaken_for_a_directive():
                         'http://example.com/base/Binding',
                         'prefixish:Thing']
     assert index.block_for('http://example.com/base/MachineState').start_line == 3
+
+
+def test_blocks_for_returns_every_statement_for_a_repeated_subject():
+    source = (
+        PREFIXES
+        + 'ex:A a sh:NodeShape .\n'
+        + 'ex:B a sh:NodeShape .\n'
+        + 'ex:A sh:property [ sh:path ex:p ] .\n'
+    )
+    index = TurtleIndex(source)
+    blocks = index.blocks_for('https://example.org/A')
+    assert [b.start_line for b in blocks] == [3, 5]
+    assert index.blocks_for('https://example.org/missing') == ()

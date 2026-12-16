@@ -610,11 +610,12 @@ def apply_to_text(text, overrides, prefixes=None):
         file_prefixes, _ = _prefixes(text)
         table = dict(prefixes or {})
         table.update(file_prefixes)
-        block = TurtleIndex(text).block_for(_iri(override.shape, table))
-        if block is None:
+        blocks = TurtleIndex(text).blocks_for(_iri(override.shape, table))
+        if not blocks:
             results.append((0, []))
             continue
         if override.deactivate and not override.chain:
+            block = blocks[0]
             end = block.end - 1
             while end > block.start and text[end] != '.':
                 end -= 1
@@ -625,7 +626,8 @@ def apply_to_text(text, overrides, prefixes=None):
             results.append((1, []))
             continue
         chain = [_iri(p, table) for p in override.chain]
-        targets = _follow(property_blocks(text, block), chain, table)
+        all_properties = [prop for block in blocks for prop in property_blocks(text, block)]
+        targets = _follow(all_properties, chain, table)
         if override.deactivate:
             for target in sorted(targets, key=lambda b: b.start, reverse=True):
                 text = add_parameter(text, target, 'sh:deactivated', 'true')
@@ -646,7 +648,7 @@ def apply_to_text(text, overrides, prefixes=None):
 
 
 # Raised when the way overrides are applied changes: copies made before are not reused.
-EFFECTIVE_VERSION = 2
+EFFECTIVE_VERSION = 3
 
 
 def _overrides_key(overrides, prefixes=None):

@@ -166,8 +166,15 @@ _PARSED = OrderedDict()        # source text -> its blocks, most recent last
 _PARSED_LIMIT = 32
 
 
+def _index_by_subject(blocks):
+    grouped = {}
+    for block in blocks:
+        grouped.setdefault(block.subject, []).append(block)
+    return {subject: tuple(items) for subject, items in grouped.items()}
+
+
 def _blocks(source):
-    """(blocks, {subject: block}) of a text, parsed once per distinct text.
+    """(blocks, {subject: (block, ...)}) of a text, parsed once per distinct text.
 
     One `semforge check` indexed the same ontologies sixteen times: every
     caller builds its own index from the text it just read. Blocks are frozen
@@ -178,7 +185,7 @@ def _blocks(source):
     found = kept.get(source)
     if found is None:
         blocks = _parse(source)
-        found = (blocks, {block.subject: block for block in blocks})
+        found = (blocks, _index_by_subject(blocks))
         kept[source] = found
         if len(kept) > _PARSED_LIMIT:
             kept.popitem(last=False)
@@ -228,7 +235,12 @@ class TurtleIndex:
         self.blocks, self._by_subject = _blocks(source)
 
     def block_for(self, subject):
-        return self._by_subject.get(str(subject))
+        blocks = self._by_subject.get(str(subject))
+        return blocks[-1] if blocks else None
+
+    def blocks_for(self, subject):
+        """Every statement for `subject` in this file, in source order."""
+        return self._by_subject.get(str(subject), ())
 
     def locator(self, subject):
         """'file:line' for a subject, or '' when it is not in this file."""
@@ -247,7 +259,7 @@ INDEX_FORMAT = 1
 def _seed(source, blocks):
     """Put known blocks where TurtleIndex(source) will find them."""
     kept = _parsed()
-    kept[source] = (blocks, {block.subject: block for block in blocks})
+    kept[source] = (blocks, _index_by_subject(blocks))
     if len(kept) > _PARSED_LIMIT:
         kept.popitem(last=False)
 

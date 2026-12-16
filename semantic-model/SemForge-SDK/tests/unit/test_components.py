@@ -544,6 +544,46 @@ def test_an_attribute_override_leaves_its_sub_properties_alone():
     assert '[ sh:minCount 1 ; sh:path pumps:hasKindOfQuantity ]' in text
 
 
+MULTI_STATEMENT_SHAPE = """@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix demoEntities: <http://demo.machine/entities/> .
+@prefix demoShacl: <http://demo.machine/shacl/> .
+
+demoShacl:MachineShape a sh:NodeShape ;
+    sh:property [ sh:path demoEntities:hasTemperature ;
+            sh:maxCount 1 ] .
+
+demoShacl:MachineShape sh:property [ sh:path demoEntities:hasPressure ;
+        sh:maxCount 1 ] .
+"""
+
+
+def test_an_override_matches_a_shape_written_in_several_statements():
+    """An override finds constraints in any statement declaring the shape,
+    and shape-level deactivation is written only once (#1441)."""
+    on_temp = comp.Override(shape='demoShacl:MachineShape',
+                            path='demoEntities:hasTemperature',
+                            constraint='sh:maxCount', value=2)
+    on_press = comp.Override(shape='demoShacl:MachineShape',
+                             path='demoEntities:hasPressure',
+                             constraint='sh:maxCount', value=3)
+    text, results = comp.apply_to_text(MULTI_STATEMENT_SHAPE, [on_temp, on_press])
+    assert results == [(1, ['1']), (1, ['1'])]
+    assert 'sh:path demoEntities:hasTemperature ;\n            sh:maxCount 2' in text
+    assert 'sh:path demoEntities:hasPressure ;\n        sh:maxCount 3' in text
+
+    deact_prop = comp.Override(shape='demoShacl:MachineShape',
+                               path='demoEntities:hasTemperature',
+                               deactivate=True)
+    text, results = comp.apply_to_text(MULTI_STATEMENT_SHAPE, [deact_prop])
+    assert results == [(1, [])]
+    assert text.count('sh:deactivated true') == 1
+
+    deact_shape = comp.Override(shape='demoShacl:MachineShape', deactivate=True)
+    text, results = comp.apply_to_text(MULTI_STATEMENT_SHAPE, [deact_shape])
+    assert results == [(1, [])]
+    assert text.count('sh:deactivated true') == 1
+
+
 # -- end to end: the assembled package through shacl2flink ----------------------
 
 SHACL2FLINK = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'shacl2flink'))
