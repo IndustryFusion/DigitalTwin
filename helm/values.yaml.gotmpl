@@ -69,6 +69,12 @@ scorpio:
       cpu: 200m
       memory: 256Mi
 
+# Where the context broker may connect to (charts/scorpio/README.md "Egress").
+# An environment sets its cluster's ranges and its notification targets in
+# scorpio.egressPolicy; what it leaves out comes from the chart.
+aaio:
+  egressPolicy: {{ .StateValues | get "scorpio.egressPolicy" dict | toJson }}
+
 certmanager:
   secret: {{ .StateValues.certmanager.secret }}
   issuer: {{ .StateValues.certmanager.issuer }}

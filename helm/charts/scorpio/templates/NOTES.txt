@@ -1,0 +1,10 @@
+{{- $p := .Values.aaio.egressPolicy }}
+{{- if .Values.aaio.enabled }}
+{{- if not $p.enabled }}
+WARNING: the context broker's egress policy is off. The broker can connect to every service inside the cluster.
+{{- else if not $p.nodeCidrs }}
+WARNING: scorpio.egressPolicy.nodeCidrs is empty, so the context broker's egress policy doesn't cover the cluster's nodes.
+A production installation must set it, and the pod range (now {{ $p.podCidr }}) and the Service range (now {{ $p.serviceCidr }}) of its own cluster.
+{{- end }}
+The egress policy protects only on a cluster whose network plugin enforces NetworkPolicies: helm/charts/scorpio/README.md, "Egress".
+{{- end }}

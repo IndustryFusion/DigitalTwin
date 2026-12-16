@@ -83,6 +83,49 @@ aaio:
       timeoutSeconds: 5
       failureThreshold: 3
 
+  # Where the broker may connect to (templates/scorpio-aaio-egress.yaml,
+  # README.md "Egress"). An environment sets these under scorpio.egressPolicy
+  # in helm/environment/<name>.yaml.
+  egressPolicy:
+    enabled: true
+    # The cluster's pod and Service ranges. These are k3s's defaults; every
+    # other cluster must set its own.
+    podCidr: 10.42.0.0/16
+    serviceCidr: 10.43.0.0/16
+    # The ranges of the cluster's nodes. The broker then reaches them on the
+    # ingress ports only. Empty: the nodes count as outside the cluster.
+    # Production must set them.
+    nodeCidrs: []
+    # Further addresses outside the cluster the broker must not reach. The
+    # metadata address of cloud providers (169.254.169.254) is always blocked.
+    blockedCidrs: []
+    # Where the cluster's name resolution runs, and its pods' port
+    dnsNamespaces: [kube-system]
+    dnsPorts: [53]
+    kafkaPorts: [9092, 9093]
+    mqttInstance: emqx
+    mqttPorts: [1883, 8883]
+    keycloakPorts: [8080, 8443]
+    # Where the ingress controller runs (traefik in k3s, ingress-nginx), which
+    # serves Keycloak's external URL. The ports are those outside and those of
+    # its pods: traefik listens on 8000 and 8443.
+    ingressNamespaces: [kube-system, ingress-nginx]
+    ingressPorts: [80, 443, 8000, 8443]
+    # The ingress controller's pods in those namespaces, e.g.
+    # {matchLabels: {app.kubernetes.io/name: ingress-nginx}}. Empty: every pod
+    # there on those ports. k3s also needs its svclb-traefik pods, whose labels
+    # differ from traefik's.
+    ingressPodSelector: {}
+    # HTTP notification targets inside the cluster. A list in an environment
+    # replaces this one.
+    notificationTargets:
+      # XANA's backend
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
+        ports: [8000]
+
 ################################### SpringArgs #######################################################################
 springArgs:
   overrideSpringArgs: false

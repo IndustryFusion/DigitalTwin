@@ -25,6 +25,12 @@ scorpio:
   externalHostname: oep-testing.industry-fusion.com
   externalProtocol: "http:"
   externalPath: /scorpio/
+  # Where the context broker may connect to (charts/scorpio/README.md "Egress"),
+  # on with k3s's ranges. A production installation sets its own cluster's:
+  # egressPolicy:
+  #   podCidr: <pods>
+  #   serviceCidr: <Services>
+  #   nodeCidrs: [<nodes>]
   heap_min:
     Xms: "-Xms64M"
     Xmx: "-Xmx64M"

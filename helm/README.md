@@ -737,6 +737,20 @@ Clients through the ingress (`https://<fuseki host>/…`) are unaffected.
 
 **A new pod's first connections.** k3s admits a new pod under a NetworkPolicy a moment after the pod starts. So every in-cluster client's first connections to Fuseki may be refused for about a second after its pod starts. `fuseki_kms.sh` (the KMS deployer) waits up to `FUSEKI_WAIT` seconds (30) for Fuseki to answer. XANA's backend has no retry for its Fuseki calls: a value hint asked for in that first second fails once. This is a known effect for readers, and asking again answers. A client of your own should retry a refused connection briefly.
 
+## Context Broker Egress on Upgrade
+
+Since #1417 the context broker connects only to the platform services it needs, to the listed notification targets inside the cluster and to addresses outside it ([helm/charts/scorpio/README.md](charts/scorpio/README.md#egress)). Before upgrading a platform:
+
+- **Subscriptions that notify a service of yours inside the cluster over HTTP** stop being delivered unless you list the service in `scorpio.egressPolicy.notificationTargets`. Find them with a token of a user that may read subscriptions, here the endpoints of the first 1000:
+
+  ```bash
+  curl -s -H "Authorization: Bearer ${TOKEN}" "http://ngsild.local/ngsi-ld/v1/subscriptions?limit=1000" \
+    | jq -r '.[] | "\(.id)\t\(.notification.endpoint.uri | sub("//[^/@]*@"; "//"))"'
+  ```
+
+  Endpoints at the platform's MQTT broker, at XANA's backend and outside the cluster keep working. If XANA runs in another namespace than `xana-pdt`, add it to the list.
+- **A cluster other than k3s, and every production installation,** sets `podCidr`, `serviceCidr` and `nodeCidrs` in its environment file.
+
 ## Sizing
 
 The resources the environments set are for **test and debug** (k3d, CI, a small demo). Every component is a single instance with small limits, so a load test or a real plant soon reaches them. A production installation has to size them for its own load; a production profile with tested sizing is planned (#1411). What the defaults were tested with:

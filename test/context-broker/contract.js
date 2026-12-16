@@ -742,6 +742,49 @@ async function main () {
     const r = await call('GET', `/subscriptions/${encodeURIComponent(subId)}`);
     return (r.status === 200 && r.json && r.json.id === subId) || `answered ${r.status} ${r.text.slice(0, 200)}, not 200 with the subscription (CIM 009 6.11.3.1)`;
   }, { platformOnly: true });
+  // A second subscription on the same type whose endpoint refuses the connection: the sink's host, on a port nobody
+  // listens on. As for a target the platform's network policy blocks (helm/context-broker-egress).
+  const refusedId = id('sub-refused');
+  const closedPort = new URL(`${SINK_IN}/notify`);
+  closedPort.port = '9';
+  const failures = async () => {
+    const r = await call('GET', `/subscriptions/${encodeURIComponent(refusedId)}`);
+    return (r.status === 200 && r.json && r.json.notification) || {};
+  };
+  await check('A failed notification shows in its subscription', 'The subscription after a refused connection', async () => {
+    const r = await call('POST', '/subscriptions', {
+      id: refusedId,
+      type: 'Subscription',
+      entities: [{ type: N }],
+      notification: { endpoint: { uri: closedPort.href, accept: 'application/json' } },
+      '@context': CORE
+    }, { ct: 'application/ld+json' });
+    if (r.status !== 201) return `subscription not created: ${r.status} ${r.text}`;
+    // A new subscription becomes active after a while: change entities until a notification failed, for 60 s
+    let seen = {};
+    for (let i = 0; i < 30 && !(seen.timesFailed > 0); i++) {
+      await create(ne(`n-refused${i}`));
+      await sleep(2000);
+      seen = await failures();
+    }
+    return (seen.timesFailed > 0 && !!seen.lastFailure && seen.status === 'failed') ||
+      `the subscription shows ${JSON.stringify({ timesFailed: seen.timesFailed, lastFailure: seen.lastFailure, status: seen.status })}`;
+  }, { platformOnly: 'reads the subscription by its id, which is checked on the platform image' });
+  await check('A failed notification shows in its subscription', "Other subscriptions and the broker's health", async () => {
+    const before = (await failures()).timesFailed || 0;
+    const late = [];
+    for (const name of ['n-other1', 'n-other2', 'n-other3']) {
+      const e = ne(name);
+      await create(e);
+      if (!(await waitFor([e.id], 5000)).has(e.id)) late.push(name);
+    }
+    await sleep(2000);
+    const count = ((await failures()).timesFailed || 0) - before;
+    const live = await liveness();
+    return (late.length === 0 && count === 3 && live === 'UP') ||
+      `not notified within 5 s: ${late.join(', ') || 'none'}; ${count} of 3 changes counted as failed; liveness ${live}`;
+  }, { platformOnly: 'reads the subscription by its id, which is checked on the platform image' });
+  await call('DELETE', `/subscriptions/${encodeURIComponent(refusedId)}`);
   await call('DELETE', `/subscriptions/${encodeURIComponent(subId)}`);
 
   // Roles on subscriptions: after the MQTT scenario, which needs the broker's first subscription (A4), and on a
