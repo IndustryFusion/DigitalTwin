@@ -15,14 +15,30 @@ The validation MAY withdraw a verdict and set it again without a lasting change 
 - **WHEN** a value behind a solution changes and the solution remains
 - **THEN** the alert's last record is a raise with the same text
 
+### Requirement: The text of an alert with several members has a fixed order
+Where the text of a verdict lists the texts of several violated members, as for `sh:xone`, `sh:or` and `sh:and`, it SHALL list each distinct text once, sorted as texts, in Flink and in SQLite. The same violated members SHALL always give the same text, whatever the order in which their verdicts arrive.
+
+#### Scenario: A member withdrawn and set again
+- **GIVEN** an alert whose text lists two violated members
+- **WHEN** the verdict of one of them is withdrawn and set again
+- **THEN** the alert's last record has the same text as before
+
+#### Scenario: Two entities with the same violations
+- **WHEN** two entities violate the same two members, and their verdicts arrive in opposite orders
+- **THEN** the texts of their alerts list the members in the same order
+
 ## MODIFIED Requirements
 
 ### Requirement: Mini-batch with one-phase aggregation
-The validation statementset SHALL process in mini-batches with an allowed latency of 500 ms and a size of 1000 records, and SHALL aggregate in one phase, without local pre-aggregation. An attribute update reaches the joins as the withdrawal of the old row and the addition of the new one; the two SHALL be folded before the joins and aggregates when they fall into one batch. A batch that ends between them, by its size or its time, writes a verdict that is corrected with the next batch ("The last record of a verdict counts").
+The validation statementset SHALL process in mini-batches with an allowed latency of 250 ms and a size of 1000 records, and SHALL aggregate in one phase, without local pre-aggregation. An attribute update reaches the joins as the withdrawal of the old row and the addition of the new one; the two SHALL be folded before the joins and aggregates when they fall into one batch. A batch that ends between them, by its size or its time, writes a verdict that is corrected with a later batch ("The last record of a verdict counts"). The latency SHALL be a value of the platform's chart.
 
 #### Scenario: The settings
 - **WHEN** the validation statementset is generated
-- **THEN** it enables mini-batch with allow-latency 500 ms and size 1000, and sets the aggregation phase strategy to one phase
+- **THEN** it enables mini-batch with size 1000 and sets the aggregation phase strategy to one phase, and rendered with the default values it has an allow-latency of 250 ms
+
+#### Scenario: An environment with another latency
+- **WHEN** the chart's value for the latency is set to 500 ms in an environment
+- **THEN** the rendered statementset has an allow-latency of 500 ms, without a new build of the package
 
 #### Scenario: The verdicts are those without mini-batch
 - **WHEN** the end-to-end suites of the validation run against a job with mini-batch on

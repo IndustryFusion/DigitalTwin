@@ -10,6 +10,8 @@ Core Services' unit tests run in `Build` with its image; bats unit tests in the 
 - [ ] 1.4 bats unit tests of the judgement used by tests 6 and 24, with recorded sequences: accepted pairs, a changed text, an alert that stays cleared, one that stays raised, a missing record. Verified in `test-scripts`.
 - [ ] 1.5 `test/bats-unit/shacl-resync.bats`: the reset empties `iff.alerts.bulk` before the restart; a quiet period not longer than the maximum wait is refused before the first step. Verified: both fail on `main`.
 
+- [ ] 1.6 Tests of the generated SQL: both places sort the members' texts, with both dialects; an alert with two violated members has the same text whatever the order of arrival, in SQLite and in a run in Flink (`tests/flink_plan`). Verified: they fail on `main`.
+
 ## 2. Core Services
 
 - [ ] 2.1 The wait of D1 and D2 in place of the window and the filter, with the timeout added after it as today. Verified by 1.1 and 1.2.
@@ -24,8 +26,13 @@ Core Services' unit tests run in `Build` with its image; bats unit tests in the 
 - [ ] 3.3 Test 6 of `test-shacl-flink-deploy.bats` and test 24 of `test-shacl-flink-e2e.bats` use the judgement and print the records on failure. Verified by 1.4 and the K8s shards.
 - [ ] 3.4 `test-alerta-bulk-filter.bats` with steps longer than the quiet time, and a pair within it that is not forwarded. Verified by its K8s shard.
 
+- [ ] 3.5 `lib/shacl_properties_to_sql.py`: the sorted texts of D7. Verified by 1.6, `make test-kms` and the plan check; the generated files differ from `main` only in these texts and the latency.
+- [ ] 3.6 The latency as a value of the chart, 250 ms by default, through the generated statementset. Verified by a unit test of the generator and a render test with another value.
+
 ## 4. Proof and documentation
 
 - [ ] 4.1 One run of the real statement set with Core Services and the alerta-bridge in local containers, against a stand-in for Alerta that records every post: steady load, bursts, and a backlog of several thousand records in `iff.alerts.bulk` that takes longer than the quiet time to read, before and after the change. Verified by the numbers in the Pull Request: false posts before, none within the quiet time after.
 - [ ] 4.2 A restart of Core Services inside the wait, in the same setup. Verified: the alert is posted.
-- [ ] 4.3 The documentation of the alert path names the delay, both values and what remains; the text for the release notes is in the Pull Request. Verified by review.
+- [ ] 4.3 The chosen pair, 250 ms and 1 s, measured twice more per profile with the same load. Verified by the numbers in the Pull Request.
+- [ ] 4.4 The shard `flink-throughput` passes with 250 ms: 400 records/s read and caught up as specified. Verified by its K8s run.
+- [ ] 4.5 The documentation of the alert path names the values, how the latency and the quiet time belong together, the CPU and what remains; the text for the release notes is in the Pull Request. Verified by review.

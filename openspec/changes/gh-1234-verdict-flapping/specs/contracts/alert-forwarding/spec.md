@@ -24,7 +24,7 @@ Core Services SHALL forward an alert when no record of it has arrived for the qu
 
 #### Scenario: An alert that never becomes quiet
 - **GIVEN** the default limits
-- **WHEN** an alert gets a new text every second for 60 s
+- **WHEN** an alert gets a new text every 0.5 s for 60 s
 - **THEN** it is forwarded at the latest every 10 s, each time with the newest text at that moment
 
 #### Scenario: Core Services is behind
@@ -42,11 +42,11 @@ Core Services SHALL forward an alert when no record of it has arrived for the qu
 - **THEN** both states are forwarded
 
 ### Requirement: The limits are values of the chart
-The quiet time and the maximum wait SHALL be values of the platform's chart, 2 s and 10 s by default. Core Services SHALL refuse to start, and name the value, when the quiet time is not positive or the maximum wait is shorter than the quiet time.
+The quiet time and the maximum wait SHALL be values of the platform's chart, 1 s and 10 s by default. Core Services SHALL refuse to start, and name the value, when the quiet time is not positive or the maximum wait is shorter than the quiet time.
 
 #### Scenario: The defaults
 - **WHEN** the platform is rendered without values for them
-- **THEN** Core Services gets a quiet time of 2 s and a maximum wait of 10 s
+- **THEN** Core Services gets a quiet time of 1 s and a maximum wait of 10 s
 
 #### Scenario: A value that cannot work
 - **WHEN** the maximum wait is set to 1 s and the quiet time to 2 s

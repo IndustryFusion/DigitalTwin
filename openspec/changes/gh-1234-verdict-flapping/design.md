@@ -10,23 +10,35 @@
 
 ### Measurements
 
-The e2e statement set (155 operators, `classic`), rendered as for a deploy, in containers with the chart's CPU and memory; 100 times the entities of test 6 of the deploy suite; only identical re-sends after the start. A wrong interval is the time an alert in `iff.alerts.bulk` is away from its right state.
+The e2e statement set (155 operators, `classic`), rendered as for a deploy, in containers with the chart's CPU and memory; 100 times the entities of test 6 of the deploy suite; only identical re-sends after the start. Steady: 50 records/s for 400 s. Overload: 20 bursts of 4000 records and two backlogs of 60,000. A wrong interval is the time an alert in `iff.alerts.bulk` is raised or cleared although it should not be. "False" is the number of records that Core Services would forward and that change the state, for a quiet time of 200 ms / 500 ms / 750 ms / 1 s / 2 s, calculated from the recorded topic.
 
-| Load | default, 1000 | default, 10,000 | highthroughput, 1000 | highthroughput, 10,000 |
-|---|---|---|---|---|
-| 10 bursts of 4000 records | 5 | 6 | 25 | 27 |
-| backlog of 60,000 records | 4 | 13 | 32 | 26 |
-| the same again | 6 | 11 | 28 | 20 |
-| 50 records/s for 240 s | 7 | - | - | 25 |
+| default (RocksDB) | 500 ms | 250 ms | 100 ms |
+|---|---|---|---|
+| wrong interval steady, median / longest | 0.50 / 1.50 s | 0.30 / 0.50 s | 0.10 / 0.20 s |
+| wrong interval overload, longest | 1.61 s | 1.60 s | 1.20 s |
+| false, steady | 34/33/5/5/0 | 94/18/0/0/0 | 13/0/0/0/0 |
+| false, overload | 55/51/32/20/0 | 67/46/32/17/0 | 73/20/12/7/0 |
+| CPU steady, of 400 s | 83 s | 109 s | 129 s |
+| backlog read | 1164, 1167/s | 953, 1028/s | 953, 1017/s |
+| a change to `iff.alerts.bulk`, median / longest | 1.90 / 2.58 s | 1.26 / 1.63 s | 1.16 / 1.33 s |
 
-Records Core Services would forward beyond the right state, calculated from the topic of the default profile:
+| highthroughput (HashMap, parallelism 2) | 500 ms | 250 ms | 100 ms |
+|---|---|---|---|
+| wrong interval steady, median / longest | 0.50 / 2.00 s | 0.30 / 0.80 s | 0.10 / 0.47 s |
+| wrong interval overload, longest | 1.59 s | 1.30 s | 0.90 s |
+| false, steady | 39/38/2/2/1 | 74/30/1/0/0 | 54/0/0/0/0 |
+| false, overload | 108/87/5/3/0 | 183/54/10/1/0 | 274/10/1/0/0 |
+| CPU steady, of 800 s | 153 s | 207 s | 286 s |
+| backlog read | 5149, 3427/s | 4872, 3220/s | 5008, 3317/s |
+| a change to `iff.alerts.bulk`, median / longest | 1.71 / 2.03 s | 1.32 / 1.62 s | 1.20 / 1.31 s |
 
-| Quiet time | 200 ms | 500 ms | 1 s | 1.5 s | 2 s | 3 s |
-|---|---|---|---|---|---|---|
-| steady load | 12 | 12 | 0 | 0 | 0 | 0 |
-| steady load, bursts and backlog | 29 | 24 | 6 | 2 | 0 | 0 |
+Memory is the same for all latencies: heap at most 461 of 841 MiB (default) and 2187 of 2602 MiB (`highthroughput`), and no container came near its limit.
 
-With `highthroughput` the longest interval was 3.5 s, once, in a backlog.
+Besides these, the text of an alert with two violated members changed its order: 4 and 7 records in the steady runs with 500 ms, 9 and 19 with 250 ms, at every quiet time from 750 ms on.
+
+A larger batch was measured before, with the latency of 500 ms: 10,000 instead of 1000 records gave as many wrong intervals (13 and 11 against 4 and 6 in the backlogs of the default profile, 26 and 20 against 32 and 28 with `highthroughput`; these counts include changed texts).
+
+Limits of the measurement: one run per column, so small differences mean nothing (the chosen latency is repeated, task 4.3); one package of 500 entities; the forwarding is calculated, not run.
 
 Conflicts: the mini-batch requirement of `shacl2flink/validation-state` says that the pair SHALL be folded within the batch, which Flink does not guarantee; the delta corrects it. `shacl2flink/alert-resync` relies on the reader starting at the latest offset; the delta empties the topic instead.
 
@@ -38,7 +50,8 @@ Per alert: the first record that waits starts the maximum wait, every record res
 
 Alternatives:
 - A larger mini-batch. Rejected: measured, no gain.
-- A larger session gap alone. Rejected: every record extends the session. A violating value that changes its text more often than the gap would never alert. With 200 ms this is possible today already; with 2 s it becomes likely, as many devices send a value per second.
+- A shorter latency alone. Rejected: it makes the intervals shorter, not fewer; they still pass the 200 ms of today.
+- A larger session gap alone. Rejected: every record extends the session. A violating value that changes its text more often than the gap would never alert. With 200 ms this is possible today already; with 1 s it becomes likely, as many devices send a value per second.
 - A fixed window. Rejected: it forwards a pair that lies across its end.
 - Suppressing the pair in the validation job. It would be the cure for re-sends, but not for a changed value that keeps its verdict (test 24), and it is a new stateful operator in the core path. After 1.0.
 
@@ -52,13 +65,18 @@ The heartbeats stay as they are; Core Services goes on ignoring them.
 Alternatives:
 - Event time as today. Rejected: it depends on the heartbeats of another component, with their own delay, and a maximum wait would too.
 
-### D3. 2 s and 10 s
+### D3. 250 ms, 1 s and 10 s
 
-2 s is the smallest of the tested values that forwards nothing false in the default profile, with a margin to the longest interval seen there (1.7 s). 10 s keeps a constantly changing alert at a rate an operator can follow. Price: each alert is about 2 s later. A verdict takes 1.2 to 2.4 s to `iff.alerts.bulk` in the measurement, so an alert reaches `iff.alerts` after about 3 to 5 s.
+A wrong verdict is corrected with a later batch, and the stages between the attributes and `iff.alerts.bulk` each have a batch of their own. So the interval is a small multiple of the latency, and a shorter latency allows a shorter wait. With 250 ms and 1 s, nothing false is forwarded at a steady load in either profile. Under overload some remain: 17 records in all overload runs of the default profile, 1 of `highthroughput`.
+
+In total a change takes 2.3 s in the median, against 2.1 s (default) and 1.9 s (`highthroughput`) today. 10 s keeps a constantly changing alert at a rate an operator can follow.
+
+The latency becomes a value of the chart, like the validation's parallelism, so an environment can trade it for throughput without a new build. The quiet time has to follow: at least four times the latency in these measurements.
 
 Alternatives:
-- 1 s. Forwards nothing false at a steady load, but 6 records in the overload runs.
-- 5 s. It would also cover the one interval of 3.5 s, and delay every alert by 5 s for it.
+- 500 ms and 2 s. Forwards nothing false in the default profile, also under overload, and costs no CPU; but a change takes 3.9 s.
+- 250 ms and 500 ms. 18 and 30 false records at a steady load.
+- 100 ms and 500 ms. As good, and 0.6 s faster; but 55 % and 87 % more CPU at a steady load, and many more records in the trigger topic.
 
 ### D4. Look back at the start instead of checkpoints
 
@@ -82,10 +100,21 @@ Test 6 of the deploy suite compares the last record per verdict, and severity, t
 
 Test 6 also says that no alert changed in Alerta. With this change that is what the platform promises for pairs within the quiet time.
 
+### D7. The members' texts are sorted
+
+Flink's aggregate that joins the texts takes them in the order of arrival. The array functions that the SPARQL alerts use give each distinct text once, sorted; they replace it in both places that join member texts. When no member has a text, the result stays empty as today, and the name of the constraint stands in. SQLite sorts in one of the two places already and gets the same order in the other. The form of the joined text stays as it is in each.
+
+After the upgrade, an alert whose members stood in another order gets a new text and goes out once more. The resync compares no texts and needs no change.
+
+Alternatives:
+- A wait. Measured: it does not help, as the new order is a lasting change of the text.
+- A fixed position per member, as the node checks have. It needs the largest number of members in the SQL; the sorted array does not.
+
 ## Risks / Trade-offs
 
 - **Tests with their own timing.** `test-alerta-bulk-filter.bats` sends changes 0.5 to 1 s apart and expects each to be forwarded. Its steps have to be longer than the quiet time.
-- **An alert shorter than 2 s is never seen.** That holds for a real one too. The topic `iff.alerts.bulk` still has it.
+- **The CPU.** A platform near its limit with the default profile loses 12 to 18 % of its read rate. The shard `flink-throughput` shows whether the load of 400 records/s still passes; the latency can be raised per environment.
+- **An alert shorter than 1 s is never seen.** That holds for a real one too. The topic `iff.alerts.bulk` still has it.
 - **State per alert.** The operator keeps the last state forwarded per alert, as the filter does today, and for a waiting alert its newest record and two timers.
-- **Clocks.** Records whose time lies more than the quiet time behind Core Services' clock look like a backlog. While such records keep coming, alerts wait for the maximum of 10 s instead of 2 s. Nothing is lost.
+- **Clocks.** Records whose time lies more than the quiet time behind Core Services' clock look like a backlog. While such records keep coming, alerts wait for the maximum of 10 s instead of 1 s. Nothing is lost.
 - **The calculation may be wrong.** The proof is a run of the real Core Services and alerta-bridge (tasks 1.2 and 4.1) before the change is merged.
