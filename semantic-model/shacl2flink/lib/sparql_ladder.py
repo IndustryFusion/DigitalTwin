@@ -35,6 +35,7 @@ from rdflib import BNode, Literal, URIRef, Variable, RDF, RDFS, XSD
 from rdflib.paths import MulPath, SequencePath
 from rdflib.plugins.sparql.algebra import translateQuery
 from rdflib.plugins.sparql.parser import parseQuery
+from rdflib.plugins.sparql.parserutils import CompValue
 
 import lib.utils as utils
 import lib.horizon as horizon
@@ -251,6 +252,56 @@ def conjuncts(expr):
     return [expr]
 
 
+def group_nodes(node, mandatory=True):
+    """(algebra node, whether every solution of the group has it) of a group: not inside an expression, so not inside
+    FILTER (NOT) EXISTS, and what an OPTIONAL holds is not mandatory."""
+    if not isinstance(node, CompValue):
+        return
+    yield node, mandatory
+    if node.name in ('Join', 'LeftJoin', 'Union', 'Minus'):
+        yield from group_nodes(node.p1, mandatory and node.name != 'Union')
+        yield from group_nodes(node.p2, mandatory and node.name == 'Join')
+    elif 'p' in node:
+        yield from group_nodes(node.p, mandatory)
+
+
+def pinned_ends(root, bound):
+    """
+    {variable: IRI} of a query's pattern, or of a FILTER NOT EXISTS: FILTER(?v = <IRI>) of the outermost group sets
+    ?v, where else only an end of rdfs:subClassOf* stands for it. Every solution then has ?v = <IRI>, so the end can
+    be the IRI (#1423). Not where anything else binds ?v (another triple, a BIND, the enclosing pattern), as the IRI
+    would replace a comparison with it, and not where an OPTIONAL alone holds the path, as ?v may be unbound there.
+
+    Args:
+        root: the algebra
+        bound: the variables the enclosing patterns bind
+    """
+    node = root
+    while node.name != 'Filter':
+        if node.name not in ('SelectQuery', 'ConstructQuery', 'Project', 'Distinct', 'AggregateJoin', 'Group',
+                             'Extend'):
+            return {}
+        node = node.p
+    named = {}
+    for cond in conjuncts(node.expr):
+        if getattr(cond, 'name', None) == 'RelationalExpression' and cond.op == '=':
+            for var, iri in ((cond.expr, cond.other), (cond.other, cond.expr)):
+                if isinstance(var, Variable) and isinstance(iri, URIRef):
+                    named.setdefault(str(var), iri)
+    ends, other = set(), set(bound)
+    for part, mandatory in group_nodes(root):
+        if part.name == 'Extend':
+            other.add(str(part.var))
+        for s, p, o in part.triples if part.name == 'BGP' else ():
+            for term_ in (s, p, o):
+                if isinstance(term_, Variable):
+                    if not isinstance(p, MulPath):
+                        other.add(str(term_))
+                    elif mandatory:
+                        ends.add(str(term_))
+    return {var: iri for var, iri in named.items() if var in ends - other}
+
+
 class Query:
     """One SPARQL query as a join tree plus the expressions its BINDs give."""
 
@@ -261,6 +312,9 @@ class Query:
         self.aggregated = outer.aggregated if outer else set()
         self.group = None
         self.outer_tree = None
+        # {variable: IRI}: ends of rdfs:subClassOf* a FILTER sets (pinned_ends), also of the enclosing patterns
+        self.pinned = dict(outer.pinned) if outer else {}
+        self.pins = None            # those of this pattern, once it is read
 
     def expression(self, e, env=None):
         env = self.env if env is None else env
@@ -364,7 +418,7 @@ class Query:
             if isinstance(p, MulPath):
                 # rdfs:subClassOf*: the knowledge holds the closure but for the zero-length step of a class in no
                 # rdfs:subClassOf triple, which an outer join on the bound ends gives (#1144)
-                stars.append((s, o))
+                stars.append((self.pinned.get(str(s), s), self.pinned.get(str(o), o)))
                 continue
             if not isinstance(p, URIRef):
                 raise UnsupportedQuery(f'the predicate {p}')
@@ -429,7 +483,23 @@ class Query:
                 return
         tree.conditions.append(resolve(cond, tree.layout()))
 
+    def pin(self, root):
+        """Set the ends of rdfs:subClassOf* which a FILTER of this pattern names, before the pattern is read."""
+        bound = set(self.env) | (set(self.outer_tree.layout()) if self.outer_tree is not None else set())
+        self.pins = pinned_ends(root, bound)
+        for var, iri in self.pins.items():
+            self.pinned[var] = iri
+            self.env[var] = ['c', constant(iri)]
+
+    def unpin(self):
+        """A variable only a FILTER NOT EXISTS names is unbound outside it, and another one there may name another
+        IRI: the environment is shared with the enclosing pattern."""
+        for var in self.pins:
+            del self.env[var]
+
     def tree(self, node):
+        if self.pins is None:
+            self.pin(node)
         name = node.name
         if name in ('SelectQuery', 'ConstructQuery', 'Project', 'Distinct', 'AggregateJoin'):
             return self.tree(node.p)
@@ -477,7 +547,9 @@ class Query:
     def filter(self, node):
         tree = self.tree(node.p)
         if tree is None:
-            raise UnsupportedQuery('a FILTER without a triple')
+            # FILTERs only: the empty pattern has one solution per focus node, the instances of the target class
+            # (an attribute as $this is refused before, constraint_rules)
+            tree = Leaf(RDF_TYPE, 'E', Variable('this'), None)
         absent = []
         for cond in conjuncts(node.expr):
             if getattr(cond, 'name', None) == 'Builtin_NOTEXISTS':
@@ -488,6 +560,7 @@ class Query:
             nested = Query(self.relationships, self)
             nested.outer_tree = tree        # what binds the variables it shares with this pattern
             inner = nested.tree(graph)
+            nested.unpin()
             if inner is None:
                 raise UnsupportedQuery('NOT EXISTS without a triple')
             tree = Join(tree, inner, 'anti', self.env)

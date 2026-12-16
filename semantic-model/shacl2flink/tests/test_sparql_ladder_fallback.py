@@ -238,7 +238,6 @@ def test_nothing_refused_builds_as_before(folder, tmp_path, monkeypatch, capsys)
 E2E_FALLBACK = {
     'E2EQueryAnyAttributeShape': 'the predicate',
     'E2EQueryListShape': 'the predicate',
-    'E2EQuerySubclassStarShape': 'rdfs:subClassOf* with an end that no other pattern binds',
     'E2EEURangeShape': 'sh:targetSubjectsOf',
 }
 
@@ -454,3 +453,15 @@ def test_a_refused_shape_classic_does_not_compile_stops_the_build(platform, caps
     assert f'{semantics.EX}AnyShape' in said and '0 of 1' in said
     assert 'runs on classic' not in said
     assert not (output / 'shacl-validation.yaml').exists()
+
+
+def test_filters_only_of_an_attribute_target_stop_the_build(platform, capsys):
+    """Scenario "An attribute as the focus node" (#1423): the ladder refuses the target, and classic reads an attribute
+    as $this only in the triple patterns of the top-level group. The build stops and names the shape; it never
+    answers for the entities instead."""
+    query = f'{semantics.PREFIXES}SELECT $this WHERE {{ FILTER NOT EXISTS {{ $this ex:trust ?t }} }}'
+    shapes = f'ex:AttributeShape a sh:NodeShape ; sh:targetSubjectsOf ex:trust ; ' \
+             f'sh:sparql [ sh:message "found" ; sh:select """{query}""" ] .\n' + shape('FastShape', FAST)
+    status, said, _ = compile_kms(platform[0], 'attribute-filter-only', shapes, 'ladder', capsys)
+    assert status == 1
+    assert f'{semantics.EX}AttributeShape' in said and 'sh:targetSubjectsOf' in said

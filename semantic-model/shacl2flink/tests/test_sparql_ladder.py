@@ -190,6 +190,9 @@ def test_nothing_to_compile(tmp_path):
     (f'{STATE} OPTIONAL {{ FILTER(?v > 1) }}', 'FILTER inside OPTIONAL without a triple'),
     (f'{STATE} FILTER NOT EXISTS {{ $this ex:b [ ngsild:hasValue ?w ] FILTER(?w = ?v) }}', r'\?v where nothing binds'),
     (f'{STATE} FILTER(?nowhere = 1)', r'\?nowhere where nothing binds'),
+    # ?c may be unbound after the OPTIONAL, and then the FILTER does not hold: the IRI may not stand for it (#1423)
+    (f'{STATE} OPTIONAL {{ ?v rdfs:subClassOf* ?c }} FILTER(?c = ex:ON)', 'subClassOf'),
+    (f'{STATE} OPTIONAL {{ ?v rdfs:subClassOf* ?c . FILTER(?c = ex:ON) }}', 'subClassOf'),
     ('$this ex:a [ ngsild:hasValue ?v ; ngsild:unitCode ?u ]', 'unitCode'),
     ('$this ex:a [ ngsild:hasJSON ?v ]', 'hasJSON'),
     (f'{STATE} $this ex:a/ex:b ?w', 'predicate'),

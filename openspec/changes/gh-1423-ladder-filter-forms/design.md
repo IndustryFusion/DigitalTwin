@@ -11,22 +11,22 @@ Conflicts with existing specs and documentation: the README of shacl2flink lists
 
 ## Decisions
 
-### D1. A FILTER-only group starts from the target's instances
+### D1. A FILTER-only group starts from the focus nodes
 
-`Query.filter` seeds an empty pattern with the same leaf a leading `OPTIONAL` gets. In SPARQL the empty group has one solution with nothing bound. A constraint joins it with `$this` bound to each instance of the target class, so the leaf gives exactly that. `NOT EXISTS` then becomes the anti join it already is after a triple.
+`Query.filter` seeds an empty pattern with the same leaf a leading `OPTIONAL` gets. In SPARQL the empty group has one solution with nothing bound. SHACL evaluates it with `$this` bound to each focus node. The ladder compiles shapes with a target class only, whose focus nodes are the instances of that class, so the leaf gives exactly that. It refuses an attribute as `$this` (`sh:targetSubjectsOf`) before it reads the pattern. `NOT EXISTS` then becomes the anti join it already is after a triple.
 
 Alternatives:
 - A special statement for "attribute missing". Rejected: it would be a second compilation path, while the anti join already exists.
 
 ### D2. An IRI set by a FILTER fixes the end of `rdfs:subClassOf*`
 
-Before the inner pattern is planned, `Query.filter` collects the conjuncts `?v = <IRI>` of its expression. A variable is pinned when it occurs in the group's own triples only as an end of `rdfs:subClassOf*` (not in another triple, not as the target of a `BIND`). For a pinned variable:
+Before the inner pattern is planned, `Query.filter` collects the conjuncts `?v = <IRI>` of its expression. A variable is pinned when, in the outermost group of the query or of a `NOT EXISTS`, it occurs only as an end of `rdfs:subClassOf*`: not in another triple, not as the target of a `BIND`, not bound by the enclosing pattern. At least one such path must stand outside every `OPTIONAL`. Where an `OPTIONAL` alone holds it, the variable may be unbound, and a pinned one would never be. For a pinned variable:
 - the star takes the IRI as its end, which the ladder supports (the closure in the knowledge plus the zero-length step);
 - the variable resolves to the IRI wherever the group reads it, so the FILTER itself becomes `<IRI> = <IRI>`.
 
 Both give the same solutions as SPARQL. The star with a variable end and the filter keep exactly the rows where that end is the IRI, and the pinned star has those rows.
 
-Pins are shared with the queries of nested groups (`NOT EXISTS`), as the environment of `BIND` already is. Triples inside a `FILTER (NOT) EXISTS` of the group are their own group and are not looked at.
+A nested `NOT EXISTS` sees the pins of the patterns around it. Its own pins end with it: outside, the variable is unbound, and another `NOT EXISTS` may give the same name another IRI.
 
 Alternatives:
 - Plan the star after the FILTER, with the end bound by the filter's value. Rejected: the planner puts FILTERs on the tree after it is built, so the star would need a second planning pass.

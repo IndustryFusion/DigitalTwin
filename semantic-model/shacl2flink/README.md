@@ -201,8 +201,8 @@ build calls `sparql_match`, for a `FILTER` inside `OPTIONAL`, since #1440.
 Both methods report the same, with these differences:
 
 - `ladder` does not support user-defined functions (`statetime`, `hash`), `UNION`, a variable as predicate, property
-  paths other than `rdfs:subClassOf*`, `EXISTS`, an `OPTIONAL` of a `FILTER` only, a `FILTER (NOT) EXISTS` without a
-  pattern before it, and a `FILTER` on outer variables inside `NOT EXISTS`.
+  paths other than `rdfs:subClassOf*`, `EXISTS`, an `OPTIONAL` of a `FILTER` only, an attribute as `$this`
+  (`sh:targetSubjectsOf`), and a `FILTER` on outer variables inside `NOT EXISTS`.
   A shape with such a query falls back to `classic`, all its SPARQL constraints and rules, in the same build: the
   constraints of one shape share one alert. The build names every such shape with the reason. A query `classic`
   does not support either still stops the build.
@@ -219,7 +219,7 @@ of the shapes with SPARQL the ladder compiles, and each shape that falls back wi
 `ladder` prints it:
 
 ```
-SPARQL_ENGINE=ladder: 12 of 16 queries (75 %), 12 of 16 shapes
+SPARQL_ENGINE=ladder: 13 of 16 queries (81 %), 13 of 16 shapes
 SPARQL_ENGINE=ladder: the shape https://industryfusion.github.io/contexts/example/v0/e2e_shacl/E2EQueryListShape runs on classic, the ladder does not support the predicate attribute
 ```
 
@@ -232,8 +232,8 @@ also for a prepared build. `make ladder-coverage` writes the coverage of the sem
 Markdown; the `Build` workflow shows it in its summary.
 
 The goal is 100 % of the queries; the target of release 1.0 is about 80 %, counted in queries. Today the ladder
-compiles 127 of 163 queries (77 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
-`classic` supports) and 12 of 16 queries (75 %) of the e2e KMS.
+compiles 131 of 163 queries (80 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
+`classic` supports) and 13 of 16 queries (81 %) of the e2e KMS.
 
 The end-to-end test runs in a shard of its own, `flink-ladder`, when a pull request changes the files of the ladder,
 and in every nightly run: `SPARQL_ENGINE=ladder make test-flink-e2e` deploys the whole `tests/e2e-kms`, whose

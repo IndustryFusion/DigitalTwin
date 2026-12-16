@@ -41,7 +41,6 @@ SH_PREFIXES = {'sh': rdflib.SH, 'rdfs': rdflib.RDFS}
 # What the ladder does not compile, and the words it says so with. Anything
 # else it refuses fails the test: nothing is refused unnoticed.
 LADDER_REFUSED = {
-    'a named instance in not exists': 'a FILTER without a triple',
     'a relationship between two known': 'the predicate',
     'a state valid for the class or a subclass, exists': 'the expression Builtin_EXISTS',
     'any attribute': 'the predicate',
@@ -59,18 +58,15 @@ LADDER_REFUSED = {
     'any value in concat': 'the predicate',
     'another name in the group that binds it': 'the variable ?p where nothing binds it',
     'backwards, then on': 'the predicate Path(',
-    'exists': 'a FILTER without a triple',
+    'exists': 'the expression Builtin_EXISTS',
     'exists, in two': 'the expression Builtin_EXISTS',
     'exists, the same attribute': 'the expression Builtin_EXISTS',
     'exists, the same attribute of another': 'the expression Builtin_EXISTS',
     'exists, the same relationship': 'the expression Builtin_EXISTS',
     'inverse path': 'the predicate Path(',
-    'not a target that does not exist': 'a FILTER without a triple',
-    'not exists': 'a FILTER without a triple',
-    'not exists any': 'a FILTER without a triple',
+    'not exists any': 'the predicate',
     'not exists, any of the same': 'the predicate',
     'not exists, with an outer value': 'the variable ?v where nothing binds it',
-    'not reaching by a variable, inside not exists': 'rdfs:subClassOf* with an end that no other pattern binds',
     'one time in two attributes': 'the predicate',
     'path': 'the predicate Path(',
     'path in the knowledge': 'the predicate Path(',
@@ -170,6 +166,60 @@ def test_a_query_answers_as_sparql_and_as_classic(platform, name):
     if ladder is not None:
         violating = sorted({resource for resource, severity, _ in alerts if severity != 'ok'})
         assert violating == semantics.in_sparql(platform[1], where)
+
+
+# An end of rdfs:subClassOf* that a FILTER names, FILTERs only, and where the FILTER is not all that binds the end
+# (#1423). Beside the suite, not in it: the ladder's coverage counts the suite, and queries written for a form the
+# ladder just learnt would raise it without covering more.
+FILTER_FORMS = {
+    'a filter names it': '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on)',
+    'the name first': '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(ex:on = ?c)',
+    'the lower end': '$this ex:state [ ngsild:hasValue ?s ] . ?c rdfs:subClassOf* ?s . FILTER(?c = ex:on)',
+    'the class of the target': '$this a ?t . ?t rdfs:subClassOf* ?c . FILTER(?c = ex:Press)',
+    'read again': (
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) '
+        'FILTER NOT EXISTS { ?c ex:label "off" }'),
+    'a triple binds it too': (
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . ?c ex:label ?l . '
+        'FILTER(?c = ex:on)'),
+    'the outside binds it': (
+        '$this ex:state [ ngsild:hasValue ?c ] . FILTER NOT EXISTS { '
+        '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) }'),
+    'two patterns, two names': (
+        '$this ex:speed [ ngsild:hasValue ?v ] . '
+        'FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) } '
+        'FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:off) }'),
+    'filters only': (
+        'FILTER NOT EXISTS { $this ex:speed [ ngsild:hasValue ?v ] } '
+        'FILTER NOT EXISTS { $this ex:state [ ngsild:hasValue ?s ] }'),
+}
+
+
+@pytest.mark.parametrize('name', sorted(FILTER_FORMS))
+def test_a_filter_names_the_end_of_a_path_or_stands_alone(platform, name):
+    where = FILTER_FORMS[name]
+    (alerts, _), ladder = check(platform, f'filter form {name}', 'sparql', select(where, text=False))
+    assert ladder is not None
+    violating = sorted({resource for resource, severity, _ in alerts if severity != 'ok'})
+    assert violating == semantics.in_sparql(platform[1], where)
+    assert violating and violating != semantics.MACHINES
+
+
+def test_the_name_a_filter_gives_is_in_the_text(platform):
+    where = '$this ex:state [ ngsild:hasValue ?s ] . ?s rdfs:subClassOf* ?c . FILTER(?c = ex:on) ' \
+            'BIND(CONCAT("reaches ", STR(?c)) AS ?text)'
+    (alerts, _), ladder = check(platform, 'filter form text', 'sparql', select(where))
+    assert ladder is not None
+    assert {text for _, severity, text in alerts if severity != 'ok'} == {f'reaches {EX}on'}
+
+
+def test_a_rule_of_filters_only_writes_for_its_focus_nodes(platform):
+    query = f'{semantics.PREFIXES}CONSTRUCT {{ $this ex:summary [ ngsild:hasValue ?text ] }} WHERE {{ ' \
+            'FILTER NOT EXISTS { $this ex:speed [ ngsild:hasValue ?v ] } BIND("no speed" AS ?text) }'
+    (_, written), ladder = check(platform, 'filter only rule', 'construct', query)
+    assert ladder is not None
+    assert [entity for entity, _ in written] == \
+        semantics.in_sparql(platform[1], 'FILTER NOT EXISTS { $this ex:speed [ ngsild:hasValue ?v ] }')
 
 
 @pytest.mark.parametrize('name', sorted(semantics.TEXTS))
