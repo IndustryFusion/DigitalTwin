@@ -13,12 +13,14 @@ The issue names three targets. Measured on main (3cc40387) with both methods, th
 | target `sh:targetNode`, `sh:targetObjectsOf`, `sh:target` (a SPARQL target), or an implicit class (the shape is a class itself) | left out | left out |
 | `sh:targetClass` together with `sh:targetNode` or `sh:target` | compiled for the class only | compiled for the class only |
 | a shape without the type `sh:NodeShape` | left out | left out |
-| a shape without a target, reached from another one through `sh:node` | left out | left out |
-| the same, reached through `sh:and` or `sh:not` | left out | not measured |
+| a shape without a target, reached from another one through `sh:node`, `sh:and` or `sh:not` | left out | - (*) |
+| inside a property shape that holds something else that compiles, such as `sh:minCount` | left out | - (*) |
 | a constraint without a `sh:message` of its own, which SHACL allows, or without a `sh:select` | left out | - |
 | a rule which is no `sh:SPARQLRule` (`sh:TripleRule`) | - | left out |
 
-A rule with `sh:targetSubjectsOf` and a SPARQL constraint on a property shape already stop the build by name.
+(*) Not compiled, and without effect in SHACL as well: a rule is for the targets of its own shape (checked with pySHACL).
+
+A rule with `sh:targetSubjectsOf`, and a SPARQL constraint on a property shape that holds nothing else, already stop the build by name.
 
 None of the 126 SPARQL constraints and rules in this repository's packages, fixtures and rule sets has one of these forms.
 

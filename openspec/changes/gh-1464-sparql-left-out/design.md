@@ -27,11 +27,20 @@ Alternatives:
 
 ### D3. What takes no effect is not named
 
-A deactivated constraint, rule or shape, and a shape without a target that nothing refers to: SHACL validates nothing with them. A target is any of `sh:targetClass`, `sh:targetSubjectsOf`, `sh:targetNode`, `sh:targetObjectsOf` and `sh:target`, or the shape being a class itself. `sh:target`, the custom and SPARQL targets of SHACL's advanced features, belongs here although nothing in shacl2flink reads it: without it, a shape that has no other target would pass for one without effect, and stay silent. A shape is referred to when it is the object of `sh:node`, `sh:property`, `sh:not` or `sh:qualifiedValueShape`, or a member of `sh:and`, `sh:or` or `sh:xone`, of a shape that takes effect itself.
+A deactivated constraint, rule or shape, and a shape without a target that nothing refers to: SHACL validates nothing with them. A target is any of `sh:targetClass`, `sh:targetSubjectsOf`, `sh:targetNode`, `sh:targetObjectsOf` and `sh:target`, or the shape being a class itself. `sh:target`, the custom and SPARQL targets of SHACL's advanced features, belongs here although nothing in shacl2flink reads it: without it, a shape that has no other target would pass for one without effect, and stay silent. A shape is referred to when it is the object of `sh:node`, `sh:property`, `sh:not` or `sh:qualifiedValueShape`, or a member of `sh:and`, `sh:or` or `sh:xone`, of a shape that takes effect itself. This holds for constraints. A rule is evaluated for the targets of its own shape only, so one of a shape without a target takes no effect, even if another shape applies that shape (checked with pySHACL).
+
+Measured with pySHACL (`advanced=True`), one entity of the class, a shape `P` with `sh:targetClass` and a shape `Q` without a target that holds the constraint or the rule:
+
+| `Q` is applied by `P` through | the constraint is evaluated | the rule fires |
+|---|---|---|
+| `sh:node`, `sh:and`, `sh:or`, `sh:xone`, `sh:not` | yes | no |
+| `sh:property` (a property shape) | yes | no |
+
+With a target of its own (`sh:targetClass`, `sh:target`, or an implicit class with `rdfs:Class` or `owl:Class`) both take effect; with `sh:targetClass` also when the type `sh:NodeShape` is missing.
 
 ### D4. Before anything changes the shapes
 
-The check reads the shapes file before `expand_node_shapes` copies shapes into each other and removes the originals, and before the ladder or classic runs. Its findings join the other errors of the build. What is already named today (a constraint on a property shape, a rule with `sh:targetSubjectsOf`) keeps its message and is not listed twice.
+The check reads the shapes file before `expand_node_shapes` copies shapes into each other and removes the originals, and before the ladder or classic runs. Its findings join the other errors of the build. What is already named today (a constraint on a property shape that holds nothing else, a rule with `sh:targetSubjectsOf`) keeps its message and is not listed twice.
 
 ### D5. One function for the build and for `check-queries`
 

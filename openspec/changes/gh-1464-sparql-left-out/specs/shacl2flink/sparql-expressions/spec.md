@@ -20,6 +20,11 @@ A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a pack
 - **WHEN** the package is built
 - **THEN** the build stops and names the shape that holds the constraint
 
+#### Scenario: Inside a property shape
+- **GIVEN** a shape with `sh:targetClass` whose property shape holds `sh:minCount` and a SPARQL constraint
+- **WHEN** the package is built
+- **THEN** the build stops and names the shape and the path of the property shape
+
 #### Scenario: A form that is not read
 - **GIVEN** a SPARQL constraint without a `sh:message` of its own or without a `sh:select`, a rule that is no SPARQL rule, or a shape without the type `sh:NodeShape`
 - **WHEN** the package is built
@@ -41,6 +46,11 @@ A build SHALL NOT name a deactivated SPARQL constraint or rule, one of a deactiv
 - **GIVEN** a deactivated constraint with `sh:targetNode`, and a shape with a SPARQL constraint, without a target, that no shape refers to
 - **WHEN** the package is built
 - **THEN** the build succeeds and names neither
+
+#### Scenario: A rule of a shape that only another one applies
+- **GIVEN** a shape without a target that holds a rule, and a shape with `sh:targetClass` that refers to it with `sh:node`
+- **WHEN** the package is built
+- **THEN** the build succeeds and does not name the rule, which SHACL evaluates for no focus node
 
 #### Scenario: A SPARQL target alone
 - **GIVEN** a shape whose only target is a `sh:target`, which no other shape refers to, and that holds a SPARQL constraint
