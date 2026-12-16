@@ -85,6 +85,25 @@ public final class Functions {
         }
     }
 
+    /**
+     * Whether a pair of rows joins on a level: the condition of an OPTIONAL's
+     * FILTER over both (#1440), true for a step without one. An error does not
+     * hold. In the ON clause of the level's LEFT JOIN, so a left row none of
+     * whose matches pass keeps the optional side unbound.
+     */
+    public static final class Match extends Barrier {
+        public Boolean eval(Integer level, String path, String left, String right) {
+            if (left == null || right == null || path == null || path.isEmpty()) {
+                return true;
+            }
+            Object[] step = (Object[]) ((Object[]) Expression.parse(path))[level - 1];
+            if (step.length < 7) {
+                return true;
+            }
+            return Expression.holds(step[6], Expression.slots(left + SEP + right));
+        }
+    }
+
     /** The term an expression gives. */
     public static final class Value extends ScalarFunction {
         public String eval(String expression, String bindings) {

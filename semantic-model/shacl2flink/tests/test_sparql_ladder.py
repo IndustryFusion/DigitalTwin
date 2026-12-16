@@ -187,7 +187,7 @@ def test_nothing_to_compile(tmp_path):
 @pytest.mark.parametrize('where,problem', [
     (f'{STATE} FILTER(regex(?v, "x"))', 'Builtin_REGEX'),
     (f'{{ {STATE} }} UNION {{ $this ex:b [ ngsild:hasValue ?v ] }}', 'Union'),
-    (f'{STATE} OPTIONAL {{ $this ex:b [ ngsild:hasValue ?w ] FILTER(?w = ?v) }}', 'FILTER inside OPTIONAL'),
+    (f'{STATE} OPTIONAL {{ FILTER(?v > 1) }}', 'FILTER inside OPTIONAL without a triple'),
     (f'{STATE} FILTER NOT EXISTS {{ $this ex:b [ ngsild:hasValue ?w ] FILTER(?w = ?v) }}', r'\?v where nothing binds'),
     (f'{STATE} FILTER(?nowhere = 1)', r'\?nowhere where nothing binds'),
     ('$this ex:a [ ngsild:hasValue ?v ; ngsild:unitCode ?u ]', 'unitCode'),
@@ -242,3 +242,40 @@ def test_switch(tmp_path):
     with pytest.raises(SystemExit):
         create_sql_checks_from_shacl.main(str(bad), inputs[1], inputs[2], 'iff', str(tmp_path / 'b'),
                                           sparql_engine='ladder')
+
+
+OPTIONAL_FILTER = f'{STATE} OPTIONAL {{ $this ex:b [ ngsild:hasValue ?w ] FILTER(?w = ?v) }}'
+
+
+def test_an_optional_filter_joins_on_its_level_only(tmp_path):
+    """A FILTER inside OPTIONAL is a term of the ON clause of its level's join (#1440); the other levels and a
+    ladder without one do not call sparql_match, so their SQL is as before."""
+    plain_query = f'SELECT $this ?v WHERE {{ {STATE} $this ex:b [ ngsild:hasValue ?w ] }}'
+    _, (plain, _, _), _ = build(tmp_path, shape(plain_query))
+    plain_joins = ladder_sql.joins
+    assert 'sparql_match' not in ' '.join(plain)
+    _, (flink, _, _), rows = build(tmp_path, shape(f'SELECT $this ?v WHERE {{ {OPTIONAL_FILTER} }}'))
+    assert ladder_sql.joins == plain_joins
+    sql = ' '.join(flink)
+    assert sql.count('sparql_match(') == 1 and 'l.k = r.k AND sparql_match(1, l.path, l.b, r.b)' in sql
+
+
+def test_a_conjunct_over_the_optional_side_filters_it_before_the_join():
+    query = ladder.Query(set())
+    tree = query.finish(query.tree(ladder.parse(
+        f'PREFIX ex: <{EX}> PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/> SELECT $this WHERE {{ {STATE} '
+        'OPTIONAL { $this ex:b [ ngsild:hasValue ?w ] FILTER(?w > 3 && ?w != ?v) } }')))
+    assert tree.kind == 'left' and len(tree.matching) == 1
+    assert tree.right.filters, 'the conjunct over ?w alone filters the optional side'
+
+
+@pytest.mark.parametrize('left, right, expected', [
+    ('<urn:a>\x01"5"', '<urn:a>\x01"5"', True),
+    ('<urn:a>\x01"5"', '<urn:a>\x01"6"', False),
+    ('<urn:a>\x01"5"', None, True),
+    (None, '<urn:a>\x01"5"', True),
+])
+def test_match_decides_a_pair(left, right, expected):
+    path = json.dumps([['left', 0, 2, 'Z', [], 'n', ['and', ['=', ['s', 1], ['s', 3]]]]])
+    assert ladder.udf_match(1, path, left, right) is expected
+    assert ladder.udf_match(1, json.dumps([['left', 0, 2, 'Z', [], 'n']]), left, right) is True

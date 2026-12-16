@@ -190,13 +190,13 @@ BARE_CASES=(
 # Forms of SPARQL constraints (#1107): name|shapes that alert|attributes. Every
 # other query shape stays silent on the entity.
 QUERY_TYPE=${E2E}/E2EQueryMachine
-QUERY_SHAPES="Declared AnyAttribute Numbers OptionalFirst SameAttribute Message SubclassStar SubclassStarNot SubclassStarConst"
+QUERY_SHAPES="Declared AnyAttribute Numbers OptionalFirst OptionalFilter SameAttribute Message SubclassStar SubclassStarNot SubclassStarConst"
 QUERY_CASES=(
     "declared|Declared|\"${E2E}/hasE2ESpare\":{\"type\":\"Relationship\",\"object\":\"urn:e2e-query-nine:${RUN_ID}\"}"
     "note|AnyAttribute|\"${E2E}/hasE2ENote\":{\"type\":\"Property\",\"value\":\"forbidden\"}"
     "nine||\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":10},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":9}"
-    "ten|Numbers|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":9},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":10}"
-    "hundred|Numbers OptionalFirst|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":20},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":100}"
+    "ten|Numbers OptionalFilter|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":9},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":10}"
+    "hundred|Numbers OptionalFirst OptionalFilter|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":20},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":100}"
     "upper|SameAttribute Message|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":60}"
     "message|SameAttribute Message|\"${E2E}/hasE2EUpper\":{\"type\":\"Property\",\"value\":70},\"${E2E}/hasE2ELower\":{\"type\":\"Property\",\"value\":9}"
     # rdfs:subClassOf* to an IRI the knowledge does not name as a class: its zero-length step (#1144)

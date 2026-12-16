@@ -38,8 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The ladder refuses these, classic compiles them (tests/test_sparql_ladder_semantics.py, LADDER_REFUSED).
 VARIABLE_PREDICATE = '$this ?a [ ngsild:hasValue ?v ] . FILTER(?a IN (ex:speed, ex:limit) && ?v > 10)'
-FILTER_IN_OPTIONAL = '$this ex:speed [ ngsild:hasValue ?v ] . OPTIONAL { $this ex:limit [ ngsild:hasValue ?l ] ' \
-                     'FILTER(?l > 5) } FILTER(!bound(?l) || ?v > ?l)'
+EXISTS = '$this ex:speed [ ngsild:hasValue ?v ] . FILTER EXISTS { $this ex:limit [ ngsild:hasValue ?l ] }'
 # Both compile these.
 FAST = '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(?v > 10)'
 ON = '$this ex:state [ ngsild:hasValue ex:on ]'
@@ -125,13 +124,13 @@ def test_a_variable_predicate_falls_back_and_the_rest_is_ladder(platform, capsys
 
 def test_every_refused_shape_is_named_in_one_build(platform, capsys):
     """Scenario "Two refused shapes"."""
-    shapes = shape('AnyShape', VARIABLE_PREDICATE) + shape('OptionalShape', FILTER_IN_OPTIONAL) + \
+    shapes = shape('AnyShape', VARIABLE_PREDICATE) + shape('ExistsShape', EXISTS) + \
         shape('FastShape', FAST)
     status, said, _ = compile_kms(platform[0], 'two-refused', shapes, 'ladder', capsys)
     assert status == 0, said
     lines = said.splitlines()
     assert any(f'{semantics.EX}AnyShape' in line and 'the predicate' in line for line in lines), said
-    assert any(f'{semantics.EX}OptionalShape' in line and 'a FILTER inside OPTIONAL' in line for line in lines), said
+    assert any(f'{semantics.EX}ExistsShape' in line and 'Builtin_EXISTS' in line for line in lines), said
 
 
 def test_a_shape_with_one_refused_query_falls_back_whole(platform, capsys):

@@ -21,7 +21,7 @@ with open('data/SQL-structures.json') as f:
 
     # Register the functions of shacl2flink's SPARQL_ENGINE=ladder. Their
     # jar is in /opt/flink/lib, for the Task Managers as well.
-    for name in ('Route', 'Step', 'Value', 'Text', 'Group'):
+    for name in ('Route', 'Step', 'Match', 'Value', 'Text', 'Group'):
         table_env.create_java_temporary_system_function(
             f'sparql_{name.lower()}',
             f'org.industryfusion.sparql.Functions${name}')

@@ -47,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OPERATOR = os.path.join(HERE, '..', '..', '..', '..', 'FlinkSqlServicesOperator')
 
 # FlinkSqlGateway/submitjob/job.py registers these for SPARQL_ENGINE=ladder.
-LADDER_FUNCTIONS = ('Route', 'Step', 'Value', 'Text', 'Group')
+LADDER_FUNCTIONS = ('Route', 'Step', 'Match', 'Value', 'Text', 'Group')
 
 
 def _tables_and_views():

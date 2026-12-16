@@ -63,6 +63,8 @@ public final class VectorsTest {
             case "sparql_route":
                 return new Functions.Route().eval((Integer) in[0], (String) in[1], (String) in[2], (String) in[3],
                     (String) in[4], (String) in[5], (String) in[6], (String) in[7], (String) in[8]);
+            case "sparql_match":
+                return new Functions.Match().eval((Integer) in[0], (String) in[1], (String) in[2], (String) in[3]);
             case "sparql_step":
                 return new Functions.Step().eval((Integer) in[0], (String) in[1], (String) in[2], (String) in[3]);
             case "sparql_value":

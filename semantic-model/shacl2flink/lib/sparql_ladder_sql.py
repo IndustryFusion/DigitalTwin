@@ -122,6 +122,17 @@ def attribute_facts(dialect, history, table, names):
             f"WHERE {dialect.is_current('`deleted`')} AND parentId IS NULL AND {in_list('name', names)}")
 
 
+def matching_levels(rows):
+    """The levels on which a rule's left join has the condition of an OPTIONAL's FILTER (#1440): only their join
+    calls sparql_match, so a ladder without one is as before."""
+    found = set()
+    for row in rows:
+        for level, step in enumerate(json.loads(row['path']) if row.get('path') else [], 1):
+            if isinstance(step, list) and len(step) > 6:
+                found.add(level)
+    return found
+
+
 def ladder_ctes(dialect, name, rows, levels):
     """The CTEs facts .. oK of one ladder, as [(name, sql)]."""
     pre = f'{name}_'
@@ -137,6 +148,7 @@ def ladder_ctes(dialect, name, rows, levels):
                  "sparql_route(p.lvl, p.node, p.side, p.keyspec, p.flt, p.path, f.s, f.o, f.ts) AS T "
                  f"FROM {pre}facts AS f JOIN {pre}pat AS p ON f.p = p.p AND f.src = p.src "
                  "WHERE (p.cs = '' OR p.cs = f.s) AND (p.co = '' OR p.co = f.o)) AS routed"))
+    matching = matching_levels(rows)
     for level in range(1, levels + 1):
         def side(which):
             inputs = f"SELECT node, k, b, path FROM {pre}alpha WHERE lvl = {level} AND side = '{which}'"
@@ -146,7 +158,8 @@ def ladder_ctes(dialect, name, rows, levels):
         ctes.append((f'{pre}o{level}',
                      f"SELECT {parts} FROM (SELECT "
                      f"sparql_step({level}, l.path, l.b, r.b) AS T FROM ({side('L')}) AS l "
-                     f"LEFT JOIN ({side('R')}) AS r ON l.node = r.node AND l.k = r.k) AS stepped"))
+                     f"LEFT JOIN ({side('R')}) AS r ON l.node = r.node AND l.k = r.k"
+                     f"{f' AND sparql_match({level}, l.path, l.b, r.b)' if level in matching else ''}) AS stepped"))
     # Roots are on the last level; a query of one pattern is a leaf above it.
     ctes.append((pre + 'out', f"SELECT node, k, b FROM {pre}o{levels} WHERE side = 'Z' UNION ALL "
                  f"SELECT node, k, b FROM {pre}alpha WHERE side = 'Z'"))

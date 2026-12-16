@@ -346,6 +346,23 @@ SELECT $this WHERE {
 }
 """ ] .
 
+# A FILTER inside OPTIONAL over both sides (#1440): the lower bound counts
+# only where it is above the upper one, so an entity whose lower bound is not
+# keeps ?l unbound and is no violation.
+:E2EQueryOptionalFilterShape a sh:NodeShape ;
+    sh:targetClass iffBaseEntities:E2EQueryMachine ;
+    sh:sparql [ a sh:SPARQLConstraint ;
+            sh:message "OptionalFilter" ;
+            sh:select """
+PREFIX e: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+SELECT $this WHERE {
+    $this e:hasE2EUpper [ ngsild:hasValue ?u ] .
+    OPTIONAL { $this e:hasE2ELower [ ngsild:hasValue ?l ] FILTER(?l > ?u) }
+    FILTER(bound(?l))
+}
+""" ] .
+
 :E2EQuerySameAttributeShape a sh:NodeShape ;
     sh:targetClass iffBaseEntities:E2EQueryMachine ;
     sh:sparql [ a sh:SPARQLConstraint ;

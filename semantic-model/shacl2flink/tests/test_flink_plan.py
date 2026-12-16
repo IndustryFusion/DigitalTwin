@@ -69,7 +69,8 @@ def statements_of(tmp_path, *documents):
 def test_the_script_holds_what_the_job_runs_in_its_order(tmp_path):
     statements = statements_of(tmp_path, statementset(), TABLE, VIEW, CONFIGMAP)
     labels = [label for label, _ in statements]
-    assert labels == ['the function sparql_route', 'the function sparql_step', 'the function sparql_value',
+    assert labels == ['the function sparql_route', 'the function sparql_step', 'the function sparql_match',
+                      'the function sparql_value',
                       'the function sparql_text', 'the function sparql_group',
                       'the setting pipeline.name', 'the setting state.backend',
                       'the table attributes', 'the view attributes-view',
@@ -146,7 +147,7 @@ def test_the_command_writes_the_script_and_its_statements(tmp_path, capsys):
     output = str(tmp_path / 'plan.sql')
     plan_sql.main([release, '-o', output])
     listed = json.loads(open(output + '.json').read())
-    assert len(listed) == 12
+    assert len(listed) == 13
     assert open(output).read() == ''.join(item['sql'] + ';\n' for item in listed)
     assert '3 plans of shacl-validation' in capsys.readouterr().out
 

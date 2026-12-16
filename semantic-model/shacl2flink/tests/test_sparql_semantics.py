@@ -571,7 +571,8 @@ def test_the_target_is_no_join_with_the_knowledge(platform, form, where, knowled
 # a test of the classes the constant reaches, no join: one more fewer. On Flink, the e2e suites show the behaviour.
 E2E_JOINS = {  # shape: (main before #1144, now)
     'E2EQueryAnyAttributeShape': (1, 0), 'E2EQueryDeclaredShape': (1, 0), 'E2EQueryMessageShape': (2, 1),
-    'E2EQueryNumbersShape': (1, 0), 'E2EQueryOptionalFirstShape': (1, 0), 'E2EQuerySameAttributeShape': (1, 0),
+    'E2EQueryNumbersShape': (1, 0), 'E2EQueryOptionalFirstShape': (1, 0), 'E2EQueryOptionalFilterShape': (1, 0),
+    'E2EQuerySameAttributeShape': (1, 0),
     'E2EQuerySubclassStarShape': (2, 1), 'E2EQuerySubclassStarNotShape': (2, 0),
     'E2EQuerySubclassStarConstShape': (2, 0), 'E2EStateValueShape': (3, 2), 'E2EUndeclaredShape': (1, 0),
     'E2EReadingsOfTheLastHourShape': (1, 0),

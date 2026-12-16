@@ -151,6 +151,8 @@ class Join:
     def __init__(self, left, right, kind='inner', env=None):
         self.left, self.right, self.kind = left, right, kind
         self.conditions = []
+        # of a left join: the FILTER of its OPTIONAL over both sides, decided per pair of rows in the join (udf_match)
+        self.matching = []
         llay, rlay = left.layout(), right.layout()
         self.on = [(['s', llay[v]], rlay[v]) for v in llay if v in rlay]
         # A variable the left side has bound with BIND is part of the key too.
@@ -438,13 +440,17 @@ class Query:
             return self.bgp(node.triples)
         if name in ('Join', 'LeftJoin'):
             left, right = self.tree(node.p1), self.tree(node.p2)
-            if name == 'LeftJoin' and getattr(node.expr, 'name', None) != 'TrueFilter':
-                raise UnsupportedQuery('a FILTER inside OPTIONAL')
+            optional_filter = name == 'LeftJoin' and getattr(node.expr, 'name', None) != 'TrueFilter'
             if left is None and name == 'LeftJoin' and right is not None:
                 left = Leaf(RDF_TYPE, 'E', Variable('this'), None)
+            if optional_filter and right is None:
+                raise UnsupportedQuery('a FILTER inside OPTIONAL without a triple')
             if left is None or right is None:
                 return right if left is None else left
-            return Join(left, right, 'inner' if name == 'Join' else 'left', self.env)
+            join = Join(left, right, 'inner' if name == 'Join' else 'left', self.env)
+            if optional_filter:
+                self.optional_filter(join, node.expr)
+            return join
         if name == 'Extend':
             tree = self.tree(node.p)
             self.env[str(node.var)] = self.expression(node.expr)
@@ -452,6 +458,19 @@ class Query:
         if name == 'Filter':
             return self.filter(node)
         raise UnsupportedQuery(f'{name} in the WHERE clause')
+
+    def optional_filter(self, join, expr):
+        """OPTIONAL { P FILTER(e) }: e is the condition of the left join (#1440). A conjunct over the optional side's
+        variables only filters its rows before the join; the others decide per pair of rows, so a row of the left
+        side none of whose matches pass keeps the optional side unbound."""
+        right = set(join.right.layout())
+        for cond in conjuncts(expr):
+            expression = self.expression(cond)
+            used = variables(expression)
+            if used and used <= right and not used & set(join.left.layout()):
+                self.add_condition(join.right, expression)
+            else:
+                join.matching.append(resolve(expression, join.layout()))
 
     def filter(self, node):
         tree = self.tree(node.p)
@@ -502,6 +521,8 @@ def pattern_rows(rule, tree, levels, root_key):
         walk.joins += 1
         this = f'{rule}.{walk.joins}'
         step = [tree.kind, ['and'] + tree.conditions if tree.conditions else 0, tree.right.slots, side, key, node]
+        if tree.matching:
+            step.append(['and'] + tree.matching)
         walk(tree.left, level - 1, this, 'L', [left for left, _ in tree.on], {**path, level: step})
         walk(tree.right, level - 1, this, 'R', [['s', right] for _, right in tree.on], {})
 
@@ -912,7 +933,7 @@ def udf_step(level, path, left, right):
     """A joined row as an input of the next level, or NULL"""
     if left is None or not path:
         return None
-    kind, condition, width, side, key, node = json.loads(path)[level - 1]
+    kind, condition, width, side, key, node = json.loads(path)[level - 1][:6]
     if kind == 'inner' and right is None or kind == 'anti' and right is not None:
         return None
     bindings = left + SEP + (right if right is not None else SEP * (width - 1))
@@ -920,6 +941,17 @@ def udf_step(level, path, left, right):
     if not holds(condition, slots):
         return None
     return json.dumps([level + 1, node, side, make_key(key, slots), bindings, path if side == 'L' else ''])
+
+
+def udf_match(level, path, left, right):
+    """Whether a pair of rows joins on a level: the condition of an OPTIONAL's FILTER over both (#1440), true for a
+    step without one. An error does not hold."""
+    if left is None or right is None or not path:
+        return True
+    step = json.loads(path)[level - 1]
+    if not step or len(step) < 7:
+        return True
+    return holds(step[6], (left + SEP + right).split(SEP))
 
 
 def udf_value(expression, bindings):
@@ -942,7 +974,7 @@ def udf_group(group, bindings):
 
 
 SQLITE_FUNCTIONS = {'sparql_route': (9, udf_route), 'sparql_step': (4, udf_step), 'sparql_value': (2, udf_value),
-                    'sparql_text': (2, udf_text), 'sparql_group': (2, udf_group)}
+                    'sparql_text': (2, udf_text), 'sparql_group': (2, udf_group), 'sparql_match': (4, udf_match)}
 
 
 def register_sqlite(connection):
