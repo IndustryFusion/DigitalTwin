@@ -44,7 +44,8 @@ Alternatives:
 
 ### D2. Processing time instead of event time
 
-The wait is measured by the clock of Core Services. A record alone is enough for its alert to go out: no later record and no heartbeat is needed to move the event time. When Core Services is behind, the records of an alert arrive at once and only the newest goes out.
+The wait is measured by the clock of Core Services. A record alone is enough for its alert to go out: no later record and no heartbeat is needed to move the event time. 
+When Core Services is behind, the first state of an alert it reads need not be the newest, and reading the rest can take longer than the quiet time. So a quiet time that ends while old records are being read starts again: the operator read a record within the quiet time, and that record was older than the quiet time. The maximum wait still holds. In a backlog that takes longer than 10 s to read, an intermediate state can go out; the newest follows.
 
 The heartbeats stay as they are; Core Services goes on ignoring them.
 
@@ -86,4 +87,5 @@ Test 6 also says that no alert changed in Alerta. With this change that is what 
 - **Tests with their own timing.** `test-alerta-bulk-filter.bats` sends changes 0.5 to 1 s apart and expects each to be forwarded. Its steps have to be longer than the quiet time.
 - **An alert shorter than 2 s is never seen.** That holds for a real one too. The topic `iff.alerts.bulk` still has it.
 - **State per alert.** The operator keeps the last state forwarded per alert, as the filter does today, and for a waiting alert its newest record and two timers.
+- **Clocks.** Records whose time lies more than the quiet time behind Core Services' clock look like a backlog. While such records keep coming, alerts wait for the maximum of 10 s instead of 2 s. Nothing is lost.
 - **The calculation may be wrong.** The proof is a run of the real Core Services and alerta-bridge (tasks 1.2 and 4.1) before the change is merged.

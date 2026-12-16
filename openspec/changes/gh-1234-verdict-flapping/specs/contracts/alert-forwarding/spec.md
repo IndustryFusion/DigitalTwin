@@ -6,7 +6,7 @@ Defines how Core Services forwards the alerts of `iff.alerts.bulk`, which the va
 ## ADDED Requirements
 
 ### Requirement: An alert is forwarded once it has settled
-Core Services SHALL forward an alert when no record of it has arrived for the quiet time, and at the latest when the maximum wait has passed since the first record that waits. It SHALL forward the newest state, and only when its severity or text differs from the state forwarded last. A record without a value SHALL count as severity `ok`. Alerts SHALL NOT wait for each other.
+Core Services SHALL forward an alert when no record of it has arrived for the quiet time, and at the latest when the maximum wait has passed since the first record that waits. It SHALL forward the newest state, and only when its severity or text differs from the state forwarded last. A record without a value SHALL count as severity `ok`. While Core Services reads a backlog, an alert SHALL wait on, up to the maximum wait. Alerts SHALL otherwise NOT wait for each other.
 
 #### Scenario: A verdict withdrawn and set again
 - **GIVEN** an alert that was forwarded as `warning`
@@ -26,6 +26,11 @@ Core Services SHALL forward an alert when no record of it has arrived for the qu
 - **GIVEN** the default limits
 - **WHEN** an alert gets a new text every second for 60 s
 - **THEN** it is forwarded at the latest every 10 s, each time with the newest text at that moment
+
+#### Scenario: Core Services is behind
+- **GIVEN** a backlog that holds an old and a newer state of an alert, and that takes longer than the quiet time and less than the maximum wait to read
+- **WHEN** Core Services reads it
+- **THEN** only the newer state is forwarded
 
 #### Scenario: Nothing flaps
 - **GIVEN** changes of an alert's severity or text that lie further apart than the quiet time
@@ -67,3 +72,10 @@ When it starts, Core Services SHALL read `iff.alerts.bulk` from a look-back time
 - **GIVEN** an alert that was raised and then cleared within the look-back time
 - **WHEN** Core Services starts
 - **THEN** the raise is not forwarded
+
+### Requirement: The look-back is logged
+After a start, Core Services SHALL log how many alerts it read again from the look-back time and how many of them it forwarded, so that a repeated or reopened alert can be explained.
+
+#### Scenario: The log after a start
+- **WHEN** Core Services has read its look-back time
+- **THEN** its log says how many alerts it read again and how many of them it forwarded

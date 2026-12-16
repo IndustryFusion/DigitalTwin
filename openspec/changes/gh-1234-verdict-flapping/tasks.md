@@ -14,7 +14,8 @@ Core Services' unit tests run in `Build` with its image; bats unit tests in the 
 
 - [ ] 2.1 The wait of D1 and D2 in place of the window and the filter, with the timeout added after it as today. Verified by 1.1 and 1.2.
 - [ ] 2.2 The look-back start of D4. Verified by 1.3.
-- [ ] 2.3 Both limits from the environment, checked at the start. Verified by 1.1.
+- [ ] 2.3 The log line after the look-back: alerts read again, alerts forwarded. Verified by a unit test of the counts.
+- [ ] 2.4 Both limits from the environment, checked at the start. Verified by 1.1.
 
 ## 3. Chart, resync, tests
 
@@ -25,6 +26,6 @@ Core Services' unit tests run in `Build` with its image; bats unit tests in the 
 
 ## 4. Proof and documentation
 
-- [ ] 4.1 One run of the real statement set with Core Services and the alerta-bridge in local containers, against a stand-in for Alerta that records every post: steady load and bursts, before and after the change. Verified by the numbers in the Pull Request: false posts before, none within the quiet time after.
+- [ ] 4.1 One run of the real statement set with Core Services and the alerta-bridge in local containers, against a stand-in for Alerta that records every post: steady load, bursts, and a backlog of several thousand records in `iff.alerts.bulk` that takes longer than the quiet time to read, before and after the change. Verified by the numbers in the Pull Request: false posts before, none within the quiet time after.
 - [ ] 4.2 A restart of Core Services inside the wait, in the same setup. Verified: the alert is posted.
 - [ ] 4.3 The documentation of the alert path names the delay, both values and what remains; the text for the release notes is in the Pull Request. Verified by review.
