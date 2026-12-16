@@ -71,7 +71,9 @@ A wrong verdict is corrected with a later batch, and the stages between the attr
 
 In total a change takes 2.3 s in the median, against 2.1 s (default) and 1.9 s (`highthroughput`) today. 10 s keeps a constantly changing alert at a rate an operator can follow.
 
-The latency becomes a value of the chart, like the validation's parallelism, so an environment can trade it for throughput without a new build. The quiet time has to follow: at least four times the latency in these measurements.
+The latency becomes a value of the chart, like the validation's parallelism, so an environment can trade it for throughput without a new build. The quiet time has to follow: at least four times the latency in these measurements; twice was not enough (250 ms with 500 ms).
+
+The platform (Core Services) and the validation have a helmfile each, but both read `helm/values.yaml.gotmpl`, so each knows both values. A hook of both helmfiles compares them and prints the warning. It is no error: an environment may accept some false changes for a shorter delay.
 
 Alternatives:
 - 500 ms and 2 s. Forwards nothing false in the default profile, also under overload, and costs no CPU; but a change takes 3.9 s.

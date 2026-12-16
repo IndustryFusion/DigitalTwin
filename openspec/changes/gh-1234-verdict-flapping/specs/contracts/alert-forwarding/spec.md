@@ -52,6 +52,17 @@ The quiet time and the maximum wait SHALL be values of the platform's chart, 1 s
 - **WHEN** the maximum wait is set to 1 s and the quiet time to 2 s
 - **THEN** Core Services does not start, and its log names both values
 
+### Requirement: A quiet time too short for the validation is named
+The quiet time SHOULD be at least four times the validation's mini-batch latency. The chart's documentation SHALL say so. Rendering the platform or the validation with a shorter quiet time SHALL print a warning that names both values, and SHALL go on.
+
+#### Scenario: Below four times the latency
+- **WHEN** the platform or the validation is rendered with a latency of 250 ms and a quiet time of 500 ms
+- **THEN** a warning names both values, and the rendering succeeds
+
+#### Scenario: The defaults fit
+- **WHEN** it is rendered with the default values
+- **THEN** there is no such warning
+
 ### Requirement: A restart loses no waiting alert
 When it starts, Core Services SHALL read `iff.alerts.bulk` from a look-back time before the start: 60 s, or the maximum wait plus 30 s if that is longer. An alert with several records in that time SHALL be forwarded with its newest state only. An alert forwarded before the restart MAY be forwarded once more with the same state. The platform SHALL keep the records of `iff.alerts.bulk` for longer than the look-back time.
 
