@@ -35,14 +35,14 @@
   on the main model and every example; print the knowledge triples and `rdf` rows of both. Verify: it fails when
   the compacted knowledge is edited to lose a triple a constraint reads (checked once by hand, and by unit tests of
   the script's checks on broken inputs, `tests/test_compaction_compare.py`).
-- [ ] 3.2 Run it in `Build` on the e2e KMS and `kms/example`. Verify: the CI log shows both compared.
+- [x] 3.2 Run it in `Build` on the e2e KMS and `kms/example`. Verify: the CI log shows both compared.
 
 ## 4. OPC UA examples (semantic-model/opcua, CI)
 
 - [x] 4.1 Add the `compact` target to the three example makefiles; `kms-packages` compacts and
   `kms-packages-check` verifies the compacted packages. Verify: `make kms-packages kms-packages-check` passes
   locally and writes the three `-compact` packages; `git status` shows nothing new under `semantic-model/kms`.
-- [ ] 4.2 Run `make test-compaction` on the three generated packages in the CI job `opcua-kms-packages`. Verify:
+- [x] 4.2 Run `make test-compaction` on the three generated packages in the CI job `opcua-kms-packages`. Verify:
   the job log shows the comparisons pass.
 - [x] 4.3 Measure on the pumps package: knowledge triples and `rdf` table rows before and after, the time of
   `semforge compact` including its self-check. Verify: the numbers are in the Pull Request.
@@ -55,3 +55,15 @@
 - [ ] 5.2 Deploy the public pumps package and its compacted form on a local cluster with the KMS deployer (with
   Marcel's go), and record the deploy time and the state size of each. Verify: the numbers are in the Pull
   Request, and the cluster is restored to its baseline afterwards.
+  **Not done:** the measurement on a cluster was not made for this change, so the effect on the deploy time and on
+  the state size is not known. Measured instead is how much knowledge is loaded, by `make test-compaction` in the
+  `Build` run 49810738742 of the merged change (knowledge triples; rows of the `rdf` table, closure included):
+
+  | Package | Knowledge | `rdf` table | Factor (`rdf`) |
+  |---|---|---|---|
+  | e2e KMS | 241 -> 150 | 268 -> 177 | 1.5 |
+  | `kms/example` | 495 -> 237 | 531 -> 273 | 1.9 |
+  | `opcua-pumps` | 217,591 -> 29,219 | 219,548 -> 31,176 | 7.0 |
+  | `opcua-pumps-eurange` | 217,618 -> 29,224 | 219,579 -> 31,185 | 7.0 |
+  | `opcua-laser` | 90,077 -> 12,621 | 92,081 -> 14,625 | 6.3 |
+  | `opcua-simple` | 67,432 -> 8,913 | 69,005 -> 10,486 | 6.6 |

@@ -235,8 +235,9 @@ variable-predicate patterns, all NGSI-LD attribute patterns (D3).
 
 The pumps package's `rdf` table rows are counted before and after (CI can
 do this). The deploy time of the pumps package before and after needs a
-cluster: measured on a local cluster with the KMS deployer, as in #1153's
-comment, and stated in the Pull Request.
+cluster. It was planned on a local one with the KMS deployer, as in #1153's
+comment, but was not made for this change. The sizes CI measured are in
+`tasks.md` (5.2).
 
 ## Risks / Trade-offs
 
@@ -248,8 +249,8 @@ comment, and stated in the Pull Request.
   NGSI-LD attributes to a knowledge node would break it. Live data reaches
   the platform through the broker, whose attributes are nodes of their own.
 - **Deploy-time gain unknown until measured.** The `rdf` table of the pumps
-  package shrinks about sevenfold; what that saves in deploy time and state is
-  measured on a cluster (D9). More than half of what stays is `rdf:type`;
+  package shrinks about sevenfold; what that saves in deploy time and state was
+  not measured (D9). More than half of what stays is `rdf:type`;
   the numbers decide whether a finer rule (Out of Scope) is worth it.
 
 ## Conflicts with existing specs
