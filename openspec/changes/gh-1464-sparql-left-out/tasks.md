@@ -16,7 +16,7 @@ Unit tests run in `Build` (job `shacl2flink`): `pytest` with coverage, the SQL t
 
 - [ ] 2.1 The function of D1 and D3, with the reasons. Verified by 1.1-1.5.
 - [ ] 2.2 `create_sql_checks_from_shacl.py` adds its findings to the errors of the build (D4). Verified by 1.1-1.3.
-- [ ] 2.3 `lib/query_check.py` uses it (D5). Verified by 1.6.
+- [ ] 2.3 `lib/query_check.py` uses it (D5). SemForge reads the same result (`semforge/target/deploy.py`) and shows a finding that has no query. Verified by 1.6 and a unit test in SemForge-SDK.
 - [ ] 2.4 The generated files of `kms/example` and `tests/e2e-kms` are byte-identical to `main`, with both methods. Verified locally, the result in the Pull Request.
 
 ## 3. Documentation

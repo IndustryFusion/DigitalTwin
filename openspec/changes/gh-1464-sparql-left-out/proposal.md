@@ -44,7 +44,7 @@ None.
 - Component: `semantic-model/shacl2flink` (`create_sql_checks_from_shacl.py`, `lib/`, `check_queries.py`, the documentation).
 - **A package that holds such a constraint or rule built before and stops now.** Its constraint never had an effect on the platform. This belongs in the release notes.
 - A deploy of such a package through the KMS deployer fails in its build step, before anything on the platform changes, as for a query that cannot be compiled.
-- SemForge runs `check_queries.py` for a package's queries, so it shows the new findings with the others. Its own code doesn't change.
+- SemForge calls the check of `lib/query_check.py` for a package's queries, so it shows the new findings with the others. Its own code doesn't change; a test of the implementation confirms that its list takes a finding without a query.
 - The SQL of every other package is unchanged.
 
 ## Out of Scope
