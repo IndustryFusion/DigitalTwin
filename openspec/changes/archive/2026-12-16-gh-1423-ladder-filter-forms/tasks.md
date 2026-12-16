@@ -18,5 +18,5 @@ Unit tests run in `Build` (job `shacl2flink`): `pytest` over `semantic-model/sha
 
 ## 3. End to end and documentation
 
-- [ ] 3.1 The K8s shard `flink-ladder` with `E2EQuerySubclassStarShape` on the ladder: its alerts are those the suites expect. Verified: green on the PR (run link).
+- [x] 3.1 The K8s shard `flink-ladder` with `E2EQuerySubclassStarShape` on the ladder: its alerts are those the suites expect. Verified: `e2e (flink-ladder)` of K8s e2e run 49690668812 is green on the merged commit 0f72fc10.
 - [x] 3.2 `README.md`: the list of forms the ladder refuses, and the coverage figures (semantics suite, e2e KMS), which `tests/test_ladder_coverage.py` checks. Verified by that test and review.
