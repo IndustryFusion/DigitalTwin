@@ -202,7 +202,7 @@ Both methods report the same, with these differences:
 
 - `ladder` does not support user-defined functions (`statetime`, `hash`), `UNION`, a variable as predicate, property
   paths other than `rdfs:subClassOf*`, `EXISTS`, an `OPTIONAL` of a `FILTER` only, a `FILTER (NOT) EXISTS` without a
-  pattern before it, a `FILTER` on outer variables inside `NOT EXISTS`, and casts to `xsd:double` or `xsd:decimal`.
+  pattern before it, and a `FILTER` on outer variables inside `NOT EXISTS`.
   A shape with such a query falls back to `classic`, all its SPARQL constraints and rules, in the same build: the
   constraints of one shape share one alert. The build names every such shape with the reason. A query `classic`
   does not support either still stops the build.
@@ -232,7 +232,7 @@ also for a prepared build. `make ladder-coverage` writes the coverage of the sem
 Markdown; the `Build` workflow shows it in its summary.
 
 The goal is 100 % of the queries; the target of release 1.0 is about 80 %, counted in queries. Today the ladder
-compiles 122 of 161 queries (75 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
+compiles 127 of 163 queries (77 %) of the semantics suite (`tests/test_sparql_ladder_semantics.py`, every query
 `classic` supports) and 12 of 16 queries (75 %) of the e2e KMS.
 
 The end-to-end test runs in a shard of its own, `flink-ladder`, when a pull request changes the files of the ladder,

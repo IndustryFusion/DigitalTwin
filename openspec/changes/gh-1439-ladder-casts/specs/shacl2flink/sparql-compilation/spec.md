@@ -18,7 +18,7 @@ With `ladder`, `xsd:double(x)` and `xsd:decimal(x)` SHALL give the number of `x`
 #### Scenario: Not a number
 - **GIVEN** an attribute whose value is the text `abc`
 - **WHEN** a condition reads `xsd:double` of it
-- **THEN** the cast is unbound and the condition does not hold, in Python and in Flink alike
+- **THEN** the cast is unbound and the condition does not hold, with both methods, in SQLite and in Flink alike
 
 #### Scenario: The text of a cast
 - **WHEN** `STR(xsd:double(?v))` is computed for the values `10` and `9.50`

@@ -47,7 +47,9 @@ import lib.sparql_scope as sparql_scope
 SEP = '\x01'
 RDF_TYPE = str(RDF.type)
 PAYLOAD = {str(ngsild['hasValue']): 'value', str(ngsild['hasObject']): 'object', str(ngsild['observedAt']): 'time'}
-CASTS = {XSD.integer: 'integer', XSD.float: 'float', XSD.string: 'string', XSD.dateTime: 'dateTime'}
+# xsd:double and xsd:decimal are both DOUBLE in classic: one operator, written by value (#1209, #1439)
+CASTS = {XSD.integer: 'integer', XSD.float: 'float', XSD.double: 'double', XSD.decimal: 'double', XSD.string: 'string',
+         XSD.dateTime: 'dateTime'}
 AGGREGATES = ('count', 'sum')
 
 
@@ -889,6 +891,8 @@ def evaluate(ast, slots):
         return f'{int(numbers[0])}' if abs(numbers[0]) < 1e18 else None
     if op == 'float':
         return float_term(numbers[0])
+    if op == 'double':
+        return number_term(numbers[0])
     left, right = numbers
     if op == '/' and right == 0:
         return None

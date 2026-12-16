@@ -175,6 +175,11 @@ SAME = {
     'cast against a variable': '$this ex:speed [ ngsild:hasValue ?v ] ; ex:limit [ ngsild:hasValue ?w ] . '
         'FILTER(xsd:double(?v) > ?w)',
     'decimal cast': '$this ex:speed [ ngsild:hasValue ?v ] . FILTER(xsd:decimal(?v) < 9.5)',
+    # a text that is no number casts to nothing, in SPARQL and in both methods (#1439): 'abc', not '9'
+    'a cast of a text that is no number': '$this ex:text [ ngsild:hasValue ?t ] . BIND(xsd:double(?t) AS ?d) '
+        'FILTER(!bound(?d))',
+    'a decimal cast of a text that is no number': '$this ex:text [ ngsild:hasValue ?t ] . '
+        'BIND(xsd:decimal(?t) AS ?d) FILTER(!bound(?d))',
     'texts': '$this ex:text [ ngsild:hasValue ?v ] . FILTER(?v > "abc")',
     'optional first': 'OPTIONAL { $this ex:limit [ ngsild:hasValue ?max ] } '
         'OPTIONAL { $this ex:text [ ngsild:hasValue ?t ] } '

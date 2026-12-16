@@ -238,6 +238,10 @@ public final class Expression {
             case "float":
                 Double real = number(args[0]);
                 return real == null ? null : floatTerm(real);
+            case "double":
+                // xsd:double and xsd:decimal, DOUBLE in classic: written by value (#1209, #1439)
+                Double doubled = number(args[0]);
+                return doubled == null ? null : numberTerm(doubled);
             case "+":
             case "-":
             case "*":
