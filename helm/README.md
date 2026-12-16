@@ -695,6 +695,20 @@ Clients through the ingress (`https://<fuseki host>/…`) are unaffected.
 
 **A new pod's first connections.** k3s admits a new pod under a NetworkPolicy a moment after the pod starts. So every in-cluster client's first connections to Fuseki may be refused for about a second after its pod starts. `fuseki_kms.sh` (the KMS deployer) waits up to `FUSEKI_WAIT` seconds (30) for Fuseki to answer. XANA's backend has no retry for its Fuseki calls: a value hint asked for in that first second fails once. This is a known effect for readers, and asking again answers. A client of your own should retry a refused connection briefly.
 
+## Sizing
+
+The resources the environments set are for **test and debug** (k3d, CI, a small demo). Every component is a single instance with small limits, so a load test or a real plant soon reaches them. A production installation has to size them for its own load; a production profile with tested sizing is planned (#1411). What the defaults were tested with:
+
+| Component | Default (`environment/default.yaml`, charts) | Seen under load (k3d) |
+| --- | --- | --- |
+| Kafka | one KRaft node, controller and broker in one pod; requests 200m / 400Mi, limits **500m CPU / 800Mi**, `-Xmx400m`; Strimzi's default probes (liveness: timeout 5 s, period 10 s, 3 failures). `production`: limits 800m / 1000Mi, `-Xmx500m` | At about 50 attribute updates/s and about 1,000 writes/s on the trigger topic, the liveness probe killed the node twice in 10 minutes: the co-located controller couldn't serve its event queue in time and fenced its own broker. 22 % of CPU periods were throttled even when mostly idle. With limits 2 CPU / 2Gi the same load ran without a restart, at up to about 450m CPU and 1 Gi, with 1.8 % throttling (#1241). |
+| Flink | one session cluster, **one TaskManager with 3 slots**, 1 CPU, 2500m process memory, RocksDB state | Core Services and the SHACL validation run in the same TaskManager. During a replay of the validation's trigger topic the TaskManager was OOM-killed 10 times, and each kill also restarted Core Services, so no alert was forwarded until it was back (#1246). Throughput with RocksDB is about 70–120 records/s, disk-bound; see [High-throughput profile](#high-throughput-profile) for more. |
+
+What a production installation must raise:
+- **Kafka:** the CPU limit well above 500m, measured against the expected write rate with CPU throttling recorded (`container_cpu_cfs_throttled_periods_total`). Raise the heap and the memory limit around it, and the liveness probe's timeout and failure threshold. Consider separate controller and broker nodes, and more than one broker for availability.
+- **Flink:** TaskManager memory and slots for the validation's state and the replay of a re-snapshot, or the high-throughput profile's HashMap backend.
+- **Core Services and the validation share the TaskManager.** An OOM of the validation job restarts Core Services and stops the alerts. Run Core Services in a Flink deployment of its own (the options are in #1246), or size the shared TaskManager for the validation's worst case, knowing that an OOM still stops both.
+
 # High-throughput profile
 
 The SHACL validation job keeps its state in **RocksDB by default**. RocksDB runs stable with little memory, which matters on test systems, but it is disk-bound: about 70-120 attribute records/s on k3d.
