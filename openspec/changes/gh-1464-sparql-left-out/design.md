@@ -14,7 +14,7 @@ Conflicts: two scenarios of `shacl2flink/sparql-expressions` contradict `shacl2f
 
 A new function walks the shapes as they are written: every subject of `sh:sparql` and `sh:rule`, and every constraint and rule node of it. It takes away what the two queries return, and what takes no effect (D3). The rest is left out. The reason is worked out afterwards, for the message only: the target, the missing type, the missing `sh:message` or `sh:select`, the kind of the rule, or the shape that refers to it. A form nobody has thought of still shows up, as "its form is not supported".
 
-For a shape with a target that is compiled, every other target is left out too (`sh:targetClass` with `sh:targetNode`).
+For a shape with a target that is compiled, every other target is left out too (`sh:targetClass` with `sh:targetNode` or `sh:target`).
 
 Alternatives:
 - One more query per unsupported form. Rejected: it finds only the forms it lists, which is how this gap came about.
@@ -27,7 +27,7 @@ Alternatives:
 
 ### D3. What takes no effect is not named
 
-A deactivated constraint, rule or shape, and a shape without a target that nothing refers to: SHACL validates nothing with them. A shape is referred to when it is the object of `sh:node`, `sh:property`, `sh:not` or `sh:qualifiedValueShape`, or a member of `sh:and`, `sh:or` or `sh:xone`, of a shape that takes effect itself.
+A deactivated constraint, rule or shape, and a shape without a target that nothing refers to: SHACL validates nothing with them. A target is any of `sh:targetClass`, `sh:targetSubjectsOf`, `sh:targetNode`, `sh:targetObjectsOf` and `sh:target`, or the shape being a class itself. `sh:target`, the custom and SPARQL targets of SHACL's advanced features, belongs here although nothing in shacl2flink reads it: without it, a shape that has no other target would pass for one without effect, and stay silent. A shape is referred to when it is the object of `sh:node`, `sh:property`, `sh:not` or `sh:qualifiedValueShape`, or a member of `sh:and`, `sh:or` or `sh:xone`, of a shape that takes effect itself.
 
 ### D4. Before anything changes the shapes
 

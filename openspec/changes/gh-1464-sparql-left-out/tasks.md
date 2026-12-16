@@ -4,8 +4,8 @@ Unit tests run in `Build` (job `shacl2flink`): `pytest` with coverage, the SQL t
 
 ## 1. Tests first
 
-- [ ] 1.1 Scenario "A target that is not compiled": `sh:targetNode`, `sh:targetObjectsOf` and an implicit class, each with a constraint and with a rule, built with both methods: status 1, the shape and the target in the output. Verified: fails on `main` (status 0).
-- [ ] 1.2 Scenarios "One of two targets", "Reached through another shape" (`sh:node`, `sh:and`, `sh:not`) and "A form that is not read" (no `sh:message`, no `sh:select`, `sh:TripleRule`, no type), with both methods. Verified: fails on `main`.
+- [ ] 1.1 Scenario "A target that is not compiled" and "A SPARQL target alone": `sh:targetNode`, `sh:targetObjectsOf`, `sh:target` with a `sh:SPARQLTarget`, and an implicit class, each with a constraint and with a rule, built with both methods: status 1, the shape and the target in the output. Verified: fails on `main` (status 0).
+- [ ] 1.2 Scenarios "One of two targets" (`sh:targetNode` and `sh:target` beside `sh:targetClass`), "Reached through another shape" (`sh:node`, `sh:and`, `sh:not`) and "A form that is not read" (no `sh:message`, no `sh:select`, `sh:TripleRule`, no type), with both methods. Verified: fails on `main`.
 - [ ] 1.3 Scenario "Several at once": one build names two that are left out and one query that cannot be compiled. Verified: fails on `main`.
 - [ ] 1.4 Scenario "Without effect": a deactivated constraint, rule and shape, and an unreferenced shape without a target build and are not named. Verified: passes on `main` too; it guards against false alarms.
 - [ ] 1.5 Every package, fixture and rule set with SPARQL in the repository holds nothing that is left out. Verified: a test over the files, with the number of constraints and rules it saw, so that it cannot pass on nothing.

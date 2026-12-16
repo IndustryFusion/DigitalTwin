@@ -3,17 +3,17 @@
 ## ADDED Requirements
 
 ### Requirement: No SPARQL constraint or rule is left out silently
-A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a package that takes effect in SHACL, or stop with a non-zero status and name it with its shape and the reason. It SHALL name all of them in one build, with either method. One that takes no effect in SHACL SHALL NOT be named: a deactivated one, one of a deactivated shape, and one of a shape that has no target and that no other shape refers to.
+A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a package that takes effect in SHACL, or stop with a non-zero status and name it with its shape and the reason. It SHALL name all of them in one build, with either method.
 
 #### Scenario: A target that is not compiled
-- **GIVEN** a shape with `sh:targetNode`, `sh:targetObjectsOf`, or an implicit class target, that holds a SPARQL constraint or a rule
+- **GIVEN** a shape with `sh:targetNode`, `sh:targetObjectsOf`, `sh:target`, or an implicit class target, that holds a SPARQL constraint or a rule
 - **WHEN** the package is built with `classic` or with `ladder`
 - **THEN** the build exits with a non-zero status, and its output names the shape and the target
 
 #### Scenario: One of two targets
-- **GIVEN** a shape with `sh:targetClass` and `sh:targetNode` that holds a SPARQL constraint
+- **GIVEN** a shape with `sh:targetClass` and a second target that is not compiled, `sh:targetNode` or `sh:target`, that holds a SPARQL constraint
 - **WHEN** the package is built
-- **THEN** the build stops and names the shape and `sh:targetNode`
+- **THEN** the build stops and names the shape and the second target
 
 #### Scenario: Reached through another shape
 - **GIVEN** a shape without a target that holds a SPARQL constraint, and a shape with `sh:targetClass` that refers to it with `sh:node`, `sh:and` or `sh:not`
@@ -30,14 +30,22 @@ A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a pack
 - **WHEN** the package is built
 - **THEN** the output of that one build names all three
 
+#### Scenario: Checked without a build
+- **WHEN** `make check-queries` runs on a package with a constraint that is left out
+- **THEN** it names the same shape and reason as the build, and exits with a non-zero status
+
+### Requirement: What takes no effect in SHACL is not named as left out
+A build SHALL NOT name a deactivated SPARQL constraint or rule, one of a deactivated shape, or one of a shape that has no target and that no other shape refers to. A target is `sh:targetClass`, `sh:targetSubjectsOf`, `sh:targetNode`, `sh:targetObjectsOf`, `sh:target`, or the shape being a class itself.
+
 #### Scenario: Without effect
 - **GIVEN** a deactivated constraint with `sh:targetNode`, and a shape with a SPARQL constraint, without a target, that no shape refers to
 - **WHEN** the package is built
 - **THEN** the build succeeds and names neither
 
-#### Scenario: Checked without a build
-- **WHEN** `make check-queries` runs on a package with a constraint that is left out
-- **THEN** it names the same shape and reason as the build, and exits with a non-zero status
+#### Scenario: A SPARQL target alone
+- **GIVEN** a shape whose only target is a `sh:target`, which no other shape refers to, and that holds a SPARQL constraint
+- **WHEN** the package is built
+- **THEN** the build stops and names the shape and `sh:target`; it does not take the shape for one without a target
 
 ## MODIFIED Requirements
 

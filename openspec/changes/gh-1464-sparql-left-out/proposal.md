@@ -10,8 +10,8 @@ The issue names three targets. Measured on main (3cc40387) with both methods, th
 
 | Form | `sh:sparql` | `sh:rule` |
 |---|---|---|
-| target `sh:targetNode`, `sh:targetObjectsOf`, or an implicit class (the shape is a class itself) | left out | left out |
-| `sh:targetClass` together with `sh:targetNode` | compiled for the class only | compiled for the class only |
+| target `sh:targetNode`, `sh:targetObjectsOf`, `sh:target` (a SPARQL target), or an implicit class (the shape is a class itself) | left out | left out |
+| `sh:targetClass` together with `sh:targetNode` or `sh:target` | compiled for the class only | compiled for the class only |
 | a shape without the type `sh:NodeShape` | left out | left out |
 | a shape without a target, reached from another one through `sh:node` | left out | left out |
 | the same, reached through `sh:and` or `sh:not` | left out | not measured |
@@ -37,7 +37,7 @@ None.
 
 ### Modified Capabilities
 
-- `shacl2flink/sparql-expressions`: new requirement "No SPARQL constraint or rule is left out silently"; the requirements "The new forms compile with both methods as far as the ladder allows" and "Only the classic method compiles an attribute target" follow the fallback of #1407.
+- `shacl2flink/sparql-expressions`: new requirements "No SPARQL constraint or rule is left out silently" and "What takes no effect in SHACL is not named as left out"; the requirements "The new forms compile with both methods as far as the ladder allows" and "Only the classic method compiles an attribute target" follow the fallback of #1407.
 
 ## Impact
 
