@@ -15,7 +15,7 @@ SHACL defines a mechanism to select the node which is validated. The following m
 <td>
 
 ```turtle
-sh:targetNode
+sh:targetClass
 ```
 </td>
 <td>
@@ -46,6 +46,10 @@ uarules:EURange a sh:NodeShape ;
 <td style="font-size: 50px;color: green;">&#10003; for SPARQL constraints whose predicate is a sub-attribute: the attributes which carry it, at any depth (see <a href="#attributes-as-focus-nodes">Attributes as focus nodes</a>)</td>
 </tr>
 </table>
+
+`sh:targetNode`, `sh:targetObjectsOf`, `sh:target` (a SPARQL target) and implicit class targets (a shape that is a
+class itself) are not compiled. A SPARQL constraint or rule with such a target stops the build, see
+[What is read](#what-is-read).
 
 
 ## Constraint Components
@@ -972,6 +976,24 @@ A build reports every expression it cannot compile, with its shape, file, line,
 pattern and query, and stops. `make check-queries KMS=<package>` reports the
 same without a build.
 
+### What is read
+
+A SPARQL constraint is compiled when
+- a node shape holds it: the shape has the type `sh:NodeShape`, and the constraint is not inside a property shape;
+- that shape has a target of its own, `sh:targetClass` or `sh:targetSubjectsOf`. A shape that another one only applies
+  with `sh:node`, `sh:and`, `sh:or`, `sh:xone` or `sh:not` has none;
+- it has a `sh:select` and a `sh:message` of its own. A message on the shape doesn't count.
+
+A rule is compiled when a node shape with `sh:targetClass` holds it and it has a `sh:construct`. A `sh:TripleRule`
+has none.
+
+Any other constraint or rule that SHACL evaluates stops the build, which names it with its shape and the reason. So
+does a second target that isn't compiled, such as `sh:targetNode` beside `sh:targetClass`. `make check-queries` names
+the same. To build such a package, change the form, or set `sh:deactivated true` on the constraint or rule.
+
+What SHACL doesn't evaluate isn't named: anything deactivated, a shape without a target that no other shape applies,
+and a rule whose shape has no target of its own.
+
 ### Reading attributes
 
 | written | reads |
@@ -1006,8 +1028,9 @@ the same group as its attribute (in an `OPTIONAL` or `NOT EXISTS` of its own
 together with it). Its predicate is a constant: `?i ?s [ … ]` is refused. A
 sub-attribute of a sub-attribute is refused, and so is the value of a
 sub-attribute read without the instance of the sub-attribute or a path
-(`?i ex:s ?l`). The ladder method refuses sub-attributes and `ngsild:hasJSON`
-by name; build such a query with `SPARQL_ENGINE=classic`.
+(`?i ex:s ?l`). The ladder method doesn't support sub-attributes and
+`ngsild:hasJSON`: with `SPARQL_ENGINE=ladder` a shape that reads them runs on
+classic, and the build names it.
 
 ### Attributes as focus nodes
 

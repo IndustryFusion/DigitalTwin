@@ -330,7 +330,7 @@ SQLite accepts SQL that Flink can't plan, such as a reserved word as an alias or
 On the platform such a statement fails only when the validation is deployed, as `DEPLOYMENT_FAILURE`, without the
 planner's message. `make test-flink-plan` (in the Build workflow's job `flink-plan`) lets Flink plan every validation
 statement of `tests/e2e-kms` first:
-- with both SPARQL engines (the ladder without the shapes it refuses);
+- with both SPARQL engines (with the ladder, the shapes it does not support run on classic);
 - with the settings of the helm environments `default` (RocksDB) and `highthroughput` (HashMap).
 
 It renders the releases with helmfile, as the deploy does. The operator's code (`FlinkSqlServicesOperator/tables_and_views.py`)
@@ -544,6 +544,7 @@ make flink-undeploy
 ## SPARQL expressions
 
 `make check-queries KMS=<package>` says, without a build, which `sh:select` and `sh:construct` of a package cannot be
-compiled, and why: the shape, the file and line, the pattern and the query. A build says the same for all of them at
+compiled, and why: the shape, the file and line, the pattern and the query. It also names every constraint and rule
+that would be left out, because of its shape's target for example. A build says the same for all of them at
 once before it stops. `check_queries.py --draft` checks one expression given as JSON, `--json` answers as JSON.
 Which forms compile is in [docs/supported-features.md](docs/supported-features.md#sparql-based-constraints).

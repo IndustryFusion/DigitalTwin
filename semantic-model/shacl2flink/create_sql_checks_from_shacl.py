@@ -26,6 +26,8 @@ import lib.sparql_ladder as ladder
 import lib.sparql_ladder_sql as ladder_sql
 import lib.sparql_coverage as sparql_coverage
 import lib.horizon as horizon
+import lib.query_check as query_check
+import lib.sparql_nodes as sparql_nodes
 import lib.fast_yaml as fast_yaml
 from lib.sparql_ladder_sql import translate as translate_ladder
 import ruamel.yaml
@@ -105,6 +107,9 @@ accessible: {e}", file=sys.stderr)
     # change it.
     shapes = rdflib.Graph()
     shapes.parse(shaclfile)
+    # read while the graph holds the shapes as they are written, and said with the errors below
+    uncompiled = [(one, query_check.left_out(one, utils.shape_key(shapes, one.shape), [shaclfile]))
+                  for one in sparql_nodes.left_out(shapes)]
     shapes += knowledge
     errors = []
     problems = []
@@ -165,6 +170,11 @@ accessible: {e}", file=sys.stderr)
                 translate_sparql(shaclfile, knowledgefile, prefixes)
         except utils.UnsupportedQueries as unsupported:
             problems += unsupported.problems
+
+    # What nothing reads, unless one of the errors names it already. One text of
+    # `errors` lists several shapes, a line each: compared line by line.
+    said = [line for error in errors for line in error.splitlines()] + [str(problem) for problem in problems]
+    problems += [problem for one, problem in uncompiled if not sparql_nodes.is_named(one, said)]
 
     # Everything that stands in the way, at once: fixing one error to be shown
     # the next takes a build each.

@@ -11,28 +11,13 @@ import lib.configs as configs
 import lib.utils as utils
 import lib.horizon as horizon
 from lib.query_check import problem_of
+from lib.sparql_nodes import sparql_get_all_rule_nodes
 from lib.sparql_to_sql import translate_sparql
 
 yaml = ruamel.yaml.YAML()
 alerts_bulk_table = configs.alerts_bulk_table_name
 alerts_bulk_table_object = configs.alerts_bulk_table_object_name
 attributes_insert_table_obj_name = configs.attributes_insert_table_obj_name
-sparql_get_all_rule_nodes = """
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX sh: <http://www.w3.org/ns/shacl#>
-SELECT ?nodeshape ?targetclass ?construct ?rule
-where {
-    ?nodeshape a sh:NodeShape .
-    ?nodeshape sh:targetClass ?targetclass .
-    ?nodeshape sh:rule ?rule .
-    ?rule sh:construct ?construct .
-    # a deactivated shape or rule contributes nothing, as in SHACL (sh:deactivated true)
-    FILTER NOT EXISTS { ?nodeshape sh:deactivated true }
-    FILTER NOT EXISTS { ?rule sh:deactivated true }
-}
-
-"""
-
 sql_check_sparql_base = """
             INSERT {% if sqlite %}OR REPlACE{% endif %} INTO {{alerts_bulk_table}}
             SELECT

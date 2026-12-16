@@ -11,32 +11,13 @@ import lib.configs as configs
 import lib.utils as utils
 import lib.horizon as horizon
 from lib.query_check import problem_of
+from lib.sparql_nodes import sparql_get_all_sparql_nodes
 import lib.sparql_to_sql as sparql_to_sql
 from lib.sparql_to_sql import translate_sparql
 
 yaml = ruamel.yaml.YAML()
 alerts_bulk_table = configs.alerts_bulk_table_name
 alerts_bulk_table_object = configs.alerts_bulk_table_object_name
-
-sparql_get_all_sparql_nodes = """
-SELECT ?nodeshape ?targetclass ?subjectsof ?message ?select ?severitylabel
-where {
-    ?nodeshape a sh:NodeShape .
-    # the instances of a class, or the attributes which carry a sub-attribute (attribute_focus)
-    { ?nodeshape sh:targetClass ?targetclass . } UNION { ?nodeshape sh:targetSubjectsOf ?subjectsof . }
-    ?nodeshape sh:sparql ?constraint .
-    ?constraint sh:message ?message ;
-            sh:select ?select .
-
-    OPTIONAL {
-        ?constraint sh:severity ?severity .
-        ?severity rdfs:label ?severitylabel .
-    }
-    # a deactivated shape or constraint contributes nothing, as in SHACL (sh:deactivated true)
-    FILTER NOT EXISTS { ?nodeshape sh:deactivated true }
-    FILTER NOT EXISTS { ?constraint sh:deactivated true }
-}
-"""
 
 sparql_get_all_subclasses = """
 SELECT ?targetclass ?subclass

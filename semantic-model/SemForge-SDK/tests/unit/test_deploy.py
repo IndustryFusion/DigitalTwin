@@ -136,6 +136,22 @@ def test_the_problems_panel_and_the_terminal_name_the_constraint(broken):
     assert rows[int(line.split(':')[1].split()[0]) - 1].startswith('PREFIX iffBaseEntities')
 
 
+@pytest.mark.parametrize('held, said', [
+    ('sh:targetNode <urn:m:1> ; sh:sparql [ sh:message "left one" ; sh:select "SELECT $this WHERE { $this a ?t }" ]',
+     ("the SPARQL constraint 'left one' cannot be deployed", 'sh:targetNode <urn:m:1>')),
+    # it has no query to show
+    ('sh:targetClass iffBaseEntities:Cutter ; sh:rule [ a sh:TripleRule ; sh:subject sh:this ]',
+     ('the SPARQL rule cannot be deployed', 'no sh:construct'))])
+def test_what_a_build_would_leave_out_is_said(kms, held, said):
+    """The compiler reads no such constraint or rule: pySHACL evaluates it here, the platform never would."""
+    with open(os.path.join(kms, 'shacl.ttl'), 'a') as handle:
+        handle.write(f'\n<https://example.org/LeftShape> a sh:NodeShape ; {held} .\n')
+    (found,) = [d for d in check_package(load(kms), builtin_profile()) if d.code == 'SF-CAP-006']
+    assert 'LeftShape' in found.message and all(text in found.message for text in said), found.message
+    done = CliRunner().invoke(cli, ['check', kms])
+    assert done.exit_code == 1 and 'LeftShape' in done.output
+
+
 def test_without_a_compiler_nothing_is_said(broken, monkeypatch):
     monkeypatch.setenv('SEMFORGE_SHACL2FLINK', '/nowhere')
     package = load(broken)

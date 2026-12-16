@@ -18,13 +18,15 @@
 
 The answer is the compiler's own: every sh:select and sh:construct goes through
 the translation that a build uses, so what passes here compiles, and what does
-not says which expression it is, of which shape, and which of its patterns.
+not says which expression it is, of which shape, and which of its patterns. An
+expression that no translation reads is named too (lib/sparql_nodes.py).
 """
 
 from dataclasses import asdict, dataclass
 
 from rdflib import RDF, SH, URIRef
 
+import lib.sparql_nodes as sparql_nodes
 import lib.utils as utils
 from lib.sparql_to_sql import translate_sparql
 
@@ -46,13 +48,17 @@ class Problem:
 
     def __str__(self):
         where = f' ({self.file}:{self.line})' if self.line else ''
-        lines = [f'{self.kind} of <{self.shape}>{where}']
+        kind = self.kind if self.query else {'sh:select': 'sh:sparql', 'sh:construct': 'sh:rule'}[self.kind]
+        lines = [f'{kind} of <{self.shape}>{where}']
         if self.message:
             lines.append(f'  message : {self.message}')
-        lines.append(f'  target  : <{self.target}>')
+        if self.target:
+            lines.append(f'  target  : <{self.target}>')
         lines.append(f'  problem : {self.reason}')
         if self.pattern:
             lines.append(f'  pattern : {self.pattern}')
+        if not self.query:
+            return '\n'.join(lines)
         lines.append('  query   :')
         text = [line for line in self.query.strip('\n').split('\n')
                 if not line.strip().upper().startswith('PREFIX ')]
@@ -102,15 +108,23 @@ def expressions(graph):
     return sorted(found, key=lambda e: tuple(str(x) for x in e))
 
 
+def left_out(found, shape, files=()):
+    """The Problem of a sparql_nodes.LeftOut, whose shape is called `shape`."""
+    path, line = line_of(found.query, files) if found.query else ('', 0)
+    return Problem(shape, '', 'sh:select' if found.holder == SH.sparql else 'sh:construct', found.message,
+                   f'It would be left out without a word. {found.reason}', '', found.query, path, line)
+
+
 def check(graph, files=(), draft=None):
     """[Problem] of a shapes graph. `draft`, a dict with target, kind and query
     (and shape, message), is checked instead of what the graph holds."""
     if draft is not None:
         found = [(draft.get('shape', ''), URIRef(draft['target']), draft.get('kind', 'sh:select'),
                   draft.get('message', ''), draft['query'])]
+        problems = []
     else:
         found = expressions(graph)
-    problems = []
+        problems = [left_out(one, utils.shape_key(graph, one.shape), files) for one in sparql_nodes.left_out(graph)]
     for shape, target, kind, message, query in found:
         try:
             utils.process_sql_dialect(translate_sparql(None, None, query, target, graph)[0], False)
