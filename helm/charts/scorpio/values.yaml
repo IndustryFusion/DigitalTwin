@@ -28,6 +28,14 @@ kafka_vars:
   KAFKA_LOG_RETENTION_MS: 10000
   KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 5000
 
+## time limits of notifications, see README.md "Time limits of notifications";
+## the broker's defaults are in the comments
+notification_vars: {}
+#  SCORPIO_NOTIFICATION_CONNECT_TIMEOUT: 2s
+#  SCORPIO_NOTIFICATION_TIMEOUT: 5s
+#  SCORPIO_NOTIFICATION_FIRST_PAUSE: 10s
+#  SCORPIO_NOTIFICATION_LONGEST_PAUSE: 5m
+
 ## kafka topic names for topics used by scorpio
 kafka_topic_vars:
   ENTITY_TOPIC: scorpio.entity

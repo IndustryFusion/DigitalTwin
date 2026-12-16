@@ -785,6 +785,37 @@ async function main () {
       `not notified within 5 s: ${late.join(', ') || 'none'}; ${count} of 3 changes counted as failed; liveness ${live}`;
   }, { platformOnly: 'reads the subscription by its id, which is checked on the platform image' });
   await call('DELETE', `/subscriptions/${encodeURIComponent(refusedId)}`);
+
+  // A third one whose endpoint takes the connection and doesn't answer (run.sh, port 8081 of the sink)
+  const unansweredId = id('sub-unanswered');
+  const unanswered = new URL(`${SINK_IN}/notify`);
+  unanswered.port = '8081';
+  await check('A failed notification shows in its subscription', 'Time limits of notification connections', async () => {
+    const r = await call('POST', '/subscriptions', {
+      id: unansweredId,
+      type: 'Subscription',
+      entities: [{ type: N }],
+      notification: { endpoint: { uri: unanswered.href, accept: 'application/json' } },
+      '@context': CORE
+    }, { ct: 'application/ld+json' });
+    if (r.status !== 201) return `subscription not created: ${r.status} ${r.text}`;
+    await sleep(3000);
+    // One change a second, as many as take longer than one limit: each has to reach the other endpoint
+    const changes = [];
+    for (let i = 0; i < 15; i++) {
+      const e = ne(`n-limit${i}`);
+      changes.push(e.id);
+      await create(e);
+      await sleep(1000);
+    }
+    const got = await waitFor(changes, 10000);
+    const missing = changes.filter(i => !got.has(i)).length;
+    const s = await call('GET', `/subscriptions/${encodeURIComponent(unansweredId)}`);
+    const n = (s.json && s.json.notification) || {};
+    return (missing === 0 && n.timesFailed > 0 && n.status === 'failed') ||
+      `${missing} of ${changes.length} changes not notified in time; the subscription shows ${JSON.stringify({ timesFailed: n.timesFailed, status: n.status })}`;
+  }, { platformOnly: 'the limits are settings of the fork' });
+  await call('DELETE', `/subscriptions/${encodeURIComponent(unansweredId)}`);
   await call('DELETE', `/subscriptions/${encodeURIComponent(subId)}`);
 
   // Roles on subscriptions: after the MQTT scenario, which needs the broker's first subscription (A4), and on a

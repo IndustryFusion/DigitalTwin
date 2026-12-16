@@ -60,6 +60,10 @@ spec:
               value: {{ .Values.kafka.name }}-kafka-bootstrap
             - name: KAFKA_BOOTSTRAP
               value: {{ .Values.kafka.name }}-kafka-brokers
+          {{- range $key, $val := .Values.notification_vars }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+          {{- end }}
           {{- range $key, $val := .Values.kafka_topic_vars }}
             - name: {{ $key }}
               value: {{ $val | quote }}

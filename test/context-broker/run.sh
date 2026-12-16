@@ -55,7 +55,7 @@ for image in postgis/postgis:14-3.4 apache/kafka-native:3.9.0 python:3.12-alpine
 done
 
 # A broker named $1 on port $2, with a notification sink on port $2+1 (POST stores a notification, GET returns all,
-# DELETE clears them) and an MQTT server $1-mqtt on its network, without authentication
+# DELETE clears them; on port 8081 of its network it takes connections and answers none) and an MQTT server $1-mqtt on its network, without authentication
 start () {
   local name=$1 port=$2 code
   code=$(bash test/opcua-chain/broker.sh up "$name" "$port" "$IMAGE" "$OUT" "$MODE")
@@ -63,7 +63,7 @@ start () {
   docker run -d --name "$name-mqtt" --network "$name" eclipse-mosquitto:2.0.20 mosquitto -c /mosquitto-no-auth.conf > /dev/null ||
     { echo "FAIL cannot start the MQTT server $name-mqtt"; return 1; }
   docker run -d --name "$name-sink" --network "$name" -p "127.0.0.1:$((port + 1)):8080" python:3.12-alpine python -u -c '
-import http.server, json
+import http.server, json, socket, threading
 class Sink(http.server.BaseHTTPRequestHandler):
     received = []
     def log_message(self, *args):
@@ -78,6 +78,12 @@ class Sink(http.server.BaseHTTPRequestHandler):
     def do_DELETE(self):
         Sink.received.clear()
         self.send_response(200); self.end_headers()
+taken = []
+def take():
+    listener = socket.create_server(("", 8081), backlog=100)
+    while True:
+        taken.append(listener.accept())
+threading.Thread(target=take, daemon=True).start()
 http.server.ThreadingHTTPServer(("", 8080), Sink).serve_forever()' > /dev/null ||
     { echo "FAIL cannot start the notification sink $name-sink"; return 1; }
   for _ in $(seq 1 30); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$((port + 1))/" && return 0; sleep 1; done

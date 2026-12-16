@@ -87,3 +87,16 @@ The plugin should **refuse** blocked connections, not drop them silently, becaus
 A policy takes hold a moment after a pod has started, so it doesn't cover the broker's first second.
 
 To switch the policy off: `scorpio.egressPolicy.enabled: false`.
+
+## Time limits of notifications
+
+An endpoint has to take a notification and answer within a limit. An endpoint that needs longer for its work should answer first and do it afterwards. The limits are values of the chart, under `notification_vars`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SCORPIO_NOTIFICATION_CONNECT_TIMEOUT` | `2s` | for the connection |
+| `SCORPIO_NOTIFICATION_TIMEOUT` | `5s` | for one notification, with its retries and its answer |
+| `SCORPIO_NOTIFICATION_FIRST_PAUSE` | `10s` | how long an endpoint that reached a limit gets no new attempt; doubles each time |
+| `SCORPIO_NOTIFICATION_LONGEST_PAUSE` | `5m` | the longest pause; `0s` switches the pauses off |
+
+An endpoint that answered its last notification pauses only when it reaches a limit twice in a row. Notifications during a pause count as failed in the subscription (`timesFailed`, `lastFailure`) and aren't sent later.
