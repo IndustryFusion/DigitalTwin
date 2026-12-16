@@ -24,4 +24,4 @@
 
 ## 5. Follow-ups
 
-- [ ] 5.1 A follow-up in the broker's fork.
+- [x] 5.1 A follow-up in the broker's fork: #1483.

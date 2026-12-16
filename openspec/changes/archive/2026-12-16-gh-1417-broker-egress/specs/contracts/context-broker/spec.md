@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Subscriptions and notifications
-A subscription to an entity type (CIM 009 clauses 5.8, 5.2.12) SHALL notify its MQTT or HTTP endpoint, when the platform allows it as a target (*Targets of notifications*), of every entity of that type created or changed, each under `data` with its `datasetId`, with or without `receiverInfo` or `notifierInfo` (clause 5.2.15). Without `notificationTrigger`, a delete SHALL NOT notify (clause 5.2.12). A subscription SHALL be readable by its id (clause 6.11.3.1). Relied on by: XanaAI live updates and alerts. Accepted deviation A4 of the baseline: see the scenarios.
+A subscription to an entity type (CIM 009 clauses 5.8, 5.2.12) SHALL notify its MQTT or HTTP endpoint, if allowed (*Targets of notifications*), of every entity of it created or changed, each under `data` with its `datasetId`, with or without `receiverInfo` or `notifierInfo` (clause 5.2.15). Without `notificationTrigger`, a delete SHALL NOT notify (clause 5.2.12). A subscription SHALL be readable by its id (clause 6.11.3.1). Relied on by: XanaAI live updates and alerts. Accepted deviation: A4.
 
 #### Scenario: Create and merge
 - **WHEN** a subscription exists for a type and entities of it are created, batch created, merged and appended to
