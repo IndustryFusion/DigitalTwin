@@ -45,6 +45,11 @@ jobs:
         hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile') }}
     - name: Build the Docker images
       run: docker compose build
+    - name: License files and labels
+      run: |
+        command -v docker-compose > /dev/null || { printf '#!/bin/sh\nexec docker compose "$@"\n' | sudo tee /usr/local/bin/docker-compose > /dev/null; sudo chmod +x /usr/local/bin/docker-compose; }
+        bash test/finish-image.sh --compose
+        bash test/check-images.sh $(docker compose config --images)
     - name: Maven repository into the cache
       if: success()
       uses: ./.github/actions/maven-cache
@@ -497,7 +502,7 @@ jobs:
         bats linting.bats
         shellcheck *.sh *.bats test-*/*.bats ../bats-unit/*.bats ../bats-unit/in_image.bash \
           ../../.github/scripts/*.sh ../prepare-platform-for-github-runner.sh \
-          ../platform-images.sh ../wait-for-flink-jobs.sh ../wait-for-kubefwd.sh \
+          ../platform-images.sh ../finish-image.sh ../check-images.sh ../wait-for-flink-jobs.sh ../wait-for-kubefwd.sh \
           ../../DebeziumPostgresConnector/fetch-verified.sh ../../DebeziumPostgresConnector/fetch-plugin.sh \
           ../../helm/adopt-kafka-topics.sh ../../helm/check-release-keeps-topics.sh ../../helm/check-alert-timing.sh \
           ../../semantic-model/shacl2flink/shacl_resync.sh \

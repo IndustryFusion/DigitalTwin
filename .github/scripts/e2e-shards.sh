@@ -73,7 +73,7 @@ shards_for() {
         helm/helmfile-shacl.yaml|semantic-model/shacl2flink/Makefile)
             echo flink flink-deploy flink-throughput ;;
         # what every install and every test depends on
-        .env|docker-compose.yml|Keycloak/*|\
+        .env|docker-compose.yml|images/*|Keycloak/*|\
         helm/common.*|helm/env.sh|\
         helm/install_operators.sh|helm/flink-operator-values.yaml|helm/environment/*|\
         helm/charts/postgres/*|helm/charts/kafka/*|helm/charts/keycloak/*|\

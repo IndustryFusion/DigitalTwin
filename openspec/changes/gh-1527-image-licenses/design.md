@@ -29,7 +29,7 @@ Packages of the applications, from the same SBOMs, each version counted once:
 | Python | 4 | 22 |
 | npm | 1 (`jszip`, used under MIT) | 0 |
 
-License texts: in `kafka-bridge` on `node:24-slim` all 88 Debian packages have their file `/usr/share/doc/<package>/copyright`, and the common license texts are there. The other bases were not checked yet.
+License texts: in `kafka-bridge` on `node:24-slim` all 88 Debian packages have their file `/usr/share/doc/<package>/copyright`, and the common license texts are there. The images on Ubuntu are complete as well. On UBI 37 of 148 packages have none of their own in Scorpio's image, 46 of 168 in the one of Debezium; most are parts of a package that has it. On Alpine none has.
 
 These are lists and file headers; no complete set of files was downloaded yet.
 
@@ -37,7 +37,8 @@ These are lists and file headers; no complete set of files was downloaded yet.
 
 - **BuildKit writes the attestations.** Alternative: attach our own SBOM with ORAS. BuildKit's are what `docker buildx imagetools` and scanners read, and they need no further tool. The scanner image is pinned by digest.
 - **Copy by digest with `crane`.** Alternative: build again for Docker Hub; then the published image would not be the tested one.
-- **Files reach the images through a named build context** of the repository's root, since most images build from their own folder.
+- **Files and labels come in a last step on top of the finished image**, the same for all nine. Alternative: a named build context in every Dockerfile; plain `docker build`, as four tests and Makefiles use it, would fail without it, the pinned docker-compose doesn't know it, and Scorpio's Dockerfile isn't ours. Scorpio's image gets its own license (BSD-3-Clause, NEC) and commit.
+- **`fuseki` moves from Alpine to Debian or Ubuntu**: Alpine's packages bring no license text at all (75 of 75), and a distributor less has to be covered.
 - **The signing job runs on a GitHub-hosted runner** and gets only the digests. The self-hosted runner never holds an identity token. The job starts only after the digests are checked to be the ones that were pushed.
 - **One source image for all nine**, `digitaltwin-sources:<version>`, each source file once as a layer of its own, with a list in machine-readable form. Alternative: one per image; that repeats most files. Files that Docker Hub has already are not uploaded again.
 - **Our own script with ORAS instead of BuildSourceImage**, which reads RPMs only, while three of the four distributors don't use them.

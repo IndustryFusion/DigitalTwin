@@ -2,14 +2,15 @@ Every script comes with unit tests that fail without it. The end-to-end test of 
 
 ## 1. Files and labels
 
-- [ ] 1.1 `/licenses` and the labels in all nine images, through a named build context. Verified: a test inspects every image the Build makes.
+- [ ] 1.1 `/licenses` and the labels in all nine images, in a last step of the platform build. Verified: Build inspects every image it makes; the K8s e2e reads the files in the running containers.
 - [ ] 1.2 The license text of every package of the base systems and of the jars. Verified: the same test, with a package whose text was removed.
 
 ## 2. Base images
 
 - [ ] 2.1 `kafka-bridge` and `flink-services-operator` on slim images; the tools a chart or a test needs are named. Verified: the K8s e2e shards that use them.
 - [ ] 2.2 `flink-sql-gateway` builds Python in a build stage; the compilers leave the shipped image. Verified: the K8s e2e shards of Flink.
-- [ ] 2.3 Current releases of the bases on RHEL 9.4 and 9.5, where the component allows it. Verified: the same shards; the packages without a source are listed again.
+- [ ] 2.3 `fuseki` on a Debian or Ubuntu base. Verified: the K8s e2e shards with Fuseki.
+- [ ] 2.4 Current releases of the bases on RHEL 9.4 and 9.5, where the component allows it. Verified: the same shards; the packages without a source are listed again.
 
 ## 3. SBOM and provenance
 

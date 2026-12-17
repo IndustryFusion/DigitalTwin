@@ -35,6 +35,8 @@ echo Build DT containers and push to local registry
 if ! (cd .. && DOCKER_PREFIX=${LOCAL_REGISTRY}/ibn40 docker-compose build); then
     fail "docker-compose build failed; images not built: $(missing_images | tr '\n' ' ')"
 fi
+DOCKER_PREFIX=${LOCAL_REGISTRY}/ibn40 bash ./finish-image.sh --compose \
+    || fail "adding /licenses and the labels to the images failed (the failing image is named above)"
 (cd .. && DOCKER_PREFIX=${LOCAL_REGISTRY}/ibn40 docker-compose push) \
     || fail "docker-compose push of the ${LOCAL_REGISTRY}/ibn40 images failed (the failing image is named above)"
 
@@ -57,6 +59,10 @@ MVN_SETTINGS=()
 ( cd ../../ScorpioBroker && docker build -f AllInOneRunner/src/main/docker/Dockerfile.jvm \
     -t "ibn40/scorpio-all-in-one-runner:$DOCKER_TAG" AllInOneRunner ) \
     || fail "docker build of ibn40/scorpio-all-in-one-runner:$DOCKER_TAG failed"
+bash ./finish-image.sh "ibn40/scorpio-all-in-one-runner:$DOCKER_TAG" \
+    ../../ScorpioBroker/AllInOneRunner/src/main/docker/Dockerfile.jvm ../../ScorpioBroker \
+    https://github.com/IndustryFusion/ScorpioBroker BSD-3-Clause \
+    || fail "adding /licenses and the labels to ibn40/scorpio-all-in-one-runner:$DOCKER_TAG failed"
 
 # Tag the Scorpio images for the local registry and push them. The list comes in by process substitution, not
 # a pipe, so that fail ends the script, not a subshell.

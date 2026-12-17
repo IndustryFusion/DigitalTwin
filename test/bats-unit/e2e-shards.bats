@@ -258,7 +258,7 @@ select_for() {
 }
 
 @test "shared platform files run every shard" {
-    for path in .env docker-compose.yml helm/common.yaml .github/workflows/e2e-labels.yaml \
+    for path in .env docker-compose.yml images/Dockerfile helm/common.yaml .github/workflows/e2e-labels.yaml \
                 helm/install_operators.sh helm/flink-operator-values.yaml helm/charts/keycloak/values.yaml \
                 test/install-platform.sh test/bats/lib/utils.bash Keycloak/Dockerfile; do
         run select_for "${path}"

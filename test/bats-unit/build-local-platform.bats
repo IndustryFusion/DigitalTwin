@@ -32,6 +32,9 @@ setup() {
     LOG="${BATS_TEST_TMPDIR}/calls"
     mkdir -p "${T}/test" "${T}/helm/airgap-deployment" "${BIN}" "${BATS_TEST_TMPDIR}/home"
     cp "${SCRIPT}" "${T}/test/build-local-platform.sh"
+    # its own tests are in finish-image.bats
+    # shellcheck disable=SC2016
+    printf '#!/bin/sh\necho "finish-image $DOCKER_PREFIX $*" >> "%s"\ncase "${FINISH_FAIL:+$1}" in ?*) case "$1" in "$FINISH_FAIL"*) exit 1 ;; esac ;; esac\n' "${LOG}" > "${T}/test/finish-image.sh"
     cp "${REPO}/helm/env.sh" "${T}/helm/"
     touch "${T}/helm/common.yaml"
     echo "DOCKER_TAG=v9.9" > "${T}/.env"
@@ -97,6 +100,23 @@ build() {
     [[ "$output" == *"docker-compose build failed"*"k3d-iff.localhost:12345/ibn40/keycloak:v9.9"* ]]
     [[ "$output" != *"flink-sql-gateway:v9.9 "* ]]
     [ "$(grep -c "^git clone" "${LOG}")" -eq 0 ]
+}
+
+@test "every image gets its license files and labels before it is pushed" {
+    build
+    [ "$status" -eq 0 ]
+    steps="$(grep -E "^(finish-image|docker-compose push|docker push)" "${LOG}")"
+    [[ "${steps}" == "finish-image k3d-iff.localhost:12345/ibn40 --compose"*"docker-compose push"*"finish-image "*" ibn40/scorpio-all-in-one-runner:v9.9 "*"BSD-3-Clause"*"docker push"* ]]
+}
+
+@test "license files or labels that can't be added end the script" {
+    FINISH_FAIL=--compose build
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"adding /licenses and the labels to the images failed"* ]]
+    [ "$(grep -c "^docker-compose push" "${LOG}")" -eq 0 ]
+    FINISH_FAIL=ibn40/scorpio build
+    [ "$status" -ne 0 ]
+    [ "$(grep -c "^docker push" "${LOG}")" -eq 0 ]
 }
 
 @test "a failed docker-compose push ends the script" {
