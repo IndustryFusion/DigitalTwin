@@ -13,6 +13,8 @@ FOSSA scans the repository already. Its report comes as markdown on our plan; th
 - **No job waits for the licenses.** A failure marks the nightly as failed, with an annotation that it is the licenses and not a test.
 - **SBOMs**: GitHub's dependency graph for the repository, syft for each image the nightly pushed. After a failed test nothing is pushed, and only the repository's SBOM is written.
 
+- **The release job only adds files.** Releases are published by hand on GitHub, which creates the tag and starts the workflow, so the release exists by then. A tag pushed without a release fails with what to do.
+
 ## Risks
 
 - FOSSA calls the markdown form subject to change. The generator checks the sections and the number of components and fails instead of writing a wrong file.

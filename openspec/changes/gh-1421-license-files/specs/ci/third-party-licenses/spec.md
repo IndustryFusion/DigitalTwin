@@ -36,6 +36,17 @@ The nightly SHALL write an SPDX SBOM of the repository and of each image it push
 - **WHEN** the nightly pushed an image
 - **THEN** its run has an artifact with the SBOM of that image
 
+### Requirement: License files of a release
+The release workflow SHALL add the SBOMs of the repository and of every image it pushed, `THIRD-PARTY-LICENSES.md` and `NOTICE` to the GitHub release of its tag. It SHALL add files only: it SHALL NOT create, publish or change a release, nor delete or replace a file of it. When a file is missing or the tag has no release, the job SHALL fail, add nothing and name the reason.
+
+#### Scenario: A release is published
+- **WHEN** a release `v1.0.0` is published on GitHub
+- **THEN** the workflow its tag starts pushes the images and adds the files to that release
+
+#### Scenario: A tag without a release
+- **WHEN** a tag is pushed and has no release
+- **THEN** the job fails and says to create the release and to run the job again
+
 ### Requirement: License failures are told apart
 No test and no image SHALL wait for the license jobs. When one fails, its name and an annotation SHALL say that it is the licenses and not a test.
 

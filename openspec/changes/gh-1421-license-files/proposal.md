@@ -7,6 +7,7 @@
 - `LICENCE` becomes `LICENSE`. `NOTICE` is short and maintained by hand. `THIRD-PARTY-LICENSES.md` is generated from FOSSA's report, with a part maintained by hand; it replaces `Notice.md`.
 - The nightly and a manual start of the license scan generate that file and propose it in a pull request when it says something new.
 - They also write SBOMs of the repository and of the images, as artifacts.
+- The release workflow adds the SBOMs and the license files to the GitHub release of its tag.
 
 ## Capabilities
 
@@ -21,4 +22,5 @@ None.
 
 - `.github/workflows/license-scan.yaml`, `nightly.yaml`, new `sbom.yaml`; two scripts in `.github/scripts`.
 - One job gets the right to write to the repository: it pushes one fixed branch and opens a pull request. It never merges.
-- Not part of it: SBOMs as assets of a release, license headers, XANA.
+- One job of `release.yaml` gets the right to write, to add files to a release.
+- Not part of it: license headers, XANA.

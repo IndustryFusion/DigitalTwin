@@ -11,6 +11,8 @@ permissions:
 jobs:
   push-release-images:
     runs-on: ubuntu-22.04
+    outputs:
+      images: ${{ steps.push.outputs.images }}
     env: 
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
@@ -40,6 +42,7 @@ jobs:
           name: platform
           hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
       - name: Push release images
+        id: push
         shell: bash
         run: |
           set +o pipefail
@@ -56,4 +59,38 @@ jobs:
             echo I will push image ${image} as ${newimage}
             docker tag ${image} ${newimage};
             docker push ${newimage};
+            pushed="${pushed} ${newimage}"
           done
+          echo "images=${pushed# }" >> "$GITHUB_OUTPUT"
+
+  # The SBOMs of the repository and of every image pushed above.
+  sbom:
+    needs: push-release-images
+    uses: ./.github/workflows/sbom.yaml
+    with:
+      images: ${{ needs.push-release-images.outputs.images }}
+
+  # The only job that may write: it adds files to the tag's release. It
+  # creates, publishes and changes no release. If the tag has none yet, create
+  # it on GitHub and run this job again.
+  release-files:
+    name: Add SBOMs and license files to the release
+    needs: [push-release-images, sbom]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sbom-*
+          path: ${{ runner.temp }}/sboms
+          merge-multiple: true
+      - name: Add the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGES: ${{ needs.push-release-images.outputs.images }}
+        run: bash .github/scripts/release-files.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/sboms" "$IMAGES"
