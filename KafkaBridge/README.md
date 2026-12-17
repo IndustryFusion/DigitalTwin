@@ -144,6 +144,19 @@ The bridge doesn't need Kafka to start: the same pod answers EMQX's authenticati
 
 No value is acknowledged to the MQTT broker before it is in Kafka (`mqtt.kafka.awaitDelivery`). The bridge's log says `Could not connect Kafka producer` for each failed attempt.
 
+## When the other side can't be reached
+
+The Debezium bridge and the NGSI-LD updates bridge count a record as done only when it was passed on. When Kafka doesn't take a change, or the context broker can't be reached, isn't ready (`429`, `502`, `503`, `504`) or no token can be had, the record comes again, before any later one of its partition, until it is delivered. The log says `it comes again` each time, and `The same record keeps coming` with its offset after 5, 10, 20 … times.
+
+A record that can't be processed, or that Kafka or the context broker refuses, is logged and dropped, so that it doesn't block the ones behind it. `500` counts as refused.
+
+One case looks like an outage and isn't: a record at which the context broker closes the connection, or for which a proxy answers `504` each time. It comes again until someone skips it, since the bridge doesn't drop on a guess. The log names its offset; to skip it, stop the bridge and set the offset of its consumer group one further (`kafka-consumer-groups.sh --reset-offsets`).
+
+Two limits after a long outage:
+
+- Kafka keeps the records of these topics for 1 hour by default and for 8 hours in the production environment (`kafkaBridge.*.*Retention` in the values). After a longer outage these two bridges go on with the newest record, and everything that waited is lost. For the Debezium bridge the next complete snapshot of the connector brings the current state. For the updates bridge the context broker misses these changes until the next update of each value.
+- While the other side is away, a bridge ends itself after a few seconds of retries, so its pod isn't ready. Kubernetes restarts it with a growing delay, so it can take up to 5 minutes until it goes on after the other side is back. Nothing is lost in that time.
+
 ## MQTT Bridge: MQTT topics
 
 The MQTT bridge answers EMQX's authentication (`/auth`) and authorization (`/acl`) requests. What a client may do depends on how it signed in:
