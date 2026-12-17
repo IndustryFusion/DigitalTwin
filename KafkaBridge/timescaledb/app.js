@@ -23,60 +23,31 @@ const sequelize = require('./utils/tsdb-connect'); // Import sequelize object, D
 const { QueryTypes } = require('sequelize');
 const Logger = require('../lib/logger.js');
 const KafkaHealth = require('../lib/kafkaHealth.js');
-const HistoryWriter = require('../lib/historyWriter.js');
-const NotDeliveredError = require('../lib/notDelivered.js');
-const RepeatedRecord = require('../lib/repeatedRecord.js');
 const attributeHistoryTable = require('./model/attribute_history.js'); // Import attributeHistory model/table defined
 const entityHistoryTable = require('./model/entity_history.js'); // Import entityHistory model/table defined
 const attributeHistoryTableName = config.timescaledb.attributeTablename;
 const entityHistoryTableName = config.timescaledb.entityTablename;
 const runningAsMain = require.main === module;
 const logger = new Logger(config);
-const history = new HistoryWriter(logger);
-const repeated = new RepeatedRecord(logger);
-
-// Rows per statement. Measured: one statement for each row and waiting for it
-// wrote 375 rows/s, below what the platform has to take.
-const CHUNK = 500;
 
 const kafka = new Kafka({
   clientId: CLIENTID,
   brokers: config.kafka.brokers
 });
 const consumer = kafka.consumer({ groupId: GROUPID, allowAutoTopicCreation: false });
-
-/**
- * Writes the records of a batch and resolves their offsets only after that, so
- * that a record is never counted as done before the database has it. While the
- * database can't be reached the rest of the batch comes again (#1509).
- */
-const eachBatch = async function ({ batch, resolveOffset, heartbeat, isRunning, isStale }) {
-  const { topic, partition, messages } = batch;
-  const isAttribute = topic === config.timescaledb.attributeTopic;
-  const table = isAttribute ? attributeHistoryTable : entityHistoryTable;
-  const toRow = isAttribute ? attributeRow : entityRow;
-  for (let i = 0; i < messages.length && isRunning() && !isStale(); i += CHUNK) {
-    const chunk = messages.slice(i, i + CHUNK);
-    try {
-      await history.write(table, chunk.map(toRow).filter(row => row !== null));
-    } catch (e) {
-      if (e instanceof NotDeliveredError) {
-        logger.error(`${e.message}. ${chunk.length} records are not done, they come again.`);
-        repeated.note(topic, partition, chunk[0].offset);
-      }
-      throw e;
-    }
-    resolveOffset(chunk[chunk.length - 1].offset);
-    await heartbeat();
+const processMessage = function ({ topic, partition, message }) {
+  if (topic === config.timescaledb.attributeTopic) {
+    processAttributeMessage(message);
+  } else if (topic === config.timescaledb.entityTopic) {
+    processEntityMessage(message);
   }
 };
 
-/** @returns the row of a record of the attribute topic, or null when it holds none */
-const attributeRow = function (message) {
+const processAttributeMessage = function (message) {
   try {
     const body = JSON.parse(message.value);
     if (body.type === undefined) {
-      return null;
+      return;
     }
     const datapoint = {};
     const kafkaTimestamp = Number(message.timestamp);
@@ -146,21 +117,27 @@ const attributeRow = function (message) {
       datapoint.value = body.attributeValue;
     } else {
       logger.error('Could not send Datapoints: Neither Property, GeoProperty nor Relationship');
-      return null;
+      return;
     }
-    return datapoint;
+    attributeHistoryTable.upsert(datapoint).then(() => {
+      logger.debug('Datapoint succefully stored in tsdb table');
+    }).catch((err) => {
+      logger.error('Error in storing datapoint in tsdb: ' + JSON.stringify(err));
+      // if (err.name === 'AssertionError') {
+      //   logger.error("In AssertionError")
+      //   throw err;
+      // }
+    });
   } catch (e) {
     logger.error('could not process message: ' + e.stack);
-    return null;
   }
 };
 
-/** @returns the row of a record of the entity topic, or null when it holds none */
-const entityRow = function (message) {
+const processEntityMessage = function (message) {
   try {
     const body = JSON.parse(message.value);
     if (body.type === undefined) {
-      return null;
+      return;
     }
     const entity = {};
     const kafkaTimestamp = Number(message.timestamp);
@@ -176,10 +153,11 @@ const entityRow = function (message) {
     if (body.deleted !== null && body.deleted !== undefined) {
       entity.deleted = body.deleted;
     }
-    return entity;
+    entityHistoryTable.upsert(entity).then(() => {
+      logger.debug('Entity succefully stored in entity table');
+    }).catch((err) => logger.error('Error in storing entity in tsdb: ' + err));
   } catch (e) {
     logger.error('could not process message: ' + e.stack);
-    return null;
   }
 };
 
@@ -198,9 +176,7 @@ const startListener = async function () {
     logger.debug('Succesfully created/synced timescaledb tables ' + attributeHistoryTableName + ' and ' + entityHistoryTableName);
   })
     .catch(error => {
-      // without its tables the bridge can't store anything
       logger.error('Unable to create/sync table in timescaledb:', error);
-      process.exit(1);
     });
 
   const createUserQuery = 'CREATE ROLE ' + config.timescaledb.tsdbuser + ';';
@@ -242,14 +218,10 @@ const startListener = async function () {
   await checkHypertable(entityHistoryTableName);
   // Kafka topic subscription
   await consumer.connect();
-  // From the beginning: only for a group without a position, or one whose
-  // position the retention has deleted after a long outage. From the end it
-  // would then skip the records that are still there. Writing a record twice
-  // changes nothing.
-  await consumer.subscribe({ topic: config.timescaledb.attributeTopic, fromBeginning: true });
-  await consumer.subscribe({ topic: config.timescaledb.entityTopic, fromBeginning: true });
+  await consumer.subscribe({ topic: config.timescaledb.attributeTopic, fromBeginning: false });
+  await consumer.subscribe({ topic: config.timescaledb.entityTopic, fromBeginning: false });
   await consumer.run({
-    eachBatch
+    eachMessage: async ({ topic, partition, message }) => processMessage({ topic, partition, message })
   }).catch(e => {
     // Rethrow: a consumer.run() that rejects leaves the bridge with no message
     // loop at all, and swallowing it here let startup continue on to declare

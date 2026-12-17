@@ -22,9 +22,6 @@ const config = require('../config/config.json');
 const State = require('../lib/ngsildUpdates.js');
 const Logger = require('../lib/logger.js');
 const KafkaHealth = require('../lib/kafkaHealth.js');
-const NotDeliveredError = require('../lib/notDelivered.js');
-const RepeatedRecord = require('../lib/repeatedRecord.js');
-const runningAsMain = require.main === module;
 
 const state = new State(config);
 const logger = new Logger(config);
@@ -38,7 +35,6 @@ const consumer = kafka.consumer({ groupId: GROUPID, allowAutoTopicCreation: fals
 
 const startListener = async function () {
   const health = new KafkaHealth(consumer, logger);
-  const repeated = new RepeatedRecord(logger);
   await consumer.connect();
   await consumer.subscribe({ topic: config.ngsildUpdates.topic, fromBeginning: false });
 
@@ -48,12 +44,6 @@ const startListener = async function () {
         const body = JSON.parse(message.value);
         await state.ngsildUpdates(body, message.timestamp);
       } catch (e) {
-        if (e instanceof NotDeliveredError) {
-          logger.error(`${e.message}. The update is not done, it comes again.`);
-          repeated.note(topic, partition, message.offset);
-          throw e;
-        }
-        // the record's own fault: dropped, or it would block the topic
         logger.error('could not process message: ' + e);
       }
     }
@@ -100,7 +90,5 @@ const startListener = async function () {
   }
 };
 
-if (runningAsMain) {
-  logger.info('Now starting Kafka listener');
-  startListener();
-}
+logger.info('Now starting Kafka listener');
+startListener();

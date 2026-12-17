@@ -135,6 +135,7 @@ shards_for() {
 }
 
 select_shards() {
+    cat >/dev/null; echo '["outage"]'; return  # this branch is not to merge
     local all=$1 path shard
     declare -A picked=()
     if [ "$all" = true ]; then

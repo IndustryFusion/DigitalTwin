@@ -22,8 +22,6 @@ const config = require('../config/config.json');
 const DebeziumBridge = require('../lib/debeziumBridge.js');
 const Logger = require('../lib/logger.js');
 const KafkaHealth = require('../lib/kafkaHealth.js');
-const NotDeliveredError = require('../lib/notDelivered.js');
-const RepeatedRecord = require('../lib/repeatedRecord.js');
 const runningAsMain = require.main === module;
 
 const debeziumBridge = new DebeziumBridge(config);
@@ -35,26 +33,10 @@ const kafka = new Kafka({
 });
 
 const consumer = kafka.consumer({ groupId: GROUPID, allowAutoTopicCreation: false });
-// idempotent, as the MQTT bridge's: without it a request that timed out can be
-// appended after the one behind it, and an old value would be the last one.
-const producerOptions = { idempotent: true };
-const producer = kafka.producer(producerOptions);
-
-// What Kafka says of a record it will never take, however often it comes.
-const REFUSED_FOR_GOOD = ['MESSAGE_TOO_LARGE', 'RECORD_LIST_TOO_LARGE', 'INVALID_RECORD', 'INVALID_TIMESTAMP'];
-
-const refusedForGood = function (err) {
-  for (let e = err; e !== undefined && e !== null; e = e.originalError) {
-    if (REFUSED_FOR_GOOD.includes(e.type)) {
-      return e;
-    }
-  }
-  return null;
-};
+const producer = kafka.producer();
 
 const startListener = async function () {
   const health = new KafkaHealth(consumer, logger);
-  const repeated = new RepeatedRecord(logger);
   await consumer.connect();
   await consumer.subscribe({ topic: config.debeziumBridge.topic, fromBeginning: false });
   await producer.connect();
@@ -74,12 +56,6 @@ const startListener = async function () {
           });
         }
       } catch (e) {
-        if (e instanceof NotDeliveredError) {
-          logger.error(`${e.message}. The change is not done, it comes again.`);
-          repeated.note(topic, partition, message.offset);
-          throw e;
-        }
-        // the record's own fault: dropped, or it would block the topic
         logger.error('could not process message: ' + e.stack);
       }
     }
@@ -290,15 +266,7 @@ const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, delet
       messages: insertMessages
     });
   }
-  try {
-    await producer.sendBatch({ topicMessages });
-  } catch (err) {
-    const refusal = refusedForGood(err);
-    if (refusal === null) {
-      throw new NotDeliveredError(`could not send a change of ${entity.id} to Kafka`, err);
-    }
-    logger.error(`Kafka refuses a change of ${entity.id} for good, dropped: ${refusal.message}`);
-  }
+  await producer.sendBatch({ topicMessages });
 };
 if (runningAsMain) {
   logger.info('Now starting Kafka listener');

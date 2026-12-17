@@ -74,7 +74,6 @@ describe(fileToTest, function () {
       producer: function () {
         return {
           connect: function () {
-            return Promise.resolve();
           },
           on: function () {
           },
@@ -418,7 +417,6 @@ describe(fileToTest, function () {
         producer: function () {
           return {
             connect: function () {
-              return Promise.resolve();
             },
             on: function () {
             },
@@ -483,7 +481,6 @@ describe(fileToTest, function () {
         producer: function () {
           return {
             connect: function () {
-              return Promise.resolve();
             },
             on: function () {
             },
@@ -551,7 +548,6 @@ describe(fileToTest, function () {
         producer: function () {
           return {
             connect: function () {
-              return Promise.resolve();
             },
             on: function () {
             },

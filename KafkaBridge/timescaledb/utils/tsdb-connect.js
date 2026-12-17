@@ -28,7 +28,6 @@ if (config.timescaledb.PGSSLMODE === "require") {
         host: postgHostname,
         port: postgPort,
         dialect: 'postgres',
-        logging: false,
         dialectOptions: {
         ssl: {
             rejectUnauthorized: false
@@ -39,8 +38,7 @@ if (config.timescaledb.PGSSLMODE === "require") {
     sequelize = new Sequelize(config.timescaledb.dbname, config.timescaledb.username, postgPassword, {
         host: postgHostname,
         port: postgPort,
-        dialect: 'postgres',
-        logging: false
+        dialect: 'postgres'
     });
 }
 
