@@ -75,13 +75,27 @@ SOFTWARE.
 - **Source**: `sql-client-defaults.yaml` of Apache Flink, https://github.com/apache/flink; the closest release is 1.10.
 - **License**: Apache-2.0; the required notice is in `NOTICE`.
 
+## Python packages a Dockerfile installs
+
+Installed by `FlinkSqlServicesOperator/Dockerfile` and `FlinkSqlGateway/Dockerfile` directly, so the report does not name these versions. The license files are in the packages inside the image.
+
+| Package | License | Source |
+|---|---|---|
+| kubernetes 35.0.0 | Apache-2.0 | https://github.com/kubernetes-client/python |
+| kopf 1.37.3 | MIT | https://github.com/nolar/kopf |
+| oisp | BSD-3-Clause | https://github.com/Open-IoT-Service-Platform/oisp-sdk-python |
+| pytimeparse | MIT | https://github.com/wroberts/pytimeparse |
+| python-json-logger 2.0.7 | BSD-2-Clause | https://github.com/madzak/python-json-logger |
+| apache-flink 1.20.4 | Apache-2.0 | https://flink.apache.org |
+
 ## Choices and additions
 
 The generated part names every license whose text is found anywhere in a package. Where that leaves a question:
 
 - **jszip**: offered under MIT or GPL-3.0-or-later. Used under MIT.
 - **Javassist**: offered under MPL-1.1, LGPL-2.1-or-later or Apache-2.0. Used under Apache-2.0.
-- **pyoxigraph**: offered under MIT or Apache-2.0. It contains RocksDB, offered under GPL-2.0 or Apache-2.0 and used under Apache-2.0.
+- **pyoxigraph**: offered under MIT or Apache-2.0. It contains RocksDB, offered under GPL-2.0 or Apache-2.0, and in it parts of PerconaFT, offered under GPL-2.0, AGPL-3.0 or Apache-2.0. Both are used under Apache-2.0.
+- **Apache Flink**: Apache-2.0. The MPL, LGPL, CDDL and EPL texts are for libraries bundled in Flink's own jars. The images ship those jars unchanged, with the notices and license texts inside them. `CoreServices.jar` of this project is a combined jar: it contains Flink's Kafka connector, the Kafka client, Jackson and Guava, which are named below.
 - **rdflib**: BSD-3-Clause. The CC-BY-NC-3.0 text belongs to test and example data in its source archive; the published package does not contain it.
 - **negotiate**: BSD-2-Clause. The MIT and GPL-2.0 texts belong to QUnit, a test file in the package.
 - **sqlite3**: the npm package `@appthreat/sqlite3`, BSD-3-Clause, Copyright (c) 2013-2025 Mapbox & Ghost Foundation. The generated part has no text for it:
