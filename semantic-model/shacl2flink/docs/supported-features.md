@@ -991,6 +991,22 @@ Any other constraint or rule that SHACL evaluates stops the build, which names i
 does a second target that isn't compiled, such as `sh:targetNode` beside `sh:targetClass`. `make check-queries` names
 the same. To build such a package, change the form, or set `sh:deactivated true` on the constraint or rule.
 
+### A constraint that another shape applies
+
+A constraint is compiled for the targets of the shape that holds it. When another shape applies that shape, with
+`sh:node` for example, SHACL evaluates the constraint for the nodes of the other shape too. The build names such a
+constraint with both shapes and the way from one to the other, and stops, unless those nodes are checked anyway:
+- their class is a `sh:targetClass` of the shape that holds the constraint, or a subclass of one by the shapes or the
+  knowledge. For the values of a property that is the `sh:class` of the property shape; and
+- no `sh:or`, `sh:xone`, `sh:not` or `sh:qualifiedValueShape` stands on the way from the other shape's target to it.
+  With one, the constraint decides whether the other shape is violated, and the platform doesn't take it into account
+  there.
+
+Without such a connective, a further `sh:targetClass` on the shape that holds the constraint has the nodes checked. It
+also has every other entity of that class checked, not only those the other shape passes.
+
+### What isn't named
+
 What SHACL doesn't evaluate isn't named: anything deactivated, a shape without a target that no other shape applies,
 and a rule whose shape has no target of its own.
 

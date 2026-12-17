@@ -24,6 +24,7 @@ said -- never that a query can be deployed.
 """
 
 import importlib
+import inspect
 import os
 import sys
 
@@ -84,7 +85,9 @@ def problems(package):
     if check is None:
         return []
     try:
-        found = check.check(package.shapes, package.files('shapes'))
+        # the checkout beside a package can be older, and know no knowledge
+        more = {'knowledge': package.knowledge} if 'knowledge' in inspect.signature(check.check).parameters else {}
+        found = check.check(package.shapes, package.files('shapes'), **more)
     except Exception:                                  # noqa: BLE001 -- a check that fails is no check
         return []
     seen, out = set(), []

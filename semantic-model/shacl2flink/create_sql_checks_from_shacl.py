@@ -109,7 +109,7 @@ accessible: {e}", file=sys.stderr)
     shapes.parse(shaclfile)
     # read while the graph holds the shapes as they are written, and said with the errors below
     uncompiled = [(one, query_check.left_out(one, utils.shape_key(shapes, one.shape), [shaclfile]))
-                  for one in sparql_nodes.left_out(shapes)]
+                  for one in sparql_nodes.left_out(shapes, knowledge)]
     shapes += knowledge
     errors = []
     problems = []

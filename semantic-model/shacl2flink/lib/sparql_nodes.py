@@ -67,6 +67,8 @@ where {
 
 TARGETS = (SH.targetClass, SH.targetSubjectsOf, SH.targetNode, SH.targetObjectsOf, SH.target)
 IMPLICIT = 'implicit class target'
+# The result of a shape applied with one of these is not its own: it decides about the shape that applies it.
+CONNECTIVES = (SH['or'], SH.xone, SH['not'], SH.qualifiedValueShape)
 # holder -> (the query, what it reads of a holder, the targets it reads)
 READ = {SH.sparql: (sparql_get_all_sparql_nodes, 'constraint', SH.select, (SH.targetClass, SH.targetSubjectsOf)),
         SH.rule: (sparql_get_all_rule_nodes, 'rule', SH.construct, (SH.targetClass,))}
@@ -154,6 +156,67 @@ def called(shape, found):
     return shape if isinstance(one, BNode) else one
 
 
+@dataclass(frozen=True)
+class Way:
+    """How a shape with a target passes nodes to another shape."""
+    first: object            # the shape with the target
+    classes: frozenset       # the nodes are of all of these classes; empty: not known
+    steps: tuple             # the predicates, from `first` to the shape
+
+    @property
+    def connective(self):
+        return next((step for step in self.steps if step in CONNECTIVES), None)
+
+
+def ways(graph):
+    """{shape: [Way]}: every way on which a shape that takes effect is applied. Two that differ in neither the first
+    shape, nor the classes, nor whether a connective decides are one, so shapes that apply each other come to an end."""
+    todo = []
+    for shape, reached in applied(graph).items():
+        if reached is None:
+            todo += [(shape, Way(shape, frozenset([value] if target == SH.targetClass else []), ()))
+                     for target, value in targets(graph, shape)]
+    found, seen = {}, set()
+    while todo:
+        shape, way = todo.pop(0)
+        for predicate, other in sorted(references(graph, shape), key=lambda one: (str(one[0]), str(one[1]))):
+            if is_off(graph, other):
+                continue
+            # a property shape goes on with the values, of which its sh:class says something
+            classes = frozenset(graph.objects(other, SH['class'])) if (other, SH.path, None) in graph else way.classes
+            on = Way(way.first, classes, way.steps + (predicate,))
+            state = (other, on.first, classes, on.connective is not None)
+            if state not in seen:
+                seen.add(state)
+                found.setdefault(other, []).append(on)
+                todo.append((other, on))
+    return found
+
+
+def not_covered(graph, shape, passed, classes_of):
+    """The reason to name a constraint compiled for the target classes of `shape` only, '' when every node that other
+    shapes pass to it is one of them. `classes_of(cls)`: the class and its superclasses."""
+    own = set(graph.objects(shape, SH.targetClass))
+    said, missing, decides = [], set(), False
+    for way in passed:
+        if way.connective is None and any(own & classes_of(cls) for cls in way.classes):
+            continue
+        decides = decides or way.connective is not None
+        missing |= way.classes if way.connective is None else set()
+        nodes = ' and '.join(f'<{cls}>' for cls in sorted(way.classes))
+        text = f'{name(way.first)} applies it with {", ".join(term(step) for step in way.steps)} to ' + \
+            (f'nodes of the class {nodes}' if nodes else 'nodes whose class is not known')
+        said.append(text + (f', and {term(way.connective)} needs its result' if way.connective is not None else ''))
+    if not said:
+        return ''
+    reason = 'It is compiled for the target of its shape only. SHACL evaluates it for other nodes too: ' + \
+        '; '.join(sorted(set(said))) + '.'
+    if own and not decides:
+        which = ' and '.join(f'<{cls}>' for cls in sorted(missing)) or 'the class of these nodes'
+        reason += f' A further sh:targetClass of the shape, {which}, has it checked for them.'
+    return reason
+
+
 def why(graph, shape, holder, node, reached):
     """(reasons, named) of a constraint or rule that is not compiled."""
     text = READ[holder][2]
@@ -178,11 +241,24 @@ def why(graph, shape, holder, node, reached):
     return reasons, [(f'<{shape}> holds an sh:sparql constraint',)] if holder == SH.sparql else []
 
 
-def left_out(graph):
+def left_out(graph, knowledge=()):
     """[LeftOut]: every SPARQL constraint and rule that SHACL evaluates and that is compiled not at all, or not for
-    every target of its shape. `graph` holds the shapes as they are written."""
+    every target of its shape, or not for every node that another shape passes to its shape. `graph` holds the shapes
+    as they are written, `knowledge` the triples a build adds to them: the subclasses of both count."""
     read = compiled(graph)
     effective = applied(graph)
+    passed = ways(graph)
+
+    def classes_of(cls):
+        found, todo = set(), [cls]
+        while todo:
+            one = todo.pop()
+            if one not in found:
+                found.add(one)
+                todo += graph.objects(one, RDFS.subClassOf)
+                todo += knowledge.objects(one, RDFS.subClassOf) if knowledge else []
+        return found
+
     found = []
     for shape, reached in effective.items():
         own = targets(graph, shape)
@@ -202,6 +278,8 @@ def left_out(graph):
                                    f'the build supports {only} for it.')
                     # what the build refuses a shape with sh:targetSubjectsOf for
                     named = named + [(f'<{shape}>', 'the target sh:targetSubjectsOf and')]
+                if holder == SH.sparql and (shape, holder, node) in read:
+                    reasons += filter(None, [not_covered(graph, shape, passed.get(shape, ()), classes_of)])
                 if not reasons and (shape, holder, node) in read:
                     continue
                 found.append(LeftOut(called(shape, effective), holder, node, str(graph.value(node, text) or ''),

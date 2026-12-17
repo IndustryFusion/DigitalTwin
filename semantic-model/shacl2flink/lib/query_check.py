@@ -115,16 +115,18 @@ def left_out(found, shape, files=()):
                    f'It would be left out without a word. {found.reason}', '', found.query, path, line)
 
 
-def check(graph, files=(), draft=None):
+def check(graph, files=(), draft=None, knowledge=()):
     """[Problem] of a shapes graph. `draft`, a dict with target, kind and query
-    (and shape, message), is checked instead of what the graph holds."""
+    (and shape, message), is checked instead of what the graph holds. `knowledge`,
+    a graph, is what a build reads beside the shapes: its subclasses count."""
     if draft is not None:
         found = [(draft.get('shape', ''), URIRef(draft['target']), draft.get('kind', 'sh:select'),
                   draft.get('message', ''), draft['query'])]
         problems = []
     else:
         found = expressions(graph)
-        problems = [left_out(one, utils.shape_key(graph, one.shape), files) for one in sparql_nodes.left_out(graph)]
+        problems = [left_out(one, utils.shape_key(graph, one.shape), files)
+                    for one in sparql_nodes.left_out(graph, knowledge)]
     for shape, target, kind, message, query in found:
         try:
             utils.process_sql_dialect(translate_sparql(None, None, query, target, graph)[0], False)

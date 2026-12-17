@@ -152,6 +152,23 @@ def test_what_a_build_would_leave_out_is_said(kms, held, said):
     assert done.exit_code == 1 and 'LeftShape' in done.output
 
 
+def test_the_knowledge_counts_for_what_another_shape_passes(kms):
+    """A constraint is checked for the entities of a subclass, which the knowledge declares (#1485)."""
+    with open(os.path.join(kms, 'shacl.ttl'), 'a') as handle:
+        handle.write("""
+<https://example.org/HeldShape> a sh:NodeShape ; sh:targetClass <https://example.org/Base> ;
+    sh:sparql [ sh:message "held" ; sh:select "SELECT $this WHERE { $this a <https://example.org/X> }" ] .
+<https://example.org/FirstShape> a sh:NodeShape ; sh:targetClass <https://example.org/Derived> ;
+    sh:node <https://example.org/HeldShape> .
+""")
+    (found,) = deploy.problems(load(kms))
+    assert 'HeldShape' in found.shape and 'FirstShape> applies it with sh:node' in found.reason
+    with open(os.path.join(kms, 'knowledge.ttl'), 'a') as handle:
+        handle.write('\n<https://example.org/Derived> <http://www.w3.org/2000/01/rdf-schema#subClassOf> '
+                     '<https://example.org/Base> .\n')
+    assert deploy.problems(load(kms)) == []
+
+
 def test_without_a_compiler_nothing_is_said(broken, monkeypatch):
     monkeypatch.setenv('SEMFORGE_SHACL2FLINK', '/nowhere')
     package = load(broken)

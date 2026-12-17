@@ -146,8 +146,8 @@ build: $(SHACL) $(KNOWLEDGE) $(MODEL)
 		$(SHACL) $(KNOWLEDGE)
 
 # Which SPARQL expressions of the package cannot be compiled, and why, without a build.
-check-queries: $(SHACL)
-	$(PYTHON) check_queries.py $(SHACL)
+check-queries: $(SHACL) $(KNOWLEDGE)
+	$(PYTHON) check_queries.py $(SHACL) --knowledge $(KNOWLEDGE)
 
 # Builds the chart. The tables are written by the deploy, and only when it
 # replaces the validation (deploy_validation.sh, #1165): written under a
