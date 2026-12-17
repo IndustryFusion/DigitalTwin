@@ -79,7 +79,7 @@ ALLOW = '--allow-network'
 # coreContext/ngsi-ld-core-context-v1.8.jsonld in
 # https://forge.etsi.org/rep/data/ngsi-ld-openapi at tag v1.8.1 (commit
 # db4324df). Copyright 2024 ETSI, BSD-3-Clause: contexts/LICENSE-ETSI-BSD-3-Clause,
-# and Notice.md at the repository root.
+# and THIRD-PARTY-LICENSES.md at the repository root.
 PINNED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'contexts')
 # The list is contexts/manifest.json, shared with every other tool of the
 # repository (semantic-model/contexts/vendored_contexts.py, #1420).

@@ -54,7 +54,7 @@ network.
   under `context:`.
 - The NGSI-LD core context v1.8 resolves from a copy the SDK ships
   (`SemForge-SDK/semforge/package/contexts/`, byte for byte, checked by its
-  hash; ETSI, BSD-3-Clause, see `Notice.md`). Any other remote context fails
+  hash; ETSI, BSD-3-Clause, see `THIRD-PARTY-LICENSES.md`). Any other remote context fails
   the tests, named; `--allow-network` lets the tests fetch it. Only `http(s)`
   URLs and files inside the package are read, whatever the spelling of the
   scheme.
