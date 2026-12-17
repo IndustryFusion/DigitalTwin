@@ -73,7 +73,9 @@ jobs:
         # kubefwd left behind would hold the self-hosted runner's /etc/hosts
         bash ./test/wait-for-kubefwd.sh 180 || { killall kubefwd; exit 1; }
         cd ./test/bats
-        DEBUG=true bats */*.bats
+        # not the outage suites: they stop parts of the platform, and run last
+        mapfile -t suites < <(ls ./*/*.bats | grep -v '/test-outages/')
+        DEBUG=true bats "${suites[@]}"
         killall kubefwd
     - name: Test shacl2flink against the platform
       run: |
@@ -97,5 +99,17 @@ jobs:
         ( cd semantic-model/shacl2flink && make test-flink-deploy-e2e ) || rc=1
         ( cd semantic-model/shacl2flink && make test-flink-e2e ) || rc=1
         ( cd semantic-model/shacl2flink && SPARQL_ENGINE=ladder make test-flink-e2e ) || rc=1
+        exit $rc
+    # Last: it stops Kafka, Scorpio and the database. What doesn't come back
+    # after that then spoils no other test.
+    - name: Run the outage suites
+      run: |
+        source ./miniconda3/etc/profile.d/conda.sh
+        conda activate e2etest
+        (exec kubefwd -n iff svc) &
+        bash ./test/wait-for-kubefwd.sh 180 || { killall kubefwd; exit 1; }
+        rc=0
+        ( cd ./test/bats && DEBUG=true bats test-outages ) || rc=1
+        killall kubefwd
         exit $rc
 

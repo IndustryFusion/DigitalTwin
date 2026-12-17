@@ -41,14 +41,18 @@ set -euo pipefail
 # for its own files only (and with e2e-all): the profile, the Flink chart, the
 # helmfiles and the shared helm values that render it, the shacl2flink Makefile
 # with its target, and its test.
-SHARDS=(device broker flink flink-deploy flink-ladder flink-throughput)
+#
+# outage: stops Kafka, Scorpio and the database for real, so it shares its
+# platform with no other suite. The nightly runs it last, for the same reason.
+SHARDS=(device broker outage flink flink-deploy flink-ladder flink-throughput)
 
 suites() {
     case "$1" in
         device) echo test-device-connection test-timescaledb-bridge ;;
         broker) echo test-bridges test-fuseki test-horizontal-platform test-jobs \
                      test-keycloak test-operators test-scorpio ;;
-        flink)  echo test-core-sql-services test-outages ;;  # plus shacl2flink's test-flink-e2e
+        outage) echo test-outages ;;
+        flink)  echo test-core-sql-services ;;  # plus shacl2flink's test-flink-e2e
         flink-deploy) ;;                         # shacl2flink's test-flink-deploy-e2e only
         flink-ladder) ;;                          # shacl2flink's test-flink-e2e only
         flink-throughput) ;;                      # shacl2flink's test-flink-throughput-e2e only
@@ -82,7 +86,8 @@ shards_for() {
         .github/workflows/k8s-e2e.yaml|.github/workflows/e2e-labels.yaml|.github/scripts/e2e-shards.sh|\
         .github/scripts/apt-update.sh)
             echo all ;;
-        KafkaBridge/*|helm/charts/kafka-bridges/*) echo device broker flink flink-deploy ;;
+        KafkaBridge/*|helm/charts/kafka-bridges/*) echo device broker outage flink flink-deploy ;;
+        test/bats/test-outages/*) echo outage ;;
         DebeziumPostgresConnector/*|.github/actions/debezium-archive/*) echo broker flink flink-deploy ;;
         NgsildAgent/*|helm/charts/pgrest/*|\
         test/bats/test-device-connection/*|test/bats/test-timescaledb-bridge/*)
@@ -103,7 +108,7 @@ shards_for() {
         test/bats/test-scorpio/*)
             echo broker ;;
         # suites only the flink shard runs
-        test/bats/test-core-sql-services/*|test/bats/test-outages/*) echo flink ;;
+        test/bats/test-core-sql-services/*) echo flink ;;
         # SPARQL_ENGINE=ladder (alpha): its compiler, its functions and their
         # tests, before the rules of shacl2flink and the gateway
         semantic-model/shacl2flink/lib/sparql_ladder*|semantic-model/shacl2flink/tests/test_sparql_ladder*|\
@@ -122,7 +127,9 @@ shards_for() {
         semantic-model/kms-deployer/tests/*) ;;
         semantic-model/kms-deployer/*|helm/charts/kms-deployer/*)
             echo flink flink-deploy flink-throughput ;;
-        FlinkSqlGateway/*|FlinkOperatorWithCoreServices/*|FlinkSqlServicesOperator/*|\
+        # Core Services, and the outage of it that test-outages has
+        FlinkOperatorWithCoreServices/*) echo flink flink-deploy outage ;;
+        FlinkSqlGateway/*|FlinkSqlServicesOperator/*|\
         semantic-model/shacl2flink/*|semantic-model/contexts/*|helm/charts/sql-core/*)
             echo flink flink-deploy ;;
         *) ;;
