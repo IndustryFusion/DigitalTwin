@@ -24,10 +24,14 @@ The watchdog SHALL raise `CoreServicesState` on Core Services, critical, when it
 - **THEN** `CoreServicesState` is normal and closes
 
 ### Requirement: When the Core Services state isn't reported
-The watchdog SHALL post no `CoreServicesState`, so that an open alert stays and none is raised, while a resync is marked as running within its time limit, while a job is in another state than `RUNNING` for up to 5 minutes, and when Kubernetes or Flink doesn't answer.
+The watchdog SHALL post no `CoreServicesState`, so that an open alert stays and none is raised, while a resync is marked as running within its time limit, while a job is in another state than `RUNNING` for up to 5 minutes, within 5 minutes of a start of the JobManager, and when Kubernetes or Flink doesn't answer.
 
 #### Scenario: An upgrade
 - **WHEN** the job of Core Services has been in another state than `RUNNING` for less than 5 minutes
+- **THEN** nothing is posted
+
+#### Scenario: The JobManager has just started
+- **WHEN** the JobManager started less than 5 minutes ago and doesn't know the job of Core Services
 - **THEN** nothing is posted
 
 #### Scenario: During a resync

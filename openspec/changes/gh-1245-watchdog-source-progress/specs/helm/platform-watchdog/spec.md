@@ -4,7 +4,7 @@
 The watchdog SHALL raise a critical alert, without timeout, as the event `SourceProgress` on the job's resource, for each stalled Kafka source partition of the validation job or of Core Services: one that holds records after the job's position, while that position has not moved across the watchdog's runs for longer than the stall span (configured, 10 minutes by default). It SHALL close the alert when no partition of that job is stalled any more.
 
 #### Scenario: A source that reads nothing after a restore
-- **WHEN** a source of the validation job reports `currentOffset` -1 for a partition that holds records, for longer than the stall span
+- **WHEN** a source of the validation job reports `currentOffset` -1 for a partition, and records that came after the watchdog first saw this stay unread for longer than the stall span
 - **THEN** the alert is critical, without timeout, and names the validation job, the topic, the partition, that nothing has been read, and the records left
 
 #### Scenario: A source that stops moving
@@ -30,6 +30,21 @@ The watchdog SHALL raise a critical alert, without timeout, as the event `Source
 #### Scenario: Core Services
 - **WHEN** a source of Core Services is stalled
 - **THEN** the alert names Core Services, as it does for the validation job
+
+### Requirement: The position of a source that has read nothing
+Flink reports `currentOffset` -1 for a source that has read no record since its job started, also when it starts at the end of its topic or was restored from a checkpoint. The watchdog SHALL then take the end that the partition had when it first saw this for the job as the job's position.
+
+#### Scenario: A new job on a topic with older records
+- **WHEN** a job that reads a topic from its end was just deployed, and no record came since
+- **THEN** no stall is reported, however many older records the partition holds and however long this lasts
+
+#### Scenario: A restored job with nothing new to read
+- **WHEN** a job was restored from a checkpoint after it had read everything, and no record came since
+- **THEN** no stall is reported
+
+#### Scenario: The first record
+- **WHEN** the source reads a record after that
+- **THEN** its position is the one Flink reports
 
 ### Requirement: Sources not assessable
 When the watchdog can't read a job's source positions from Flink, or the partitions' offsets from Kafka, it SHALL neither raise nor close a stall alert for that job, and SHALL warn that the job's sources can't be assessed, naming what it could not read.
