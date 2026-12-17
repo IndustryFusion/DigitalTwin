@@ -34,3 +34,9 @@ mqtt_setup_service() {
 mqtt_delete_service() {
     killall kubectl
 }
+# mqtt_publish <mosquitto_pub option>...: returns when the broker has the
+# message. With QoS 0 mosquitto_pub is done once it has written it, and a
+# port-forward that is stopped right after can take it along (#1231).
+mqtt_publish() {
+    timeout 30 mosquitto_pub -q 1 "$@"
+}

@@ -67,3 +67,67 @@ teardown() {
         | xargs -0 grep -nE -- '(^|[[:space:]])-o +-[0-9]+' || true)
     [ -z "${found}" ] || { echo "tail reads without kafka_tail: ${found}"; false; }
 }
+
+# kafka_end, kafka_since and kafka_wait (#1223, #1231). The stub is a topic:
+# one record per line of ${WORK}/topic, the offset is the line number from 0.
+topic_stub() {
+    : > "${WORK}/topic"
+    cat > "${WORK}/bin/kafkacat" <<'EOF'
+#!/usr/bin/env bash
+if [ "$1" = "-Q" ]; then echo "t [0] offset $(wc -l < "${WORK}/topic")"; exit 0; fi
+while [ $# -gt 0 ]; do [ "$1" = "-o" ] && offset=$2; shift; done
+tail -n "+$((offset + 1))" "${WORK}/topic"
+EOF
+    chmod +x "${WORK}/bin/kafkacat"
+    export KAFKA_WAIT_INTERVAL=0.2
+}
+
+@test "kafka_wait waits for a record that comes late, and reads only what came after the offset" {
+    topic_stub
+    echo '{"entityId":"x","n":1}' >> "${WORK}/topic"
+    from=$(kafka_end t)
+    [ "${from}" = 1 ]
+    (sleep 3; echo '{"entityId":"x","n":2}' >> "${WORK}/topic") &
+    run --separate-stderr kafka_wait t "${from}" 1 '.entityId == "x"'
+    [ "${status}" -eq 0 ]
+    [ "${output}" = '{"entityId":"x","n":2}' ]
+}
+
+@test "kafka_wait counts the records that meet the condition and prints all of them" {
+    topic_stub
+    printf '%s\n' '{"entityId":"x","n":1}' '----New Test----' '{"entityId":"y","n":2}' '' '7' '{"entityId":"x","n":3}' \
+        '{"entityId":"x","n":4}' > "${WORK}/topic"
+    run --separate-stderr kafka_wait t 0 2 '.entityId == "x"'
+    [ "${status}" -eq 0 ]
+    [ "$(jq -s -c 'map(.n)' <<<"${output}")" = '[1,3,4]' ]
+}
+
+@test "kafka_wait says what the topic holds when its time is up" {
+    topic_stub
+    echo '{"entityId":"y","n":2}' > "${WORK}/topic"
+    KAFKA_WAIT_TIMEOUT=1 run --separate-stderr kafka_wait t 0 1 '.entityId == "x"'
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    # shellcheck disable=SC2154  # bats sets stderr
+    [[ "${stderr}" == *'0 of 1 records with .entityId == "x" within 1 s'*'{"entityId":"y","n":2}'* ]]
+    KAFKA_WAIT_TIMEOUT=1 run --separate-stderr kafka_wait t 1 1
+    [ "${status}" -eq 1 ]
+    [[ "${stderr}" == *'Since offset 1 it holds:'*'nothing'* ]]
+}
+
+@test "kafka_end fails without an offset" {
+    printf '#!/usr/bin/env bash\nexit 1\n' > "${WORK}/bin/kafkacat"
+    run kafka_end t
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"no end offset of topic t"* ]]
+}
+
+@test "the bridge and device suites wait for their records and leave no consumer behind" {
+    local suite
+    for suite in test-bridges/test-debezium-bridge.bats test-device-connection/test-device-authorization.bats; do
+        grep -q 'kafka_wait ' "${REPO}/test/bats/${suite}"
+        if grep -nE 'kafkacat -C|-o end|killall kafkacat$' "${REPO}/test/bats/${suite}"; then echo "${suite}"; false; fi
+    done
+    # what is stopped with the port-forward right after has to be with the broker
+    [ "$(grep -c 'mqtt_publish ' "${REPO}/test/bats/test-device-connection/test-device-authorization.bats")" -eq 4 ]
+}

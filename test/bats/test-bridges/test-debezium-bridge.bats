@@ -27,6 +27,8 @@ GEOCUTTER_ID=urn:geocutter-test:12345
 JSONCUTTER_ID=urn:jsoncutter-test:12345
 JSONCUTTER_ATTRIBUTES=/tmp/JSONCUTTER_ATTRIBUTES
 CONTEXT=https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld
+load "../lib/kafka"
+
 cat << EOF > ${CUTTER}
 {
     "@context": "${CONTEXT}",
@@ -389,6 +391,34 @@ delete_ngsild() {
     curl -vv -X DELETE -H "Authorization: Bearer $1" http://ngsild.local/ngsi-ld/v1/entities/"$2" -H "Content-Type: application/ld+json"
 }
 
+# The state a case starts from. What it makes the bridge send has to be in the
+# topics before the case notes their ends, or it arrives among its records.
+# $1: auth token, $2: id; the entity isn't there
+without_entity() {
+    local from status
+    from=$(kafka_end "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}")
+    status=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $1" \
+        "http://ngsild.local/ngsi-ld/v1/entities/$2")
+    case "$status" in
+        404) echo "# $2 was not there" ;;
+        204) kafka_wait "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}" "$from" 1 ".id == \"$2\" and .deleted == true" >/dev/null ;;
+        *) echo "# deleting $2: HTTP $status"; return 1 ;;
+    esac
+}
+
+# $1: auth token, $2: file which contains the entity, $3: its id; the entity is there
+with_entity() {
+    local from status
+    from=$(kafka_end "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}")
+    status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $1" -d @"$2" \
+        -H "Content-Type: application/ld+json" "http://ngsild.local/ngsi-ld/v1/entities/")
+    case "$status" in
+        409) echo "# $3 was there" ;;
+        201) kafka_wait "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}" "$from" 1 ".id == \"$3\"" >/dev/null ;;
+        *) echo "# creating $3: HTTP $status"; return 1 ;;
+    esac
+}
+
 setup() {
     # shellcheck disable=SC2086
     [ $DEBUG = "true" ] || (exec ${SUDO} kubefwd -n iff -l app.kubernetes.io/name=kafka svc) &
@@ -410,17 +440,12 @@ teardown(){
     password=$(get_password)
     token=$(get_token)
     echo "# token: $token"
-    delete_ngsild "$token" "$PLASMACUTTER_ID" || echo "Could not delete $PLASMACUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ENTITY_PLASMACUTTER}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    without_entity "$token" "$PLASMACUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
+    from_entities=$(kafka_end "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}")
     create_ngsild "$token" "$CUTTER"
-    echo "# Sent ngsild updates, sleep 5s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 11 ".entityId == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
+    kafka_wait "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}" "$from_entities" 1 ".id == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ENTITY_PLASMACUTTER}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     jq -S < ${KAFKACAT_ENTITY_PLASMACUTTER} > ${KAFKACAT_ENTITY_PLASMACUTTER_SORTED}
     run assert_observedat_present ${KAFKACAT_ATTRIBUTES}
@@ -439,18 +464,12 @@ teardown(){
     $SKIP
     password=$(get_password)
     token=$(get_token)
-    create_ngsild "$token" "$CUTTER" || echo "Could not creatattributee $PLASMACUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ENTITY_PLASMACUTTER}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    with_entity "$token" "$CUTTER" "$PLASMACUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
+    from_entities=$(kafka_end "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}")
     delete_ngsild "$token" "$PLASMACUTTER_ID"
-    echo "# Sent ngsild updates, sleep 5s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
-    sleep 2
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 11 ".entityId == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
+    kafka_wait "${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC}" "$from_entities" 1 ".id == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ENTITY_PLASMACUTTER}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     jq -S < ${KAFKACAT_ENTITY_PLASMACUTTER} > ${KAFKACAT_ENTITY_PLASMACUTTER_SORTED}
     run assert_observedat_present ${KAFKACAT_ATTRIBUTES}
@@ -468,16 +487,10 @@ teardown(){
     password=$(get_password)
     token=$(get_token)
     echo "# token: $token"
-    delete_ngsild "$token" "$PLASMACUTTER_ID" || echo "Could not delete $PLASMACUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    without_entity "$token" "$PLASMACUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     create_ngsild "$token" "$CUTTER_TIMESTAMPED"
-    echo "# Sent ngsild updates, sleep 5s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 4 ".entityId == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
     # observedAt used to ride the Kafka record timestamp, which let broker
     # retention -- a wall-clock storage policy -- erase event time. It now
     # travels in the payload; assert the four observedAt values of
@@ -493,16 +506,10 @@ teardown(){
     $SKIP
     password=$(get_password)
     token=$(get_token)
-    delete_ngsild "$token" "$PLASMACUTTER_ID" || echo "Could not delete $PLASMACUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    without_entity "$token" "$PLASMACUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     create_ngsild "$token" "$CUTTER_SUBATTRIBUTES"
-    echo "# Sent ngsild updates, sleep 5s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 12 ".entityId == \"$PLASMACUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     run assert_observedat_present ${KAFKACAT_ATTRIBUTES}
     [ "$status" -eq 0 ]
@@ -516,16 +523,10 @@ teardown(){
     $SKIP
     password=$(get_password)
     token=$(get_token)
-    delete_ngsild "$token" "$GEOCUTTER_ID" || echo "Could not delete $GEOCUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    without_entity "$token" "$GEOCUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     create_ngsild "$token" "$GEOCUTTER_ATTRIBUTES"
-    echo "# Sent ngsild updates, sleep 5s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 6 ".entityId == \"$GEOCUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     run assert_observedat_present ${KAFKACAT_ATTRIBUTES}
     [ "$status" -eq 0 ]
@@ -539,16 +540,10 @@ teardown(){
     $SKIP
     password=$(get_password)
     token=$(get_token)
-    delete_ngsild "$token" "$JSONCUTTER_ID" || echo "Could not delete $JSONCUTTER_ID. But that is okay."
-    sleep 2
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
-    echo "# launched kafkacat for debezium updates, wait some time to let it connect"
-    sleep 2
+    without_entity "$token" "$JSONCUTTER_ID"
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     create_ngsild "$token" "$JSONCUTTER_ATTRIBUTES"
-    echo "# Sent ngsild updates, sleep 2s to let debezium bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 3 ".entityId == \"$JSONCUTTER_ID\"" > ${KAFKACAT_ATTRIBUTES}
     delete_ngsild "$token" "$JSONCUTTER_ID" || true
     jq -c "select(.entityId == \"${JSONCUTTER_ID}\")" ${KAFKACAT_ATTRIBUTES} > ${KAFKACAT_ATTRIBUTES_SORTED}
     run check_json_list_attributes ${KAFKACAT_ATTRIBUTES_SORTED}

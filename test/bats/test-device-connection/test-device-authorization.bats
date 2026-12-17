@@ -9,6 +9,7 @@ load "../lib/detik"
 load "../lib/config"
 load "../lib/db"
 load "../lib/mqtt"
+load "../lib/kafka"
 
 DEBUG=${DEBUG:-false}
 SKIP=
@@ -32,7 +33,6 @@ MQTT_SUBDEVICE_TOPIC_NAME2="spBv1.0/${NAMESPACE}/DDATA/${GATEWAY_ID}/testsubdevi
 MQTT_MESSAGE='{"timestamp":1655974018778,"metrics":[{ "name":"Property/https://industry-fusion.com/types/v0.9/state","timestamp":1655974018777,"dataType":"string","value":"https://industry-fusion.com/types/v0.9/state_OFF"}],"seq":1}'
 MQTT_MESSAGE2='{"timestamp":1655974018778,"metrics":[{ "name":"Property/https://industry-fusion.com/types/v0.9/state","timestamp":1655974018777,"dataType":"string","value":"https://industry-fusion.com/types/v0.9/state_ON"}],"seq":1}'
 MQTT_MESSAGE3='{"timestamp":1655974018778,"metrics":[{ "name":"Property/https://industry-fusion.com/types/v0.9/state","timestamp":1655974018777,"dataType":"string","value":"no"}],"seq":1}'
-KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
 KAFKACAT_ATTRIBUTES=/tmp/KAFKACAT_ATTRIBUTES
 KAFKACAT_ATTRIBUTES_SORTED=/tmp/KAFKACAT_ATTRIBUTES_SORTED
 KAFKACAT_ATTRIBUTES_TOPIC=iff.ngsild.attributes
@@ -383,7 +383,7 @@ teardown() {
 
 @test "verify device token can send data and is forwarded to Kafka" {
     $SKIP
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     password=$(get_password)
     token=$(get_vanilla_refresh_and_access_token)
     refresh_token=$(echo "$token" | jq ".refresh_token" | tr -d '"')
@@ -394,12 +394,9 @@ teardown() {
     echo "# device_token: $device_token"
     mqtt_setup_service
     sleep 2
-    mosquitto_pub -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_TOPIC_NAME}" -m "${MQTT_MESSAGE}"
+    mqtt_publish -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_TOPIC_NAME}" -m "${MQTT_MESSAGE}"
     mqtt_delete_service
-    echo "# Sent mqtt sparkplugB message, sleep 2s to let bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 1 ".entityId == \"${DEVICE_ID}\"" > ${KAFKACAT_ATTRIBUTES}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     jq -c 'to_entries | sort_by(.key) | from_entries' ${KAFKACAT_ATTRIBUTES} > ${KAFKACAT_ATTRIBUTES_SORTED}
     echo "# Compare ATTRIBUTES"
@@ -410,7 +407,7 @@ teardown() {
 
 @test "verify device token can send data to subcomponent and is forwarded to Kafka" {
     $SKIP
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     password=$(get_password)
     token=$(get_vanilla_refresh_and_access_token)
     refresh_token=$(echo "$token" | jq ".refresh_token" | tr -d '"')
@@ -421,12 +418,9 @@ teardown() {
     echo "# device_token: $device_token"
     mqtt_setup_service
     sleep 2
-    mosquitto_pub -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME}" -m "${MQTT_MESSAGE2}"
+    mqtt_publish -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME}" -m "${MQTT_MESSAGE2}"
     mqtt_delete_service
-    echo "# Sent mqtt sparkplugB message, sleep 2s to let bridge react"
-    sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 1 ".entityId == \"testsubdevice1\"" > ${KAFKACAT_ATTRIBUTES}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     jq -c 'to_entries | sort_by(.key) | from_entries' ${KAFKACAT_ATTRIBUTES} > ${KAFKACAT_ATTRIBUTES_SORTED}
     echo "# Compare ATTRIBUTES"
@@ -436,7 +430,7 @@ teardown() {
 
 @test "verify device token can not send data to unknown subcomponent" {
     $SKIP
-    (exec stdbuf -oL kafkacat -C -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end >${KAFKACAT_ATTRIBUTES}) &
+    from=$(kafka_end "${KAFKACAT_ATTRIBUTES_TOPIC}")
     password=$(get_password)
     token=$(get_vanilla_refresh_and_access_token)
     refresh_token=$(echo "$token" | jq ".refresh_token" | tr -d '"')
@@ -447,13 +441,15 @@ teardown() {
     echo "# device_token: $device_token"
     mqtt_setup_service
     sleep 2
-    mosquitto_pub -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME}" -m "${MQTT_MESSAGE2}"
-    mosquitto_pub -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME2}" -m "${MQTT_MESSAGE3}"
+    mqtt_publish -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME2}" -m "${MQTT_MESSAGE3}"
+    mqtt_publish -L "mqtt://${DEVICE_ID}:${device_token}@localhost/${MQTT_SUBDEVICE_TOPIC_NAME}" -m "${MQTT_MESSAGE2}"
     mqtt_delete_service
-    echo "# Sent mqtt sparkplugB message, sleep 2s to let bridge react"
+    # The record of the known subcomponent shows that the bridge is through with
+    # what was sent before it. A fixed wait stays: that nothing else arrives
+    # can't be polled for, only given time.
+    kafka_wait "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" 1 '.entityId == "testsubdevice1"' > /dev/null
     sleep 2
-    echo "# now killing kafkacat and evaluate result"
-    killall kafkacat
+    kafka_since "${KAFKACAT_ATTRIBUTES_TOPIC}" "$from" > ${KAFKACAT_ATTRIBUTES}
     LC_ALL="en_US.UTF-8" sort -o ${KAFKACAT_ATTRIBUTES} ${KAFKACAT_ATTRIBUTES}
     jq -c 'to_entries | sort_by(.key) | from_entries' ${KAFKACAT_ATTRIBUTES} > ${KAFKACAT_ATTRIBUTES_SORTED}
     echo "# Compare ATTRIBUTES"
