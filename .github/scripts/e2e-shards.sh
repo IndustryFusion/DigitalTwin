@@ -41,13 +41,17 @@ set -euo pipefail
 # for its own files only (and with e2e-all): the profile, the Flink chart, the
 # helmfiles and the shared helm values that render it, the shacl2flink Makefile
 # with its target, and its test.
-SHARDS=(device broker flink flink-deploy flink-ladder flink-throughput)
+#
+# outage: stops Kafka, Scorpio and the database for real, so it shares its
+# platform with no other suite. The nightly runs it last, for the same reason.
+SHARDS=(device broker outage flink flink-deploy flink-ladder flink-throughput)
 
 suites() {
     case "$1" in
         device) echo test-device-connection test-timescaledb-bridge ;;
         broker) echo test-bridges test-fuseki test-horizontal-platform test-jobs \
                      test-keycloak test-operators test-scorpio ;;
+        outage) echo test-outages ;;
         flink)  echo test-core-sql-services ;;  # plus shacl2flink's test-flink-e2e
         flink-deploy) ;;                         # shacl2flink's test-flink-deploy-e2e only
         flink-ladder) ;;                          # shacl2flink's test-flink-e2e only
@@ -82,7 +86,8 @@ shards_for() {
         .github/workflows/k8s-e2e.yaml|.github/workflows/e2e-labels.yaml|.github/scripts/e2e-shards.sh|\
         .github/scripts/apt-update.sh)
             echo all ;;
-        KafkaBridge/*|helm/charts/kafka-bridges/*) echo device broker flink flink-deploy ;;
+        KafkaBridge/*|helm/charts/kafka-bridges/*) echo device broker outage flink flink-deploy ;;
+        test/bats/test-outages/*) echo outage ;;
         DebeziumPostgresConnector/*|.github/actions/debezium-archive/*) echo broker flink flink-deploy ;;
         NgsildAgent/*|helm/charts/pgrest/*|\
         test/bats/test-device-connection/*|test/bats/test-timescaledb-bridge/*)
