@@ -2,13 +2,12 @@
 
 ### Requirement: An existing realm gets the clients without other changes
 
-On an existing realm, the upgrade SHALL create `xana` and `xana-user-admin` if they are
-missing, with the secrets from their Secrets, and give their service accounts the roles
-above where they lack them. It SHALL change no setting or secret of an existing `xana`
-or `xana-user-admin` but `xana`'s audience and the client scopes `basic` and
-`kc-admin-api`, and remove no client, role, user or role
-mapping but the service accounts' extra roles (next requirement). Repeating the upgrade
-SHALL change nothing further.
+On an existing realm, the upgrade SHALL create `xana` and `xana-user-admin` if missing, with
+the secrets from their Secrets, and give their service accounts the roles above where they
+lack them. It SHALL change no setting or secret of either client if it exists, but `xana`'s
+audience and the client scopes `basic` and `kc-admin-api`, and remove no client, role, user
+or role mapping but the service accounts' extra roles (next requirement). Repeating the
+upgrade SHALL change nothing further.
 
 #### Scenario: Upgrading a platform without the clients
 
