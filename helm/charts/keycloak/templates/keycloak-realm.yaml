@@ -907,6 +907,58 @@ spec:
         {{ else }}
         secret: {{ .Values.keycloak.fuseki.clientSecret }}
         {{ end }}
+      # Keycloak's account console. Keycloak creates both clients itself, unless an import
+      # names account; then it has to name both, with the roles of account. The console's
+      # token carries the right to see the account, for every user, and can never carry
+      # another: with manage-account its button "Sign out all devices" would end the
+      # sign-ins of the user's machines too.
+      - clientId: account
+        name: "${client_account}"
+        rootUrl: "${authBaseUrl}"
+        baseUrl: /realms/{{ .Values.keycloak.alerta.realm }}/account/
+        redirectUris:
+          - /realms/{{ .Values.keycloak.alerta.realm }}/account/*
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        fullScopeAllowed: false
+        protocol: openid-connect
+        attributes:
+          post.logout.redirect.uris: "+"
+        defaultRoles:
+          - view-profile
+        defaultClientScopes:
+          - basic
+        optionalClientScopes: []
+      - clientId: account-console
+        name: "${client_account-console}"
+        rootUrl: "${authBaseUrl}"
+        baseUrl: /realms/{{ .Values.keycloak.alerta.realm }}/account/
+        redirectUris:
+          - /realms/{{ .Values.keycloak.alerta.realm }}/account/*
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        fullScopeAllowed: false
+        protocol: openid-connect
+        attributes:
+          post.logout.redirect.uris: "+"
+          pkce.code.challenge.method: S256
+        protocolMappers:
+          - name: audience resolve
+            protocol: openid-connect
+            protocolMapper: oidc-audience-resolve-mapper
+            config: {}
+          - name: view-profile
+            protocol: openid-connect
+            protocolMapper: oidc-hardcoded-role-mapper
+            config:
+              role: account.view-profile
+        defaultClientScopes:
+          - basic
+          - roles
+          - profile
+        optionalClientScopes: []
     roles:
       realm:
         - name: kms-admin
@@ -915,6 +967,34 @@ spec:
           description: "Manages the realm's users in XANA; gives no data rights by itself"
       
       client:
+        # as Keycloak creates them (see the client account)
+        account:
+          - name: view-profile
+            clientRole: true
+          - name: manage-account
+            clientRole: true
+            composite: true
+            composites:
+              client:
+                account:
+                  - manage-account-links
+          - name: manage-account-links
+            clientRole: true
+          - name: view-applications
+            clientRole: true
+          - name: view-consent
+            clientRole: true
+          - name: manage-consent
+            clientRole: true
+            composite: true
+            composites:
+              client:
+                account:
+                  - view-consent
+          - name: view-groups
+            clientRole: true
+          - name: delete-account
+            clientRole: true
         {{ .Values.keycloak.scorpio.client }}: 
           - id: 57adefda-7cd3-4519-80d2-8336b82c5488
             name: "Factory-Admin"
@@ -970,8 +1050,6 @@ spec:
         realmRoles:
           - offline_access
         clientRoles:
-          account:
-            - "manage-account"
           realm-management:
             - "manage-users"
           {{ .Values.keycloak.scorpio.client }}:
@@ -1084,6 +1162,28 @@ spec:
           account:
             - view-profile
             - manage-account
+    # what users may do with their own account (openspec helm/keycloak-account-console)
+    components:
+      org.keycloak.userprofile.UserProfileProvider:
+        - providerId: declarative-user-profile
+          config:
+            kc.user.profile.config:
+              - {{ include "keycloak.userProfile" . | quote }}
+    # an import that names actions has to name them all
+    requiredActions:
+      {{- $off := include "keycloak.accountActions" . | fromJson }}
+      {{- $names := include "keycloak.actionNames" . | fromJson }}
+      {{- $priority := 10 }}
+      {{- range $alias := list "UPDATE_PASSWORD" "UPDATE_PROFILE" "VERIFY_EMAIL" "CONFIGURE_TOTP" "CONFIGURE_RECOVERY_AUTHN_CODES" "webauthn-register" "webauthn-register-passwordless" "delete_credential" "delete_account" "idp_link" "TERMS_AND_CONDITIONS" "VERIFY_PROFILE" "update_user_locale" }}
+      - alias: {{ $alias }}
+        name: {{ get $names $alias }}
+        providerId: {{ $alias }}
+        enabled: {{ if hasKey $off $alias }}{{ get $off $alias }}{{ else }}{{ ne $alias "TERMS_AND_CONDITIONS" }}{{ end }}
+        defaultAction: false
+        priority: {{ $priority }}
+        config: {}
+      {{- $priority = add $priority 10 }}
+      {{- end }}
     scopeMappings:
       - clientScope: offline_access
         roles:
@@ -1091,6 +1191,10 @@ spec:
       - client: {{ $operator.client }}
         roles: {{ $operatorScope.realm | toJson }}
     clientScopeMappings:
+      account:
+        - client: account-console
+          roles:
+            - view-profile
       {{- range $c, $roles := omit $operatorScope "realm" }}
       {{ $c }}:
         - client: {{ $operator.client }}

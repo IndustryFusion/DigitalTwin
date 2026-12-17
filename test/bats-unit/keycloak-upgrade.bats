@@ -110,10 +110,8 @@ crds() {
 }
 
 @test "the theme fusion names the paths of Keycloak 26" {
-    for page in login account; do
-        styles=$(sed -n 's/^stylesCommon=//p' "${ROOT}/Keycloak/themes/theme/fusion/${page}/theme.properties")
-        [ "${styles}" = "vendor/patternfly-v3/css/patternfly.min.css vendor/patternfly-v3/css/patternfly-additions.min.css" ]
-    done
+    styles=$(sed -n 's/^stylesCommon=//p' "${ROOT}/Keycloak/themes/theme/fusion/login/theme.properties")
+    [ "${styles}" = "vendor/patternfly-v3/css/patternfly.min.css vendor/patternfly-v3/css/patternfly-additions.min.css" ]
     run ! grep -rq 'node_modules/' "${ROOT}/Keycloak/themes/theme" --include=theme.properties
 }
 

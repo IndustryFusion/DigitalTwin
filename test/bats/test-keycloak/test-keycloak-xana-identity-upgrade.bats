@@ -190,6 +190,42 @@ token_names_user() {  # token_names_user <public client>: "yes" when realm_user'
             | if .sub == $id then "yes" else "no" end'
 }
 
+ACCOUNT_ACTIONS="CONFIGURE_TOTP CONFIGURE_RECOVERY_AUTHN_CODES webauthn-register webauthn-register-passwordless delete_credential idp_link"
+
+# account_defaults: what users may do with their own account as Keycloak makes it, in a realm of
+# an earlier chart, with an attribute of the installation that users may edit
+account_defaults() {
+    local account console role s a
+    account=$(client_uuid account)
+    console=$(client_uuid account-console)
+    api PUT /users/profile "$(api GET /users/profile | jq -c '.attributes |= (map(select(.name != "upgrade-test-shift"))
+        | map(.permissions.edit = ["admin", "user"])
+        + [{name: "upgrade-test-shift", permissions: {view: ["admin", "user"], edit: ["admin", "user"]}}])')" > /dev/null
+    role=$(api GET "/clients/${account}/roles/manage-account")
+    api POST "/roles/default-roles-${REALM}/composites" "[${role}]"
+    api POST "/clients/${console}/scope-mappings/clients/${account}" "[${role}]"
+    for s in roles profile; do api DELETE "/clients/${console}/default-client-scopes/$(scope_uuid "${s}")"; done
+    for s in $(api GET "/clients/${console}/protocol-mappers/models" | jq -r '.[] | select(.name == "view-profile") | .id'); do
+        api DELETE "/clients/${console}/protocol-mappers/models/${s}"
+    done
+    for a in ${ACCOUNT_ACTIONS}; do
+        api PUT "/authentication/required-actions/${a}" "$(api GET "/authentication/required-actions/${a}" | jq -c '.enabled = true')"
+    done
+}
+
+account_state() {  # what users may do with their own account, comparable between runs
+    local account console
+    account=$(client_uuid account)
+    console=$(client_uuid account-console)
+    jq -n -S -c --argjson edit "$(api GET /users/profile | jq -c '[.attributes[] | {(.name): .permissions.edit}] | add')" \
+        --argjson scopes "$(api GET "/clients/${console}/default-client-scopes" | jq -c 'map(.name) | sort')" \
+        --argjson carries "$(api GET "/clients/${console}/scope-mappings/clients/${account}" | jq -c 'map(.name) | sort')" \
+        --argjson gives "$(api GET "/clients/${console}/protocol-mappers/models" | jq -c '[.[] | select(.protocolMapper == "oidc-hardcoded-role-mapper") | .config.role]')" \
+        --argjson default "$(api GET "/roles/default-roles-${REALM}/composites/clients/${account}" | jq -c 'map(.name) | sort')" \
+        --argjson on "$(api GET /authentication/required-actions | jq -c --arg a "${ACCOUNT_ACTIONS}" '[.[] | select(.enabled) | .alias] | map(select(. as $x | $a | split(" ") | index($x))) | sort')" \
+        '{$edit, $scopes, $carries, $gives, $default, $on}'
+}
+
 operator_uuid() {
     client_uuid "$(secret_value keycloak-client-secret-xana-operator CLIENT_ID)"
 }
@@ -244,7 +280,7 @@ run_hook_job() {  # run_hook_job <log file>: runs the release's hook Job once, u
         | yq "select(.kind == \"Job\" and .metadata.name == \"${JOB}\")
               | .metadata.name = \"${TEST_JOB}\" | del(.metadata.annotations)" \
         | kubectl -n "${NAMESPACE}" apply -f -
-    kubectl -n "${NAMESPACE}" wait --for=condition=complete "job/${TEST_JOB}" --timeout=300s
+    kubectl -n "${NAMESPACE}" wait --for=condition=complete "job/${TEST_JOB}" --timeout=600s
     # both containers: kcadm's lines, then tenant-admin-secret's
     kubectl -n "${NAMESPACE}" logs "job/${TEST_JOB}" --all-containers > "$1"
 }
@@ -353,6 +389,8 @@ setup_file() {
     api POST /clients "{\"clientId\":\"${HAND_CLIENT}\",\"publicClient\":true,\"directAccessGrantsEnabled\":true,\"optionalClientScopes\":[\"offline_access\"]}"
     set_offline_maximum scorpio ""
     clients_without_sub > "${BATS_FILE_TMPDIR}/without-sub-before"
+    account_defaults
+    account_state > "${BATS_FILE_TMPDIR}/account-before"
     # the security settings as the realm import created them, then those of earlier charts
     security > "${BATS_FILE_TMPDIR}/security-configured"
     set_old_security
@@ -368,6 +406,7 @@ setup_file() {
     done
     operator_state > "${BATS_FILE_TMPDIR}/operator-first"
     clients_without_sub > "${BATS_FILE_TMPDIR}/without-sub-first"
+    account_state > "${BATS_FILE_TMPDIR}/account-first"
     offline_maxima > "${BATS_FILE_TMPDIR}/offline-maxima-first"
     token_names_user "${HAND_CLIENT}" > "${BATS_FILE_TMPDIR}/hand-client-sub"
     # changes by hand that the next run must keep
@@ -395,6 +434,7 @@ setup_file() {
     grant_result factory-reader "${HAND_PASSWORD}" > "${BATS_FILE_TMPDIR}/grant-factory-reader-second"
     grant_result tenant-admin "${OWN_PASSWORD}" > "${BATS_FILE_TMPDIR}/grant-tenant-admin-second"
     operator_state > "${BATS_FILE_TMPDIR}/operator-second"
+    account_state > "${BATS_FILE_TMPDIR}/account-second"
     # a platform installed with the earlier xana: the client exists, scorpio has no Subscriber
     delete_subscriber_role
     run_hook_job "${BATS_FILE_TMPDIR}/log-third"
@@ -466,6 +506,7 @@ teardown_file() {
         TOKEN=$(admin_token)
     fi
     kubectl -n "${NAMESPACE}" delete job "${TEST_JOB}" --ignore-not-found
+    api PUT /users/profile "$(api GET /users/profile | jq -c '.attributes |= map(select(.name != "upgrade-test-shift"))')" > /dev/null || true
     hand=$(client_uuid "${HAND_CLIENT}" || true)
     [ -z "${hand}" ] || api DELETE "/clients/${hand}" || true
     group=$(group_id "${TEST_GROUP}" || true)
@@ -819,4 +860,18 @@ setup() {
     jq -e --arg c "${HAND_CLIENT}" '.device == "realm" and .scorpio == "2592000" and .[$c] == "2592000"
         and (del(.device) | all(.[]; . == "2592000"))' "${BATS_FILE_TMPDIR}/offline-maxima-first"
     run ! grep -q 'its offline sessions end' "${BATS_FILE_TMPDIR}/log-second"
+}
+
+@test "the upgrade leaves users only their password to change, and keeps the installation's own attribute" {
+    # before: Keycloak's defaults
+    [ "$(jq -c '[.edit.email, .carries, .gives, (.on | length)]' "${BATS_FILE_TMPDIR}/account-before")" != '[["admin"],["view-profile"],["account.view-profile"],0]' ]
+    [ "$(cat "${BATS_FILE_TMPDIR}/account-first")" = "$(jq -n -S -c '{carries: ["view-profile"], default: ["view-profile"],
+        edit: {email: ["admin"], firstName: ["admin"], lastName: ["admin"], username: ["admin"], "upgrade-test-shift": ["admin", "user"]},
+        gives: ["account.view-profile"], on: [], scopes: ["basic", "profile", "roles"]}')" ]
+    grep -qx "realm ${REALM}: users change only their password, checked" "${BATS_FILE_TMPDIR}/log-first"
+}
+
+@test "a second run changes nothing of what users may do with their account" {
+    [ "$(cat "${BATS_FILE_TMPDIR}/account-second")" = "$(cat "${BATS_FILE_TMPDIR}/account-first")" ]
+    run ! grep -qE "only administrators change|no longer carry|no longer implies|^action " "${BATS_FILE_TMPDIR}/log-second"
 }

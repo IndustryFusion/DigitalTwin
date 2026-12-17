@@ -890,8 +890,8 @@ secret_container() {  # the Job's container that may patch the tenant admin's Se
     grep -qF 'echo "WARNING client ${sa_client}: its service-account user service-account-${sa_client} is disabled, left disabled"' <<<"${body}"
     run grep -qE 'enabled=true|"enabled": *true' <<<"${body}"
     [ "${status}" -ne 0 ]
-    # no user is ever enabled by an update
-    run grep -E 'kc update "?users/' <<<"${s}"
+    # no user is ever enabled by an update (users/profile is the realm's user profile, no user)
+    run grep -E 'kc update "?users/' <<<"$(grep -v 'kc update users/profile ' <<<"${s}")"
     [ "${status}" -ne 0 ]
 }
 

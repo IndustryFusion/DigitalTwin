@@ -219,6 +219,7 @@ expect "the server after the upgrade" "$(server_version)" "${version}"
 log=$(kubectl -n "${NAMESPACE}" logs job/keycloak-xana-identity --all-containers)
 grep -q 'ERROR' <<<"${log}" && fail "the Job reports an error: $(grep ERROR <<<"${log}")"
 grep -q "every client's tokens carry sub, checked" <<<"${log}" || fail "the Job did not check the clients"
+grep -q "users change only their password, checked" <<<"${log}" || fail "the Job did not check what users may do with their account"
 
 step "What the upgrade keeps"
 state > "${WORK}/after"

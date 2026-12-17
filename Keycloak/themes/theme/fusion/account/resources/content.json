@@ -1,0 +1,15 @@
+[
+  {
+    "label": "personalInfo",
+    "path": ""
+  },
+  {
+    "label": "accountSecurity",
+    "children": [
+      {
+        "label": "signingIn",
+        "path": "account-security/signing-in"
+      }
+    ]
+  }
+]

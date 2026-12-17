@@ -742,6 +742,106 @@ spec:
             kc update "clients/${id}/default-client-scopes/$(scope_id kc-admin-api)" -r "${REALM}" -b '{}'
             echo "client ${USER_ADMIN_ID}: client scope kc-admin-api added, the admin API accepts its tokens"
           fi
+          # What users may do with their own account (openspec helm/keycloak-account-console).
+          # The profile: only administrators may edit the four attributes; every other
+          # attribute and setting of the profile stays as it is.
+          own_profile() {  # own_profile: the profile on stdin, with "edit" of the four for admin only
+            name=""
+            while IFS= read -r line; do
+              case "${line}" in
+                '    "name" : '*) name=${line#*: \"}; name=${name%%\"*} ;;
+                '      "edit" : ['*)
+                  case "${name}" in
+                    username|email|firstName|lastName)
+                      case "${line}" in *,) end=, ;; *) end="" ;; esac
+                      line="      \"edit\" : [ \"admin\" ]${end}" ;;
+                  esac ;;
+              esac
+              printf '%s\n' "${line}"
+            done
+          }
+          profile=$(kc get users/profile -r "${REALM}")
+          wanted=$(printf '%s\n' "${profile}" | own_profile)
+          if [ "${profile}" != "${wanted}" ]; then
+            printf '%s\n' "${wanted}" | kc update users/profile -r "${REALM}" -f -
+            echo "realm ${REALM}: only administrators change a user's name and email"
+          fi
+          # The console's client: its token carries the right to see the account, for every
+          # user, and no other. With manage-account, "Sign out all devices" would end the
+          # sign-ins of the user's machines too.
+          account=$(client_id account)
+          console=$(client_id account-console)
+          held=$(kc get "clients/${console}/default-client-scopes" -r "${REALM}" --fields name --format csv --noquotes)
+          for s in roles profile; do
+            if ! printf '%s\n' "${held}" | grep -qx "${s}"; then
+              kc update "clients/${console}/default-client-scopes/$(scope_id "${s}")" -r "${REALM}" -b '{}'
+              echo "client account-console: client scope ${s} added"
+            fi
+          done
+          set_mapper "${console}" account-console view-profile <<'EOF_MAPPER'
+          {"name": "view-profile", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-role-mapper",
+           "config": {"role": "account.view-profile"}}
+          EOF_MAPPER
+          console_scope="clients/${console}/scope-mappings/clients/${account}"
+          held=$(kc get "${console_scope}" -r "${REALM}" --fields name --format csv --noquotes)
+          if ! printf '%s\n' "${held}" | grep -qx view-profile; then
+            printf '[%s]' "$(kc get "clients/${account}/roles/view-profile" -r "${REALM}")" | kc create "${console_scope}" -r "${REALM}" -f - > /dev/null
+          fi
+          printf '%s\n' "${held}" | while IFS= read -r r; do
+              if [ -n "${r}" ] && [ "${r}" != view-profile ]; then
+                role=$(kc get "clients/${account}/roles/${r}" -r "${REALM}" < /dev/null)
+                printf '[%s]' "${role}" | kc delete "${console_scope}" -r "${REALM}" -f -
+                echo "client account-console: its tokens no longer carry ${r}"
+              fi
+            done
+          # the account API also accepts tokens of other clients; a role given to a user stays
+          defaults="roles/${DEFAULT_ROLE}/composites/clients/${account}"
+          held=$(kc get "${defaults}" -r "${REALM}" --fields name --format csv --noquotes)
+          if printf '%s\n' "${held}" | grep -qx manage-account; then
+            kc remove-roles -r "${REALM}" --rname "${DEFAULT_ROLE}" --cclientid account --rolename manage-account
+            echo "realm role ${DEFAULT_ROLE}: no longer implies manage-account"
+          fi
+          # account_actions <set|check>: which actions users can start. All in one call. A realm
+          # that began with an earlier Keycloak may lack one: then nobody can start it, and it
+          # is registered only when the installation wants it. check only names what is wrong.
+          account_actions() {
+            actions=$(kc get authentication/required-actions -r "${REALM}" --fields alias,enabled --format csv --noquotes)
+            case "${actions}" in
+              *UPDATE_PASSWORD,*) ;;
+              *) echo "ERROR realm ${REALM}: Keycloak listed no actions; stopping" >&2; return 1 ;;
+            esac
+            {{- $names := include "keycloak.actionNames" . | fromJson }}
+            {{- range $action, $on := include "keycloak.accountActions" . | fromJson }}
+            account_action "$1" {{ $action }} {{ $on }} "{{ get $names $action }}"
+            {{- end }}
+          }
+          account_action() {  # account_action <set|check> <alias> <true|false> <name>
+            state=$(printf '%s\n' "${actions}" | sed -n "s/^$2,//p")
+            if [ "${state:-false}" = "$3" ]; then
+              return 0
+            elif [ "$1" = check ]; then
+              printf ' %s' "$2"
+              return 0
+            fi
+            if [ -z "${state}" ]; then
+              kc create authentication/register-required-action -r "${REALM}" -s "providerId=$2" -s "name=$4" > /dev/null
+            fi
+            kc update "authentication/required-actions/$2" -r "${REALM}" -s "enabled=$3"
+            if [ "$3" = true ]; then echo "action $2: users can start it"; else echo "action $2: off"; fi
+          }
+          account_actions set
+          # read again: a run that did not reach this must not look like one that did
+          profile=$(kc get users/profile -r "${REALM}")
+          case "${profile}" in *'"edit" : '*) ;; *) profile="" ;; esac
+          held=$(kc get "${console_scope}" -r "${REALM}" --fields name --format csv --noquotes)
+          implied=$(kc get "${defaults}" -r "${REALM}" --fields name --format csv --noquotes)
+          wrong=$(account_actions check)
+          if [ -n "${wrong}" ] || [ -z "${profile}" ] || [ "${profile}" != "$(printf '%s\n' "${profile}" | own_profile)" ] \
+              || [ "${held}" != view-profile ] || printf '%s\n' "${implied}" | grep -qx manage-account; then
+            echo "ERROR realm ${REALM}: users could change more of their account than their password after the run${wrong:+, or not what is configured:${wrong}}; stopping"
+            exit 1
+          fi
+          echo "realm ${REALM}: users change only their password{{ with .Values.keycloak.account.secondFactors }} and set up {{ join ", " . }}{{ end }}, checked"
           rm -f "${KCADM_CONFIG}"
           {{- if $tenantAdmin }}
           # the run is complete: tell the tenant-admin-secret container what to do

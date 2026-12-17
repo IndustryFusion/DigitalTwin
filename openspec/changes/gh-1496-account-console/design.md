@@ -87,7 +87,9 @@ error. This is for clarity; decisions 1 to 3 protect.
 The import declares `account` with its roles and `account-console`, as Keycloak creates them, because it
 fails otherwise. On an existing realm the Job changes the four attributes' `edit`, the default role, the
 console client's scopes, mapper and role scope and the actions, and reads them again at the end, as it
-does for the limits. It changes no user: one with `manage-account` of their own keeps it.
+does for the limits. It changes no user: one with `manage-account` of their own keeps it. A realm that began with
+Keycloak 25 does not know every action, `CONFIGURE_RECOVERY_AUTHN_CODES` for example: then nobody can
+start it, and the Job registers it only when the installation lists it.
 
 ### What the console then offers
 

@@ -199,9 +199,9 @@ An installation that does not want standing passwords with data rights leaves
 
 **The first sign-in of `tenant-admin`.** Its password from the Secret is temporary:
 sign in at XANA (which uses Keycloak's login page through the client `xana-operator`)
-or at Keycloak's account console `http://keycloak.local/auth/realms/iff/account`, and
-Keycloak asks for a new password (required action `UPDATE_PASSWORD`). After that the
-Secret's value no longer works, which is intended. A password grant (for example a
+or at Keycloak's account console `http://keycloak.local/auth/realms/iff/account/`, and
+Keycloak asks for a new password (required action `UPDATE_PASSWORD`). Then XANA or the
+console opens. After that the Secret's value no longer works, which is intended. A password grant (for example a
 token from `scorpio` with `grant_type=password`) is refused with "Account is not fully
 set up" until the new password is set.
 
@@ -432,6 +432,37 @@ printf '{"stringData": {"CLIENT_SECRET": "%s"}}' "${NEW_SECRET}" \
 
 then redeploy XANA so that it reads the new one. `update clients/<id> -f -` without
 `--merge` sends only the secret, and Keycloak keeps the client's other settings.
+
+## Own account: changing a password
+
+Every user of realm `iff` changes their password in Keycloak's account console,
+`http://keycloak.local/auth/realms/iff/account/` (with the platform's host name): *Account
+security* → *Signing in* → *Update*. A user with a one-time password is asked for a new one at
+their first sign-in, there or at XANA.
+
+* Changing the password does not sign out the machines a user has onboarded. Ticking **Sign out
+  from other devices** does: each of them must then be onboarded again. Tick it when someone else
+  may know the password.
+* Name, e-mail and user name are shown and cannot be changed there. An administrator changes them
+  in Keycloak's admin console, and a client with `manage-users` through the admin API.
+* Users cannot end sessions, link other accounts or delete their account. An administrator ends
+  one session, also a machine's, in the admin console: the user → *Sessions*.
+
+**Second factors and passkeys** are off. An installation that wants them lists Keycloak's actions in
+the value `keycloak.account.secondFactors`, for example `[CONFIGURE_TOTP]` for one-time codes; the
+others are `CONFIGURE_RECOVERY_AUTHN_CODES`, `webauthn-register` and
+`webauthn-register-passwordless`. Users can then set up and remove the listed ones. **A user with a
+one-time code cannot onboard devices**: `get-onboarding-token.sh` signs in with the password alone,
+which Keycloak then refuses. Onboard with a user of its own that has no second factor.
+
+**On an upgrade** the Job `keycloak-xana-identity` sets all this on an existing realm:
+
+* It switches second factors and passkeys off unless the installation lists them. A user who has
+  one keeps it and is still asked for it; an administrator removes it in the admin console.
+* The realm's default role no longer implies `manage-account`. A user to whom that role was given
+  directly keeps it; it has no effect in the console. Give it to a user whose own tool manages their
+  account through Keycloak's account API.
+* Attributes an installation has added to the user profile stay as they are.
 
 ## Realm security settings
 

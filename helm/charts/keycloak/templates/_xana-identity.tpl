@@ -146,6 +146,7 @@ master realm's admin credentials.
 {{- fail (printf "%s: %q is neither true nor false" $value (toString $v)) -}}
 {{- end -}}
 {{- end -}}
+{{- include "keycloak.secondFactorsCheck" . -}}
 {{- range $t := $s.events.types -}}
 {{- if not (regexMatch "^[A-Z_]+$" (toString $t)) -}}
 {{- fail (printf "keycloak.realmSecurity.events.types: %q is not an event type" (toString $t)) -}}
@@ -171,4 +172,57 @@ the realm's theme). Never its secret.
         "oauth2.device.authorization.grant.enabled" "false"
         "oidc.ciba.grant.enabled" "false"
         "login_theme" $op.loginTheme)) -}}
+{{- end -}}
+
+{{/*
+The second factors and passkeys of Keycloak that keycloak.account.secondFactors may name.
+*/}}
+{{- define "keycloak.secondFactorActions" -}}
+{{- list "CONFIGURE_TOTP" "CONFIGURE_RECOVERY_AUTHN_CODES" "webauthn-register" "webauthn-register-passwordless" | toJson -}}
+{{- end -}}
+
+{{- define "keycloak.secondFactorsCheck" -}}
+{{- $known := include "keycloak.secondFactorActions" . | fromJsonArray -}}
+{{- range $f := .Values.keycloak.account.secondFactors -}}
+{{- if not (has $f $known) -}}
+{{- fail (printf "keycloak.account.secondFactors: %q is not one of %s" (toString $f) (join ", " $known)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The actions users can start for their own account that the platform switches, as a JSON object
+of their alias to on or off: a second factor only if it is listed, removing one only if any is.
+Linking another account is always off. Keycloak has delete_account off by itself.
+*/}}
+{{- define "keycloak.accountActions" -}}
+{{- $factors := .Values.keycloak.account.secondFactors -}}
+{{- $actions := dict "idp_link" false "delete_account" false "delete_credential" (gt (len $factors) 0) -}}
+{{- range $f := include "keycloak.secondFactorActions" . | fromJsonArray -}}
+{{- $_ := set $actions $f (has $f $factors) -}}
+{{- end -}}
+{{- $actions | toJson -}}
+{{- end -}}
+
+{{/*
+Keycloak's default user profile, but that only administrators may edit the four attributes:
+Keycloak applies that at every door, the account console, its API and the sign-in actions.
+*/}}
+{{- define "keycloak.userProfile" -}}
+{{- $permissions := dict "view" (list "admin" "user") "edit" (list "admin") -}}
+{{- $required := dict "roles" (list "user") -}}
+{{- $username := dict "name" "username" "displayName" "${username}" "permissions" $permissions "multivalued" false "validations" (dict "length" (dict "min" 3 "max" 255) "username-prohibited-characters" dict "up-username-not-idn-homograph" dict) -}}
+{{- $email := dict "name" "email" "displayName" "${email}" "permissions" $permissions "multivalued" false "required" $required "validations" (dict "email" dict "length" (dict "max" 255)) -}}
+{{- $name := dict "length" (dict "max" 255) "person-name-prohibited-characters" dict -}}
+{{- $first := dict "name" "firstName" "displayName" "${firstName}" "permissions" $permissions "multivalued" false "required" $required "validations" $name -}}
+{{- $last := dict "name" "lastName" "displayName" "${lastName}" "permissions" $permissions "multivalued" false "required" $required "validations" $name -}}
+{{- $group := dict "name" "user-metadata" "displayHeader" "User metadata" "displayDescription" "Attributes, which refer to user metadata" -}}
+{{- dict "attributes" (list $username $email $first $last) "groups" (list $group) | toJson -}}
+{{- end -}}
+
+{{/*
+Keycloak's names of its actions, as a JSON object of their alias to the name.
+*/}}
+{{- define "keycloak.actionNames" -}}
+{{- dict "UPDATE_PASSWORD" "Update Password" "UPDATE_PROFILE" "Update Profile" "VERIFY_EMAIL" "Verify Email" "VERIFY_PROFILE" "Verify Profile" "update_user_locale" "Update User Locale" "TERMS_AND_CONDITIONS" "Terms and Conditions" "CONFIGURE_TOTP" "Configure OTP" "CONFIGURE_RECOVERY_AUTHN_CODES" "Recovery Authentication Codes" "webauthn-register" "Webauthn Register" "webauthn-register-passwordless" "Webauthn Register Passwordless" "delete_credential" "Delete Credential" "delete_account" "Delete Account" "idp_link" "Linking Identity Provider" | toJson -}}
 {{- end -}}

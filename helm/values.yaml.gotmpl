@@ -495,6 +495,12 @@ keycloak:
   tenantAdmin:
     enabled: {{ .StateValues | get "keycloak.tenantAdmin.enabled" true }}
     password: {{ .StateValues.keycloakTenantAdminPassword }}
+  # What users may do with their own account (openspec helm/keycloak-account-console): change
+  # their password, and set up the second factors and passkeys listed here, of CONFIGURE_TOTP,
+  # CONFIGURE_RECOVERY_AUTHN_CODES, webauthn-register and webauthn-register-passwordless.
+  # A user with a second factor cannot onboard a device (README.md, Own account).
+  account:
+    secondFactors: {{ .StateValues | get "keycloak.account.secondFactors" list | toJson }}
   # Security settings of the realm (openspec gh-1414-keycloak-xana-user-management,
   # helm/keycloak-realm-security): set by the realm import on a new realm and by
   # the post-upgrade Job keycloak-xana-identity on an existing one, so a value
