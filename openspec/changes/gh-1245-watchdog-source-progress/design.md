@@ -51,4 +51,5 @@ Both jobs' Kafka sources, found from the jobs' vertices as `shacl-resync` finds 
 - **[A false stall during a long restore]** → the span covers a restore and a slow first fetch. Positions are compared across runs, never within one.
 - **[An unreadable metric or offset]** → the check warns that it can't assess, and neither raises nor closes, as `Flink not readable` does.
 - **[Cost of a run]** → one offset read per topic and one metrics call per source vertex every 2 minutes, both small.
+- **[A Java tool every 2 minutes]** → measured with the brokers' image and 60 partitions: 2.7 s, 3.0 s of CPU and 75 MiB at peak for both reads, about 2.5 % of one core; 6 s at the CPU limit of 500m. `-XX:+UseSerialGC -XX:TieredStopAtLevel=1` saves a third of the CPU. It never runs in the broker's pod, whose memory it could cost.
 - **[D1 changes the job's image]** → keep `kubectl` and add the Kafka tools from the platform's own Strimzi image, or a second container sharing a volume.

@@ -32,6 +32,8 @@ NAMESPACE=iff
 ALERTA_URL=http://alerta.local
 JOB=platform-watchdog-e2e
 LOOP=watchdog-loop-e2e
+STALL=watchdog-stall-e2e
+TOOLS=watchdog-e2e-kafka-tools
 
 get_alerta_api_key() {
     kubectl -n "${NAMESPACE}" get secret alerta -o jsonpath='{.data.alerta-admin-key}' | base64 -d
@@ -42,6 +44,23 @@ alerts() {
     curl -s -H "Authorization: Key $(get_alerta_api_key)" "${ALERTA_URL}/api/alerts?$1"
 }
 
+# start_kafka_tools: a pod for them, with the image the watchdog uses. Not in
+# the broker's pod: Java tools beside a small broker can cost it its memory.
+start_kafka_tools() {
+    local image
+    image=$(kubectl -n "${NAMESPACE}" get cronjob platform-watchdog -o jsonpath='{.spec.jobTemplate.spec.template.spec.initContainers[0].image}')
+    kubectl -n "${NAMESPACE}" run "${TOOLS}" --image="${image}" --restart=Never --command -- sleep 3600
+    kubectl -n "${NAMESPACE}" wait --for=condition=ready "pod/${TOOLS}" --timeout=180s
+}
+
+# kafka <tool> <arguments>...: a Kafka tool in that pod, stdin passed on
+kafka() {
+    local tool="$1"
+    shift
+    kubectl -n "${NAMESPACE}" exec -i "${TOOLS}" -- \
+        env KAFKA_HEAP_OPTS=-Xmx64M "/opt/kafka/bin/${tool}" --bootstrap-server my-cluster-kafka-bootstrap:9092 "$@"
+}
+
 # The scheduled runs are suspended while the test runs its own: two runs at
 # once would patch the watchdog's ConfigMap over each other.
 setup_file() {
@@ -50,12 +69,22 @@ setup_file() {
         [ -z "$(kubectl -n "${NAMESPACE}" get cronjob platform-watchdog -o jsonpath='{.status.active}')" ] && break
         sleep 2
     done
+    # the test of a stalled source lets the watchdog judge another job
+    kubectl -n "${NAMESPACE}" get configmap platform-watchdog-state -o json | jq -c '{data: (.data // {})}' > "${BATS_FILE_TMPDIR}/state.json"
 }
 
 teardown_file() {
     kubectl -n "${NAMESPACE}" delete job "${JOB}" --ignore-not-found
-    kubectl -n "${NAMESPACE}" delete beamsqlstatementset,beamsqltable "${LOOP}" --ignore-not-found --timeout=120s
-    alerts "resource=${LOOP}" | jq -r '.alerts[].id' | while read -r id; do
+    kubectl -n "${NAMESPACE}" delete beamsqlstatementset "${LOOP}" "${STALL}" --ignore-not-found --timeout=120s
+    kubectl -n "${NAMESPACE}" delete beamsqltable "${LOOP}" "${STALL}-in" "${STALL}-out" --ignore-not-found
+    if [ "${VALIDATION_DEPLOYED}" != true ]; then
+        kafka kafka-configs.sh --alter --entity-type clients --entity-name "${STALL}" --delete-config producer_byte_rate || true
+        kafka kafka-topics.sh --delete --if-exists --topic "${STALL}-.*" || true
+        kubectl -n "${NAMESPACE}" delete pod "${TOOLS}" --ignore-not-found --wait=false
+    fi
+    kubectl -n "${NAMESPACE}" patch configmap platform-watchdog-state --type json \
+        -p "$(jq -c '[{op: "replace", path: "/data", value: .data}]' "${BATS_FILE_TMPDIR}/state.json")"
+    for resource in "${LOOP}" "${STALL}" no-core-services; do alerts "resource=${resource}"; done | jq -r '.alerts[].id' | while read -r id; do
         curl -s -X DELETE -H "Authorization: Key $(get_alerta_api_key)" "${ALERTA_URL}/api/alert/${id}"
     done
     kubectl -n "${NAMESPACE}" patch cronjob platform-watchdog -p '{"spec":{"suspend":false}}'
@@ -85,6 +114,9 @@ run_watchdog() {
     # the Connect pods of the installed platform run, and the replaced check's alert is closed
     [[ "${output}" == *"[normal] kafka-connect/ConnectPods: running"* || "${output}" == *"[normal] kafka-connect/ConnectPods: starting"* ]]
     [[ "${output}" == *"[normal] kafka-connect/ResyncRecency: replaced"* ]]
+    # Core Services runs, and what its sources read can be assessed
+    [[ "${output}" == *"[normal] core-services-job/CoreServicesState: RUNNING"* ]]
+    [[ "${output}" == *"[normal] core-services-job/SourceProgress: reading"* ]]
     observing=$(kubectl -n "${NAMESPACE}" get configmap platform-watchdog-state -o jsonpath='{.data.observing_since}')
     [ -n "${observing}" ]
     if [ "${VALIDATION_DEPLOYED}" = true ] || kubectl -n "${NAMESPACE}" get beamsqlstatementsets shacl-validation >/dev/null 2>&1; then
@@ -181,4 +213,111 @@ EOF
     echo "${output}"
     [[ "${output}" == *"[normal] ${LOOP}/RestartLoop: removed"* ]]
     jq -e '.alerts[0].severity == "normal"' <<<"$(alerts "event=RestartLoop&resource=${LOOP}")"
+}
+
+@test "a missing FlinkSessionJob of Core Services is critical" {
+    $SKIP
+    run_watchdog "CORE_SERVICES=no-core-services" "STATE_CONFIGMAP=${LOOP}"
+    run kubectl -n "${NAMESPACE}" logs "job/${JOB}"
+    echo "${output}"
+    [[ "${output}" == *"[critical] no-core-services/CoreServicesState: missing"* ]]
+}
+
+# watch_stall: one run on the job of the test below, with a span of 2 minutes
+watch_stall() {
+    run_watchdog "STATEMENTSET=${STALL}" "SOURCE_STALL_SPAN=2m"
+    kubectl -n "${NAMESPACE}" logs "job/${JOB}" -c watchdog | grep "${STALL}/Source"
+}
+
+# The job copies one topic to another. A quota on its producer lets it write
+# next to nothing, so that it stops reading once its small buffer is full,
+# and stays RUNNING.
+@test "a job on a quiet topic with older records has no stall; one that stops reading raises SourceProgress" {
+    $SKIP
+    [ "${VALIDATION_DEPLOYED}" != true ] || skip "runs once, where no validation takes the slots"
+    bootstrap=$(kubectl -n "${NAMESPACE}" get beamsqltable alerts -o json | jq -r '.spec.kafka.properties."bootstrap.servers"')
+    start_kafka_tools
+    for topic in in out; do kafka kafka-topics.sh --create --if-not-exists --topic "${STALL}-${topic}" --partitions 1 --replication-factor 1; done
+    kafka kafka-configs.sh --alter --entity-type clients --entity-name "${STALL}" --add-config producer_byte_rate=1
+    printf '{"a":"old"}\n{"a":"old"}\n' | kafka kafka-console-producer.sh --topic "${STALL}-in"
+    kubectl -n "${NAMESPACE}" apply -f - <<EOF
+apiVersion: industry-fusion.com/v1alpha2
+kind: BeamSqlTable
+metadata:
+  name: ${STALL}-in
+spec:
+  name: watchdog_stall_in
+  connector: kafka
+  fields:
+    - 'a': STRING
+  kafka:
+    topic: ${STALL}-in
+    properties:
+      bootstrap.servers: ${bootstrap}
+    scan.startup.mode: latest-offset
+  value:
+    format: json
+---
+apiVersion: industry-fusion.com/v1alpha2
+kind: BeamSqlTable
+metadata:
+  name: ${STALL}-out
+spec:
+  name: watchdog_stall_out
+  connector: kafka
+  fields:
+    - 'a': STRING
+  kafka:
+    topic: ${STALL}-out
+    properties:
+      bootstrap.servers: ${bootstrap}
+      client.id: ${STALL}
+      buffer.memory: '65536'
+      max.block.ms: '3600000'
+      delivery.timeout.ms: '3600000'
+  value:
+    format: json
+---
+apiVersion: industry-fusion.com/v1alpha4
+kind: BeamSqlStatementSet
+metadata:
+  name: ${STALL}
+spec:
+  sqlstatements:
+    - INSERT INTO watchdog_stall_out SELECT a FROM watchdog_stall_in;
+  tables:
+    - ${STALL}-in
+    - ${STALL}-out
+EOF
+    kubectl -n "${NAMESPACE}" wait --for=jsonpath='{.status.state}'=RUNNING "beamsqlstatementset/${STALL}" --timeout=300s
+
+    # longer than the span: the job reports that it has read nothing, and all is well
+    healthy=0
+    start=$(date +%s)
+    while [ $(( $(date +%s) - start )) -lt 180 ]; do
+        seen=$(watch_stall || true)
+        echo "${seen}"
+        [[ "${seen}" != *"[critical]"* ]]
+        [[ "${seen}" != *"/SourceProgress: reading"* ]] || healthy=$(( healthy + 1 ))
+        sleep 15
+    done
+    [ "${healthy}" -ge 3 ]
+
+    python3 -c "for _ in range(1000): print('{\"a\":\"' + 'x' * 1000 + '\"}')" | kafka kafka-console-producer.sh --topic "${STALL}-in"
+    for _ in $(seq 1 20); do
+        seen=$(watch_stall || true)
+        echo "${seen}"
+        [[ "${seen}" == *"[critical] ${STALL}/SourceProgress"* ]] && break
+        sleep 15
+    done
+    [[ "${seen}" == *"[critical] ${STALL}/SourceProgress: 1 partition not read"* ]]
+    [ "$(kubectl -n "${NAMESPACE}" get beamsqlstatementset "${STALL}" -o jsonpath='{.status.state}')" = RUNNING ]
+    alert=$(alerts "event=SourceProgress&resource=${STALL}")
+    echo "${alert}"
+    jq -e --arg t "${STALL}-in partition 0" '.alerts[0] | .severity == "critical" and (.text | contains($t))' <<<"${alert}"
+
+    kubectl -n "${NAMESPACE}" delete beamsqlstatementset "${STALL}" --timeout=180s
+    seen=$(watch_stall)
+    echo "${seen}"
+    [[ "${seen}" == *"[normal] ${STALL}/SourceProgress: removed"* ]]
 }

@@ -150,7 +150,8 @@ data:
 
       # (a) the validation job emptied its state after the newest pod was created
       overview=$(http_get /jobs/overview)
-      if ! jq -e '.jobs' <<<"$overview" >/dev/null 2>&1; then
+      # jq 1.6, the one of this image, calls an empty answer a success
+      if [ -z "$overview" ] || ! jq -e '.jobs' <<<"$overview" >/dev/null 2>&1; then
         echo "Flink does not answer at ${FLINK_HOST}:${FLINK_PORT}, the job is not judged, nothing to do"
         return 0
       fi

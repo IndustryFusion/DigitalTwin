@@ -47,7 +47,7 @@ Flink reports `currentOffset` -1 for a source that has read no record since its 
 - **THEN** its position is the one Flink reports
 
 ### Requirement: Sources not assessable
-When the watchdog can't read a job's source positions from Flink, or the partitions' offsets from Kafka, it SHALL neither raise nor close a stall alert for that job, and SHALL warn that the job's sources can't be assessed, naming what it could not read.
+When the watchdog can't read a job's source positions from Flink, or the partitions' offsets from Kafka, it SHALL neither raise nor close a stall alert for that job, and SHALL raise `SourcesUnknown` on the job's resource, a warning that its sources can't be assessed, naming what it could not read. `SourcesUnknown` SHALL close when they can be assessed again.
 
 #### Scenario: Offsets not readable
 - **WHEN** the watchdog can't read the partitions' offsets

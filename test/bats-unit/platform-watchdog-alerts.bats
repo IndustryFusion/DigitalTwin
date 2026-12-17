@@ -14,6 +14,8 @@
 
 bats_require_minimum_version 1.5.0
 
+load in_image
+
 TEMPLATE="${BATS_TEST_DIRNAME}/../../helm/charts/alerta/templates/platform-watchdog.yaml"
 
 setup() {
@@ -38,6 +40,7 @@ setup() {
     mkdir -p "${WORK}/flink"
     cat > "${WORK}/sink.py" <<'EOF'
 import http.server
+import json
 import os
 import sys
 
@@ -52,15 +55,33 @@ class Handler(http.server.BaseHTTPRequestHandler):
         kind = 'exceptions' if path.endswith('/exceptions') else 'checkpoints' if path.endswith('/checkpoints') else 'job'
         own = os.path.join(FLINK, path.split('/')[2])
         flink = own if os.path.isdir(own) else FLINK
+        if path.endswith('/metrics'):
+            # <metric>=<value> per line in sources; without "get" only the names
+            name = os.path.join(flink, 'sources')
+            lines = open(name).read().split() if os.path.exists(name) else []
+            get = [q[4:].split(',') for q in self.path.partition('?')[2].split('&') if q.startswith('get=')]
+            kind, lines = 'metrics', [dict(zip(('id', 'value'), x.rsplit('=', 1))) for x in lines]
+            body = json.dumps([x for x in lines if x['id'] in get[0]] if get else [{'id': x['id']} for x in lines]).encode()
+            down = os.path.exists(os.path.join(flink, 'metrics-down'))
+            body = b'{"errors":["internal"]}' if down else body
+            self.send_response(500 if down else 200)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         name = os.path.join(flink, kind + '.json')
         if os.path.exists(name):
             body = open(name, 'rb').read()
         elif kind != 'job' and os.path.exists(os.path.join(flink, 'job.json')):
             body = DEFAULTS[kind]
         else:
+            # as Flink 1.20.4 says it of a job it doesn't know
+            known = os.path.exists(os.path.join(flink, 'down'))
+            body = b'' if known else b'{"errors":["org.apache.flink.runtime.rest.NotFoundException: Job c0de not found"]}'
             self.send_response(404)
-            self.send_header('Content-Length', '0')
+            self.send_header('Content-Length', str(len(body)))
             self.end_headers()
+            self.wfile.write(body)
             return
         self.send_response(200)
         self.send_header('Content-Length', str(len(body)))
@@ -138,6 +159,14 @@ case "$*" in
         fi
         [ "${exists}" = "ERROR" ] && { echo 'Unable to connect to the server: net/http: TLS handshake timeout' >&2; exit 1; }
         echo "there"
+        ;;
+    *"get flinksessionjob"*"-o json")
+        case "${MOCK_CS_EXISTS}" in
+            GONE) echo 'Error from server (NotFound): not found' >&2; exit 1 ;;
+            ERROR) echo 'Unable to connect to the server: net/http: TLS handshake timeout' >&2; exit 1 ;;
+        esac
+        printf '{"metadata":{"creationTimestamp":"%s"},"status":{"jobStatus":{"jobId":"%s"}}}' \
+            "$(date -u -d "@${MOCK_CS_CREATED:-1795000000}" +%Y-%m-%dT%H:%M:%SZ)" "${MOCK_CS_JOB_ID}"
         ;;
     *"get flinksessionjob"*"jsonpath={.status.jobStatus.jobId}"*)
         printf '%s' "${MOCK_CS_JOB_ID}"
@@ -243,9 +272,15 @@ EOF
     # the tests jump the clock between runs; the gap in the watchdog's own
     # runs has a test of its own
     export RUN_GAP=1000000
-    printf '{"state":"RUNNING","start-time":%d000,"timestamps":{"RUNNING":%d000}}' "${B}" "${B}" > "${WORK}/flink/job.json"
+    printf '{"state":"RUNNING","start-time":%d000,"timestamps":{"RUNNING":%d000},"vertices":[{"id":"v1"}]}' "${B}" "${B}" > "${WORK}/flink/job.json"
     mkdir "${WORK}/flink/${MOCK_CS_JOB_ID}"
     cp "${WORK}/flink/job.json" "${WORK}/flink/${MOCK_CS_JOB_ID}/job.json"
+    # what the Kafka tools wrote: no records anywhere
+    export OFFSETS_DIR="${WORK}/offsets" FLINK_RECHECK_S=0
+    mkdir "${OFFSETS_DIR}"
+    printf 'iff.ngsild.attributes:0:0\niff.ngsild.attributes:1:0\niff.rdf:0:0\n' | tee "${OFFSETS_DIR}/start" > "${OFFSETS_DIR}/end"
+    position attributes 0 -1
+    position attributes 0 -1 "${MOCK_CS_JOB_ID}"
     printf '{"observing_since":"%d"}' $(( B - 10 )) > "${WORK}/state.json"
     : > "${WORK}/connect.log"
     refresh $(( B + 100 )) $(( B + 105 ))
@@ -269,6 +304,26 @@ refresh() {
 # failover <time>: the job failed over then (restored from no checkpoint)
 failover() {
     printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' "$1" > "${WORK}/flink/exceptions.json"
+}
+
+# position <topic> <partition> <currentOffset> [<job id>]: what a source of the job reports, beside its others
+position() {
+    local file="${WORK}/flink${4:+/$4}/sources" id="0.Source__a[1].KafkaSourceReader.topic.iff_ngsild_$1.partition.$2.currentOffset"
+    touch "${file}"
+    grep -vF "${id}=" "${file}" > "${file}.new" || true
+    echo "${id}=$3" >> "${file}.new"
+    mv "${file}.new" "${file}"
+}
+
+# records <topic> <partition> <start> <end>: what the partition holds
+records() {
+    local f v="$3"
+    for f in start end; do
+        grep -v "^iff.ngsild.$1:$2:" "${OFFSETS_DIR}/${f}" > "${OFFSETS_DIR}/${f}.new" || true
+        echo "iff.ngsild.$1:$2:${v}" >> "${OFFSETS_DIR}/${f}.new"
+        mv "${OFFSETS_DIR}/${f}.new" "${OFFSETS_DIR}/${f}"
+        v="$4"
+    done
 }
 
 # consistency: the last ValidationConsistency alert posted
@@ -295,7 +350,7 @@ teardown() {
 }
 
 @test "a healthy platform posts only normal (clearing) alerts" {
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
     [[ "${output}" == *"[normal] shacl-validation/StatementsetState"* ]]
@@ -308,7 +363,7 @@ teardown() {
 
 @test "an Alerta that does not accept alerts is reported outside it: CRITICAL and a failed run (#1233)" {
     touch "${WORK}/alerta-down"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -ne 0 ]
     [[ "${output}" == *"WARN: alerta returned HTTP 500"* ]]
     [[ "${output}" == *"CRITICAL: alerta did not accept"*"the platform's alerts are not delivered"* ]]
@@ -319,10 +374,10 @@ teardown() {
 
 @test "the run succeeds again once Alerta accepts alerts" {
     touch "${WORK}/alerta-down"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -ne 0 ]
     rm "${WORK}/alerta-down"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"CRITICAL: alerta"* ]]
 }
@@ -342,18 +397,18 @@ teardown() {
 }
 
 @test "a refresh that dies halfway does not count: the refresh is late" {
-    WATCHDOG_NOW=$(( B + 300 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 300 )) run_script watchdog.sh >/dev/null
     printf '%s INFO [rdf-table-connector|task-0] Snapshot step 1 - Preparing (x)\n' \
         "$(date -u -d "@$(( B + 500 ))" '+%Y-%m-%d %H:%M:%S'),100" >> "${WORK}/connect.log"
     export WATCHDOG_NOW=$(( B + 700 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: refresh late"* ]]
     consistency | grep -q 'REFRESH LATE: .*rdf-table-connector (last complete refresh 2026-11-19T14:55:00Z, window closes 2026-11-19T15:05:00Z)'
 }
 
 @test "young pods without a refresh since the state was emptied: rebuilding" {
     : > "${WORK}/connect.log"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding"* ]]
     consistency | grep -q 'REBUILDING -- REFRESH REQUIRED.*the job 5ca51a5f717ed2d9a0c16efc2c820b3a started.*No complete refresh of entity-table-connector, rdf-table-connector since'
 }
@@ -361,13 +416,13 @@ teardown() {
 @test "a failover without a checkpoint empties the state: rebuilding until the next refresh" {
     failover $(( B + 300 ))
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
     consistency | grep -q 'failed over and restarted without a checkpoint. No checkpoint can restore the state: checkpointing is disabled'
     consistency | grep -q 'the kafka-connect-restart cron triggers one by 2026-11-19T15:03:20Z'
     refresh $(( B + 400 )) $(( B + 405 ))
     export WATCHDOG_NOW=$(( B + 420 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
@@ -375,23 +430,23 @@ teardown() {
     failover $(( B + 300 ))
     printf '{"counts":{"completed":3,"restored":1},"latest":{"restored":{"id":9,"restore_timestamp":%d000}},"history":[]}' $(( B + 301 )) > "${WORK}/flink/checkpoints.json"
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "a JobManager restart without a checkpoint empties the state" {
     export MOCK_JM_STARTED=$(( B + 300 ))
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
     consistency | grep -q 'the Flink JobManager restarted and relaunched the job'
 }
 
 @test "a missed window is inconsistent, critical without timeout, and names the repair" {
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     refresh $(( B + 750 )) $(( B + 760 ))
     export WATCHDOG_NOW=$(( B + 800 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: inconsistent since 2026-11-19T15:05:00Z"* ]]
     consistency | jq -e '.timeout == 0'
     consistency | grep -q 'INCONSISTENT -- FRESH VALIDATION JOB REQUIRED. entity-table-connector: no complete refresh from 2026-11-19T14:55:00Z until 2026-11-19T15:06:00Z, 660s, longer than the state TTL of 600s'
@@ -401,69 +456,69 @@ teardown() {
 }
 
 @test "no complete refresh within the ttl is inconsistent before any refresh comes" {
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     export WATCHDOG_NOW=$(( B + 720 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
     consistency | grep -q 'no complete refresh since 2026-11-19T14:55:00Z, 620s'
 }
 
 @test "the inconsistency stays through the next refresh and every run, until the state is emptied" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    WATCHDOG_NOW=$(( B + 720 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    WATCHDOG_NOW=$(( B + 720 )) run_script watchdog.sh >/dev/null
     refresh $(( B + 800 )) $(( B + 805 ))
-    WATCHDOG_NOW=$(( B + 820 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 820 )) run_script watchdog.sh >/dev/null
     consistency | jq -e '.severity == "critical"'
     # an alert closed by hand is raised again by the next run
-    WATCHDOG_NOW=$(( B + 940 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 940 )) run_script watchdog.sh >/dev/null
     [ "$(grep -c '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}")" -eq 3 ]
     # emptied after it: rebuilding, then consistent after the next refresh
     failover $(( B + 1000 ))
     export WATCHDOG_NOW=$(( B + 1010 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"inconsistency of "*" ended: state emptied at 2026-11-19T15:10:00Z"* ]]
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding"* ]]
     refresh $(( B + 1100 )) $(( B + 1105 ))
     export WATCHDOG_NOW=$(( B + 1120 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "the alert names a checkpoint taken before the state went stale" {
     printf '{"counts":{"completed":2,"restored":0},"latest":{},"history":[{"id":7,"status":"COMPLETED","latest_ack_timestamp":%d000,"external_path":"s3://flink/checkpoints/chk-7"},{"id":8,"status":"COMPLETED","latest_ack_timestamp":%d000,"external_path":"s3://flink/checkpoints/chk-8"}]}' \
         $(( B + 300 )) $(( B + 900 )) > "${WORK}/flink/checkpoints.json"
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     export WATCHDOG_NOW=$(( B + 720 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     consistency | grep -q 'Instead of the resync, restoring checkpoint #7 completed at 2026-11-19T14:58:20Z (s3://flink/checkpoints/chk-7)'
 }
 
 @test "checkpoints taken only after the state went stale cannot restore it" {
     printf '{"counts":{"completed":1,"restored":0},"latest":{},"history":[{"id":8,"status":"COMPLETED","latest_ack_timestamp":%d000,"external_path":"s3://flink/checkpoints/chk-8"}]}' \
         $(( B + 900 )) > "${WORK}/flink/checkpoints.json"
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     export WATCHDOG_NOW=$(( B + 720 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     consistency | grep -q "No checkpoint in Flink's recent checkpoint history was taken before the state went stale"
 }
 
 @test "without the job from Flink the consistency is not assessed, naming why" {
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     mv "${WORK}/flink/job.json" "${WORK}/flink/job.off"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: unknown"* ]]
     consistency | grep -q "can't be assessed: Flink does not answer for the job 5ca51a5f717ed2d9a0c16efc2c820b3a. No inconsistency is raised or ended"
     export MOCK_JOB_ID=""
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     consistency | grep -q "can't be assessed: the statementset reports no job"
 }
 
 @test "a kept inconsistency stays critical while Flink is down" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    WATCHDOG_NOW=$(( B + 720 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    WATCHDOG_NOW=$(( B + 720 )) run_script watchdog.sh >/dev/null
     mv "${WORK}/flink/job.json" "${WORK}/flink/job.off"
     export WATCHDOG_NOW=$(( B + 740 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
     consistency | jq -e '.timeout == 0'
     consistency | grep -q "The consistency can't be checked again now: Flink does not answer"
@@ -471,59 +526,59 @@ teardown() {
 
 @test "a KafkaConnector that can't be read for another reason posts nothing" {
     export MOCK_CONNECTOR_rdf_table_connector=ERROR
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"KafkaConnector rdf-table-connector not readable, ConnectorState not posted"* ]]
     run ! grep -q '"resource":"rdf-table-connector"' "${SINK_LOG}"
 }
 
 @test "a failed read of the Connect pods or their log is no answer: nothing is judged" {
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     export MOCK_CONNECT_PODS=ERROR
     export WATCHDOG_NOW=$(( B + 702 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: unknown"* ]]
     consistency | grep -q "can't be assessed: the Connect pods can't be listed"
     unset MOCK_CONNECT_PODS
     export MOCK_LOGS=ERROR
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     consistency | grep -q "can't be assessed: the log of kafka-connect-connect-0 can't be read"
 }
 
 @test "a Connect pod still starting has no log yet, which is not unknown" {
     export MOCK_CONNECT_STARTING=yes
     export MOCK_LOGS=ERROR
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"ValidationConsistency: unknown"* ]]
     # no refresh is known from a pod without a log
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding"* ]]
 }
 
 @test "a JobManager restart seen through an unreadable run is still rebuilding" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    MOCK_JM=ERROR WATCHDOG_NOW=$(( B + 320 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    MOCK_JM=ERROR WATCHDOG_NOW=$(( B + 320 )) run_script watchdog.sh >/dev/null
     export MOCK_JM_STARTED=$(( B + 310 ))
     export WATCHDOG_NOW=$(( B + 440 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:30Z"* ]]
 }
 
 @test "a job started from a checkpoint keeps its state: a latch does not end" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    WATCHDOG_NOW=$(( B + 720 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    WATCHDOG_NOW=$(( B + 720 )) run_script watchdog.sh >/dev/null
     printf '{"state":"RUNNING","start-time":%d000}' $(( B + 800 )) > "${WORK}/flink/job.json"
     printf '{"counts":{"completed":1,"restored":1},"latest":{"restored":{"id":3,"restore_timestamp":%d000}},"history":[]}' $(( B + 801 )) > "${WORK}/flink/checkpoints.json"
     export WATCHDOG_NOW=$(( B + 820 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"ended"* ]]
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
 }
 
 @test "a failed read of the JobManager pod is no answer: nothing is judged" {
     export MOCK_JM_STARTED=$(( B + 300 ))
-    WATCHDOG_NOW=$(( B + 320 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 320 )) run_script watchdog.sh >/dev/null
     export MOCK_JM=ERROR
     export WATCHDOG_NOW=$(( B + 720 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: unknown"* ]]
     consistency | grep -q "the start of the Flink JobManager can't be read"
     run ! grep -q '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}"
@@ -532,13 +587,13 @@ teardown() {
 @test "a kubectl warning on stderr does not keep a failed connector from being reported" {
     export MOCK_KUBECTL_WARNING="Warning: couldn't get resource list for metrics.k8s.io/v1beta1"
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] rdf-table-connector/ConnectorState: RUNNING FAILED"* ]]
 }
 
 @test "a ConfigMap that can't be written is reported" {
     export MOCK_PATCH=FAIL
-    run -0 --separate-stderr bash "${WORK}/watchdog.sh"
+    run -0 --separate-stderr run_script watchdog.sh
     [[ "${output}" == *"[warning] platform-watchdog/WatchdogState: kept state not writable"* ]]
     run ! grep -q '"event":"WatchdogState".*"severity":"normal"' "${SINK_LOG}"
     run ! grep -q '"event":"ValidationConsistency"' "${SINK_LOG}"
@@ -547,109 +602,109 @@ teardown() {
 @test "kafka-connect without a running pod is critical at the next run" {
     export CONNECT_RECHECK_S=0
     export MOCK_CONNECT_POD=crashing
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] kafka-connect/ConnectPods: no running pod"* ]]
     export MOCK_CONNECT_POD=none
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] kafka-connect/ConnectPods: no running pod"* ]]
 }
 
 @test "a kafka-connect pod just replaced is starting, and a moment without a pod is looked at again" {
     export CONNECT_RECHECK_S=0
     export MOCK_CONNECT_POD=young
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] kafka-connect/ConnectPods: starting"* ]]
     export MOCK_CONNECT_POD=none-then-running
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] kafka-connect/ConnectPods: running"* ]]
 }
 
 @test "kafka-connect running again closes the alert" {
     export CONNECT_RECHECK_S=0
     export MOCK_CONNECT_POD=crashing
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     grep -q '"resource":"kafka-connect","event":"ConnectPods".*"severity":"critical"' "${SINK_LOG}"
     export MOCK_CONNECT_POD=running
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] kafka-connect/ConnectPods: running"* ]]
     grep '"event":"ConnectPods"' "${SINK_LOG}" | tail -1 | grep -q '"severity":"normal"'
 }
 
 @test "kafka-connect pods that can't be listed post nothing" {
     export MOCK_CONNECT_PODS=ERROR
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"kafka-connect pods not readable, ConnectPods not posted"* ]]
     run ! grep -q '"event":"ConnectPods"' "${SINK_LOG}"
 }
 
 @test "an open ResyncRecency alert of the replaced check is closed" {
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     grep -q '"resource":"kafka-connect","event":"ResyncRecency".*"severity":"normal"' "${SINK_LOG}"
 }
 
 @test "a KafkaConnector that does not exist warns" {
     export CONNECTORS="entity-table-connector no-such-connector"
     export MOCK_CONNECTOR_no_such_connector=MISSING
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] no-such-connector/ConnectorState: not found"* ]]
 }
 
 @test "an ended inconsistency is removed from the ConfigMap and does not come back" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    WATCHDOG_NOW=$(( B + 720 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    WATCHDOG_NOW=$(( B + 720 )) run_script watchdog.sh >/dev/null
     jq -e 'has("latch_reason")' "${WORK}/state.json"
     failover $(( B + 1000 ))
     refresh $(( B + 1100 )) $(( B + 1105 ))
-    WATCHDOG_NOW=$(( B + 1120 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 1120 )) run_script watchdog.sh >/dev/null
     jq -e 'has("latch_reason") | not' "${WORK}/state.json"
     # Flink answers nothing about failovers for a run: the latch stays gone
     printf '' > "${WORK}/flink/exceptions.json"
     export WATCHDOG_NOW=$(( B + 1240 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"[critical] shacl-validation/ValidationConsistency"* ]]
 }
 
 @test "an empty answer from Flink is no answer: the consistency is not assessed" {
     failover $(( B + 300 ))
-    WATCHDOG_NOW=$(( B + 320 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 320 )) run_script watchdog.sh >/dev/null
     printf '' > "${WORK}/flink/exceptions.json"
     export WATCHDOG_NOW=$(( B + 340 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: unknown"* ]]
     jq -e '.reset == "1795100300"' "${WORK}/state.json"
 }
 
 @test "once Flink answers again after longer than the gap limit the watchdog observes anew" {
     export RUN_GAP=150
-    WATCHDOG_NOW=$(( B + 200 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 200 )) run_script watchdog.sh >/dev/null
     mv "${WORK}/flink/job.json" "${WORK}/flink/job.off"
-    for t in 320 440 560 680; do WATCHDOG_NOW=$(( B + t )) bash "${WORK}/watchdog.sh" >/dev/null; done
+    for t in 320 440 560 680; do WATCHDOG_NOW=$(( B + t )) run_script watchdog.sh >/dev/null; done
     refresh $(( B + 750 )) $(( B + 760 ))
     mv "${WORK}/flink/job.off" "${WORK}/flink/job.json"
     export WATCHDOG_NOW=$(( B + 800 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"could not be read since 2026-11-19T14:58:40Z: observing anew"* ]]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "one unreadable run is like a skipped run: a window missed across it is still found" {
     export RUN_GAP=150
-    for t in 200 320 440 560; do WATCHDOG_NOW=$(( B + t )) bash "${WORK}/watchdog.sh" >/dev/null; done
-    MOCK_LOGS=ERROR WATCHDOG_NOW=$(( B + 680 )) bash "${WORK}/watchdog.sh" >/dev/null
+    for t in 200 320 440 560; do WATCHDOG_NOW=$(( B + t )) run_script watchdog.sh >/dev/null; done
+    MOCK_LOGS=ERROR WATCHDOG_NOW=$(( B + 680 )) run_script watchdog.sh >/dev/null
     refresh $(( B + 690 )) $(( B + 760 ))
     export WATCHDOG_NOW=$(( B + 800 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"observing anew"* ]]
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
 }
 
 @test "a gap in the watchdog's own runs starts the history anew instead of latching" {
     unset RUN_GAP
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     : > "${WORK}/connect.log"
     refresh $(( B + 750 )) $(( B + 760 ))
     export WATCHDOG_NOW=$(( B + 800 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"no run since 2026-11-19T14:56:40Z: the refreshes in between are unknown, observing anew"* ]]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
@@ -657,49 +712,49 @@ teardown() {
 @test "a refresh older than the ttl before the watchdog observed is not latched at once" {
     printf '{"observing_since":"%d"}' $(( B + 800 )) > "${WORK}/state.json"
     export WATCHDOG_NOW=$(( B + 800 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"[critical] shacl-validation/ValidationConsistency"* ]]
     export WATCHDOG_NOW=$(( B + 1500 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
 }
 
 @test "a state emptied before the watchdog observed becomes inconsistent a ttl after it began" {
     printf '{"observing_since":"%d"}' $(( B + 50 )) > "${WORK}/state.json"
     : > "${WORK}/connect.log"
-    WATCHDOG_NOW=$(( B + 100 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 100 )) run_script watchdog.sh >/dev/null
     export WATCHDOG_NOW=$(( B + 620 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: no refresh seen yet"* ]]
     consistency | grep -q 'NOT ASSESSED YET: no complete refresh of entity-table-connector, rdf-table-connector seen since the watchdog began observing at 2026-11-19T14:54:10Z'
     export WATCHDOG_NOW=$(( B + 700 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
 }
 
 @test "an error answer from Flink is no answer either" {
     failover $(( B + 300 ))
-    WATCHDOG_NOW=$(( B + 320 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 320 )) run_script watchdog.sh >/dev/null
     printf '{"errors":["Service temporarily unavailable"]}' > "${WORK}/flink/exceptions.json"
     export WATCHDOG_NOW=$(( B + 340 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: unknown"* ]]
     jq -e '.reset == "1795100300"' "${WORK}/state.json"
 }
 
 @test "a refresh before the watchdog observed is not the start of a gap" {
     printf '{"observing_since":"%d"}' $(( B + 800 )) > "${WORK}/state.json"
-    WATCHDOG_NOW=$(( B + 800 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 800 )) run_script watchdog.sh >/dev/null
     refresh $(( B + 900 )) $(( B + 905 ))
     export WATCHDOG_NOW=$(( B + 920 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "no refresh within the ttl after the state was emptied is inconsistent" {
     : > "${WORK}/connect.log"
     export WATCHDOG_NOW=$(( B + 700 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency"* ]]
     consistency | grep -q 'no complete refresh since the state was emptied at 2026-11-19T14:53:20Z'
 }
@@ -709,37 +764,37 @@ teardown() {
     : > "${WORK}/connect.log"
     refresh $(( B + 4900 )) $(( B + 4905 ))
     export WATCHDOG_NOW=$(( B + 5000 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "without its ConfigMap the watchdog does not judge, leaves the alert as it was and warns" {
     rm "${WORK}/state.json"
-    run -0 --separate-stderr bash "${WORK}/watchdog.sh"
+    run -0 --separate-stderr run_script watchdog.sh
     # shellcheck disable=SC2154  # stderr is assigned by run --separate-stderr
     [[ "${stderr}" == *"configmap platform-watchdog-state not readable: the consistency is not judged"* ]]
     [[ "${output}" == *"[warning] platform-watchdog/WatchdogState: kept state not readable"* ]]
     run ! grep -q '"event":"ValidationConsistency"' "${SINK_LOG}"
     run ! grep -q "patch configmap" "${MOCK_LOG}"
     printf '{"observing_since":"%d"}' $(( B - 10 )) > "${WORK}/state.json"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] platform-watchdog/WatchdogState"* ]]
 }
 
 @test "a failed connector task is critical, and normal again once it runs" {
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] rdf-table-connector/ConnectorState: RUNNING FAILED"* ]]
     grep -q '"resource":"rdf-table-connector","event":"ConnectorState".*"severity":"critical"' "${SINK_LOG}"
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING RUNNING"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] rdf-table-connector/ConnectorState: RUNNING RUNNING"* ]]
 }
 
 @test "an unreadable statementset falls back to the helm ttl value" {
     export MOCK_TTL=""
     export MOCK_SS_STATE=""
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"falling back to helm value 3600 s"* ]]
     [[ "${output}" == *"[critical] shacl-validation/StatementsetState: not found"* ]]
@@ -748,7 +803,7 @@ teardown() {
 @test "without a state ttl no window closes: long after the last refresh it is consistent" {
     export MOCK_NO_TTL=1
     export WATCHDOG_NOW=$(( B + 100000 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"has no state ttl"* ]]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
@@ -759,12 +814,12 @@ teardown() {
     export MOCK_NO_TTL=1
     failover $(( B + 300 ))
     export WATCHDOG_NOW=$(( B + 50000 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
     consistency | grep -q 'The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect within minutes when the job.s state was emptied after the newest Connect pod was created'
     refresh $(( B + 50100 )) $(( B + 50105 ))
     export WATCHDOG_NOW=$(( B + 50200 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
@@ -775,11 +830,11 @@ teardown() {
     unset RUN_GAP
     failover $(( B + 300 ))
     export WATCHDOG_NOW=$(( B + 400 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
     : > "${WORK}/connect.log"
     export WATCHDOG_NOW=$(( B + 1400 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"no run since 2026-11-19T15:00:00Z: the refreshes in between are unknown, observing anew"* ]]
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: no refresh seen yet"* ]]
     [[ "${output}" != *"rebuilding since"* ]]
@@ -790,10 +845,10 @@ teardown() {
     export MOCK_NO_TTL=1
     unset RUN_GAP
     failover $(( B + 300 ))
-    WATCHDOG_NOW=$(( B + 400 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 400 )) run_script watchdog.sh >/dev/null
     : > "${WORK}/connect.log"
     export WATCHDOG_NOW=$(( B + 1200 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" != *"observing anew"* ]]
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since 2026-11-19T14:58:20Z"* ]]
 }
@@ -801,12 +856,12 @@ teardown() {
 @test "without a state ttl Flink answering again after a quarter of the helm ttl observes anew" {
     export MOCK_NO_TTL=1
     unset RUN_GAP
-    WATCHDOG_NOW=$(( B + 200 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 200 )) run_script watchdog.sh >/dev/null
     mv "${WORK}/flink/job.json" "${WORK}/flink/job.off"
-    for t in 500 800 1100 1400; do WATCHDOG_NOW=$(( B + t )) bash "${WORK}/watchdog.sh" >/dev/null; done
+    for t in 500 800 1100 1400; do WATCHDOG_NOW=$(( B + t )) run_script watchdog.sh >/dev/null; done
     mv "${WORK}/flink/job.off" "${WORK}/flink/job.json"
     export WATCHDOG_NOW=$(( B + 1500 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"could not be read since 2026-11-19T15:01:40Z: observing anew"* ]]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
@@ -814,9 +869,9 @@ teardown() {
 @test "without a state ttl a refresh still in the log is consistent after a long gap" {
     export MOCK_NO_TTL=1
     unset RUN_GAP
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     export WATCHDOG_NOW=$(( B + 100000 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"observing anew"* ]]
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
@@ -826,7 +881,7 @@ teardown() {
     export CONNECT_RECHECK_S=0
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
     export MOCK_CONNECT_POD=crashing
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] rdf-table-connector/ConnectorState: RUNNING FAILED"* ]]
     [[ "${output}" == *"[critical] kafka-connect/ConnectPods: no running pod"* ]]
     grep '"event":"ConnectorState"' "${SINK_LOG}" | grep '"severity":"critical"' \
@@ -839,14 +894,14 @@ teardown() {
     export CONNECT_RECHECK_S=0
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
     export MOCK_CONNECT_POD=crashing
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     grep '"event":"ConnectorState".*"severity":"critical"' "${SINK_LOG}" | grep -q 'longer than the state TTL (600s)'
     grep '"event":"ConnectPods"' "${SINK_LOG}" | grep -q 'longer than the state TTL (600s)'
 }
 
 @test "a non-RUNNING statementset is critical with the state in the value" {
     export MOCK_SS_STATE="DEPLOYMENTFAILURE"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"[critical] shacl-validation/StatementsetState: DEPLOYMENTFAILURE"* ]]
     grep -q '"resource":"shacl-validation".*"severity":"critical".*DEPLOYMENTFAILURE' "${SINK_LOG}"
@@ -856,7 +911,7 @@ teardown() {
     export BRIDGES="mqtt-bridge alerta-bridge"
     export MOCK_DEPLOY_mqtt_bridge="1 "
     export MOCK_DEPLOY_alerta_bridge="2 1"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"[critical] mqtt-bridge/BridgeHealth: 0/1 ready"* ]]
     [[ "${output}" == *"[warning] alerta-bridge/BridgeHealth: 1/2 ready"* ]]
@@ -864,7 +919,7 @@ teardown() {
 
 @test "a bridge deliberately scaled to zero warns instead of paging critical" {
     export MOCK_DEPLOY_mqtt_bridge="0 "
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"[warning] mqtt-bridge/BridgeHealth: scaled to zero"* ]]
 }
@@ -874,7 +929,7 @@ teardown() {
     # down for hours went unreported. Now the run fails, so the outage shows as a failed Job outside Alerta.
     kill "${SINK_PID}" 2>/dev/null || true
     wait "${SINK_PID}" 2>/dev/null || true
-    run -1 --separate-stderr bash "${WORK}/watchdog.sh"
+    run -1 --separate-stderr run_script watchdog.sh
     # shellcheck disable=SC2154  # stderr is assigned by run --separate-stderr
     [[ "${stderr}" == *"alerta unreachable"* ]]
     [[ "${stderr}" == *"CRITICAL: alerta did not accept"* ]]
@@ -885,29 +940,29 @@ teardown() {
 
 @test "during a resync: a warning that names the resync, the step and its start" {
     running "4/6 trigger a complete re-snapshot"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
     consistency | jq -e '.text == "DEGRADED -- RESYNC IN PROGRESS since 2026-11-19T14:55:50Z, step 4/6 trigger a complete re-snapshot: the SHACL alerts are incomplete until the resync has completed."'
     run ! grep -q '"event":"ValidationConsistency".*"severity":"normal"' "${SINK_LOG}"
 }
 
 @test "a resync with a kept inconsistency stays critical as an inconsistency" {
-    bash "${WORK}/watchdog.sh" >/dev/null
-    WATCHDOG_NOW=$(( B + 720 )) bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
+    WATCHDOG_NOW=$(( B + 720 )) run_script watchdog.sh >/dev/null
     running "2/8 stop the validation job and empty its topics"
     export WATCHDOG_NOW=$(( B + 740 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: inconsistent since"* ]]
     consistency | grep -q 'INCONSISTENT'
     # also while the statementset reports no job during the stop
     export MOCK_JOB_ID=""
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: inconsistent since"* ]]
 }
 
 @test "the watchdog leaves the marks of a resync as they are" {
     running "3/6 reset Core Services"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     jq -e '.resync_step == "3/6 reset Core Services" and .resync_since == "1795100150"' "${WORK}/state.json"
     run ! grep -q 'patch configmap.*resync_' "${MOCK_LOG}"
 }
@@ -916,63 +971,63 @@ teardown() {
     running "3/6 reset Core Services"
     # the resync moves on to the next step while the run is in progress
     export MOCK_RESYNC_WRITE='{"resync_step":"4/6 trigger a complete re-snapshot"}'
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     jq -e '.resync_step == "4/6 trigger a complete re-snapshot"' "${WORK}/state.json"
     # and removes its marks while another run is in progress
     rm -f "${WORK}/resync.written"
     export MOCK_RESYNC_WRITE='{"resync_since":null,"resync_step":null,"resync_deadline":null,"resync_failed":null}'
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     jq -e '[keys[] | select(startswith("resync_"))] | length == 0' "${WORK}/state.json"
 }
 
 @test "after the resync removed its marks the watchdog judges again" {
     running "5/6 wait until the re-snapshot is processed"
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     resync_marks '{"resync_since":null,"resync_step":null,"resync_deadline":null}'
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "a failed resync is critical, names the step and the command, and stays" {
     running "2/6 close the SHACL alerts"
     resync_marks "$(jq -nc --arg f "$(( B + 180 )) Alerta not reachable through svc/alerta. The SHACL alerts may be incomplete or stale; run make shacl-resync REPLACE=none again." '{resync_failed: $f}')"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: resync failed"* ]]
     consistency | jq -e '.timeout == 0 and .text == "RESYNC FAILED in step 2/6 close the SHACL alerts at 2026-11-19T14:56:20Z: Alerta not reachable through svc/alerta. The SHACL alerts may be incomplete or stale; run make shacl-resync REPLACE=none again."'
     # closed by hand: the next run raises it again
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [ "$(grep -c '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}")" -eq 2 ]
 }
 
 @test "a resync still marked as running after its time limit is critical, naming the step" {
     resync_marks "$(jq -nc --arg since $(( B + 100 )) --arg deadline $(( B + 150 )) \
         '{resync_since: $since, resync_step: "5/6 wait until the re-snapshot is processed", resync_deadline: $deadline}')"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: resync failed"* ]]
     consistency | jq -e '.timeout == 0 and (.text | startswith("RESYNC FAILED in step 5/6 wait until the re-snapshot is processed: the resync did not complete in time, its time limit passed at 2026-11-19T14:55:50Z."))'
 }
 
 @test "a later resync that completes brings the watchdog's own judgement back" {
     resync_marks "$(jq -nc --arg f "$(( B + 180 )) failed" '{resync_since: "1795100150", resync_step: "3/6 reset Core Services", resync_failed: $f}')"
-    bash "${WORK}/watchdog.sh" >/dev/null
+    run_script watchdog.sh >/dev/null
     consistency | jq -e '.severity == "critical"'
     # the later resync marks itself running, then removes every mark
     running "1/6 mark the validation degraded"
     resync_marks '{"resync_failed":null}'
-    WATCHDOG_NOW=$(( B + 260 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 260 )) run_script watchdog.sh >/dev/null
     consistency | jq -e '.severity == "warning"'
     resync_marks '{"resync_since":null,"resync_step":null,"resync_deadline":null}'
     export WATCHDOG_NOW=$(( B + 320 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] shacl-validation/ValidationConsistency: consistent"* ]]
 }
 
 @test "no job during a resync: the resync is reported, not unknown" {
     running "2/8 stop the validation job and empty its topics"
     export MOCK_JOB_ID=""
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
     [[ "${output}" != *"ValidationConsistency: unknown"* ]]
     run ! grep -q '"event":"ValidationConsistency".*"severity":"critical"' "${SINK_LOG}"
@@ -980,22 +1035,22 @@ teardown() {
 
 @test "the refresh comes during a resync: the warning stays and reports the resync" {
     failover $(( B + 300 ))
-    WATCHDOG_NOW=$(( B + 320 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 320 )) run_script watchdog.sh >/dev/null
     consistency | jq -e '.value | startswith("rebuilding")'
     running "5/8 start the validation job"
     refresh $(( B + 400 )) $(( B + 405 ))
     export WATCHDOG_NOW=$(( B + 420 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
     # the refresh is still taken into the watchdog's own state
     jq -e '."entity-table-connector.done" == "1795100405"' "${WORK}/state.json"
 }
 
 @test "a refresh overdue during a resync: the resync is reported" {
-    WATCHDOG_NOW=$(( B + 300 )) bash "${WORK}/watchdog.sh" >/dev/null
+    WATCHDOG_NOW=$(( B + 300 )) run_script watchdog.sh >/dev/null
     running "2/6 close the SHACL alerts"
     export WATCHDOG_NOW=$(( B + 700 ))
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
     [[ "${output}" != *"refresh late"* ]]
 }
@@ -1005,7 +1060,7 @@ teardown() {
     MOCK_RESYNC_WRITE=$(jq -nc --arg since $(( B + 190 )) --arg deadline $(( B + 5000 )) \
         '{resync_since: $since, resync_step: "1/6 mark the validation degraded", resync_deadline: $deadline}')
     export MOCK_RESYNC_WRITE
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
     [[ "${output}" != *"ValidationConsistency: consistent"* ]]
 }
@@ -1013,7 +1068,7 @@ teardown() {
 @test "control characters in a mark don't break the alert" {
     running "2/6 close the SHACL alerts"
     resync_marks "$(jq -nc --arg f "$(( B + 180 )) $(printf 'the bulk close answered 500: {\t"x":"a\001b \\\\ c"}')" '{resync_failed: $f}')"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: resync failed"* ]]
     # the sink got it as JSON, without the control characters
     consistency | jq -e '(.text | explode | all(. >= 32 and . != 127)) and (.text | contains("ab"))'
@@ -1023,7 +1078,7 @@ teardown() {
 
 # job_is <state> <running since> [<job id>]: the state Flink reports for a job
 job_is() {
-    printf '{"state":"%s","start-time":%d000,"timestamps":{"RUNNING":%d000}}' "$1" "${B}" "$2" > "${WORK}/flink${3:+/$3}/job.json"
+    printf '{"state":"%s","start-time":%d000,"timestamps":{"RUNNING":%d000,"%s":%d000},"vertices":[{"id":"v1"}]}' "$1" "${B}" "$2" "$1" "$2" > "${WORK}/flink${3:+/$3}/job.json"
 }
 
 # failovers [-j <job id>] <time>...: the job failed over then, newest first as Flink lists them; the stack trace
@@ -1045,7 +1100,7 @@ restart_loop() {
     grep '"event":"RestartLoop"' "${SINK_LOG}" | grep "\"resource\":\"${1:-shacl-validation}\"" | tail -1
 }
 
-watch_at() { WATCHDOG_NOW=$(( B + $1 )) bash "${WORK}/watchdog.sh"; }
+watch_at() { WATCHDOG_NOW=$(( B + $1 )) run_script watchdog.sh; }
 
 @test "a job that failed over three times within the window is in a restart loop: critical, with the cause" {
     failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
@@ -1189,21 +1244,229 @@ CONNECTED_LINE='info: Kafka SparkplugB metric producer connected: [object Object
 
 @test "a ready MQTT bridge that can't connect its Kafka producer is critical" {
     printf '%s\n' "${CONNECTED_LINE}" "${FAILED_LINE}" "info: something else" > "${WORK}/bridge.log"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[critical] mqtt-bridge/BridgeHealth: no Kafka producer"* ]]
     grep -qE 'logs pod/mqtt-bridge-0 --since=180s' "${MOCK_LOG}"
 }
 
 @test "the MQTT bridge is healthy again once its producer is connected" {
     printf '%s\n' "${FAILED_LINE}" "${CONNECTED_LINE}" > "${WORK}/bridge.log"
-    run bash "${WORK}/watchdog.sh"
+    run run_script watchdog.sh
     [[ "${output}" == *"[normal] mqtt-bridge/BridgeHealth: 1/1 ready"* ]]
 }
 
 @test "without the MQTT bridge's log its health follows the pods" {
-    MOCK_BRIDGE_LOG=ERROR run bash "${WORK}/watchdog.sh"
+    MOCK_BRIDGE_LOG=ERROR run run_script watchdog.sh
     [[ "${output}" == *"[normal] mqtt-bridge/BridgeHealth: 1/1 ready"* ]]
     printf '%s\n' "${FAILED_LINE}" > "${WORK}/bridge.log"
-    MOCK_DEPLOY_mqtt_bridge="1 " run bash "${WORK}/watchdog.sh"
+    MOCK_DEPLOY_mqtt_bridge="1 " run run_script watchdog.sh
     [[ "${output}" == *"[critical] mqtt-bridge/BridgeHealth: 0/1 ready"* ]]
+}
+
+# ---------------------------------------------------------------- sources that stop reading (gh-1245)
+
+# progress: the last SourceProgress alert posted for the validation
+progress() {
+    grep '"event":"SourceProgress"' "${SINK_LOG}" | grep '"resource":"shacl-validation"' | tail -1
+}
+
+# watch_to <from> <to>: runs in between, as the CronJob makes them, then the one at <to>
+watch_to() {
+    local at
+    for (( at = $1; at < $2; at += 240 )); do watch_at "${at}" >/dev/null; done
+    watch_at "$2"
+}
+
+@test "records that come after a source read nothing stay unread for longer than the span: critical" {
+    # a replay after a restore: the source never reads again (#1245)
+    records attributes 0 0 100
+    watch_at 1000
+    records attributes 0 0 140
+    watch_to 1120 1600
+    progress | jq -e '.severity == "normal"'
+    run watch_to 1240 1740
+    [[ "${output}" == *"[critical] shacl-validation/SourceProgress: 1 partition not read"* ]]
+    progress | jq -e '.timeout == 0 and (.text | contains("iff.ngsild.attributes partition 0") and contains("nothing") and contains("40 records"))'
+}
+
+@test "a new job on a topic with older records has no stall, however long no record comes" {
+    records attributes 0 10 100
+    watch_at 1000
+    run watch_to 1120 4000
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+    run ! grep -q '"event":"SourceProgress".*"severity":"critical"' "${SINK_LOG}"
+    # its first record is read: from then on Flink's own position counts
+    records attributes 0 10 101
+    position attributes 0 100
+    run watch_at 9100
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+}
+
+@test "a source whose position stays while records wait is critical with the position, until it reads again" {
+    records attributes 0 0 51
+    position attributes 0 50
+    watch_at 1000
+    records attributes 0 0 60
+    watch_at 1120
+    run watch_to 1240 1740
+    [[ "${output}" == *"[critical] shacl-validation/SourceProgress"* ]]
+    progress | jq -e '.text | contains("50") and contains("9 records")'
+    position attributes 0 55
+    run watch_at 1860
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+}
+
+@test "a source that is behind but moving, or behind for less than the span, has no stall" {
+    records attributes 0 0 10000
+    for at in 1000 1300 1600 1900 2200; do
+        position attributes 0 "${at}"
+        run watch_at "${at}"
+    done
+    run watch_at 2600
+    run ! grep -q '"event":"SourceProgress".*"severity":"critical"' "${SINK_LOG}"
+}
+
+@test "each partition is judged on its own, and records deleted by the retention are not waited for" {
+    position attributes 1 9
+    records attributes 0 0 1
+    position attributes 0 0
+    records attributes 1 0 10
+    watch_at 1000
+    records attributes 0 0 5
+    position attributes 0 4
+    records attributes 1 0 12
+    run watch_to 1120 1800
+    [[ "${output}" == *"[critical] shacl-validation/SourceProgress: 1 partition not read"* ]]
+    progress | jq -e '.text | contains("partition 1") and (contains("partition 0") | not)'
+    records attributes 1 12 12
+    run watch_at 1920
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+}
+
+@test "a stall of Core Services is reported on Core Services" {
+    position attributes 0 5 "${MOCK_CS_JOB_ID}"
+    records attributes 0 0 6
+    position attributes 0 5
+    watch_at 1000
+    records attributes 0 0 9
+    position attributes 0 8
+    run watch_to 1120 1800
+    [[ "${output}" == *"[critical] core-services-job/SourceProgress"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+}
+
+@test "a new job starts its positions anew, and so does the watchdog after a pause of its own" {
+    records attributes 0 0 100
+    watch_at 1000
+    records attributes 0 0 140
+    MOCK_JOB_ID=new run watch_at 1700
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+    # records came while the watchdog didn't run: the source may be reading them right now
+    records attributes 0 0 200
+    MOCK_JOB_ID=new run watch_at 9000
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: reading"* ]]
+}
+
+@test "offsets or positions that can't be read: a warning names them, and a stall stays as it was" {
+    records attributes 0 0 51
+    position attributes 0 50
+    watch_at 1000
+    records attributes 0 0 60
+    watch_at 1120
+    watch_to 1240 1740
+    before=$(grep '"event":"SourceProgress"' "${SINK_LOG}" | grep -c '"resource":"shacl-validation"')
+    mv "${OFFSETS_DIR}/end" "${WORK}/end"
+    run watch_at 1860
+    [[ "${output}" == *"[warning] shacl-validation/SourcesUnknown: offsets not readable"* ]]
+    mv "${WORK}/end" "${OFFSETS_DIR}/end"
+    touch "${WORK}/flink/metrics-down"
+    run watch_at 1980
+    [[ "${output}" == *"[warning] shacl-validation/SourcesUnknown: positions not readable"* ]]
+    [ "$(grep '"event":"SourceProgress"' "${SINK_LOG}" | grep -c '"resource":"shacl-validation"')" -eq "${before}" ]
+    progress | jq -e '.severity == "critical"'
+    rm "${WORK}/flink/metrics-down"
+    run watch_at 2100
+    [[ "${output}" == *"[critical] shacl-validation/SourceProgress"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/SourcesUnknown"* ]]
+}
+
+@test "a stall ends when its job is stopped or removed on purpose" {
+    job_is CANCELED $(( B + 100 ))
+    run watch_at 1000
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: stopped"* ]]
+    MOCK_JOB_ID="" MOCK_SS_EXISTS=GONE run watch_at 1000
+    [[ "${output}" == *"[normal] shacl-validation/SourceProgress: removed"* ]]
+}
+
+# ---------------------------------------------------------------- Core Services missing or stopped (gh-1504)
+
+# core_state: the last CoreServicesState alert posted
+core_state() {
+    grep '"event":"CoreServicesState"' "${SINK_LOG}" | tail -1
+}
+
+@test "Core Services runs: CoreServicesState is normal" {
+    run watch_at 1000
+    [[ "${output}" == *"[normal] core-services-job/CoreServicesState: RUNNING"* ]]
+}
+
+@test "without its FlinkSessionJob Core Services is critical at once" {
+    MOCK_CS_EXISTS=GONE MOCK_CS_JOB_ID="" run watch_at 1000
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: missing"* ]]
+    core_state | jq -e '.text | contains("no alerts")'
+}
+
+@test "an unreadable state of the watchdog is no resync: a missing FlinkSessionJob is still critical" {
+    rm "${WORK}/state.json"
+    MOCK_CS_EXISTS=GONE MOCK_CS_JOB_ID="" run watch_at 1000
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: missing"* ]]
+}
+
+@test "Core Services stopped, ended or stuck for more than 5 minutes is critical, up to then nothing is posted" {
+    for state in CANCELED FAILED FINISHED SUSPENDED RESTARTING; do
+        : > "${SINK_LOG}"
+        job_is "${state}" $(( B + 1000 )) "${MOCK_CS_JOB_ID}"
+        run watch_at 1290
+        [ -z "$(core_state)" ]
+        run watch_at 1310
+        [[ "${output}" == *"[critical] core-services-job/CoreServicesState: ${state}"* ]]
+    done
+}
+
+@test "a FlinkSessionJob that never got a job is critical after 5 minutes" {
+    export MOCK_CS_JOB_ID="" MOCK_CS_CREATED=$(( B + 1000 ))
+    run watch_at 1290
+    [ -z "$(core_state)" ]
+    run watch_at 1310
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: no job"* ]]
+}
+
+@test "a job of Core Services that Flink doesn't know is critical, but not right after a JobManager start" {
+    rm "${WORK}/flink/${MOCK_CS_JOB_ID}/job.json"
+    MOCK_JM_STARTED=$(( B + 1000 )) run watch_at 1290
+    [ -z "$(core_state)" ]
+    MOCK_JM=ERROR run watch_at 1310
+    [ -z "$(core_state)" ]
+    MOCK_JM_STARTED=$(( B + 1000 )) run watch_at 1310
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: unknown to Flink"* ]]
+}
+
+@test "during a resync Core Services may be stopped, after a failed one not" {
+    job_is CANCELED $(( B + 160 )) "${MOCK_CS_JOB_ID}"
+    running "3/6 reset Core Services"
+    run watch_at 1000
+    [ -z "$(core_state)" ]
+    # its time limit has passed
+    run watch_at 6000
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: CANCELED"* ]]
+    resync_marks '{"resync_since":null,"resync_failed":"1795100200 it broke"}'
+    run watch_at 1000
+    [[ "${output}" == *"[critical] core-services-job/CoreServicesState: CANCELED"* ]]
+}
+
+@test "without an answer from Kubernetes or Flink no CoreServicesState is posted" {
+    MOCK_CS_EXISTS=ERROR MOCK_CS_JOB_ID="" run watch_at 1000
+    [ -z "$(core_state)" ]
+    FLINK_PORT=1 run watch_at 1000
+    [ -z "$(core_state)" ]
 }

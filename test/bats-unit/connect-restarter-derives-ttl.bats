@@ -15,6 +15,8 @@
 
 bats_require_minimum_version 1.5.0
 
+load in_image
+
 TEMPLATE="${BATS_TEST_DIRNAME}/../../helm/charts/kafka/templates/connect-restarter.yaml"
 
 setup() {
@@ -158,31 +160,31 @@ job() {
 }
 
 @test "threshold is ttl/2 minus the safety net (ttl 600 -> 240s)" {
-    MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="600 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"deployed ttl 600s -> restart pods older than 240s (safety 60s)"* ]]
 }
 
 @test "safety net grows with the ttl (ttl 10000 -> 4900s, safety 100s)" {
-    MOCK_TTL="10000 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="10000 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"restart pods older than 4900s (safety 100s)"* ]]
 }
 
 @test "minute-valued ttl is parsed (10m -> 240s)" {
-    MOCK_TTL="10m" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="10m" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"deployed ttl 600s -> restart pods older than 240s"* ]]
 }
 
 @test "a tiny ttl floors the threshold at 60s instead of going negative" {
-    MOCK_TTL="100 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="100 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"restart pods older than 60s"* ]]
 }
 
 @test "an unreadable statementset falls back to the helm value" {
-    MOCK_TTL="" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"falling back to helm value 3600 s"* ]]
     [[ "${output}" == *"restart pods older than 1740s"* ]]
@@ -190,7 +192,7 @@ job() {
 
 @test "a pod younger than the threshold is left alone" {
     export MOCK_POD_AGE_S=100
-    MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="600 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
@@ -198,7 +200,7 @@ job() {
 
 @test "a pod older than the threshold is restarted via the label selector" {
     export MOCK_POD_AGE_S=1000
-    MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="600 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"deleting pod"* ]]
     grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
@@ -206,7 +208,7 @@ job() {
 
 @test "without a state ttl and without Flink nothing is restarted" {
     export MOCK_POD_AGE_S=100000
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"has no state ttl"* ]]
     [[ "${output}" == *"Flink does not answer at 127.0.0.1:1, the job is not judged, nothing to do"* ]]
@@ -216,7 +218,7 @@ job() {
 @test "without a state ttl a job started after the newest Connect pod restarts kafka-connect" {
     start_flink
     job 600
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f started 2400s after the newest kafka-connect pod was created"* ]]
     grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
@@ -225,7 +227,7 @@ job() {
 @test "without a state ttl a job older than the newest Connect pod restarts nothing" {
     start_flink
     job 5000
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"kept its state since the newest kafka-connect pod was created, nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
@@ -234,7 +236,7 @@ job() {
 @test "without a state ttl a job started within the grace after the Connect pod restarts nothing" {
     start_flink
     job 2950
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
@@ -243,10 +245,10 @@ job() {
 @test "without a state ttl a job just started or not running all its tasks is waited for" {
     start_flink
     job 20
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"waiting until it runs with all its tasks for 60s"* ]]
     job 600 RUNNING 3 4
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"waiting until it runs with all its tasks"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -254,7 +256,7 @@ job() {
 @test "without a state ttl a job that is not RUNNING is not judged" {
     start_flink
     job 600 RESTARTING
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"no RUNNING job iff/shacl-validation, nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -263,7 +265,7 @@ job() {
     start_flink
     job 5000
     printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( RESTARTER_NOW - 300 )) > "${WORK}/flink/exceptions.json"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f failed over without a checkpoint"* ]]
     grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -274,12 +276,12 @@ job() {
     local at='{"exceptionHistory":{"entries":[{"timestamp":%d000},{"timestamp":%d000},{"timestamp":%d000}]}}'
     # shellcheck disable=SC2059  # the format is the test's own
     printf "${at}" $(( RESTARTER_NOW - 100 )) $(( RESTARTER_NOW - 300 )) $(( RESTARTER_NOW - 500 )) > "${WORK}/flink/exceptions.json"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"the job 5ca51a5f restarts again and again (3 failovers within 600s)"*"nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
     # shellcheck disable=SC2059
     printf "${at}" $(( RESTARTER_NOW - 700 )) $(( RESTARTER_NOW - 900 )) $(( RESTARTER_NOW - 1100 )) > "${WORK}/flink/exceptions.json"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f failed over without a checkpoint"* ]]
     grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -289,7 +291,7 @@ job() {
     job 5000
     printf '{"exceptionHistory":{"entries":[{"timestamp":%d000}]}}' $(( RESTARTER_NOW - 300 )) > "${WORK}/flink/exceptions.json"
     printf '{"counts":{"completed":3,"restored":1},"latest":{"restored":{"restore_timestamp":%d000}}}' $(( RESTARTER_NOW - 290 )) > "${WORK}/flink/checkpoints.json"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -297,14 +299,14 @@ job() {
 @test "without a state ttl a JobManager restart without a checkpoint restarts kafka-connect" {
     start_flink
     job 5000
-    MOCK_JM_STARTED_AGO=400 MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_JM_STARTED_AGO=400 MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"restarting kafka-connect: the JobManager restarted and relaunched the job 5ca51a5f without a checkpoint"* ]]
     grep -q "DELETE" "${MOCK_LOG}"
 }
 
 @test "without a state ttl a FAILED connector restarts kafka-connect, also without Flink" {
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"restarting kafka-connect: KafkaConnector rdf-table-connector is not running (connector and tasks: RUNNING FAILED)"* ]]
     grep -q "DELETE delete pod -n iff -l app.kubernetes.io/instance=kafka-connect --wait=false" "${MOCK_LOG}"
@@ -314,7 +316,7 @@ job() {
     start_flink
     job 5000
     export MOCK_CONNECTOR_entity_table_connector="UNASSIGNED UNASSIGNED"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"KafkaConnector entity-table-connector is not running"* ]]
     grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -324,7 +326,7 @@ job() {
     job 5000
     export MOCK_CONNECT_CREATED_AGO=100
     export MOCK_CONNECTOR_rdf_table_connector="FAILED FAILED"
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -332,9 +334,9 @@ job() {
 @test "without a state ttl unreadable or missing Connect pods restart nothing" {
     start_flink
     job 600
-    MOCK_CONNECT_CREATED_AGO=ERROR MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_CONNECT_CREATED_AGO=ERROR MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"kafka-connect pods not readable, nothing to do"* ]]
-    MOCK_CONNECT_CREATED_AGO="" MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_CONNECT_CREATED_AGO="" MOCK_NO_TTL=1 run run_script restarter.sh
     [[ "${output}" == *"no kafka-connect pod, nothing to restart"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
 }
@@ -344,7 +346,7 @@ job() {
     job 10
     export MOCK_POD_AGE_S=100
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
-    MOCK_TTL="600 s" run bash "${WORK}/restarter.sh"
+    MOCK_TTL="600 s" run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"Nothing to do"* ]]
     run ! grep -q "DELETE" "${MOCK_LOG}"
@@ -358,19 +360,22 @@ job() {
 clock_moves_on() {
     cat > "${WORK}/bin/date" <<'SHIM'
 #!/bin/bash
+# /usr/bin on a runner, /bin in the image
+real_date() { PATH=/usr/bin:/bin command date "$@"; }
 calls=$(cat "${WORK}/date.calls" 2>/dev/null || echo 0)
 args=("$@")
 for i in "${!args[@]}"; do
     if [ "${args[$i]}" = "-d" ]; then
         if [[ "${args[$((i + 1))]}" =~ ^-([0-9]+)\ seconds$ ]]; then
             echo $(( calls + 1 )) > "${WORK}/date.calls"
-            args[$((i + 1))]="@$(( $(/usr/bin/date +%s) + calls - BASH_REMATCH[1] ))"
+            args[$((i + 1))]="@$(( $(real_date +%s) + calls - BASH_REMATCH[1] ))"
         fi
-        exec /usr/bin/date "${args[@]}"
+        real_date "${args[@]}"
+        exit
     fi
 done
 echo $(( calls + 1 )) > "${WORK}/date.calls"
-exec /usr/bin/date -d "@$(( $(/usr/bin/date +%s) + calls ))" "$@"
+real_date -d "@$(( $(real_date +%s) + calls ))" "$@"
 SHIM
     chmod +x "${WORK}/bin/date"
 }
@@ -379,7 +384,7 @@ SHIM
     clock_moves_on
     start_flink
     job 600
-    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    MOCK_NO_TTL=1 run run_script restarter.sh
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f started 2400s after the newest kafka-connect pod was created"* ]]
 }

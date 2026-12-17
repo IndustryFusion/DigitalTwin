@@ -26,7 +26,7 @@ loop_env() {
     mkdir -p "${chart}/templates"
     cp "${CHARTS}/$1/Chart.yaml" "${chart}/"
     cp "${CHARTS}/$1/templates/$2" "${chart}/templates/"
-    helm template x "${chart}" --set alerta.internalPort=80,flink.ttl=1 \
+    helm template x "${chart}" --set alerta.internalPort=80,flink.ttl=1,kafka.toolsImage=x \
         --set watchdog.restartLoop.failovers=5,watchdog.restartLoop.window=20m \
         | yq 'select(.kind == "CronJob") | .spec.jobTemplate.spec.template.spec.containers[0].env[] | select(.name == "RESTART_LOOP*") | .name + "=" + .value' \
         | sort | xargs
@@ -36,4 +36,14 @@ loop_env() {
     expected="RESTART_LOOP_FAILOVERS=5 RESTART_LOOP_WINDOW=20m"
     [ "$(loop_env alerta platform-watchdog.yaml)" = "${expected}" ]
     [ "$(loop_env kafka connect-restarter.yaml)" = "${expected}" ]
+}
+
+# The watchdog's init container asks Kafka with the brokers' own image, so a
+# node doesn't load a second one, and an airgap install has it.
+@test "the image with the Kafka tools is the one Strimzi runs the brokers with" {
+    tools=$(sed -n 's/^  toolsImage: //p' "${BATS_TEST_DIRNAME}/../../helm/values.yaml.gotmpl")
+    strimzi=$(sed -n 's/^export STRIMZI_VERSION="\(.*\)"$/\1/p' "${BATS_TEST_DIRNAME}/../../helm/env.sh")
+    kafka=$(sed -n 's/^    version: //p' "${BATS_TEST_DIRNAME}/../../helm/charts/kafka/templates/KafkaCluster.yaml")
+    [ -n "${strimzi}" ]
+    [ "${tools}" = "strimzi/kafka:${strimzi}-kafka-${kafka}" ]
 }
