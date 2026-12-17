@@ -98,33 +98,34 @@ teardown() {
     [ "${stderr}" = "kubefwd did not forward my-cluster-kafka-bootstrap:9092 my-cluster-nodes-0.my-cluster-kafka-brokers.iff.svc:9092 emqx-listeners:1883 within 0s" ]
 }
 
-# The step that runs the suites: kubefwd is started, then waited for.
-suite_step() {
-    python3 - "$1" "$2" <<'EOF'
+# The steps that run suites (the nightly has a second one for the outage
+# suites, #1539): each starts kubefwd, then waits for it. Printed apart by NUL.
+suite_steps() {
+    python3 - "$1" <<'EOF'
 import sys, yaml
 jobs = yaml.safe_load(open(sys.argv[1]))['jobs']
 runs = [s['run'] for j in jobs.values() for s in j.get('steps', [])
         if 'kubefwd' in s.get('run', '') and 'bats' in s.get('run', '')]
-assert len(runs) == 1, runs
-print(runs[0])
+assert runs, 'no step runs suites with kubefwd'
+sys.stdout.write('\0'.join(runs))
 EOF
 }
 
 @test "both K8s workflows wait for kubefwd instead of sleeping a fixed time" {
     for wf in k8s-e2e.yaml k8s-tests.yaml; do
-        run suite_step "${ROOT}/.github/workflows/${wf}"
+        run suite_steps "${ROOT}/.github/workflows/${wf}"
         echo "${wf}: ${output}"
         [ "$status" -eq 0 ]
-        step="${output}"
-        run python3 - "${step}" <<'EOF'
+        run python3 - "${output}" <<'EOF'
 import re, sys
-lines = [l.strip() for l in sys.argv[1].splitlines()]
-fwd = next(i for i, l in enumerate(lines) if 'kubefwd' in l and l.endswith('&'))
-wait = next(i for i, l in enumerate(lines) if 'wait-for-kubefwd.sh' in l)
-suites = next(i for i, l in enumerate(lines) if re.search(r'\bbats\b', l))
-assert fwd < wait < suites, (fwd, wait, suites)
-# no fixed sleep between starting kubefwd and the suites
-assert not any(l.startswith('sleep') for l in lines[fwd:suites]), lines[fwd:suites]
+for step in sys.argv[1].split('\0'):
+  lines = [l.strip() for l in step.splitlines()]
+  fwd = next(i for i, l in enumerate(lines) if 'kubefwd' in l and l.endswith('&'))
+  wait = next(i for i, l in enumerate(lines) if 'wait-for-kubefwd.sh' in l)
+  suites = next(i for i, l in enumerate(lines) if re.search(r'\bbats\b', l))
+  assert fwd < wait < suites, (fwd, wait, suites)
+  # no fixed sleep between starting kubefwd and the suites
+  assert not any(l.startswith('sleep') for l in lines[fwd:suites]), lines[fwd:suites]
 EOF
         echo "${output}"
         [ "$status" -eq 0 ]
