@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 DEBUG=${DEBUG:-false} # set this to true to disable starting and stopping of kubefwd
+load "../lib/kubefwd"
 SKIP=
 NAMESPACE=iff
 USERSECRET=secret/credential-iff-realm-user-iff
@@ -420,18 +418,14 @@ with_entity() {
 }
 
 setup() {
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || (exec ${SUDO} kubefwd -n iff -l app.kubernetes.io/name=kafka svc) &
-    echo "# launched kubefwd for kafka, wait some seconds to give kubefwd to launch the services"
-    sleep 3
+    kubefwd_kafka_start
     echo "# create needed kafka topics to make sure that consumers will not fail first time"
     echo "--------------------------New Test------------------" | kafkacat -P -t ${KAFKACAT_ATTRIBUTES_TOPIC} -b ${KAFKA_BOOTSTRAP}
     echo "--------------------------New Test------------------" | kafkacat -P -t ${KAFKACAT_ENTITY_PLASMACUTTER_TOPIC} -b ${KAFKA_BOOTSTRAP}
 }
 teardown(){
     echo "# now killing kubefwd"
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || ${SUDO} killall kubefwd
+    kubefwd_kafka_stop
 }
 
 

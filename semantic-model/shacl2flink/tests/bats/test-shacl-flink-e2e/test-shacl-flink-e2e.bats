@@ -27,9 +27,6 @@
 # through Scorpio and the bridges, so a failure points at Flink and the
 # generated SQL rather than at everything upstream of it.
 
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 DEBUG=${DEBUG:-false}          # set true to skip kubefwd (assumes forwarding is already up)
 NAMESPACE=${NAMESPACE:-iff}
 KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
@@ -37,6 +34,7 @@ KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
 load "../lib/kafka"
 # alert_keeps_text: a clear followed by the same raise is no change (#1234)
 load "../lib/verdicts"
+load "../lib/kubefwd"
 ENTITY_TOPIC=iff.ngsild.entities
 ATTRIBUTES_TOPIC=iff.ngsild.attributes
 BULK_ALERTS_TOPIC=iff.alerts.bulk
@@ -112,17 +110,11 @@ TEST_DEACTIVATED="urn:e2e-flink-deactivated:${RUN_ID}"
 OBSERVED_TS=1709128355000
 
 setup() {
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || (exec ${SUDO} kubefwd -n ${NAMESPACE} -l app.kubernetes.io/name=kafka svc >/dev/null 2>&1) &
-    echo "# launched kubefwd for kafka" >&3
-    # until the forwarded Kafka answers, not a fixed sleep
-    bash "${BATS_TEST_DIRNAME}/../../../../../test/wait-for-kubefwd.sh" 60 \
-        my-cluster-kafka-bootstrap:9092
+    kubefwd_kafka_start
 }
 
 teardown() {
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || ${SUDO} killall kubefwd 2>/dev/null || true
+    kubefwd_kafka_stop
     rm -f ${ALERTS_OUT}
 }
 

@@ -22,14 +22,16 @@
 #   wait-for-kubefwd.sh [timeout seconds, default 180] [host:port ...]
 #
 # Without endpoints it waits for the ones the suites reach through kubefwd:
-# Kafka's bootstrap and the MQTT listener. A name that does not resolve yet
+# Kafka's bootstrap, the Kafka broker's own name, which a client gets from
+# the bootstrap (#1510), and the MQTT listener. A name that does not resolve yet
 # counts as not ready. On timeout it fails naming every endpoint still down.
 set -u
 
 TIMEOUT=${1:-180}
 shift || true
 if [ "$#" -eq 0 ]; then
-    set -- my-cluster-kafka-bootstrap:9092 emqx-listeners:1883
+    set -- my-cluster-kafka-bootstrap:9092 my-cluster-nodes-0.my-cluster-kafka-brokers.iff.svc:9092 \
+        emqx-listeners:1883
 fi
 INTERVAL=${KUBEFWD_WAIT_INTERVAL:-2}
 START=$(date +%s)

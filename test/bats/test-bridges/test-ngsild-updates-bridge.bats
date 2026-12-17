@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 DEBUG=${DEBUG:-false} # set this to true to disable starting and stopping of kubefwd
+load "../lib/kubefwd"
 SKIP= # set =skip to skip all test (and only comment out $SKIP from the test you are interested in)
 NAMESPACE=iff
 USERSECRET=secret/credential-iff-realm-user-iff
@@ -725,15 +723,11 @@ try_delete_ngsild() {
 }
 
 setup() {
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || (exec ${SUDO} kubefwd -n iff -l app.kubernetes.io/name=kafka svc  >/dev/null 2>&1) &
-    echo "# launched kubefwd for kafka, wait some seconds to give kubefwd to launch the services"
-    sleep 2
+    kubefwd_kafka_start
 }
 teardown(){
     echo "# now killing kubefwd"
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || ${SUDO} killall kubefwd
+    kubefwd_kafka_stop
 }
 
 

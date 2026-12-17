@@ -32,12 +32,10 @@
 
 DEBUG=${DEBUG:-false}          # true: kubefwd is already up
 NAMESPACE=${NAMESPACE:-iff}
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
 # kafka_tail: the last records of a topic, also after retention
 load "../lib/kafka"
+load "../lib/kubefwd"
 ENTITY_TOPIC=iff.ngsild.entities
 ATTRIBUTES_TOPIC=iff.ngsild.attributes
 BULK_ALERTS_TOPIC=iff.alerts.bulk
@@ -63,14 +61,11 @@ export BATS_TEST_TIMEOUT=${BATS_TEST_TIMEOUT:-1200}
 
 setup_file() {
     export THROUGHPUT_RUN_ID="${RUN_ID}"
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || (exec ${SUDO} kubefwd -n ${NAMESPACE} -l app.kubernetes.io/name=kafka svc >/dev/null 2>&1) &
-    bash "${BATS_TEST_DIRNAME}/../../../../../test/wait-for-kubefwd.sh" 60 "${KAFKA_BOOTSTRAP}"
+    kubefwd_kafka_start
 }
 
 teardown_file() {
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || ${SUDO} killall kubefwd 2>/dev/null || true
+    kubefwd_kafka_stop
 }
 
 k() {

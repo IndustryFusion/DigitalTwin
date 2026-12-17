@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 DEBUG=${DEBUG:-false} # set this to true to disable starting and stopping of kubefwd
+load "../lib/kubefwd"
 SKIP= # set =skip to skip all test (and only remove $SKIP from the test you are interested in)
 IFFNAMESPACE=iff
 POSTGRES_POD=acid-cluster-0
@@ -299,16 +297,12 @@ EOF
 }
 
 setup() {
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || (exec ${SUDO} kubefwd -n ${IFFNAMESPACE} -l "app.kubernetes.io/name in (kafka)" svc) &
+    kubefwd_kafka_start
     (exec kubectl -n ${IFFNAMESPACE}  port-forward pod/${POSTGRES_POD} 5432:5432) &
-    echo "# launched kubefwd for kafka, wait some seconds to give kubefwd to launch the services"
-    sleep 3
 }
 teardown(){
     echo "# now killing kubefwd"
-    # shellcheck disable=SC2086
-    [ "$DEBUG" = "true" ] || ${SUDO} killall kubefwd
+    kubefwd_kafka_stop
     killall kubectl || echo "Could not kill port-forwarder. But ok."
 }
 

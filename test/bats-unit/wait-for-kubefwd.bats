@@ -95,7 +95,7 @@ teardown() {
     PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" run --separate-stderr bash "${SCRIPT}" 0
     [ "$status" -eq 1 ]
     # shellcheck disable=SC2154  # stderr is assigned by run --separate-stderr
-    [ "${stderr}" = "kubefwd did not forward my-cluster-kafka-bootstrap:9092 emqx-listeners:1883 within 0s" ]
+    [ "${stderr}" = "kubefwd did not forward my-cluster-kafka-bootstrap:9092 my-cluster-nodes-0.my-cluster-kafka-brokers.iff.svc:9092 emqx-listeners:1883 within 0s" ]
 }
 
 # The step that runs the suites: kubefwd is started, then waited for.
@@ -131,19 +131,73 @@ EOF
     done
 }
 
-@test "shacl2flink's Kafka suite waits for its kubefwd too" {
-    suite="${ROOT}/semantic-model/shacl2flink/tests/bats/test-shacl-flink-e2e/test-shacl-flink-e2e.bats"
-    run python3 - "${suite}" <<'EOF'
-import re, sys
-src = open(sys.argv[1]).read()
-setup = re.search(r'^setup\(\) \{\n(.*?)^\}', src, re.S | re.M).group(1)
-assert 'wait-for-kubefwd.sh' in setup, setup
-assert not re.search(r'^\s*sleep\b', setup, re.M), setup
-EOF
-    echo "${output}"
-    [ "$status" -eq 0 ]
-}
-
 @test "the script is linted with the other workflow scripts" {
     grep -q 'wait-for-kubefwd.sh' "${ROOT}/.github/workflows/build.yaml"
+}
+
+# kubefwd_kafka_start and _stop (test/bats/lib/kubefwd.bash, #1510). The stub
+# kubefwd forwards the second name only from the start on that ${GOOD_FROM}
+# says, as one does that loses it to the kubefwd before it.
+kubefwd_stub() {
+    local bin="${BATS_TEST_TMPDIR}/bin"
+    mkdir -p "${bin}"
+    cat > "${bin}/kubefwd" <<'EOF'
+#!/bin/bash
+echo "start $*" >> "${BATS_TEST_TMPDIR}/calls"
+echo "${PORT_A}" > "${BATS_TEST_TMPDIR}/up"
+[ "$(grep -c '^start' "${BATS_TEST_TMPDIR}/calls")" -lt "${GOOD_FROM}" ] || echo "${PORT_B}" >> "${BATS_TEST_TMPDIR}/up"
+EOF
+    # the probe of wait-for-kubefwd.sh: timeout 2 bash -c ... host port
+    cat > "${bin}/timeout" <<'EOF'
+#!/bin/bash
+grep -qx "${*: -1}" "${BATS_TEST_TMPDIR}/up" 2>/dev/null
+EOF
+    # shellcheck disable=SC2016  # expanded by the stubs
+    printf '#!/bin/bash\necho stop >> "${BATS_TEST_TMPDIR}/calls"; rm -f "${BATS_TEST_TMPDIR}/up"\n' > "${bin}/killall"
+    # the kubefwd that was stopped is there for two more looks
+    # shellcheck disable=SC2016
+    printf '#!/bin/bash\necho look >> "${BATS_TEST_TMPDIR}/calls"; [ "$(grep -c look "${BATS_TEST_TMPDIR}/calls")" -le 2 ]\n' > "${bin}/pgrep"
+    chmod +x "${bin}"/*
+    PATH="${bin}:${PATH}"
+    export BATS_TEST_TMPDIR PORT_A=9092 PORT_B=9093 GOOD_FROM=$1 SUDO='' DEBUG=false
+    export KUBEFWD_KAFKA_ENDPOINTS="bootstrap:9092 broker:9093" KUBEFWD_ATTEMPT_TIMEOUT=2
+    # shellcheck source=/dev/null  # checked on its own
+    . "${ROOT}/test/bats/lib/kubefwd.bash"
+}
+
+@test "kubefwd is started again when only the bootstrap name answers" {
+    kubefwd_stub 2
+    run kubefwd_kafka_start
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"kubefwd did not forward broker:9093 within 2s"* ]]
+    [[ "${output}" == *"attempt 1 of 3"*"forwarded and answering: bootstrap:9092 broker:9093"* ]]
+    # the second start comes after the first one has ended
+    [ "$(tr '\n' ' ' < "${BATS_TEST_TMPDIR}/calls")" = \
+        "start -n iff -l app.kubernetes.io/name=kafka svc stop look look look start -n iff -l app.kubernetes.io/name=kafka svc " ]
+}
+
+@test "the start fails after its attempts and names what is missing" {
+    kubefwd_stub 9
+    KUBEFWD_ATTEMPTS=2 run kubefwd_kafka_start
+    echo "${output}"
+    [ "${status}" -eq 1 ]
+    [[ "${output}" == *"broker:9093"*"attempt 2 of 2"* ]]
+    [ "$(grep -c '^start' "${BATS_TEST_TMPDIR}/calls")" -eq 2 ]
+}
+
+@test "with DEBUG=true kubefwd is neither started nor stopped" {
+    kubefwd_stub 1
+    export DEBUG=true
+    printf '9092\n9093\n' > "${BATS_TEST_TMPDIR}/up"
+    kubefwd_kafka_start
+    kubefwd_kafka_stop
+    [ ! -e "${BATS_TEST_TMPDIR}/calls" ]
+}
+
+@test "every suite that forwards Kafka itself does it through the helper" {
+    found=$(grep -rnE 'kubefwd -n|killall kubefwd|wait-for-kubefwd' "${ROOT}/test/bats" \
+        "${ROOT}/semantic-model/shacl2flink/tests/bats" --include='*.bats' --include='*.bash' | grep -v '/lib/kubefwd.bash:' || true)
+    [ -z "${found}" ] || { echo "${found}"; false; }
+    [ "$(grep -rl 'kubefwd_kafka_start' "${ROOT}/test/bats" "${ROOT}/semantic-model/shacl2flink/tests/bats" --include='*.bats' | wc -l)" -ge 9 ]
 }

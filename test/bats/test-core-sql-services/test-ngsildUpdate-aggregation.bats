@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 
-if [ -z "${SELF_HOSTED_RUNNER}" ]; then
-    SUDO="sudo -E"
-fi
 DEBUG=${DEBUG:-false} # set this to true to disable starting and stopping of kubefwd
+load "../lib/kubefwd"
 SKIP= # set =skip to skip all test (and only comment out $SKIP from the test you are interested in)
 ATTRIBUTE1=/tmp/ATTRIBUTE1
 ATTRIBUTE2=/tmp/ATTRIBUTE2
@@ -229,17 +227,12 @@ EOF
 }
 
 setup() {
-    # No fixed wait for kubefwd: aggregate waits until its consumers reached
-    # the end of their topics, which needs the forwarded broker.
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || (exec ${SUDO} kubefwd -n iff -l app.kubernetes.io/name=kafka svc  >/dev/null 2>&1 3>&-) &
-    echo "# launched kubefwd for kafka"
+    kubefwd_kafka_start
 }
 teardown(){
     stop_consumers  # those of an aggregate a failed command broke off
     echo "# now killing kubefwd"
-    # shellcheck disable=SC2086
-    [ $DEBUG = "true" ] || ${SUDO} killall kubefwd
+    kubefwd_kafka_stop
 }
 
 # check_capture: the status of the comparison just run; on a failure it also
