@@ -191,7 +191,8 @@ def test_create_statementmap():
             'sqlsettings': [
                 {"table.exec.sink.upsert-materialize": "auto"},
                 {"table.exec.mini-batch.enabled": "true"},
-                {"table.exec.mini-batch.allow-latency": "500 ms"},
+                {"table.exec.mini-batch.allow-latency": "{{ .Values.flink.miniBatchLatencyMilliseconds }} ms"},
+                {"execution.buffer-timeout.interval": "{{ .Values.flink.networkBufferTimeoutMilliseconds }} ms"},
                 {"table.exec.mini-batch.size": "1000"},
                 {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
                 {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},
@@ -228,7 +229,8 @@ def test_create_statementmap():
             'sqlsettings': [
                 {"table.exec.sink.upsert-materialize": "auto"},
                 {"table.exec.mini-batch.enabled": "true"},
-                {"table.exec.mini-batch.allow-latency": "500 ms"},
+                {"table.exec.mini-batch.allow-latency": "{{ .Values.flink.miniBatchLatencyMilliseconds }} ms"},
+                {"execution.buffer-timeout.interval": "{{ .Values.flink.networkBufferTimeoutMilliseconds }} ms"},
                 {"table.exec.mini-batch.size": "1000"},
                 {"table.optimizer.agg-phase-strategy": "ONE_PHASE"},
                 {"table.optimizer.reuse-optimize-block-with-digest-enabled": "true"},

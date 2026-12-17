@@ -79,6 +79,23 @@ certmanager:
   secret: {{ .StateValues.certmanager.secret }}
   issuer: {{ .StateValues.certmanager.issuer }}
 
+# When Core Services forwards an alert of iff.alerts.bulk to Alerta: once no
+# record of it came for quietMilliseconds, at the latest maximumWaitMilliseconds
+# after the first record that waits; the newest state goes out. A state shorter
+# than the quiet time never reaches Alerta. Below four times
+# flink.miniBatchLatencyMilliseconds, alerts close and reopen when values are
+# sent again unchanged; rendering then prints a warning
+# (check-alert-timing.sh). RESYNC_QUIET of the resync has to be longer than the
+# maximum wait.
+alertForwarding:
+  quietMilliseconds: {{ .StateValues | get "alertForwarding.quietMilliseconds" 500 }}
+  maximumWaitMilliseconds: {{ .StateValues | get "alertForwarding.maximumWaitMilliseconds" 10000 }}
+  # How far back Core Services reads iff.alerts.bulk when it starts: an outage
+  # of it up to this long loses no alert. Every alert that changed in that time
+  # is posted once more, and one that was closed by hand in it opens again.
+  # kafkaBridge.alerta.bulkTopicRetention has to be longer.
+  lookBackMilliseconds: {{ .StateValues | get "alertForwarding.lookBackMilliseconds" 600000 }}
+
 flink:
   imageTag: 1.16.1
   clusterId: iff
@@ -102,6 +119,18 @@ flink:
   # The parallelism of the validation job; the other jobs keep
   # defaultParalellism.
   validationParallelism: {{ .StateValues | get "flink.validationParallelism" .StateValues.flink.defaultParalellism }}
+  # How long the validation job collects changes before it processes them
+  # (table.exec.mini-batch.allow-latency). Shorter: verdicts come sooner and a
+  # wrong one, written when a batch ends between the withdrawal and the
+  # addition of a value sent again, is corrected sooner; but more CPU
+  # (helm/README.md, Timing of Alerts). Keep
+  # alertForwarding.quietMilliseconds at least four times as long.
+  miniBatchLatencyMilliseconds: {{ .StateValues | get "flink.miniBatchLatencyMilliseconds" 100 }}
+  # How long the validation job holds a record at most before it hands it to
+  # the next operator (execution.buffer-timeout.interval; Flink's default
+  # is 100). 0 hands every record on at once: verdicts come sooner, for more
+  # CPU. Don't set a few milliseconds: 5 took nearly a core when idle.
+  networkBufferTimeoutMilliseconds: {{ .StateValues | get "flink.networkBufferTimeoutMilliseconds" 0 }}
   # The TaskManagers. Flink starts one per slots-many slots the jobs need
   # (native Kubernetes), so with one slot each it starts one per parallel
   # instance of every job: the core services (1) plus validationParallelism.
@@ -325,7 +354,9 @@ kafkaBridge:
     replicaCount: 1
     listenTopic: "iff.alerts"
     bulkTopic: "iff.alerts.bulk"
-    bulkTopicRetention: "10000"
+    # Longer than the time Core Services reads back when it starts
+    # (alertForwarding.lookBackMilliseconds) by 5 minutes.
+    bulkTopicRetention: {{ add (.StateValues | get "alertForwarding.lookBackMilliseconds" 600000) 300000 | quote }}
     listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.alerta "listenTopicRetention" }} {{ .StateValues.kafkaBridge.alerta.listenTopicRetention | quote}}
                           {{- else }} "3600000"
                           {{- end }}

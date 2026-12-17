@@ -3,19 +3,16 @@ package org.industryfusion;
 import org.apache.flink.api.common.eventtime.WatermarkStrategy;
 import org.apache.flink.connector.kafka.sink.KafkaSink;
 import org.apache.flink.connector.kafka.source.KafkaSource;
-import org.apache.flink.connector.kafka.source.enumerator.initializer.OffsetsInitializer;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.table.api.EnvironmentSettings;
 import org.apache.flink.table.api.bridge.java.StreamStatementSet;
 import org.apache.flink.table.api.bridge.java.StreamTableEnvironment;
-import org.apache.flink.streaming.api.windowing.assigners.EventTimeSessionWindows;
 import org.apache.flink.table.connector.ChangelogMode;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -60,11 +57,17 @@ public class CoreServices {
             alertsTopic = "iff.alerts"; // Default value if environment variable is not set
         }
         LOG.info("alertsTopic is: {}", alertsTopic);
-        String windowSize = System.getenv("WINDOW_SIZE_MILLISECONDS");
-        if (windowSize == null) {
-            windowSize = "200"; // Default value if environment variable is not set
+        final long quiet = AlertSettler.parse(AlertSettler.QUIET_VARIABLE,
+                System.getenv(AlertSettler.QUIET_VARIABLE), AlertSettler.DEFAULT_QUIET);
+        final long maximumWait = AlertSettler.parse(AlertSettler.MAXIMUM_VARIABLE,
+                System.getenv(AlertSettler.MAXIMUM_VARIABLE), AlertSettler.DEFAULT_MAXIMUM);
+        // refuses limits that cannot work, before the job is built
+        final AlertSettler settler = new AlertSettler(quiet, maximumWait);
+        final long lookBack = AlertSettler.lookBack(System.getenv(AlertSettler.LOOKBACK_VARIABLE), maximumWait);
+        if (LOG.isInfoEnabled()) {
+            LOG.info("An alert is forwarded after {} ms of quiet, at most {} ms; look-back at the start {} ms",
+                    quiet, maximumWait, lookBack);
         }
-        LOG.info("windowSize is: {}", windowSize);
         String watermarkIdle = System.getenv("WATERMARK_IDLE_MILLISECONDS");
         if (watermarkIdle == null) {
             watermarkIdle = DEFAULT_IDLE_MS;
@@ -87,7 +90,7 @@ public class CoreServices {
                 .setBootstrapServers(kafkaBootstrap)
                 .setTopics(alertsBulkTopic)
                 .setGroupId("flink_json_key_reader2")
-                .setStartingOffsets(OffsetsInitializer.latest())
+                .setStartingOffsets(new LookBackOffsets(lookBack))
                 .setDeserializer(new KeyValueRecordDeserializer())
                 .build();
 
@@ -104,9 +107,7 @@ public class CoreServices {
         final StreamTableEnvironment tableEnv = StreamTableEnvironment.create(env, settings);
 
         // Register the DataStream as a Table
-        final DataStream<KeyValueRecord> kafkaStream = env.fromSource(kafkaSource, WatermarkStrategy.<KeyValueRecord>forMonotonousTimestamps()
-                // only important when kafka partitions do not map
-                .withIdleness(Duration.ofSeconds(1)), "Kafka Source");
+        final DataStream<KeyValueRecord> kafkaStream = env.fromSource(kafkaSource, WatermarkStrategy.noWatermarks(), "Kafka Source");
 
         // Apply the table definition
         LOG.info("Executing table definitions.");
@@ -139,12 +140,9 @@ public class CoreServices {
         // Continue with the existing DataStream pipeline
         kafkaStream
         .filter(kv -> kv != null && kv.key != null && !kv.getKey().getEvent().equals("heartbeat"))
-        .keyBy(kv -> kv.getStringKey())
-        .window(EventTimeSessionWindows.withGap(Duration.ofMillis(Integer.parseInt(windowSize))))
-        .reduce((e1, e2) -> e2)
         .keyBy(KeyValueRecord::getStringKey)
-        .filter(new AlertsFilter())
-        // After the filter, so the timeout never takes part in change detection.
+        .process(settler)
+        // After it, so the timeout never takes part in change detection.
         .map(new AlertTimeout(alertTimeout))
                 .sinkTo(kafkaSink);
 

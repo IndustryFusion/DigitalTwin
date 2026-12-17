@@ -5,7 +5,7 @@ import org.apache.flink.api.common.functions.MapFunction;
 /**
  * Stamps the Alerta timeout onto every forwarded alert.
  *
- * AlertsFilter forwards an alert only when its severity or text changes, so a
+ * AlertSettler forwards an alert only when its severity or text changes, so a
  * violation that stays true reaches Alerta exactly once. With Alerta's default
  * timeout (86400 s) such an alert expires a day later and housekeeping deletes
  * it, while the validation behind it is still firing. A timeout of 0 tells

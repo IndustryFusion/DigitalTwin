@@ -854,6 +854,55 @@ What a production installation must raise:
 - **Flink:** TaskManager memory and slots for the validation's state and the replay of a re-snapshot, or the high-throughput profile's HashMap backend.
 - **Core Services and the validation share the TaskManager.** An OOM of the validation job restarts Core Services and stops the alerts. Run Core Services in a Flink deployment of its own (the options are in #1246), or size the shared TaskManager for the validation's worst case, knowing that an OOM still stops both.
 
+# Timing of Alerts
+
+An alert of the SHACL validation goes from the attribute's record in Kafka through the validation job to `iff.alerts.bulk`, from there through Core Services to `iff.alerts`, and the alerta-bridge posts it to Alerta. These values of `values.yaml.gotmpl` decide how long that takes, what is held back and what a restart keeps:
+
+| Value | Default | What it does |
+| --- | --- | --- |
+| `flink.miniBatchLatencyMilliseconds` | `100` | how long the validation collects changes before it processes them |
+| `flink.networkBufferTimeoutMilliseconds` | `0` | how long the validation holds a record at most before it hands it to its next operator; `0`: not at all |
+| `alertForwarding.quietMilliseconds` | `500` | Core Services forwards an alert once no record of it came for this long |
+| `alertForwarding.maximumWaitMilliseconds` | `10000` | ... and at the latest after this long, with the newest state |
+| `alertForwarding.lookBackMilliseconds` | `600000` | how far back Core Services reads when it starts |
+
+Set them in an environment's file (`environment/<name>.yaml`). The first two take effect when the validation is deployed (`make flink-deploy`), the others when the Flink cluster is (`./helmfile -l app=flink apply`).
+
+**Why Core Services waits.** A value that is sent again unchanged reaches the validation's joins as the withdrawal of the old value and the addition of the same one. When a batch ends between the two, the validation writes a wrong verdict and corrects it with a later batch: a correct alert closes for a moment, or a false one is raised. The last record of an alert is the right one. Core Services waits these moments out, so Alerta doesn't see them, and neither does it see an alert that really lasts less than the quiet time.
+
+- **Keep the quiet time at least four times the batch latency.** With less, such moments reach Alerta. Rendering the platform or the validation then prints a warning that names both values.
+- **A change of one value reaches `iff.alerts` after 0.55 to 0.8 s** in the median of our measurements, depending on the rule type; single ones take over 1 s.
+- **The short times cost CPU.** Against batches of 500 ms and a buffer timeout of 100 ms, the validation took 60 % more CPU with the default profile and 25 % more with `highthroughput`, at 50 values/s. At 400 values/s the default profile used 0.88 of its one core instead of 0.50. It read a backlog 28 % more slowly, `highthroughput` about half as fast.
+- **An installation that needs the throughput**, as a guide above 1500 values/s with `highthroughput`, sets 250 ms, a buffer timeout of 100 ms and a quiet time of 1000 ms. Alerts then take 1.3 to 2.7 s.
+- **Don't set the buffer timeout to a few milliseconds**: 5 ms took nearly a core even when idle. `0` hands each record on without a timer.
+- **Under overload a few wrong moments last longer than the quiet time** and still reach Alerta.
+- **An application that reads `iff.alerts.bulk` itself sees every such moment.** See "Reading alerts from Kafka" below.
+- `RESYNC_QUIET` of the resync (30 s) has to be longer than the maximum wait; the resync checks it.
+
+When Core Services starts, it reads the last 10 minutes of `iff.alerts.bulk` again (`alertForwarding.lookBackMilliseconds`; the retention of the topic follows the value), so an outage of it up to that long loses no alert. What is written earlier than that, in a longer outage, is lost. Every alert that changed in that time is posted a second time, and **one that was closed by hand in it opens again**. Its log says how many: `Look-back after the start: ... alerts read again, ... of them forwarded`.
+
+## Reading alerts from Kafka
+
+An application can read alerts from two topics. `iff.alerts` holds what Alerta gets, after the wait. `iff.alerts.bulk` is earlier by the quiet time and holds the wrong moments as well. Which of them an application may act on depends on the rule type. This is measured, with identical values sent again and again to machines that satisfy a rule and to machines that violate it:
+
+| A raise in `iff.alerts.bulk` can be acted on at once | Act only on `iff.alerts`: a false raise is possible |
+| --- | --- |
+| `sh:minInclusive`, `sh:maxInclusive` | `sh:minCount` (a missing value) |
+| `sh:maxLength`, `sh:pattern`, `sh:in`, `sh:hasValue` | `sh:xone` |
+| `sh:datatype` | `sh:not` |
+| `sh:class` | `sh:node` on the object of a relationship |
+| `sh:or` and `sh:and` over such checks | SPARQL constraints with `NOT EXISTS` |
+| SPARQL constraints that only test a value (`FILTER`) | |
+
+The reason: for a moment the value is missing. A check on a value has nothing to object to then, but a rule that needs the value is violated. For `sh:xone` and `sh:not` it is the same the other way round: without the value, no branch is violated any more.
+
+- **A clear counts only after the quiet time, for every rule type.** The alert of a violation that lasts can be cleared for a moment in `iff.alerts.bulk`. A record without a value is a clear.
+- **The severity makes no difference.**
+- **The rule type is in the event's name**, for example `MaxInclusiveConstraintComponent(...)` or `CountConstraintComponent(...)`. For a SPARQL constraint the name holds the shape, `SPARQLConstraintComponent(<shape>)`, so a `NOT EXISTS` doesn't show: look at the query.
+- **Not covered by the measurement:** rules that aggregate over time, and `sh:or` or `sh:and` with a count or a `sh:not` inside. Take `iff.alerts` for them.
+
+For example, an application that lowers the feed rate above a temperature limit can act on the raise of `MaxInclusiveConstraintComponent(...)` in `iff.alerts.bulk`, and should wait for the clear in `iff.alerts` before it goes back. Neither topic replaces the safety functions of a machine: their delay is measured, not guaranteed.
+
 # High-throughput profile
 
 The SHACL validation job keeps its state in **RocksDB by default**. RocksDB runs stable with little memory, which matters on test systems, but it is disk-bound: about 70-120 attribute records/s on k3d.

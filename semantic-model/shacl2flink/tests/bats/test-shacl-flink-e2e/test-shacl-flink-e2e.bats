@@ -35,6 +35,8 @@ NAMESPACE=${NAMESPACE:-iff}
 KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
 # kafka_tail: the last records of a topic, also after retention (#1200)
 load "../lib/kafka"
+# alert_keeps_text: a clear followed by the same raise is no change (#1234)
+load "../lib/verdicts"
 ENTITY_TOPIC=iff.ngsild.entities
 ATTRIBUTES_TOPIC=iff.ngsild.attributes
 BULK_ALERTS_TOPIC=iff.alerts.bulk
@@ -432,6 +434,23 @@ final_alert_state() {
 # express "has settled": retraction here travels the same path as test 4, which
 # polls up to 90s and passes, so a 30s wait was simply sometimes too short --
 # and it failed as ALERT with the retraction still in flight.
+# wait_for_cleared <resource> [timeout]: until a captured alert record of the
+# resource is followed by its tombstone. Without any record the final state is
+# CLEAR as well, so a wait for that alone ends before the change has had any
+# effect (#1466).
+wait_for_cleared() {
+    local resource=$1 timeout=${2:-90} waited=0
+    while [ "${waited}" -lt "${timeout}" ]; do
+        if grep -qF "${resource}" "${ALERTS_OUT}" 2>/dev/null \
+            && [ "$(final_alert_state "${resource}")" = CLEAR ]; then
+            return 0
+        fi
+        sleep 3
+        waited=$((waited + 3))
+    done
+    return 1
+}
+
 wait_for_converged() {
     local resource=$1 expected=$2 timeout=${3:-90} waited=0
     while [ "${waited}" -lt "${timeout}" ]; do
@@ -804,9 +823,12 @@ else:
     # it by arrival order.
     start_alert_capture
     publish_entity "${TEST_DEL_RECREATE}" "${MACHINE_TYPE}"
+    # Its missing attribute raises the alert first, so that the clear below is
+    # one that was seen (#1466).
+    wait_for_alert "${TEST_DEL_RECREATE}" "CountConstraintComponent" 120
     publish_property_at "${OBSERVED_TS}" "${TEST_DEL_RECREATE}" "${STATE_PROP}" \
         "running" "http://www.w3.org/2001/XMLSchema#string"
-    wait_for_converged "${TEST_DEL_RECREATE}" CLEAR 120
+    wait_for_cleared "${TEST_DEL_RECREATE}" 120
     [ "$(final_alert_state "${TEST_DEL_RECREATE}")" = "CLEAR" ]
     echo "# ${TEST_DEL_RECREATE} satisfied by an attribute stamped ${OBSERVED_TS}" >&3
 
@@ -830,7 +852,7 @@ else:
     rearm_alert_capture
     publish_property_at "${OBSERVED_TS}" "${TEST_DEL_RECREATE}" "${STATE_PROP}" \
         "running" "http://www.w3.org/2001/XMLSchema#string"
-    wait_for_converged "${TEST_DEL_RECREATE}" CLEAR 120
+    wait_for_cleared "${TEST_DEL_RECREATE}" 120
     stop_alert_capture
 
     result=$(final_alert_state "${TEST_DEL_RECREATE}")
@@ -1103,9 +1125,9 @@ alert_records() {
 
 @test "an alert lists every solution, and a value that keeps the solutions keeps its text" {
     # shacl2flink/sparql-expressions, "Two solutions" and "A solution changes"
-    # (gh-1300): the text is the sorted messages of all solutions. A change of
-    # a value behind a solution that keeps it may change neither the text nor
-    # retract the alert: every alert record after it carries the same text.
+    # (gh-1300): the text is the sorted messages of all solutions. After a change
+    # of a value behind a solution that remains, the alert is raised with the
+    # same text.
     start_alert_capture
     publish_entity "${TEST_LIST}" "${LIST_TYPE}"
     publish_property "${TEST_LIST}" "${HOT_B_PROP}" 120
@@ -1121,21 +1143,21 @@ alert_records() {
             return 1
         fi
     done
-    local before after other
+    local before verdict
     before=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | wc -l)
     # Both solutions remain: hasE2EHotA stays above 100.
     publish_property "${TEST_LIST}" "${HOT_A_PROP}" 160
     sleep 30
     stop_alert_capture
-    after=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | wc -l)
-    echo "# records of the alert: ${before} before the change, ${after} after it" >&3
-    other=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -n +"$((before + 1))" \
-        | grep -F -x -v -c "ALERT ${LIST_TEXT}" || true)
-    if [ "${other}" != "0" ]; then
+    echo "# records of the alert: ${before} before the change, $(alert_records "${TEST_LIST}" "${LIST_EVENT}" | wc -l) after it" >&3
+    # The last record counts (shacl2flink/validation-state): a mini-batch may
+    # end between the withdrawal of the old value and the addition of the new
+    # one, which clears the alert and raises it again with the same text.
+    if ! verdict=$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -n +"$((before + 1))" | alert_keeps_text "${LIST_TEXT}"); then
+        echo "# ${verdict}; every record of the alert:" >&3
         alert_records "${TEST_LIST}" "${LIST_EVENT}" | sed 's/^/#   /' >&3
+        false
     fi
-    [ "${other}" = "0" ]
-    [ "$(alert_records "${TEST_LIST}" "${LIST_EVENT}" | tail -1)" = "ALERT ${LIST_TEXT}" ]
 }
 
 @test "a deactivated constraint raises no alert" {

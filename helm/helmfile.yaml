@@ -109,6 +109,11 @@ releases:
   needs:
   - kafka
   - seaweedfs
+  hooks:
+  - events: ["prepare"]
+    showlogs: true
+    command: "bash"
+    args: ["./check-alert-timing.sh", '{{ .Values | get "flink.miniBatchLatencyMilliseconds" 100 }}', '{{ .Values | get "alertForwarding.quietMilliseconds" 500 }}']
 - name: seaweedfs
   labels:
     order: first

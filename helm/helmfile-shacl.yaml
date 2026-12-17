@@ -48,6 +48,10 @@ releases:
   # longer declares it. Handing it to kafka-bridges with keep stops this
   # upgrade from deleting it (adopt-kafka-topics.sh).
   hooks:
+  - events: ["prepare"]
+    showlogs: true
+    command: "bash"
+    args: ["./check-alert-timing.sh", '{{ .Values | get "flink.miniBatchLatencyMilliseconds" 100 }}', '{{ .Values | get "alertForwarding.quietMilliseconds" 500 }}']
   - events: ["presync"]
     showlogs: true
     command: "bash"

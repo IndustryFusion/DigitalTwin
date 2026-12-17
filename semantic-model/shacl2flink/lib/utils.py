@@ -759,6 +759,10 @@ def dump_statementmap(statementmap, stream):
         text.getvalue()))
 
 
+MINI_BATCH_LATENCY = "{{ .Values.flink.miniBatchLatencyMilliseconds }} ms"
+NETWORK_BUFFER_TIMEOUT = "{{ .Values.flink.networkBufferTimeoutMilliseconds }} ms"
+
+
 def create_statementmap(object_name, table_object_names,
                         view_object_names, statementmaps, enable_checkpointing=False, refresh_interval=None,
                         use_rocksdb=True, backend_from_values=False,
@@ -785,7 +789,7 @@ def create_statementmap(object_name, table_object_names,
         # emitted per key and drops updates that do not change it. Without it
         # every intermediate changelog state is written to Kafka: measured ~25
         # msg/s reaching alerts_bulk to produce ~0.5 useful alerts/min, i.e.
-        # roughly 2900:1 write amplification that CoreServices' AlertsFilter
+        # roughly 2900:1 write amplification that CoreServices' AlertSettler
         # then had to absorb downstream. Suppressing at the sink keeps those
         # records out of Kafka entirely.
         {"table.exec.sink.upsert-materialize": "auto"},
@@ -804,7 +808,17 @@ def create_statementmap(object_name, table_object_names,
         # operator left the watermarks are processing-time ones, and sources
         # must not go idle for them to flow; see the idle-timeout below.
         {"table.exec.mini-batch.enabled": "true"},
-        {"table.exec.mini-batch.allow-latency": "500 ms"},
+        # A re-sent value reaches the joins as the withdrawal of its row and
+        # the addition of the same one; a batch that ends between the two
+        # writes a wrong verdict, corrected with a later batch. The shorter
+        # the latency, the sooner; Core Services waits that time out
+        # (openspec contracts/alert-forwarding). A value of the chart.
+        {"table.exec.mini-batch.allow-latency": MINI_BATCH_LATENCY},
+        # Every hand-over between two operators waits for a full buffer or
+        # this long. A change passes several per round through the trigger
+        # topic; at Flink's default of 100 ms they were 0.2 to 0.5 s of an
+        # alert's way. A value of the chart.
+        {"execution.buffer-timeout.interval": NETWORK_BUFFER_TIMEOUT},
         {"table.exec.mini-batch.size": str(configs.MINI_BATCH_SIZE)},
         # One-phase aggregation, no local pre-aggregation. With mini-batch on,
         # TWO_PHASE has FLINK-31595 in its local aggregate (open on every

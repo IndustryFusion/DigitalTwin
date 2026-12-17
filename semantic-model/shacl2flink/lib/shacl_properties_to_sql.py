@@ -1741,11 +1741,14 @@ WITH
       {% if sqlite %}
       -- SQLite: GROUP_CONCAT only takes one argument when DISTINCT
       ct.`eventName` AS events,
-      'AND(' || GROUP_CONCAT(DISTINCT t.text) || ')' AS texts
+      'AND(' || GROUP_CONCAT(DISTINCT t.text ORDER BY t.text) || ')' AS texts
       {% else %}
-      -- Calcite: LISTAGG without DISTINCT
       ct.`eventName` AS events,
-      LISTAGG(DISTINCT CASE WHEN t.triggered THEN t.text ELSE NULL END, ' AND ') AS texts
+      -- Sorted: LISTAGG has no ORDER BY, and an alert whose members arrive in
+      -- another order would go out again with another text (#1234). NULLIF: no
+      -- text at all stays NULL, as with LISTAGG.
+      NULLIF(ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT CASE WHEN t.triggered THEN t.text ELSE NULL END)),
+        ' AND '), '') AS texts
       {% endif %}
     FROM universe AS u
     JOIN
@@ -1793,9 +1796,12 @@ WITH
       -- the join decides and differs between SQLite versions.
       'AND(' || GROUP_CONCAT(DISTINCT m.text ORDER BY m.text) || ')' AS texts
       {% else %}
-      -- Calcite: LISTAGG without DISTINCT
       m.`eventName` AS events,
-      LISTAGG(DISTINCT CASE WHEN m.triggered THEN m.text ELSE NULL END, ' AND ') AS texts
+      -- Sorted: LISTAGG has no ORDER BY, and an alert whose members arrive in
+      -- another order would go out again with another text (#1234). NULLIF: no
+      -- text at all stays NULL, as with LISTAGG.
+      NULLIF(ARRAY_JOIN(ARRAY_SORT(ARRAY_AGG(DISTINCT CASE WHEN m.triggered THEN m.text ELSE NULL END)),
+        ' AND '), '') AS texts
       {% endif %}
     -- A member row counts for every instance its chain is a prefix of: a
     -- count of the attribute ('') for all its instances, a value check of
@@ -1830,7 +1836,7 @@ SELECT
 -- LISTAGG of member texts changes as the member set fills in during
 -- convergence, so an unchanged verdict still produced a different alert every
 -- time. Measured: one focus node emitted 99 alerts carrying only 2-3 distinct
--- values, and CoreServices' AlertsFilter forwards each of them because it keys
+-- values, and CoreServices' AlertSettler forwards each of them because it keys
 -- on (severity, text). Naming the node instead collapses that to one alert.
 -- Member detail remains inspectable in constraint_trigger_table.
 -- Identity and explanation are separate. `event` is the stable name of the

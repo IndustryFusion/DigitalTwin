@@ -69,7 +69,10 @@
 #   RESYNC_RESET_TIMEOUT       600  the new Core Services job running
 #   RESYNC_START_TIMEOUT       600  the new validation job running
 #   RESYNC_SNAPSHOT_TIMEOUT    900  a completed snapshot of every connector
-#   RESYNC_QUIET               30   the consumers quiet for this long
+#   RESYNC_QUIET               30   the consumers quiet for this long; longer than
+#                              Core Services lets an alert wait
+#   RESYNC_ALERT_MAXIMUM_WAIT  that longest wait in seconds; by default read from
+#                              the Flink deployment, 10 if it has none
 #   RESYNC_PROCESSED_TIMEOUT   1200 quiet consumers and the marker in Alerta
 #   RESYNC_CONNECT_TIMEOUT     30   a port-forward answering
 #   RESYNC_POLL                5    pause between two checks
@@ -119,6 +122,7 @@ STATE_CONFIGMAP=${STATE_CONFIGMAP:-platform-watchdog-state}
 WATCHDOG=${WATCHDOG:-platform-watchdog}
 CORE_SERVICES=${CORE_SERVICES:-core-services-job}
 CORE_SERVICES_NAME=${CORE_SERVICES_NAME:-Core Services}
+FLINK_DEPLOYMENT=${FLINK_DEPLOYMENT:-flink-deployment}
 CONNECTORS=${CONNECTORS:-entity-table-connector rdf-table-connector}
 KAFKA_POD=${KAFKA_POD:-my-cluster-nodes-0}
 KAFKA_MODE=${KAFKA_MODE:-auto}
@@ -133,11 +137,10 @@ ALERTS_TOPIC=${ALERTS_TOPIC:-iff.alerts}
 # tables of its SQL (table_definition.sql). Known before its new job has read
 # anything, when its sources report no topic yet.
 CORE_SERVICES_TOPICS=${CORE_SERVICES_TOPICS:-iff.alerts.bulk iff.ngsild.attributes iff.ngsild.attributes_insert}
-# Core Services reads iff.alerts.bulk from the latest offset
-# (CoreServices.java), as the validation reads its entities and attributes
-# (LATEST_SOURCES, validation_job.sh): its reader must hold its partition
-# before the re-snapshot, or the raises written before that are never
-# forwarded.
+# What Core Services forwards. It reads the topic from a look-back before its
+# start (LookBackOffsets.java), so step_reset empties it first; and its reader
+# must hold its partition before the re-snapshot, as the validation's readers of
+# entities and attributes must (LATEST_SOURCES, validation_job.sh).
 CORE_LATEST_SOURCES=${RESYNC_CORE_LATEST_SOURCES:-iff.alerts.bulk}
 DEBEZIUM_BRIDGE_GROUP=${DEBEZIUM_BRIDGE_GROUP:-debeziumBridgeGroup}
 # The knowledge: Debezium copies the Postgres table rdf to RDF_TOPIC, which the
@@ -233,6 +236,27 @@ LATEST_SOURCES=${RESYNC_LATEST_SOURCES:-}
 . "$(dirname "${BASH_SOURCE[0]}")/validation_job.sh"
 trap cleanup_work EXIT
 
+# An alert waits in Core Services until it is quiet, at most this long (openspec
+# contracts/alert-forwarding). The marker of the last step follows the quiet
+# period: a period no longer than the wait could write it before an alert that
+# still waits.
+alert_maximum_wait() {
+    local ms
+    if [ -n "${RESYNC_ALERT_MAXIMUM_WAIT:-}" ]; then
+        echo "$RESYNC_ALERT_MAXIMUM_WAIT"
+        return 0
+    fi
+    ms=$(kube get flinkdeployment "$FLINK_DEPLOYMENT" -o json 2>/dev/null \
+        | jq -r '[.. | objects | select(.name? == "ALERT_MAXIMUM_WAIT_MILLISECONDS") | .value] | first // empty' 2>/dev/null) || ms=""
+    [[ "$ms" =~ ^[0-9]+$ ]] || ms=10000
+    echo $(( (ms + 999) / 1000 ))
+}
+ALERT_WAIT=$(alert_maximum_wait)
+if [ "$QUIET" -le "$ALERT_WAIT" ]; then
+    echo "resync refused before step 1: RESYNC_QUIET is ${QUIET} s, but Core Services lets an alert wait up to ${ALERT_WAIT} s; the quiet period has to be longer. Nothing has been changed." >&2
+    exit 2
+fi
+
 T0=$(date +%s)
 # plan_steps: the steps of REPLACE and the time limit of the whole resync
 plan_steps() {
@@ -262,7 +286,7 @@ plan_steps() {
     CALL=$(( KUBECTL_TIMEOUT + 30 ))
     DEADLINE=$(( T0 + TOTAL * CALL + 2 * CONNECT_TIMEOUT \
         + CALL + CLOSE_TIMEOUT \
-        + 2 * RESET_TIMEOUT + 4 * KUBECTL_TIMEOUT \
+        + 2 * RESET_TIMEOUT + 4 * KUBECTL_TIMEOUT + EMPTY_TIMEOUT + 3 * KUBECTL_TIMEOUT \
         + SNAPSHOT_TIMEOUT + KUBECTL_TIMEOUT \
         + PROCESSED_TIMEOUT + 2 * KUBECTL_TIMEOUT \
         + KUBECTL_TIMEOUT + 300 ))
@@ -734,6 +758,10 @@ step_reset() {
         || fail "the FlinkSessionJob ${CORE_SERVICES} can't be read"
     nonce=$(kube get flinksessionjob "$CORE_SERVICES" -o jsonpath='{.spec.restartNonce}') \
         || fail "the FlinkSessionJob ${CORE_SERVICES} can't be read"
+    # The new job looks back before its start: it would forward raises of the
+    # alerts the step before has closed, also those of a stopped job.
+    # shellcheck disable=SC2086  # a list of topics
+    empty_topics $CORE_LATEST_SOURCES
     # With upgradeMode stateless a new nonce cancels the job and submits it
     # again, without state and with a new job ID.
     nonce=$(( ${nonce:-0} + 1 ))
@@ -758,9 +786,8 @@ step_reset() {
     wait_until "$RESET_TIMEOUT" "one new ${CORE_SERVICES_NAME} job running" core_services_restarted "$old"
     echo "  ${CORE_SERVICES_NAME}: job ${old:-none} replaced by $(cat "${WORK}/cs_job")"
     timed "the new Core Services job runs"
-    # RUNNING is not yet reading: its reader of iff.alerts.bulk starts at the
-    # latest offset when it gets its split, as the validation's readers do
-    # (step 5). Raises written before that would never be forwarded.
+    # RUNNING is not yet reading: the re-snapshot starts once its reader of
+    # iff.alerts.bulk has its split.
     wait_until "$RESET_TIMEOUT" "the reader of ${CORE_LATEST_SOURCES// /, } of the new ${CORE_SERVICES_NAME} job placed" \
         sources_placed "$(cat "${WORK}/cs_job")" "$CORE_LATEST_SOURCES"
     echo "  its reader of ${CORE_LATEST_SOURCES// /, } is placed"

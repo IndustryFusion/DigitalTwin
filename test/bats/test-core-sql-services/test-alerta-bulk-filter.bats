@@ -133,56 +133,55 @@ teardown(){
 }
 
 
-# This tests check whether Flink filters the alert correcty. The filtering
-# uses late data arrival, e.g. every event is allowed to arrive 200ms late
-# and still will be assigned to the window before. This is to make sure that
-# no short term event shows up in the Alerta dashboard.
-# This test looks overcomplicated. Reason is a bug in Flink late data handling
-# It seems not to update the watermark when data only with the same key is sent
-# That is there are two different keys: ALERTS1-4 and ALERTS5-6
+# Core Services forwards an alert once it was quiet for a second (openspec
+# contracts/alert-forwarding; alertForwarding.quietMilliseconds), and only when
+# its severity or text changed. So the changes below are further apart than
+# that, one after the other is forwarded, and a pair sent at once, which ends
+# where it began, is not. The second alert (ALERT5, ALERT6) shows that one alert
+# does not wait for another.
 @test "verify only changes of alert sequence from alerts.bulk are forwarded to alerts topic" {
     (exec stdbuf -oL kafkacat -C -t ${ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -o end -f '%s\n'>${KAFKACAT_ATTRIBUTES}) &
     sleep 2 # wait for next aggregation window
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT4}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT5}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT7}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT6}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT2}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT5}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT6}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT5}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT3}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT6}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT3}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT5}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    sleep 0.5
+    sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT6}
     sleep 1
     kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    echo "# Sent attribute to attribute topic, wait some time for aggregation"
-    sleep 2
-    echo "# Send final alert to trigger window update in alert filter"
-    kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';' <${ALERT1}
-    sleep 2
+    sleep 3
+    # raised and cleared at once: no operator sees it
+    { cat "${ALERT3}"; echo; cat "${ALERT1}"; echo; } \
+        | kafkacat -P -t ${BULK_ALERTS_TOPIC} -b ${KAFKA_BOOTSTRAP} -K';'
+    sleep 3
     killall kafkacat
     grep -v flush  < ${KAFKACAT_ATTRIBUTES} | grep -v '^$' > ${KAFKACAT_ATTRIBUTES_FILTERED}
     run compare_attributes1 ${KAFKACAT_ATTRIBUTES_FILTERED}

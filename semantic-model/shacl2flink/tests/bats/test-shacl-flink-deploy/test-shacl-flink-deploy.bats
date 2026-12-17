@@ -46,10 +46,10 @@
 #    re-sent knowledge row and keeps running, writes no constraint trigger,
 #    and no SHACL alert is sent again (#1152).
 # 6. Identical attribute values sent again many times, as the data service
-#    does on every read (mqtt-bridge writes them byte for byte), change
-#    nothing downstream: no constraint trigger, no SHACL alert sent again, for
-#    a count, a value constraint and an sh:node, satisfied and violated
-#    (#1234).
+#    does on every read (mqtt-bridge writes them byte for byte), leave every
+#    verdict and SHACL alert as it was, for a count, a value constraint and an
+#    sh:node, satisfied and violated. A verdict withdrawn and set again on the
+#    way is accepted (#1234).
 # 7. No kept fingerprint: replaced.
 # 8. An interrupted replacement is replaced again by the next deploy.
 # 9. A deploy with no validation running closes what a previous one left open.
@@ -442,6 +442,30 @@ shacl_alerts() {
         | jq -r '.alerts[]? | [.resource, .event, .status, .severity, .duplicateCount, .lastReceiveId] | @tsv' | sort
 }
 
+# last_verdicts, same_verdicts: the last record of a verdict counts (#1234)
+# By its own path: make test-flink-deploy-e2e makes no link ../lib.
+load "../../../../../test/bats/lib/verdicts"
+
+# settled_verdicts <file>: the last record of every verdict in the trigger
+# topic, and of every SHACL alert in Alerta its status, severity and text; not
+# how often it was received
+settled_verdicts() {
+    k exec my-cluster-nodes-0 -- sh -c "KAFKA_HEAP_OPTS='-Xmx256M' bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${TRIGGER_TOPIC} --from-beginning --timeout-ms 20000 --property print.key=true 2>/dev/null" </dev/null \
+        | last_verdicts > "$1"
+    curl -s -m 30 -G -H "Authorization: Key ${ALERTA_KEY}" \
+        --data-urlencode "service=${SHACL_SERVICE}" \
+        -d status=open -d status=ack -d status=shelved -d status=expired -d status=unknown -d page-size=1000 \
+        "${ALERTA_URL}/alerts" \
+        | jq -r '.alerts[]? | [.resource, .event, .status, .severity, .text] | @tsv' | LC_ALL=C sort >> "$1"
+}
+
+# new_verdict_records <records before>: the records of the trigger topic after
+# so many, with their offset and time, to see in a failed run what they were
+new_verdict_records() {
+    k exec my-cluster-nodes-0 -- sh -c "KAFKA_HEAP_OPTS='-Xmx256M' bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${TRIGGER_TOPIC} --partition 0 --offset $1 --timeout-ms 20000 --property print.offset=true --property print.timestamp=true --property print.key=true 2>/dev/null" </dev/null \
+        | head -100 | sed 's/^/#   /' >&3
+}
+
 # wait_quiet <file>: wait until the trigger topic and the SHACL alerts have
 # not changed for QUIET seconds, then keep them in <file>
 wait_quiet() {
@@ -697,7 +721,7 @@ latest_attributes() {
         | awk '{ match($0, /"id":"[^"]*"/); last[substr($0, RSTART, RLENGTH)] = $0 } END { for (k in last) print last[k] }' | sort
 }
 
-@test "identical attribute values sent again many times change no constraint trigger and no alert" {
+@test "identical attribute values sent again many times change no verdict and no alert" {
     local job counted=0 sent before
     job=$(job_of)
     [ -n "${job}" ]
@@ -720,6 +744,7 @@ latest_attributes() {
         progress "an alert of an entity that conforms: $(grep -F -e "${RESEND_MACHINE}" -e "${RESEND_OWNER}	" "${BATS_FILE_TMPDIR}/resend.before")"
         false
     fi
+    settled_verdicts "${BATS_FILE_TMPDIR}/resend.verdicts.before"
     progress "settled: $(head -1 "${BATS_FILE_TMPDIR}/resend.before") trigger records, $(( $(wc -l < "${BATS_FILE_TMPDIR}/resend.before") - 1 )) open SHACL alerts"
     # The attribute records as the data service's re-sends reach the job: the
     # same key and value, byte for byte, again and again.
@@ -739,12 +764,16 @@ latest_attributes() {
         sleep "${POLL}"
         waited=$(( waited + POLL ))
     done
-    # Nothing changed downstream: no trigger written, no alert sent again
-    # (same alerts, duplicate counts and last receives), the same job.
-    sleep "${QUIET}"
-    { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "${BATS_FILE_TMPDIR}/resend.after"
-    diff "${BATS_FILE_TMPDIR}/resend.before" "${BATS_FILE_TMPDIR}/resend.after" \
-        || { progress "the re-sent values changed the trigger topic or the SHACL alerts"; false; }
+    # Nothing changed downstream: every verdict and alert ends in the state and
+    # with the text it had, in the same job. A verdict withdrawn and set again
+    # on the way is no change (openspec shacl2flink/validation-state, "The last
+    # record of a verdict counts"): a mini-batch may end between the two.
+    wait_quiet "${BATS_FILE_TMPDIR}/resend.after"
+    settled_verdicts "${BATS_FILE_TMPDIR}/resend.verdicts.after"
+    progress "$(( $(head -1 "${BATS_FILE_TMPDIR}/resend.after") - $(head -1 "${BATS_FILE_TMPDIR}/resend.before") )) further trigger records"
+    same_verdicts "${BATS_FILE_TMPDIR}/resend.verdicts.before" "${BATS_FILE_TMPDIR}/resend.verdicts.after" >&3 \
+        || { progress "the re-sent values changed a verdict or an alert; the new trigger records:"
+             new_verdict_records "$(head -1 "${BATS_FILE_TMPDIR}/resend.before")"; false; }
     [ "$(job_of)" = "${job}" ]
     [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = "RUNNING" ]
 }

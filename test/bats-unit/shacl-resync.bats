@@ -420,6 +420,7 @@ EOF
     export RESYNC_POLL=0.1
     export RESYNC_SETTLE=1
     export RESYNC_QUIET=1
+    export RESYNC_ALERT_MAXIMUM_WAIT=0
     export RESYNC_CONNECT_TIMEOUT=1
     export RESYNC_STOP_TIMEOUT=2
     export RESYNC_SETTLE_TIMEOUT=5
@@ -510,10 +511,13 @@ step 8/8 end the degraded state: done'
     [ "${lag}" -lt "${marker}" ]
     [ "${marker}" -lt "${lookup}" ]
     [ "${lookup}" -lt "${watchdog}" ]
-    # nothing of a replacement
+    # nothing of a replacement: only what Core Services would read again is emptied
     [ "$(calls "beamsqlstatementset shacl-validation --wait=false")" -eq 0 ]
     [ "$(calls "create -f -")" -eq 0 ]
-    [ "$(calls "kafka-delete-records.sh")" -eq 0 ]
+    [ "$(calls "kafka-delete-records.sh")" -eq 1 ]
+    [[ "${output}" == *"iff.alerts.bulk: the records of partition 0 up to 30 deleted"* ]]
+    [ "$(line "kafka-delete-records.sh")" -gt "${close}" ]
+    [ "$(line "kafka-delete-records.sh")" -lt "${reset}" ]
     [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-0" ]
     # Core Services runs a new job
     [ "$(cat "${STATE}/cs_job")" = "cs-1" ]
@@ -529,7 +533,8 @@ step 8/8 end the degraded state: done'
     [ "$(grep '^step ' <<<"${output}")" = "${STEPS_FRESH}" ]
     mark=$(line "kubectl patch configmap platform-watchdog-state")
     delete=$(line "kubectl delete beamsqlstatementset shacl-validation --wait=false")
-    emptied=$(last_line "kafka-delete-records.sh")
+    emptied=$(line "kafka-delete-records.sh")
+    bulk=$(last_line "kafka-delete-records.sh")
     close=$(line "curl PUT /api/_bulk/alerts/status")
     reset=$(line "kubectl patch flinksessionjob")
     create=$(line "kubectl create -f -")
@@ -538,7 +543,9 @@ step 8/8 end the degraded state: done'
     [ "${mark}" -lt "${delete}" ]
     [ "${delete}" -lt "${emptied}" ]
     [ "${emptied}" -lt "${close}" ]
-    [ "${close}" -lt "${reset}" ]
+    # what Core Services would read again goes after the alerts are closed
+    [ "${close}" -lt "${bulk}" ]
+    [ "${bulk}" -lt "${reset}" ]
     [ "${reset}" -lt "${create}" ]
     [ "${create}" -lt "${snapshot}" ]
     [ "${snapshot}" -lt "${marker}" ]
@@ -602,6 +609,42 @@ with_sqlsettings() {
     [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-0" ]
 }
 
+@test "a quiet period no longer than the wait of Core Services is refused before step 1" {
+    export RESYNC_QUIET=5 RESYNC_ALERT_MAXIMUM_WAIT=10
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 2 ]
+    [[ "${output}" == *"refused before step 1: RESYNC_QUIET is 5 s, but Core Services lets an alert wait up to 10 s"* ]]
+    [ "$(calls "kubectl patch")" -eq 0 ]
+    [ "$(calls "kafka-delete-records.sh")" -eq 0 ]
+    # as long as the wait is not longer
+    export RESYNC_QUIET=10
+    run bash "${SCRIPT}"
+    [ "$status" -eq 2 ]
+}
+
+@test "the wait of Core Services is read from the Flink deployment, else it is 10 s" {
+    unset RESYNC_ALERT_MAXIMUM_WAIT
+    export RESYNC_QUIET=5
+    run bash "${SCRIPT}"
+    [ "$status" -eq 2 ]
+    [[ "${output}" == *"wait up to 10 s"* ]]
+    mv "${WORK}/bin/kubectl" "${WORK}/bin/kubectl.stub"
+    cat > "${WORK}/bin/kubectl" <<EOF
+#!/bin/bash
+case "\$*" in
+    *"get flinkdeployment flink-deployment"*)
+        echo '{"spec":{"podTemplate":{"spec":{"containers":[{"env":[{"name":"ALERT_MAXIMUM_WAIT_MILLISECONDS","value":"20500"}]}]}}}}' ;;
+    *) exec "${WORK}/bin/kubectl.stub" "\$@" ;;
+esac
+EOF
+    chmod +x "${WORK}/bin/kubectl"
+    run bash "${SCRIPT}"
+    echo "${output}"
+    [ "$status" -eq 2 ]
+    [[ "${output}" == *"wait up to 21 s"* ]]
+}
+
 @test "a statementset without a state ttl: a replacement by a new package stays one" {
     with_sqlsettings '[{"table.exec.mini-batch.enabled": "true"}]'
     package_install
@@ -612,12 +655,13 @@ with_sqlsettings() {
     [ "$(grep '^step ' <<<"${output}")" = "${STEPS_PACKAGE}" ]
 }
 
-@test "with a fresh job: the three topics are emptied up to their end offsets, and no other topic" {
+@test "with a fresh job: the three topics and then iff.alerts.bulk are emptied up to their end offsets, and no other topic" {
     export REPLACE=fresh
     run bash "${SCRIPT}"
     [ "$status" -eq 0 ]
     [ "$(jq -c '.partitions[]' "${STATE}/deleted.log")" = '{"topic":"iff.ngsild.flink.constraint_table","partition":0,"offset":50}
-{"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}' ]
+{"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}
+{"topic":"iff.alerts.bulk","partition":0,"offset":30}' ]
     # the empty one needs no deletion, every one is checked
     grep -qxF "stub: get-offsets of iff.ngsild.flink.constraint_table|iff.ngsild.flink.constraint_combination_table|iff.ngsild.flink.constraint_trigger_table" "${STATE}/offsets.log"
     [ "$(grep -cE 'kafka-topics.sh.*--(delete|create|alter)' "${CALLS}" || true)" -eq 0 ]
@@ -1364,13 +1408,14 @@ EOF
     [[ "${output}" == *"job ss-0 replaced by ss-1"* ]]
 }
 
-@test "a new package: the three topics and iff.rdf are emptied, no topic is deleted" {
+@test "a new package: the three topics, iff.rdf and then iff.alerts.bulk are emptied, no topic is deleted" {
     package_install
     run bash "${SCRIPT}"
     [ "$status" -eq 0 ]
     [ "$(jq -c '.partitions[]' "${STATE}/deleted.log")" = '{"topic":"iff.ngsild.flink.constraint_table","partition":0,"offset":50}
 {"topic":"iff.ngsild.flink.constraint_trigger_table","partition":0,"offset":50}
-{"topic":"iff.rdf","partition":0,"offset":2}' ]
+{"topic":"iff.rdf","partition":0,"offset":2}
+{"topic":"iff.alerts.bulk","partition":0,"offset":30}' ]
     [ "$(grep -cE 'kafka-topics.sh.*--(delete|create|alter)' "${CALLS}" || true)" -eq 0 ]
     [ "$(calls "delete kafkatopic")" -eq 0 ]
 }
@@ -1423,7 +1468,8 @@ step2_calls() {
     [ "$status" -eq 0 ]
     [[ "${output}" == *"iff.ngsild.flink.constraint_table: not created yet, nothing to empty"* ]]
     [[ "${output}" == *"iff.ngsild.flink.constraint_trigger_table: not created yet, nothing to empty"* ]]
-    [ "$(calls "kafka-delete-records.sh")" -eq 0 ]
+    # only what Core Services would read again
+    [ "$(jq -c '.partitions[]' "${STATE}/deleted.log")" = '{"topic":"iff.alerts.bulk","partition":0,"offset":30}' ]
     [ "$(jq -r .status.job_id "${STATE}/ss.json")" = "ss-1" ]
 }
 

@@ -478,8 +478,9 @@ only after the previous one completed, and reports the start and end of each:
    record of another topic, is deleted;
 3. close every SHACL alert that is not closed, whatever its status, and no other
    alert; after a stop only once no SHACL alert arrived for a settle time;
-4. reset Core Services by its restart nonce, so its alerts filter forwards raises
-   with an unchanged severity and text again;
+4. delete every record of `iff.alerts.bulk`, which Core Services would read again
+   when it starts, and reset Core Services by its restart nonce, so it forwards
+   raises with an unchanged severity and text again;
 5. with `REPLACE=fresh` only: create the statementset again and wait for its job;
 6. trigger a complete Debezium re-snapshot by deleting the Connect pods, and wait
    until every connector completed a snapshot that started after the resync began.
@@ -508,7 +509,9 @@ completes; if the job was stopped and not started again, the message says that
 the validation doesn't run. Every step is safe to run again: run the command
 again once the cause is removed. The time limits, the settle time
 (`RESYNC_SETTLE`, 30 s) and the quiet period (`RESYNC_QUIET`, 30 s) are set by
-environment variables, listed at the top of `shacl_resync.sh`. It needs curl 7.55
+environment variables, listed at the top of `shacl_resync.sh`. The quiet period
+has to be longer than Core Services lets an alert wait (10 s, see "Timing of
+Alerts" in `helm/README.md`); a shorter one is refused before the first step. It needs curl 7.55
 or later, which reads Alerta's key from a file of mode 0600 instead of the command
 line. Ctrl-C or a TERM ends the running step at once and counts as a failure of it. The command needs
 an operator's rights: it patches the watchdog's ConfigMap and the Core Services

@@ -132,6 +132,13 @@ spec:
             env:
             - name: KAFKA_BOOTSTRAP
               value: {{ .Values.kafka.bootstrapServer | quote }}
+            # read by Core Services when its job is submitted
+            - name: ALERT_QUIET_MILLISECONDS
+              value: {{ .Values.alertForwarding.quietMilliseconds | int | quote }}
+            - name: ALERT_MAXIMUM_WAIT_MILLISECONDS
+              value: {{ .Values.alertForwarding.maximumWaitMilliseconds | int | quote }}
+            - name: ALERT_LOOK_BACK_MILLISECONDS
+              value: {{ .Values.alertForwarding.lookBackMilliseconds | int | quote }}
             - name: POD_IP
               valueFrom:
                 fieldRef:
