@@ -136,7 +136,7 @@ select_for() {
     run select_for helm/charts/flink/templates/flink-deployment.yaml
     [ "${output}" = '["flink","flink-deploy","flink-throughput"]' ]
     run select_for helm/charts/kafka/values.yaml
-    [ "${output}" = '["device","broker","flink","flink-deploy"]' ]
+    [ "${output}" = '["device","broker","outage","flink","flink-deploy"]' ]
     run select_for semantic-model/shacl2flink/lib/utils.py
     [ "${output}" = '["flink","flink-deploy"]' ]
 }
@@ -145,7 +145,7 @@ select_for() {
     local path
     for path in helm/helmfile.yaml helm/values.yaml.gotmpl; do
         run select_for "${path}"
-        [ "${output}" = '["device","broker","flink","flink-deploy","flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
+        [ "${output}" = '["device","broker","outage","flink","flink-deploy","flink-throughput"]' ] || { echo "${path}: ${output}"; false; }
     done
     for path in helm/helmfile-shacl.yaml semantic-model/shacl2flink/Makefile; do
         run select_for "${path}"
@@ -175,7 +175,16 @@ select_for() {
 
 @test "a bridge change runs every shard the bridges are part of" {
     run select_for KafkaBridge/lib/mqttBridge.js
-    [ "${output}" = '["device","broker","flink","flink-deploy"]' ]
+    [ "${output}" = '["device","broker","outage","flink","flink-deploy"]' ]
+}
+
+@test "the outage suites run in a shard of their own, and last in the nightly" {
+    run select_for test/bats/test-outages/kafka-outage.bats
+    [ "${output}" = '["outage"]' ]
+    [ "$(bash "${SCRIPT}" suites outage)" = test-outages ]
+    nightly="${BATS_TEST_DIRNAME}/../../.github/workflows/k8s-tests.yaml"
+    grep -qF "grep -v '/test-outages/'" "${nightly}"
+    [ "$(grep -E '^    - name:' "${nightly}" | tail -1)" = "    - name: Run the outage suites" ]
 }
 
 @test "a Debezium connector change runs broker and flink" {
@@ -206,11 +215,18 @@ select_for() {
 }
 
 @test "a Flink component or chart change runs only the flink and flink-deploy shards" {
-    for path in FlinkSqlGateway/Dockerfile FlinkOperatorWithCoreServices/pom.xml \
+    for path in FlinkSqlGateway/Dockerfile \
                 FlinkSqlServicesOperator/beamsqlstatementsetoperator.py helm/charts/sql-core/values.yaml; do
         run select_for "${path}"
         [ "${output}" = '["flink","flink-deploy"]' ] || { echo "${path}: ${output}"; false; }
     done
+}
+
+@test "a change to Core Services runs the outage shard as well, which stops Core Services" {
+    run select_for FlinkOperatorWithCoreServices/pom.xml
+    [ "${output}" = '["outage","flink","flink-deploy"]' ]
+    run select_for test/bats/test-outages/core-services-outage.bats
+    [ "${output}" = '["outage"]' ]
 }
 
 @test "a broker-only chart change runs only the broker shard" {
@@ -262,7 +278,7 @@ select_for() {
                 helm/install_operators.sh helm/flink-operator-values.yaml helm/charts/keycloak/values.yaml \
                 test/install-platform.sh test/bats/lib/utils.bash Keycloak/Dockerfile; do
         run select_for "${path}"
-        [ "${output}" = '["device","broker","flink","flink-deploy"]' ] || { echo "${path}: ${output}"; false; }
+        [ "${output}" = '["device","broker","outage","flink","flink-deploy"]' ] || { echo "${path}: ${output}"; false; }
     done
 }
 
@@ -284,7 +300,7 @@ select_for() {
 
 @test "--all selects every shard regardless of the paths" {
     run bash -c "printf 'README.md\n' | bash '${SCRIPT}' select --all"
-    [ "${output}" = '["device","broker","flink","flink-deploy","flink-ladder","flink-throughput"]' ]
+    [ "${output}" = '["device","broker","outage","flink","flink-deploy","flink-ladder","flink-throughput"]' ]
 }
 
 @test "no changed paths select nothing" {

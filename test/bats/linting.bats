@@ -53,6 +53,6 @@ load "lib/linter"
 	run lint "test-bridges/test-bridge-health.bats"
 	[ "$status" -eq 0 ]
 
-	run lint ./*/*.bats
+	run lint -x -P test-outages test-outages/outage.bash ./*/*.bats
 	[ "$status" -eq 0 ]
 }
