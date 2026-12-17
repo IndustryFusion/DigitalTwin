@@ -9,7 +9,7 @@ This folder contains the needed script for the github E2E tests.
 `setup-local-ingress.sh`: For local testing the `/etc/hosts` file has to be changed to resolve `keycloak.local`, `alerta.local`, `ngsild.local`, `pgrest.local`, `fuseki.local` and `xana.local` (XANA's operator client returns there after the sign-in) to the respective K8s ingresses; the script also makes the cluster's CoreDNS answer them. A second run replaces its line in `/etc/hosts` instead of adding another.
 
 [`bats/`](bats/README.md): This directory contains the [bats-detik](https://github.com/bats-core/bats-detik) and [bats-core](https://github.com/bats-core/bats-core) based tests.
-[`bats-unit/`](bats-unit): bats suites that need no cluster (scripts from the helm templates against a mocked `kubectl`, the shard selection); they run in the `Build` workflow.
+[`bats-unit/`](bats-unit): bats suites that need no cluster (scripts from the helm templates against a mocked `kubectl`, the shard selection); they run in the `Build` workflow. `setup_suite.bash` keeps every one of them away from a cluster: without a stand-in, `kubectl` and a `helm` that would reach one are refused, and `KUBECONFIG` is an empty file.
 
 # Setup self-hosted runner for github
 

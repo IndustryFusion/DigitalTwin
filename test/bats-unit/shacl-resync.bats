@@ -432,7 +432,28 @@ EOF
     unset REPLACE RESTORE_FROM
 }
 
+# own_scripts: the processes of the resync this test started, by the test's own
+# directory in their environment
+own_scripts() {
+    local proc
+    for proc in /proc/[0-9]*; do
+        tr '\0' '\n' < "${proc}/environ" 2>/dev/null | grep -qxF "WORK=${WORK}" || continue
+        tr '\0' ' ' < "${proc}/cmdline" 2>/dev/null | grep -qF "${SCRIPT}" && echo "${proc#/proc/}"
+    done
+}
+
+# A time limit that ends bats ends the resync as well, and its SIGTERM handler
+# still marks the failure with kubectl: the stand-in has to stay until it has
+# done so, or the next kubectl in PATH gets the call.
 teardown() {
+    local pids
+    for _ in $(seq 1 100); do
+        pids=$(own_scripts)
+        [ -n "${pids}" ] || break
+        sleep 0.1
+    done
+    # shellcheck disable=SC2086  # one PID each
+    [ -z "${pids}" ] || kill -KILL ${pids} 2>/dev/null || true
     rm -rf "${WORK}"
 }
 
