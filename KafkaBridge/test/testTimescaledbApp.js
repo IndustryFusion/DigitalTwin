@@ -33,6 +33,18 @@ const Logger = function () {
   return logger;
 };
 
+// Hands the row of a record to the table's upsert, where the tests look at it.
+const processAttributeMessage = function (message) {
+  const row = toTest.__get__('attributeRow')(message);
+  return row === null ? undefined : toTest.__get__('attributeHistoryTable').upsert(row);
+};
+const processEntityMessage = function (message) {
+  const row = toTest.__get__('entityRow')(message);
+  return row === null ? undefined : toTest.__get__('entityHistoryTable').upsert(row);
+};
+const processMessage = ({ topic, message }) =>
+  topic === 'iff.ngsild.attributes' ? processAttributeMessage(message) : processEntityMessage(message);
+
 describe('Test timescaledb processMessage', function () {
   it('Should send an attribute', async function () {
     const upsertSpy = sinon.spy(async function (datapoint) {
@@ -68,7 +80,6 @@ describe('Test timescaledb processMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processMessage');
     await processMessage(kafkamessage);
     sinon.assert.calledOnce(upsertSpy);
   });
@@ -95,7 +106,6 @@ describe('Test timescaledb processMessage', function () {
     };
     toTest.__set__('entityHistoryTable', entityHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processMessage');
     await processMessage(kafkamessage);
     sinon.assert.calledOnce(upsertSpy);
   });
@@ -131,7 +141,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
@@ -156,7 +166,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
@@ -181,7 +191,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     await processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
@@ -213,7 +223,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    toTest.__get__('processAttributeMessage')(message);
+    processAttributeMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
   });
@@ -241,7 +251,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    toTest.__get__('processAttributeMessage')(message);
+    processAttributeMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
   });
@@ -265,7 +275,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    toTest.__get__('processAttributeMessage')(message);
+    processAttributeMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
   });
@@ -296,7 +306,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     await processMessage(message);
 
     sinon.assert.calledOnce(upsertSpy);
@@ -331,7 +341,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     sinon.assert.calledOnce(upsertSpy);
@@ -368,7 +378,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
@@ -394,7 +404,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.notCalled(upsertSpy);
   });
@@ -426,7 +436,7 @@ describe('Test timescaledb processAttributeMessage', function () {
     };
     toTest.__set__('attributeHistoryTable', attributeHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processAttributeMessage');
+    const processMessage = processAttributeMessage;
     processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
     upsertSpy.threw().should.equal(false);
@@ -450,7 +460,7 @@ describe('Test timescaledb processEntityMessage', function () {
     };
     toTest.__set__('entityHistoryTable', entityHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processEntityMessage');
+    const processMessage = processEntityMessage;
     await processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
   });
@@ -472,7 +482,7 @@ describe('Test timescaledb processEntityMessage', function () {
     };
     toTest.__set__('entityHistoryTable', entityHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processEntityMessage');
+    const processMessage = processEntityMessage;
     await processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
   });
@@ -494,7 +504,7 @@ describe('Test timescaledb processEntityMessage', function () {
     };
     toTest.__set__('entityHistoryTable', entityHistoryTable);
     toTest.__set__('Logger', Logger);
-    const processMessage = toTest.__get__('processEntityMessage');
+    const processMessage = processEntityMessage;
     await processMessage(message);
     sinon.assert.calledOnce(upsertSpy);
   });
@@ -533,7 +543,7 @@ describe('Test startListener', function () {
     connect: function () {},
     subscribe: function (obj) {
       assert.oneOf(obj.topic, ['attributeTopic', 'entityTopic']);
-      obj.fromBeginning.should.equal(false);
+      obj.fromBeginning.should.equal(true);
     },
     disconnect: function () {
     }
@@ -611,5 +621,87 @@ describe('Test startListener', function () {
     assert(consumerConnectSpy.calledOnce);
     assert(processOnceSpy.calledThrice);
     revert();
+  });
+});
+
+describe('Test timescaledb eachBatch', function () {
+  const config = require('../config/config.json');
+  const attribute = (id, value) => JSON.stringify({
+    id, entityId: 'e', name: 'n', type: 'https://uri.etsi.org/ngsi-ld/Property', attributeValue: value, nodeType: '@value', observedAt: '2026-12-01 00:00:00.000'
+  });
+  const run = async function (topic, values, write, more) {
+    const app = rewire('../timescaledb/app.js');
+    const calls = { written: [], resolved: [], logged: [] };
+    app.__set__({
+      history: { write: async (table, rows) => { if (write) { await write(rows); } calls.written.push({ table, rows }); } },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: line => calls.logged.push(line) }
+    });
+    const batch = { topic, partition: 0, messages: values.map((value, i) => ({ value, offset: String(100 + i), timestamp: '1689344953110' })) };
+    const tools = Object.assign({ resolveOffset: o => calls.resolved.push(o), heartbeat: async () => {}, isRunning: () => true, isStale: () => false }, more);
+    try {
+      await app.__get__('eachBatch')(Object.assign({ batch }, tools));
+    } catch (err) {
+      calls.error = err;
+    }
+    calls.tables = { attribute: app.__get__('attributeHistoryTable'), entity: app.__get__('entityHistoryTable') };
+    return calls;
+  };
+
+  it('Should write a batch in chunks, and resolve the offsets only after the write', async function () {
+    const order = [];
+    const calls = await run(config.timescaledb.attributeTopic, Array.from({ length: 1200 }, (_, i) => attribute('a' + i, i)),
+      async rows => order.push(rows.length), { resolveOffset: o => order.push(o) });
+    assert.isUndefined(calls.error);
+    assert.deepEqual(order, [500, '599', 500, '1099', 200, '1299']);
+    assert.strictEqual(calls.written[0].table, calls.tables.attribute);
+    assert.equal(calls.written[0].rows[1].value, 1);
+  });
+
+  it('Should write the entities to their own table', async function () {
+    const calls = await run(config.timescaledb.entityTopic, [JSON.stringify({ id: 'e', type: 'T' })]);
+    assert.strictEqual(calls.written[0].table, calls.tables.entity);
+    assert.include(calls.written[0].rows[0], { id: 'e', type: 'T', deleted: false });
+  });
+
+  it('Should drop a record that cannot be parsed and go on', async function () {
+    const calls = await run(config.timescaledb.attributeTopic, ['no json', attribute('a', 1), null, JSON.stringify({ id: 'x' })]);
+    assert.isUndefined(calls.error);
+    assert.deepEqual(calls.written[0].rows.map(r => r.id), ['a']);
+    assert.deepEqual(calls.resolved, ['103']);
+    assert.isAtLeast(calls.logged.length, 1);
+  });
+
+  it('Should hand the records over again when the database is away, and say which keeps coming', async function () {
+    const NotDeliveredError = require('../lib/notDelivered.js');
+    let n = 0;
+    const calls = await run(config.timescaledb.attributeTopic, Array.from({ length: 700 }, (_, i) => attribute('a' + i, i)),
+      async () => { if (n++ > 0) { throw new NotDeliveredError('could not write to the database', 'ECONNREFUSED'); } });
+    assert.include(calls.error.message, 'ECONNREFUSED');
+    assert.deepEqual(calls.resolved, ['599'], 'the second chunk is not done');
+    assert.isTrue(calls.logged.some(line => line.includes('come again')));
+  });
+
+  it('Should read from the oldest record kept when its position is gone', async function () {
+    const app = rewire('../timescaledb/app.js');
+    const subscriptions = [];
+    app.__set__({
+      consumer: { connect: async () => {}, subscribe: async s => subscriptions.push(s), run: async () => {} },
+      KafkaHealth: function () { return { start: () => {}, shutdown: () => {} }; },
+      sequelize: { authenticate: async () => {}, sync: async () => {}, query: async () => [] },
+      process: { on: () => {}, once: () => {} },
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+    });
+    await app.__get__('startListener')();
+    assert.deepEqual(subscriptions, [
+      { topic: config.timescaledb.attributeTopic, fromBeginning: true },
+      { topic: config.timescaledb.entityTopic, fromBeginning: true }
+    ]);
+  });
+
+  it('Should stop between two chunks when the partition is taken away', async function () {
+    let stale = false;
+    const calls = await run(config.timescaledb.attributeTopic, Array.from({ length: 700 }, (_, i) => attribute('a' + i, i)),
+      async () => { stale = true; }, { isStale: () => stale });
+    assert.deepEqual(calls.resolved, ['599']);
   });
 });
