@@ -36,6 +36,8 @@ Rejected: (b) reporting it under `ValidationConsistency`, which would mix two li
 
 The watchdog keeps per job, topic and partition the last position it saw and when it last moved, in its ConfigMap, as it keeps the refresh times. A partition is stalled when it holds records after that position (end offset > max(position + 1, start offset)) and the position hasn't moved for longer than the span. The span is a helm value, `watchdog.sourceStallSpan`, default `10m`: five runs, long enough for a restore and a slow first fetch, short against the 53 minutes of the incident.
 
+**A source that has read nothing** reports `currentOffset` -1. Measured with Flink 1.20.4: so does a healthy source that starts at the end of its topic, as many of the two jobs' sources do, and one restored from a savepoint after it had read everything, both until the next new record. Taking -1 as "everything in the partition is unread" would raise a critical alert after every deployment. So the watchdog takes the partition's end at its first sight of -1 as the position, per job id. What it can't see: records that a source should have read before that, while no new one comes.
+
 ### D4: Which sources
 
 Both jobs' Kafka sources, found from the jobs' vertices as `shacl-resync` finds them, so a new source is covered without configuration. Core Services is included because its freeze stops every alert, as #1246 describes.
