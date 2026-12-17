@@ -19,6 +19,12 @@
 # it), and on demand. A reviewer who wants the scan for a pull request starts
 # it on the PR head:
 #   gh workflow run license-scan.yaml -f ref=refs/pull/<n>/head
+#
+# With `update`, as the nightly calls it, it also generates
+# THIRD-PARTY-LICENSES.md from FOSSA's report and opens or updates a pull
+# request when the file says something new. By hand, with the SBOMs of the
+# repository and of the named images:
+#   gh workflow run license-scan.yaml -f update=true -f images="<image:tag> ..."
 # Needs the repository secret FOSSA_API_KEY (a FOSSA push-only key is enough
 # for analyze; fossa test needs a full API key).
 name: License scan
@@ -34,6 +40,11 @@ on:
         type: string
         required: false
         default: ''
+      update:
+        description: Propose a new THIRD-PARTY-LICENSES.md in a pull request (not together with ref)
+        type: boolean
+        required: false
+        default: false
     secrets:
       FOSSA_API_KEY:
         required: false
@@ -41,6 +52,16 @@ on:
     inputs:
       ref:
         description: Git ref to scan, e.g. main, v0.8.0 or refs/pull/<n>/head (default the selected branch)
+        type: string
+        required: false
+        default: ''
+      update:
+        description: Propose a new THIRD-PARTY-LICENSES.md in a pull request, and write the SBOMs (not together with ref)
+        type: boolean
+        required: false
+        default: false
+      images:
+        description: With update, the images to write an SBOM of, separated by spaces
         type: string
         required: false
         default: ''
@@ -54,6 +75,7 @@ permissions:
 
 jobs:
   fossa:
+    name: Licenses, FOSSA scan
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -67,6 +89,13 @@ jobs:
             echo "::error::The secret FOSSA_API_KEY is not set; the licence scan cannot run."
             exit 1
           fi
+      # With update a job that may write follows. It works on the branch the
+      # workflow runs on, never on another ref such as a pull request's.
+      - name: Refuse update together with ref
+        if: inputs.update && inputs.ref != ''
+        run: |
+          echo "::error::update works on the branch the workflow runs on: leave ref empty."
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SCAN_REF }}
@@ -85,8 +114,110 @@ jobs:
         with:
           api-key: ${{ secrets.FOSSA_API_KEY }}
           branch: ${{ steps.branch.outputs.name }}
+      # As markdown: its JSON form needs a paid plan of FOSSA. Two reports of
+      # one commit are the same byte for byte.
+      - name: Third-party license report
+        if: inputs.update
+        env:
+          FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}
+          FOSSA_VERSION: 3.24.0
+          FOSSA_SHA256: 315641f3c927037bf76e97ea983c6c3fc93951d38511e4fbf10adb00ec022f96
+        run: |
+          set -euo pipefail
+          sh DebeziumPostgresConnector/fetch-verified.sh \
+            "https://github.com/fossas/fossa-cli/releases/download/v${FOSSA_VERSION}/fossa_${FOSSA_VERSION}_linux_amd64.tar.gz" \
+            "${FOSSA_SHA256}" "$RUNNER_TEMP/fossa.tar.gz"
+          tar -xzf "$RUNNER_TEMP/fossa.tar.gz" -C "$RUNNER_TEMP" fossa
+          "$RUNNER_TEMP/fossa" report attribution --format markdown --timeout 3600 \
+            --with-telemetry-scope off > "$RUNNER_TEMP/report.md"
+      - name: Keep the report
+        if: inputs.update
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-license-report
+          path: ${{ runner.temp }}/report.md
+          if-no-files-found: error
       - name: FOSSA test
         uses: fossas/fossa-action@v2.0.0
         with:
           api-key: ${{ secrets.FOSSA_API_KEY }}
           run-tests: true
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::The FOSSA license scan failed. The tests of this run are not affected."
+
+  # Generates the file without any right to write. It also runs when only
+  # fossa test failed: that judges licenses, the report is there before it.
+  third-party-file:
+    name: Licenses, generate THIRD-PARTY-LICENSES.md
+    needs: fossa
+    if: ${{ !cancelled() && inputs.update && inputs.ref == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-party-license-report
+          path: ${{ runner.temp }}
+      - name: Generate and compare
+        id: compare
+        run: |
+          set -euo pipefail
+          tool=.github/scripts/third_party_licenses.py
+          file=THIRD-PARTY-LICENSES.md
+          mkdir -p "$RUNNER_TEMP/new"
+          python3 "$tool" build --report "$RUNNER_TEMP/report.md" --current "$file" \
+            --name "IndustryFusion DigitalTwin" --url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --output "$RUNNER_TEMP/new/$file"
+          status=0
+          python3 "$tool" compare "$file" "$RUNNER_TEMP/new/$file" > "$RUNNER_TEMP/new/changes.md" || status=$?
+          case "$status" in
+            0) echo "changed=false" >> "$GITHUB_OUTPUT"; echo "$file is up to date" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            1) echo "changed=true" >> "$GITHUB_OUTPUT"; head -c 900000 "$RUNNER_TEMP/new/changes.md" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$status" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: third-party-licenses
+          path: ${{ runner.temp }}/new
+          if-no-files-found: error
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::THIRD-PARTY-LICENSES.md could not be generated. The tests of this run are not affected."
+
+  # The only job that may write. It gets the generated file, not FOSSA's key.
+  propose:
+    name: Licenses, pull request
+    needs: third-party-file
+    if: ${{ !cancelled() && needs.third-party-file.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: third-party-licenses
+          path: ${{ runner.temp }}/new
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/third-party-licenses-pr.sh "$RUNNER_TEMP/new/THIRD-PARTY-LICENSES.md" "$RUNNER_TEMP/new/changes.md"
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::The pull request for THIRD-PARTY-LICENSES.md failed. The tests of this run are not affected."
+
+  # Started by hand. The nightly calls sbom.yaml itself, after its images.
+  sbom:
+    name: Licenses
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.update && inputs.ref == '' }}
+    uses: ./.github/workflows/sbom.yaml
+    with:
+      images: ${{ inputs.images }}
