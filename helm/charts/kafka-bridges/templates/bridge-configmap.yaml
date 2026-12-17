@@ -105,7 +105,8 @@ data:
                         "partitioner": {{ .Values.mqtt.kafka.partitioner | quote }},
                         "maxBufferedMessages": {{ dig "maxBufferedMessages" 50000 .Values.mqtt.kafka }},
                         "awaitDelivery": {{ dig "awaitDelivery" true .Values.mqtt.kafka }},
-                        "maxDeliveryStallMs": {{ dig "maxDeliveryStallMs" 300000 .Values.mqtt.kafka }}
+                        "maxDeliveryStallMs": {{ dig "maxDeliveryStallMs" 300000 .Values.mqtt.kafka }},
+                        "maxProducerConnectMs": {{ dig "maxProducerConnectMs" 900000 .Values.mqtt.kafka }}
                 }
         },
         "cache": {

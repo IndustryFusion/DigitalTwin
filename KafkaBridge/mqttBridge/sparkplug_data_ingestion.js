@@ -61,6 +61,17 @@ const DEFAULT_MAX_BUFFERED_MESSAGES = 50000;
 // there looking healthy, which is the failure this whole branch is about.
 const DEFAULT_MAX_DELIVERY_STALL_MS = 300000;
 
+// How long the bridge may be without a Kafka producer before it gives up and
+// restarts, whether or not a message waits. It keeps trying until then, so this
+// is for a client that cannot recover, not for a Kafka that comes up late.
+// Longer than the 10 minutes after which the kubelet forgets earlier restarts:
+// the same pod answers EMQX's authentication, and a growing restart back-off
+// would keep every MQTT client out while Kafka is down.
+const DEFAULT_MAX_PRODUCER_CONNECT_MS = 900000;
+
+// Pause between two attempts to connect, on top of the client's own retries.
+const PRODUCER_RECONNECT_MS = 5000;
+
 // @brief Aggregates messages for periodic executed Kafka producer
 class KafkaAggregator {
   /**
@@ -85,6 +96,9 @@ class KafkaAggregator {
     const kafkaConfig = config.mqtt.kafka || {};
     this.maxBufferedMessages = kafkaConfig.maxBufferedMessages || DEFAULT_MAX_BUFFERED_MESSAGES;
     this.maxDeliveryStallMs = kafkaConfig.maxDeliveryStallMs || DEFAULT_MAX_DELIVERY_STALL_MS;
+    this.maxProducerConnectMs = kafkaConfig.maxProducerConnectMs || DEFAULT_MAX_PRODUCER_CONNECT_MS;
+    this.connectDeadline = null;
+    this.connectTimer = null;
     // Withhold the MQTT acknowledgement until Kafka has the message. Set false
     // to go back to acknowledging on receipt, which is faster and lossy.
     this.awaitDelivery = kafkaConfig.awaitDelivery !== false;
@@ -121,15 +135,44 @@ class KafkaAggregator {
       const { CONNECT, DISCONNECT } = this.kafkaProducer.events;
       this.kafkaProducer.on(DISCONNECT, e => {
         this.logger.warn(`SparkplugB Metric producer disconnected!: ${e.timestamp}`);
-        this.kafkaProducer.connect().catch(err =>
-          this.logger.error('Could not reconnect Kafka producer: ' + err));
+        this.connectProducer();
       });
       this.kafkaProducer.on(CONNECT, e => this.logger.info('Kafka SparkplugB metric producer connected: ' + e));
-      this.kafkaProducer.connect().catch(err =>
-        this.logger.error('Could not connect Kafka producer: ' + err));
+      this.connectProducer();
     } catch (e) {
-      this.logger.error('Exception occured while creating Kafka SparkplugB Producer: ' + e);
+      this.onFatal('could not create the Kafka producer: ' + e);
     }
+  }
+
+  // The client gives up after its retries, and nothing else would ever notice:
+  // the bridge would stay without a producer, with a healthy pod.
+  connectProducer () {
+    if (this.connectDeadline !== null) {
+      return;
+    }
+    this.connectDeadline = setTimeout(() => {
+      this.stopConnecting();
+      this.onFatal(`no Kafka producer for ${Math.round(this.maxProducerConnectMs / 1000)}s`);
+    }, this.maxProducerConnectMs);
+    const attempt = () => {
+      this.connectTimer = null;
+      this.kafkaProducer.connect().then(
+        () => this.stopConnecting(),
+        err => {
+          this.logger.error('Could not connect Kafka producer: ' + err);
+          if (this.connectDeadline !== null) {
+            this.connectTimer = setTimeout(attempt, PRODUCER_RECONNECT_MS);
+          }
+        });
+    };
+    attempt();
+  }
+
+  stopConnecting () {
+    clearTimeout(this.connectDeadline);
+    clearTimeout(this.connectTimer);
+    this.connectDeadline = null;
+    this.connectTimer = null;
   }
 
   start (timer) {
@@ -261,6 +304,7 @@ class KafkaAggregator {
 
   stop () {
     this.running = false;
+    this.stopConnecting();
     if (this.flushTimer !== null) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;

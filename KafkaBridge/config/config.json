@@ -95,7 +95,8 @@
 			"partitioner": "defaultPartitioner",
 			"maxBufferedMessages": 50000,
 			"awaitDelivery": true,
-			"maxDeliveryStallMs": 300000
+			"maxDeliveryStallMs": 300000,
+			"maxProducerConnectMs": 900000
 		  }
     },
 	"cache": {

@@ -625,6 +625,11 @@ mqtt:
     # the MQTT session, which is what makes the broker redeliver what was never
     # acknowledged.
     maxDeliveryStallMs: 300000
+    # How long the bridge may be without a Kafka producer before it restarts,
+    # also when no message waits. It keeps trying to connect until then. Keep it
+    # above 10 minutes: after that Kubernetes restarts the pod without a growing
+    # delay, and the same pod answers EMQX's authentication.
+    maxProducerConnectMs: 900000
   cache:
     host: redis
     port: 6379

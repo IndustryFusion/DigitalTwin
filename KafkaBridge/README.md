@@ -134,6 +134,16 @@ tsdb=# select * from attributes;
  
 ```
 
+## MQTT Bridge: while Kafka isn't reachable
+
+The bridge doesn't need Kafka to start: the same pod answers EMQX's authentication, so it is `Ready` as soon as that works. Without Kafka it keeps trying to connect, every few seconds. It ends itself, and Kubernetes restarts it, when
+
+- it had no Kafka producer for `mqtt.kafka.maxProducerConnectMs` (15 minutes), also when no message waits,
+- a message waited for `mqtt.kafka.maxDeliveryStallMs` (5 minutes), or
+- more than `mqtt.kafka.maxBufferedMessages` (50000) messages wait.
+
+No value is acknowledged to the MQTT broker before it is in Kafka (`mqtt.kafka.awaitDelivery`). The bridge's log says `Could not connect Kafka producer` for each failed attempt.
+
 ## MQTT Bridge: MQTT topics
 
 The MQTT bridge answers EMQX's authentication (`/auth`) and authorization (`/acl`) requests. What a client may do depends on how it signed in:
