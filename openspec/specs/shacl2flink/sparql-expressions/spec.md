@@ -486,7 +486,7 @@ An `sh:sparql` constraint or an `sh:rule` rule that itself carries `sh:deactivat
 - **THEN** the rule constructs no attribute
 
 ### Requirement: No SPARQL constraint or rule is left out silently
-A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a package that takes effect in SHACL, or stop with a non-zero status and name it with its shape and the reason. It SHALL name all of them in one build, with either method.
+A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a package that takes effect in SHACL, or stop with a non-zero status and name it with its shape and the reason. A constraint that SHACL also evaluates for nodes another shape passes to its shape SHALL be compiled for those nodes or be named, with both shapes and the way one applies the other. It SHALL name all of them in one build, with either method.
 
 #### Scenario: A target that is not compiled
 - **GIVEN** a shape with `sh:targetNode`, `sh:targetObjectsOf`, `sh:target`, or an implicit class target, that holds a SPARQL constraint or a rule
@@ -522,6 +522,26 @@ A build SHALL compile every `sh:sparql` constraint and every `sh:rule` of a pack
 - **WHEN** `make check-queries` runs on a package with a constraint that is left out
 - **THEN** it names the same shape and reason as the build, and exits with a non-zero status
 
+#### Scenario: Applied by another shape with other nodes
+- **GIVEN** a shape with `sh:targetClass` that holds a SPARQL constraint, and a shape with another `sh:targetClass` that applies it with `sh:node` or `sh:and`
+- **WHEN** the package is built with `classic` or with `ladder`
+- **THEN** the build exits with a non-zero status, and its output names both shapes, the way one applies the other, and a further `sh:targetClass` as the way out
+
+#### Scenario: A connective decides with it
+- **GIVEN** a shape that applies a shape with a SPARQL constraint with `sh:or`, `sh:xone`, `sh:not` or `sh:qualifiedValueShape`, both for the same class
+- **WHEN** the package is built
+- **THEN** the build stops and names both shapes and the connective
+
+#### Scenario: A connective further up
+- **GIVEN** a shape with `sh:not` of a shape without a target, which applies a shape with a SPARQL constraint with `sh:node`, and the first and the last for the same class
+- **WHEN** the package is built
+- **THEN** the build stops and names the first and the last shape and the connective
+
+#### Scenario: Several shapes apply it
+- **GIVEN** a shape with a SPARQL constraint that two other shapes apply to nodes of other classes
+- **WHEN** the package is built
+- **THEN** the constraint is named once, with both shapes
+
 ### Requirement: What takes no effect in SHACL is not named as left out
 A build SHALL NOT name a deactivated SPARQL constraint or rule, one of a deactivated shape, or one of a shape that has no target and that no other shape refers to. A target is `sh:targetClass`, `sh:targetSubjectsOf`, `sh:targetNode`, `sh:targetObjectsOf`, `sh:target`, or the shape being a class itself.
 
@@ -539,3 +559,28 @@ A build SHALL NOT name a deactivated SPARQL constraint or rule, one of a deactiv
 - **GIVEN** a shape whose only target is a `sh:target`, which no other shape refers to, and that holds a SPARQL constraint
 - **WHEN** the package is built
 - **THEN** the build stops and names the shape and `sh:target`; it does not take the shape for one without a target
+
+### Requirement: Nodes that are checked anyway are not named
+A build SHALL NOT name a compiled SPARQL constraint because other shapes apply its shape, when no way from a shape with a target to it uses `sh:or`, `sh:xone`, `sh:not` or `sh:qualifiedValueShape`, and every node passed belongs to a `sh:targetClass` of the shape that holds the constraint, or to a subclass of one by the `rdfs:subClassOf` of the shapes and the knowledge together. The class of a property's values is the property shape's `sh:class`.
+
+#### Scenario: The same class
+- **GIVEN** two shapes with the same `sh:targetClass`, one applying the other with `sh:node`, and a SPARQL constraint in the applied one
+- **WHEN** the package is built
+- **THEN** the build succeeds, and an entity that violates the constraint raises its alert
+
+#### Scenario: A subclass
+- **GIVEN** the applying shape has a class as target that is a subclass of the applied shape's target class, declared in the shapes only, or in the knowledge only
+- **WHEN** the package is built with `classic` or with `ladder`
+- **THEN** the build succeeds, and an entity of the subclass that violates the constraint raises its alert
+
+#### Scenario: The class of the values
+- **GIVEN** a property shape with `sh:class` that applies a shape with the same `sh:targetClass` with `sh:node`
+- **WHEN** the package is built
+- **THEN** the build succeeds
+- **AND WHEN** the property shape has no `sh:class`
+- **THEN** the build stops and names both shapes
+
+#### Scenario: Through a shape in between
+- **GIVEN** a shape with `sh:targetClass` that applies a shape without a target, which applies a shape with the same `sh:targetClass` and a SPARQL constraint, each with `sh:node`
+- **WHEN** the package is built
+- **THEN** the build succeeds
