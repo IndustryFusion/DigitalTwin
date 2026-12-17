@@ -95,7 +95,7 @@ The generated part names every license whose text is found anywhere in a package
 - **jszip**: offered under MIT or GPL-3.0-or-later. Used under MIT.
 - **Javassist**: offered under MPL-1.1, LGPL-2.1-or-later or Apache-2.0. Used under Apache-2.0.
 - **pyoxigraph**: offered under MIT or Apache-2.0. It contains RocksDB, offered under GPL-2.0 or Apache-2.0, and in it parts of PerconaFT, offered under GPL-2.0, AGPL-3.0 or Apache-2.0. Both are used under Apache-2.0.
-- **Apache Flink**: Apache-2.0. The MPL, LGPL, CDDL and EPL texts are for libraries bundled in Flink's own jars. The images ship those jars unchanged, with the notices and license texts inside them. `CoreServices.jar` of this project is a combined jar: it contains Flink's Kafka connector, the Kafka client, Jackson and Guava, which are named below.
+- **Apache Flink**: Apache-2.0. The MPL, LGPL, CDDL and EPL texts are for libraries bundled in Flink's own jars. The images ship those jars unchanged, with the notices and license texts inside them. `CoreServices.jar` of this project merges Flink's Kafka connector, the Kafka client and what it needs, Jackson and Guava into one jar. Not all of their notices are inside it yet (#1519).
 - **rdflib**: BSD-3-Clause. The CC-BY-NC-3.0 text belongs to test and example data in its source archive; the published package does not contain it.
 - **negotiate**: BSD-2-Clause. The MIT and GPL-2.0 texts belong to QUnit, a test file in the package.
 - **sqlite3**: the npm package `@appthreat/sqlite3`, BSD-3-Clause, Copyright (c) 2013-2025 Mapbox & Ghost Foundation. The generated part has no text for it:
