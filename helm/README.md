@@ -981,14 +981,19 @@ The shard runs for changes to the profile, to the Flink chart and to its own tes
 
 # Alerts About the Platform Itself
 
-The platform watchdog runs every 2 minutes and posts to Alerta, with the origin `platform-watchdog`. An alert closes by itself once its cause is gone. Two of them name states in which every pod and job looks healthy:
+The platform watchdog runs every 2 minutes and posts to Alerta, with the origin `platform-watchdog`. An alert closes by itself once its cause is gone. These name states in which the pods, and mostly the jobs too, look healthy:
 
 | Alert | Meaning | What to do |
 |---|---|---|
 | `RestartLoop` on `shacl-validation` or `core-services-job` | The Flink job failed and restarted again and again: at least `watchdog.restartLoop.failovers` (3) times within `watchdog.restartLoop.window` (10 minutes). Between two restarts Flink reports it as `RUNNING`, but it does no useful work. | The alert names the newest cause; the JobManager's log has the whole stack trace. Fix the cause and deploy the job again. A refresh or a resync doesn't help, and Kafka Connect isn't restarted for this job meanwhile. |
+| `SourceProgress` on `shacl-validation` or `core-services-job` | The Flink job is `RUNNING`, but a Kafka source stayed at its position for longer than `watchdog.sourceStallSpan` (10 minutes) while records wait. Alerts that depend on these records are frozen. | Restart the job; for the validation `make shacl-resync REPLACE=fresh` in `semantic-model/shacl2flink`. |
+| `SourcesUnknown` on the same | What the sources read can't be assessed: Flink or Kafka didn't answer. A `SourceProgress` alert stays as it was. | Check what the alert names. |
+| `CoreServicesState` on `core-services-job` | Core Services is missing, or hasn't been running for more than 5 minutes. No alert of the validation is raised or closed meanwhile. A resync, which restarts it on purpose, isn't reported. | Deploy the `sql-core` release again (`helmfile apply`). |
 | `BridgeHealth` on `mqtt-bridge` with the value `no Kafka producer` | The MQTT bridge can't connect to Kafka, so values from devices don't arrive. Its pod stays ready, as EMQX authenticates MQTT clients through it. | Check the Kafka brokers. The bridge keeps trying to connect. |
 
 `RestartLoop` closes when the job has run for a whole window without a failover, or when it was stopped or removed on purpose. A job that fails less often, e.g. every 15 minutes, isn't found with the defaults: set a longer window for that.
+
+`SourceProgress` can't see everything: a job that has read nothing since its start looks the same to Flink whether records wait for it or not. The watchdog then counts only records that came after it first saw the job so.
 
 # Troubleshooting
 

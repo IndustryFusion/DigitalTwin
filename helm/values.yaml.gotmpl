@@ -103,6 +103,9 @@ watchdog:
   restartLoop:
     failovers: 3
     window: 10m
+  # How long a Kafka source of the validation or of Core Services may stay at
+  # its position while records wait, until the watchdog raises SourceProgress.
+  sourceStallSpan: 10m
 
 flink:
   imageTag: 1.16.1
@@ -246,6 +249,9 @@ kafka:
   jvmOptions:
 {{ .StateValues.kafka.jvmOptions | toYaml | indent 4 }}
   bootstrapServer: my-cluster-kafka-bootstrap:9092
+  # The image the brokers run (STRIMZI_VERSION in env.sh), for jobs that need
+  # the Kafka tools.
+  toolsImage: strimzi/kafka:0.45.1-kafka-3.9.0
   storage:
     type: persistent-claim
     size: {{ .StateValues.kafka.storage.size }}

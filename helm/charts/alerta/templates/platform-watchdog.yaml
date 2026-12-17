@@ -214,6 +214,9 @@ data:
     # check_loop <resource> <kind> <job id>: posts RestartLoop for a job, and
     # sets LOOP when it is in one. Without a timeout: a loop is over when the
     # job runs, not when time passes.
+    # JOB_GONE says of a resource that its job was removed or stopped on
+    # purpose: what was wrong with the job is over then.
+    declare -A JOB_GONE
     check_loop() {
       local res="$1" kind="$2" job="$3" state count cause err window="$(( RESTART_LOOP_SECONDS / 60 )) min"
       LOOP=""
@@ -221,6 +224,7 @@ data:
         # only "not found" means removed; without an answer nothing is known
         err=$(kubectl -n "$NAMESPACE" get "$kind" "$res" -o name 2>&1 >/dev/null)
         if [[ "$err" == *NotFound* ]]; then
+          JOB_GONE[$res]=removed
           post_alert normal "$res" RestartLoop "removed" "The job ${res} was removed."
         fi
         return
@@ -235,14 +239,18 @@ data:
           post_alert normal "$res" RestartLoop "running" \
             "The Flink job ${res} has run for at least ${window} without a failover." ;;
         stopped)
+          JOB_GONE[$res]=stopped
           post_alert normal "$res" RestartLoop "stopped" "The Flink job ${res} was stopped: it is ${state}." ;;
       esac
       LOOP=""
     }
-    check_loop "$CORE_SERVICES" flinksessionjob "$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" \
-        -o jsonpath='{.status.jobStatus.jobId}' 2>/dev/null)"
-    check_loop "$STATEMENTSET" beamsqlstatementsets "$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
-        -o jsonpath='{.status.job_id}' 2>/dev/null)"
+    CORE_JOB=$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" \
+        -o jsonpath='{.status.jobStatus.jobId}' 2>/dev/null)
+    check_loop "$CORE_SERVICES" flinksessionjob "$CORE_JOB"
+    CORE_LOOP="$LOOP"
+    VALIDATION_JOB=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.status.job_id}' 2>/dev/null)
+    check_loop "$STATEMENTSET" beamsqlstatementsets "$VALIDATION_JOB"
     VALIDATION_LOOP="$LOOP"
 
     # --- check 1: the validation state must be consistent (see the top).
@@ -748,6 +756,171 @@ data:
         echo "kafka-connect pods not readable, ConnectPods not posted" ;;
     esac
 
+    # --- check 6: Core Services must run (gh-1504): without it no alert of the
+    # validation reaches Alerta and none closes. Flink says since when a job is
+    # in its state; an upgrade, a failover and a start get CORE_GRACE.
+    CORE_GRACE=300
+    jobmanager_age() {  # seconds since the JobManager started, or fails
+      local pods started
+      pods=$(kubectl -n "$NAMESPACE" get pods -l app=flink-deployment,component=jobmanager \
+        -o jsonpath='{range .items[*]}{.status.containerStatuses[?(@.name=="flink-main-container")].state.running.startedAt}{"\n"}{end}' 2>/dev/null) || return 1
+      started=$(sort <<<"$pods" | tail -1)
+      [ -n "$started" ] && echo $(( NOW - $(date -u -d "$started" +%s) ))
+    }
+    resync_runs() {  # marked as running, and its time limit has not passed
+      kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null | jq -e --argjson now "$NOW" '.data
+        | (.resync_since // "") != "" and (.resync_failed // "") == "" and ((.resync_deadline // "0" | tonumber? // 0) as $d | $d == 0 or $now <= $d)' >/dev/null 2>&1
+    }
+    core_services_down() {  # core_services_down <value> <what is wrong>
+      post_alert critical "$CORE_SERVICES" CoreServicesState "$1" \
+        "Core Services ${2}. It turns the results of the validation into alerts: until it runs again no alerts of the validation are raised or closed. Deploy the sql-core release again (helmfile apply), or restart the job by its FlinkSessionJob ${CORE_SERVICES}."
+    }
+    unknown_to_flink() { jq -e '.errors | tostring | test("NotFoundException|not found")' >/dev/null 2>&1 <<<"$1"; }
+    check_core_services() {
+      local json err created answer state since age
+      if resync_runs; then
+        echo "a resync is running, CoreServicesState not posted"
+        return
+      fi
+      err=$(mktemp)
+      if ! json=$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" -o json 2>"$err"); then
+        if grep -q NotFound "$err"; then
+          core_services_down "missing" "is missing: its FlinkSessionJob ${CORE_SERVICES} does not exist"
+        fi
+        rm -f "$err"
+        return
+      fi
+      rm -f "$err"
+      if [ -z "$CORE_JOB" ]; then
+        created=$(date -u -d "$(jq -r '.metadata.creationTimestamp' <<<"$json")" +%s) || return
+        if [ $(( NOW - created )) -gt "$CORE_GRACE" ]; then
+          core_services_down "no job" "has no Flink job since its FlinkSessionJob was created at $(fmt "$created")"
+        fi
+        return
+      fi
+      answer=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${CORE_JOB}")
+      if unknown_to_flink "$answer"; then
+        # a JobManager that has just started knows its jobs only after a while
+        if ! age=$(jobmanager_age) || [ "$age" -le "$CORE_GRACE" ]; then return; fi
+        sleep "${FLINK_RECHECK_S:-20}"
+        if unknown_to_flink "$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${CORE_JOB}")"; then
+          core_services_down "unknown to Flink" "does not run: Flink does not know its job ${CORE_JOB}"
+        fi
+        return
+      fi
+      state=$(jq -r '.state // empty' <<<"$answer" 2>/dev/null)
+      if [ "$state" = RUNNING ]; then
+        post_alert normal "$CORE_SERVICES" CoreServicesState "RUNNING" "Core Services is running."
+      elif [ -n "$state" ]; then
+        since=$(jq -r '(.timestamps[.state] // empty) / 1000 | floor' <<<"$answer" 2>/dev/null)
+        if [ -n "$since" ] && [ $(( NOW - since )) -gt "$CORE_GRACE" ]; then
+          core_services_down "$state" "is not running: its job ${CORE_JOB} is ${state} since $(fmt "$since")"
+        fi
+      fi
+    }
+    check_core_services
+
+    # --- check 7: every Kafka source of the two jobs must read while its
+    # partition holds records (gh-1245): a source that never read again after a
+    # restore froze the alerts for an hour while every task was RUNNING. The
+    # job's position comes from Flink, what the partitions hold from the Kafka
+    # tools, which ran before this container (OFFSETS_DIR).
+    # A source that has read nothing reports -1, also when there is nothing to
+    # read: after a start at the end of the topic, or a restore. The end the
+    # partition had when that was first seen is its position then.
+    OFFSETS_DIR="${OFFSETS_DIR:-/offsets}"
+    STALL_SECONDS=$(parse_duration "${SOURCE_STALL_SPAN:-10m}") || exit 1
+
+    # source_positions <job id> <job json>: "<vertex>/<metric>=<value>" per line
+    source_positions() {
+      local vid ids answer
+      for vid in $(jq -r '.vertices[]? | select((.name // "Source") | test("Source")) | .id' <<<"$2"); do
+        ids=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/vertices/${vid}/metrics" \
+          | jq -er '[.[].id | select(test("\\.KafkaSourceReader\\.topic\\..+\\.partition\\.[0-9]+\\.currentOffset$"))] | join(",")' 2>/dev/null) || return 1
+        [ -n "$ids" ] || continue
+        answer=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/vertices/${vid}/metrics?get=${ids}") || return 1
+        jq -er --arg v "$vid" '.[] | "\($v)/\(.id)=\(.value)"' <<<"$answer" 2>/dev/null || return 1
+      done
+    }
+
+    # check_sources <resource> <job id> <restart loop or empty>
+    check_sources() {
+      local res="$1" job="$2" loop="$3" json state age positions kept result stalled text
+      if [ -n "${JOB_GONE[$res]}" ]; then
+        post_alert normal "$res" SourceProgress "${JOB_GONE[$res]}" "The job ${res} was ${JOB_GONE[$res]}."
+        return
+      fi
+      [ -n "$job" ] || return
+      unknown() {  # what can't be read is named, a stall reported before stays as it was
+        post_alert warning "$res" SourcesUnknown "$1 not readable" \
+          "Whether the Kafka sources of ${res} read can't be assessed: $2."
+      }
+      json=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${job}")
+      state=$(jq -r '.state // empty' <<<"$json" 2>/dev/null)
+      if [ -z "$state" ]; then
+        unknown positions "Flink does not answer for the job ${job}"
+        return
+      fi
+      age=$(( NOW - $(jq -r '(.timestamps[.state] // 0) / 1000 | floor' <<<"$json") ))
+      if [ "$state" != RUNNING ] || ! positions=$(source_positions "$job" "$json") || [ -z "$positions" ]; then
+        # a job that has just started reports its sources after a while
+        if [ "$age" -gt 300 ]; then unknown positions "Flink reports no positions for the job ${job}, which is ${state}"; fi
+        return
+      fi
+      if [ ! -s "${OFFSETS_DIR}/start" ] || [ ! -s "${OFFSETS_DIR}/end" ]; then
+        unknown offsets "Kafka did not answer what its topics hold"
+        return
+      fi
+      if ! kept=$(kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null \
+          | jq -ce --arg k "sources.${res}" '.data[$k] // "{}" | fromjson' 2>/dev/null); then
+        echo "configmap ${STATE_CONFIGMAP} not readable: the sources of ${res} are not judged" >&2
+        return
+      fi
+      # p: per source and partition the next offset to read (n), since when it
+      # stayed while records waited (s), and the end taken for a -1 (b). After
+      # a pause of the watchdog longer than the span every partition gets a
+      # whole span again: its records may have come just now.
+      result=$(jq -Rnc --arg job "$job" --argjson now "$NOW" --argjson span "$STALL_SECONDS" --argjson kept "$kept" \
+          --rawfile starts "${OFFSETS_DIR}/start" --rawfile ends "${OFFSETS_DIR}/end" '
+        def name: gsub("[ .:,]"; "_");
+        def offsets: split("\n") | map(select(test("^.+:[0-9]+:[0-9]+$")) | capture("^(?<t>.+):(?<p>[0-9]+):(?<o>[0-9]+)$"))
+          | map({key: "\(.t | name)|\(.p)", value: {t, o: (.o | tonumber)}}) | from_entries;
+        ($starts | offsets) as $s | ($ends | offsets) as $e
+        | (if $kept.job == $job then $kept.p else {} end) as $old
+        | ($kept.job == $job and $now - ($kept.at // 0) < $span) as $steady
+        | [inputs | capture("^(?<id>.+\\.topic\\.(?<t>.+)\\.partition\\.(?<p>[0-9]+)\\.currentOffset)=(?<v>.*)$")
+            | "\(.t | name)|\(.p)" as $k | select($e[$k])
+            | $old[.id] as $was | $e[$k].o as $end | ((.v | tonumber? // -1) | floor) as $cur
+            | (if $cur < 0 then $was.b // $end else null end) as $base
+            | (if $cur < 0 then $base else $cur + 1 end) as $next
+            | ($end - ([$next, ($s[$k].o // 0)] | max)) as $left
+            | (if $steady and $was and $was.n == $next and $left > 0 then $was.s else $now end) as $since
+            | {id, topic: $e[$k].t, partition: .p, cur: $cur, left: $left, stalled: ($left > 0 and $now - $since > $span), since: $since,
+               keep: {n: $next, s: $since, b: $base}}]
+        | {state: {job: $job, at: $now, p: (map({key: .id, value: .keep}) | from_entries)},
+           stalled: map(select(.stalled))}' <<<"$positions" 2>/dev/null)
+      if [ -z "$result" ]; then
+        echo "the sources of ${res} could not be judged" >&2
+        return
+      fi
+      kubectl -n "$NAMESPACE" patch configmap "$STATE_CONFIGMAP" --type merge \
+        -p "$(jq -c --arg k "sources.${res}" '{data: {($k): (.state | tostring)}}' <<<"$result")" >/dev/null \
+        || echo "WARN: could not keep the positions of ${res} in ${STATE_CONFIGMAP}" >&2
+      post_alert normal "$res" SourcesUnknown "readable" "The Kafka sources of ${res} can be assessed."
+      stalled=$(jq -r '.stalled | length' <<<"$result")
+      if [ "$stalled" -eq 0 ]; then
+        post_alert normal "$res" SourceProgress "reading" "Every Kafka source of ${res} reads, or has nothing to read."
+        return
+      fi
+      text=$(jq -r '.stalled as $all | [$all[:5][] | "\(.topic) partition \(.partition): read \(if .cur < 0 then "nothing" else "to offset \(.cur)" end), \(.left) records wait, since \(.since | todate)"] | join("; ")
+        + (if ($all | length) > 5 then "; and \(($all | length) - 5) more" else "" end)' <<<"$result")
+      [ -z "$loop" ] || text="${text}. The job restarts again and again, see the alert RestartLoop: that is why it does not read"
+      post_alert critical "$res" SourceProgress "${stalled} partition$([ "$stalled" -eq 1 ] || echo s) not read" \
+        "SOURCE STALLED: the Flink job ${res} (${job}) is ${state}, but has stopped reading: ${text}. Alerts that depend on these records are frozen. Repair: restart the job, for the validation with make shacl-resync REPLACE=fresh in semantic-model/shacl2flink. This alert closes when the source reads again." 0
+    }
+    check_sources "$STATEMENTSET" "$VALIDATION_JOB" "$VALIDATION_LOOP"
+    check_sources "$CORE_SERVICES" "$CORE_JOB" "$CORE_LOOP"
+
     # The pod-age check ResyncRecency is replaced by ValidationConsistency and
     # ConnectPods; an alert of it left open from before the upgrade is closed.
     post_alert normal kafka-connect ResyncRecency "replaced" \
@@ -780,14 +953,54 @@ spec:
           - name: script-volume
             configMap:
               name: platform-watchdog-script
+          - name: offsets
+            emptyDir: {}
           serviceAccountName: platform-watchdog
           restartPolicy: Never
+          initContainers:
+            # What each partition holds, for the check of the sources: kubectl's
+            # image has no Kafka tools. It never fails the run: without Kafka
+            # the other checks matter most, and the watchdog says what it
+            # could not read. The image is the one the brokers run, but never
+            # in their pod: a Java tool beside a broker can cost it its memory.
+            # Measured with 60 partitions: 3 s of CPU and 75 MiB for both reads,
+            # 6 s at the CPU limit. The JVM flags save a third of the CPU.
+            - name: kafka-offsets
+              image: {{ .Values.externalRegistry2 }}/{{ .Values.kafka.toolsImage }}
+              volumeMounts:
+              - name: offsets
+                mountPath: /offsets
+              command: ["/bin/bash", "-c"]
+              args:
+              - |
+                read_offsets() {  # read_offsets <file> <time>
+                  timeout 40 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server "$KAFKA_BOOTSTRAP" \
+                    --exclude-internal-topics --time "$2" > "/offsets/$1.new" && mv "/offsets/$1.new" "/offsets/$1"
+                }
+                read_offsets start -2 && read_offsets end -1
+                exit 0
+              env:
+              - name: KAFKA_BOOTSTRAP
+                value: {{ .Values.kafka.bootstrapServer | quote }}
+              - name: KAFKA_HEAP_OPTS
+                value: "-Xmx64M"
+              - name: KAFKA_JVM_PERFORMANCE_OPTS
+                value: "-XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 96Mi
+                limits:
+                  cpu: 500m
+                  memory: 192Mi
           containers:
             - name: watchdog
               image: {{ .Values.externalRegistry }}/bitnamilegacy/kubectl:1.28-debian-11
               volumeMounts:
               - name: script-volume
                 mountPath: /scripts
+              - name: offsets
+                mountPath: /offsets
               command: ["/bin/bash", "/scripts/watchdog.sh"]
               env:
               - name: NAMESPACE
@@ -800,6 +1013,8 @@ spec:
                 value: {{ .Values.alerta.alertEnvironment | default "Development" | quote }}
               - name: FALLBACK_TTL
                 value: {{ .Values.flink.ttl | quote }}
+              - name: SOURCE_STALL_SPAN
+                value: {{ .Values.watchdog.sourceStallSpan | quote }}
               - name: RESTART_LOOP_FAILOVERS
                 value: {{ .Values.watchdog.restartLoop.failovers | quote }}
               - name: RESTART_LOOP_WINDOW
