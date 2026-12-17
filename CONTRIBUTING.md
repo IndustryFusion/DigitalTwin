@@ -1,5 +1,16 @@
 # Contributing
 
+## Who can contribute
+
+- Everyone is welcome to open an issue for a bug or a feature, and to comment on issues.
+- Code contributions (Pull Requests) are accepted only from members of the IndustryFusion
+  Foundation. Pull Requests from others are closed.
+- How to become a member: https://industry-fusion.org.
+
+Automatic dependency updates (Dependabot) are not affected.
+
+## How changes are made
+
 The IndustryFusion Process Data Twin uses specification-driven development with
 [OpenSpec](https://github.com/Fission-AI/OpenSpec) where it pays off: new behaviour and
 contracts between components are specified and approved before they are implemented, and
@@ -19,8 +30,9 @@ Components without specifications keep working as before. A capability gets its 
 specification when a change that needs one touches it. Nobody has to specify existing
 behaviour up front.
 
-A change without a specification is an ordinary Pull Request which closes its issue. The
-rest of this guide is about changes with a specification.
+A change without a specification is an ordinary Pull Request of a member which closes its
+issue. It follows [Tests](#tests) and [Conventions](#conventions), too; the
+[lifecycle](#lifecycle) is for changes with a specification.
 
 ### Contracts between components
 
@@ -35,11 +47,22 @@ relies on it:
 Changing one of these rules is a change to a contract between components, so it needs an
 approved specification change, and the consumers it names must be checked.
 
+## Tests
+
+Every change is proven by a unit test **and** an end-to-end test, where applicable:
+
+- A change comes with a unit test and an end-to-end test that fail without it. The Pull
+  Request names both.
+- Where one of them isn't applicable, such as for documentation, the Pull Request says
+  why. That a test would be slow, or would have to stop a component, is no reason: the
+  end-to-end tests run in shards, and such a test can get its own.
+- A test done by hand can support a change, but doesn't replace an automatic one.
+
 ## Lifecycle
 
 | # | Step | Who | Automated? |
 |---|---|---|---|
-| 1 | Open a feature issue | Contributor | Manual |
+| 1 | Open a feature issue | Anyone | Manual |
 | 2 | Create the OpenSpec change proposal | Agent, started by a maintainer | Agent-assisted |
 | 3 | Review the specification | Maintainers | Manual |
 | 4 | Approve: add the `spec-approved` label | Any maintainer | Manual |
@@ -107,7 +130,7 @@ one cannot be met, it stops and the specification goes back to review.
   runner, which otherwise runs in the nightly. The label `ci-debug` makes a failed
   `Build` job open a tmate shell for debugging; without it a failed job ends at once.
 - **Human review:** maintainers check that each spec scenario is met, that tests cover
-  them, and that security constraints hold. The Pull Request lists verification results
+  them as described in [Tests](#tests), and that security constraints hold. The Pull Request lists verification results
   per scenario.
 
 ### 7–8. Merge and archive
@@ -137,7 +160,7 @@ visible:
 
 ## Working locally (optional)
 
-Only maintainers or contributors driving an agent need OpenSpec locally, and no component
+Only maintainers or members driving an agent need OpenSpec locally, and no component
 needs it to build or run:
 
 ```bash
