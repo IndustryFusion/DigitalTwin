@@ -86,7 +86,7 @@ The close step SHALL close every alert of service `SHACL Validator` that is not 
 - **THEN** that alert is closed
 
 ### Requirement: Core Services forwards unchanged raises again
-The reset step SHALL replace the running Core Services job with one that restores no state, and SHALL complete only when exactly one Core Services job runs with all its tasks and its reader of `iff.alerts.bulk` holds its partition, before the re-snapshot. After it, Core Services SHALL forward the first alert it receives for each resource and event, even when its severity and text equal those it forwarded before.
+The reset step SHALL empty `iff.alerts.bulk` and then replace the running Core Services job with one that restores no state. It SHALL complete only when exactly one Core Services job runs with all its tasks and its reader of `iff.alerts.bulk` holds its partition, before the re-snapshot. After it, Core Services SHALL forward the first settled state it receives for each resource and event, even when its severity and text equal those it forwarded before (`contracts/alert-forwarding`).
 
 #### Scenario: A new job
 - **WHEN** the reset step has completed
@@ -101,6 +101,11 @@ The reset step SHALL replace the running Core Services job with one that restore
 - **GIVEN** a raise that Core Services forwarded before the resync
 - **WHEN** the same raise, with the same severity and text, arrives after the reset step
 - **THEN** Core Services forwards it to Alerta
+
+#### Scenario: A raise from before the resync
+- **GIVEN** a resync with a replacement of the validation job, and an alert that was raised seconds before the job was stopped and that the resync has closed
+- **WHEN** the new Core Services job starts and reads its look-back time
+- **THEN** that raise is not forwarded
 
 ### Requirement: A complete re-snapshot
 After the reset step, and after the job started if it was stopped, the resync SHALL start a complete snapshot of every Debezium connector feeding the validation. A snapshot SHALL count only when it started after the resync began and completed. The periodic restart of the Connect pods SHALL stay enabled during the resync. With a fresh job, it SHALL trigger the re-snapshot only once the new job reads the topics the snapshot writes.
@@ -134,6 +139,13 @@ The resync SHALL take the re-snapshot as processed only when every connector com
 #### Scenario: Quiet
 - **WHEN** every connector completed a snapshot after the resync began, the three consumers have read their topics to the end throughout the quiet period, and the marker written after it has reached Alerta
 - **THEN** the wait step completes, and the marker is a closed alert of service `System`, not a SHACL alert
+
+### Requirement: The quiet period outlasts the wait of an alert
+The quiet period after the re-snapshot SHALL be longer than the maximum wait of Core Services, so that no alert still waits in it when the marker is written. A shorter one SHALL be refused before the first step.
+
+#### Scenario: A quiet period that is too short
+- **WHEN** the resync is started with a quiet period of 5 s and Core Services waits at most 10 s
+- **THEN** it stops before its first step and names both
 
 ### Requirement: Degraded while the resync runs
 From its first step until the re-snapshot is processed, the resync SHALL keep the platform watchdog's `ValidationConsistency` alert a warning that the SHACL validation is degraded, a resync is in progress and the SHACL alerts are incomplete, naming the current step. The alert SHALL become normal only after the re-snapshot is processed, unless the watchdog keeps an inconsistency.

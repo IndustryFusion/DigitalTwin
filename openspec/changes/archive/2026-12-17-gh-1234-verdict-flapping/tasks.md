@@ -24,7 +24,7 @@ Core Services' unit tests run in `Build` with its image; bats unit tests in the 
 - [x] 3.1 `helm/values.yaml.gotmpl` and the Flink deployment pass both limits, the look-back time and the buffer timeout, and the retention of `iff.alerts.bulk` is the look-back time plus 5 minutes. Verified by a render test in `test/bats-unit`; `kafka-topic-segments.bats` still passes.
 - [x] 3.7 The warning of a quiet time below four times the latency, in both helmfiles, and its documentation. Verified by a bats unit test: named below, silent at the defaults, exit status 0 in both.
 - [x] 3.2 `shacl_resync.sh`: the reset empties the topic, the quiet period is checked. Verified by 1.5 and the resync suite in the K8s shard.
-- [ ] 3.3 Test 6 of `test-shacl-flink-deploy.bats` and test 24 of `test-shacl-flink-e2e.bats` use the judgement and print the records on failure. Verified by 1.4 and the K8s shards.
+- [x] 3.3 Test 6 of `test-shacl-flink-deploy.bats` and test 24 of `test-shacl-flink-e2e.bats` use the judgement and print the records on failure. Verified by 1.4 and the K8s shards.
 - [x] 3.4 `test-alerta-bulk-filter.bats` with steps longer than the quiet time, and a pair within it that is not forwarded. Verified by its K8s shard.
 
 - [x] 3.5 `lib/shacl_properties_to_sql.py`: the sorted texts of D7. Verified by 1.6, `make test-kms` and the plan check; the generated files differ from `main` only in these texts and the latency.
