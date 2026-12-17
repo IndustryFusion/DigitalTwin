@@ -20,6 +20,17 @@ Source packages needed for today's nine images, each counted once: 648.
 | Red Hat UBI 9 | 138 | 135: public UBI repositories 76, Red Hat's source images 52, CentOS Stream's build system 7 |
 | Alpine | 29 | three tried; the recipe must come from the exact commit, not from the branch |
 
+Packages of the applications, from the same SBOMs, each version counted once:
+
+| Kind | License asks for the source | syft knows no license |
+|---|---|---|
+| Jars | 64: each has a `-sources.jar` of its version at Maven Central | 747: 621 have one, 5 have only their description there, 121 aren't there under the name syft gives |
+| Go modules in binaries such as `kubectl` | 0 | 455 |
+| Python | 4 | 22 |
+| npm | 1 (`jszip`, used under MIT) | 0 |
+
+License texts: in `kafka-bridge` on `node:24-slim` all 88 Debian packages have their file `/usr/share/doc/<package>/copyright`, and the common license texts are there. The other bases were not checked yet.
+
 These are lists and file headers; no complete set of files was downloaded yet.
 
 ## Decisions
@@ -35,6 +46,11 @@ These are lists and file headers; no complete set of files was downloaded yet.
 - **Flink stays on Ubuntu.** Flink and its Kubernetes operator publish no image on another base, and theirs have a Java runtime only. Building Flink's image ourselves on Alpine would put its native libraries (RocksDB, jemalloc) on another C library. What can go is ours: `flink-sql-gateway` installs compilers and builds Python in the shipped image; that moves to a build stage.
 - **An unknown license counts as needing the source.** syft knows no license for 123 of the 413 Debian packages of `node:24`, binutils and gcc among them.
 - **Exact version or failure.** A package whose source is not found at its exact version fails the job by name. An exception needs an entry with a reason in a file in the repository, reviewed like any change. Newer base images come first.
+- **For jars, Go modules, Python and npm, the license is looked up first** where they are published, since syft misses it in most jars. Only what is still unknown then counts as needing the source. Otherwise hundreds of Apache-2.0 jars would be collected for nothing.
+- **A nested or renamed jar is resolved to the project it comes from**, by a table in the repository, reviewed like the exceptions. Alternative: skip what Maven Central doesn't know under its name; that would leave something out silently.
+- **License texts stay where the distributor puts them**; what is missing there goes to `/licenses/packages`. The check knows the place for each distributor.
+- **The label `licenses` has `Apache-2.0`, the license of our part.** An image is more than that; the label can't list hundreds of packages. `/licenses` and the SBOM have the rest, and the text in `/licenses` says so.
+- **Nightlies are offered for 30 days.** Their list leads to distributors that may drop a version later. A job deletes older ones; it needs the maintainers' consent first, since it deletes on Docker Hub.
 - **Smaller bases come first**, so that the sources are never collected for what we stop shipping.
 
 ## Open questions
@@ -42,6 +58,12 @@ These are lists and file headers; no complete set of files was downloaded yet.
 - **Signing writes to a public log for good.** According to Fulcio's documentation an entry names the repository, the workflow, commit, branch or tag, the run, its trigger and the kind of runner, but no person. The maintainers decide before the first signature. Without their consent point 4 is left out, and the check doesn't ask for a signature.
 - **Does k3d run an image with attestations?** The K8s e2e on the Pull Request of point 3 answers it, before anything is published.
 - **Three Red Hat packages** (cups, java-21-openjdk, shadow-utils) were found nowhere at their exact version. They come from bases on RHEL 9.4 and 9.5. Point 2 updates the bases; what is left then is listed again.
+
+- **Images that are published already.** On 2026-12-17 the nine repositories had 5,429 tags on Docker Hub: 5,324 of nightlies, 87 of releases, 18 others, the oldest of February 2022. None has an SBOM, a label or a source. The maintainers decide:
+  1. Delete the nightlies older than 30 days, and keep the releases that are still supported, with their sources collected afterwards. Recommended. An installation that uses an old nightly can't pull it any more.
+  2. Delete the old releases as well. The least to look after, but an installation of an old release can't be repeated.
+  3. Collect the sources of everything. Whether the distributors still have everything since 2022 is not checked, and it is the most work for images nobody should use.
+  4. Leave them. Nothing to do, and the obligation stays open.
 
 ## Risks
 

@@ -10,14 +10,15 @@ Nobody can tell from our published images what is in them, under which licenses,
 2. **Smaller base images**: `-slim` where possible, and current releases of the others.
 3. **SBOM and provenance attached to the image**: written by BuildKit while it builds. The image that was tested is published by digest, with both.
 4. **Signature**: without a key of ours, by GitHub's identity, in a job of its own.
-5. **Source code**: the exact source packages of the base systems in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
+5. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
 6. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
 
 Each point is a Pull Request of its own, in this order.
 
 ## Out of Scope
 
-- The source code of our own components and of npm, Maven and Python packages: the repository, and `THIRD-PARTY-LICENSES.md` with the packages' addresses. #1519 covers the notices in `CoreServices.jar`.
+- The source code of our own components: it is in the repository. #1519 covers the notices in `CoreServices.jar`.
+- What happens to the images that are published already: the maintainers decide, `design.md` has the choices.
 - Images we install but don't publish, such as those of Kafka, PostgreSQL or EMQX.
 - XANA-AI-PDT.
 - Other platforms than linux/amd64.

@@ -11,6 +11,17 @@ Every published image SHALL have a directory `/licenses` with `LICENSE`, `NOTICE
 - **WHEN** somebody lists `/licenses` and the labels of a published image
 - **THEN** the files are there, and the labels name the commit, the version and the base image with its digest
 
+### Requirement: License texts of what an image contains
+For every package of an image, its license text and copyright notices SHALL be in the image: where its distributor puts them, or in `/licenses`. The label `licenses` SHALL name the license of this repository's part, and the text in `/licenses` SHALL say that other licenses apply to the rest and where they are.
+
+#### Scenario: A package of the base system
+- **WHEN** somebody looks for the license of a package that the SBOM names
+- **THEN** its text is in the image
+
+#### Scenario: A base image that removed the texts
+- **WHEN** a base image has no license text for one of its packages
+- **THEN** the check fails and names the package, until the text is in `/licenses`
+
 ### Requirement: SBOM and provenance attached
 Every published image SHALL carry an SBOM (SPDX) and a provenance record as attestations of its index.
 
@@ -36,15 +47,19 @@ When the maintainers have consented to public signing, every published image SHA
 - **WHEN** somebody verifies a published image for this repository's workflow
 - **THEN** the verification succeeds, and it fails for an image with another digest
 
-### Requirement: Source code of the base systems
-For every package of an image's base system whose license is of the GPL, LGPL, AGPL, MPL, EPL or CDDL family or is unknown, the source image of the same release SHALL hold the source package of exactly that version. It SHALL have a list of every package with its images, license, version and file. A missing source SHALL stop the release and be named, unless a reviewed exception gives the reason.
+### Requirement: Source code of what asks for it
+For every package of an image, of its base system or of an application, whose license is of the GPL, LGPL, AGPL, MPL, EPL or CDDL family, or is unknown after a look-up where the package is published, the source image of the same release SHALL hold the source of exactly that version. It SHALL have a list of every package with its images, license, version and file. A missing source SHALL stop the release and be named, unless a reviewed exception gives the reason.
 
 #### Scenario: A package under the GPL
 - **WHEN** a release's image contains a package under the GPL
 - **THEN** the source image holds its source files, and their checksums match those of the distributor
 
+#### Scenario: A library of an application
+- **WHEN** a jar in a release's image is under the LGPL, also one that the base image brought along
+- **THEN** the source image holds the source of exactly its version
+
 #### Scenario: A package without a known license
-- **WHEN** the SBOM names no license for a package
+- **WHEN** neither the SBOM nor the place where it is published names a license for a package
 - **THEN** its source is collected as if the license asked for it
 
 #### Scenario: A source that can't be found
@@ -59,14 +74,14 @@ The source image of a release SHALL be available at least as long as the images 
 - **THEN** the source image it names is there, too
 
 ### Requirement: Nightly images say where the sources are
-A nightly SHALL publish the same list, with each source package's exact version and its distributor's address, but not the files. Its images SHALL say in `/licenses` that they are test builds, where the list is, and that releases come with the source code.
+Nightly images SHALL be offered for 30 days only. A nightly SHALL publish the same list, with each source package's exact version and its distributor's address, but not the files. Its images SHALL say in `/licenses` that they are test builds, where the list is, and that releases come with the source code.
 
 #### Scenario: Somebody uses a nightly
 - **WHEN** somebody reads `/licenses` in an image of a nightly
 - **THEN** they find the list for that nightly, and each entry leads to the source package at its distributor
 
 ### Requirement: Check after publishing
-After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the labels, the SBOM, the provenance, the signature if images are signed, and, for a release, that the source image is complete, for a nightly the list. A missing part SHALL fail the run and be named.
+After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the license texts, the labels, the SBOM, the provenance, the signature if images are signed, and, for a release, that the source image is complete, for a nightly the list. A missing part SHALL fail the run and be named.
 
 #### Scenario: An image without an SBOM
 - **WHEN** a published image has no SBOM
