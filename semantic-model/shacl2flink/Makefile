@@ -554,7 +554,7 @@ test-flink-e2e:
 			$(MAKE) build $(E2E_KMS_VARS) || rc=1; \
 			ln -fs ../../../../test/bats/lib tests/bats/lib || echo 'Bats framework not installed'; \
 			( cd tests/bats && bats test-shacl-flink-ladder test-shacl-flink-shared-joins test-shacl-flink-e2e test-shacl-flink-scorpio-e2e \
-				test-shacl-flink-unitcode test-shacl-flink-resync ) || rc=1; \
+				test-shacl-flink-unitcode test-shacl-flink-resync test-shacl-flink-alert-timing ) || rc=1; \
 			echo "the platform watchdog with the validation deployed"; \
 			VALIDATION_DEPLOYED=true bats $(CURDIR)/../../test/bats/test-jobs/platform-watchdog.bats || rc=1; \
 			rm -f tests/bats/lib; \

@@ -48,7 +48,7 @@ suites() {
         device) echo test-device-connection test-timescaledb-bridge ;;
         broker) echo test-bridges test-fuseki test-horizontal-platform test-jobs \
                      test-keycloak test-operators test-scorpio ;;
-        flink)  echo test-core-sql-services ;;  # plus shacl2flink's test-flink-e2e
+        flink)  echo test-core-sql-services test-outages ;;  # plus shacl2flink's test-flink-e2e
         flink-deploy) ;;                         # shacl2flink's test-flink-deploy-e2e only
         flink-ladder) ;;                          # shacl2flink's test-flink-e2e only
         flink-throughput) ;;                      # shacl2flink's test-flink-throughput-e2e only
@@ -102,8 +102,8 @@ shards_for() {
         test/bats/test-jobs/*|test/bats/test-keycloak/*|test/bats/test-operators/*|\
         test/bats/test-scorpio/*)
             echo broker ;;
-        # a suite only the flink shard runs
-        test/bats/test-core-sql-services/*) echo flink ;;
+        # suites only the flink shard runs
+        test/bats/test-core-sql-services/*|test/bats/test-outages/*) echo flink ;;
         # SPARQL_ENGINE=ladder (alpha): its compiler, its functions and their
         # tests, before the rules of shacl2flink and the gateway
         semantic-model/shacl2flink/lib/sparql_ladder*|semantic-model/shacl2flink/tests/test_sparql_ladder*|\

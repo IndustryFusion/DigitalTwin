@@ -510,6 +510,7 @@ jobs:
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-resync/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-unitcode/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-deploy/*.bats \
+          ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-alert-timing/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-kms-deployer/*.bats \
           ../../semantic-model/shacl2flink/tests/bats/test-shacl-flink-throughput/*.bats
     - name: Run the bats suites without a cluster
