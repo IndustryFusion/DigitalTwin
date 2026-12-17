@@ -24,7 +24,7 @@ Core Services SHALL forward an alert when no record of it has arrived for the qu
 
 #### Scenario: An alert that never becomes quiet
 - **GIVEN** the default limits
-- **WHEN** an alert gets a new text every 0.5 s for 60 s
+- **WHEN** an alert gets a new text every 0.25 s for 60 s
 - **THEN** it is forwarded at the latest every 10 s, each time with the newest text at that moment
 
 #### Scenario: Core Services is behind
@@ -42,11 +42,11 @@ Core Services SHALL forward an alert when no record of it has arrived for the qu
 - **THEN** both states are forwarded
 
 ### Requirement: The limits are values of the chart
-The quiet time and the maximum wait SHALL be values of the platform's chart, 1 s and 10 s by default. Core Services SHALL refuse to start, and name the value, when the quiet time is not positive or the maximum wait is shorter than the quiet time.
+The quiet time and the maximum wait SHALL be values of the platform's chart, 0.5 s and 10 s by default. Core Services SHALL refuse to start, and name the value, when the quiet time is not positive or the maximum wait is shorter than the quiet time.
 
 #### Scenario: The defaults
 - **WHEN** the platform is rendered without values for them
-- **THEN** Core Services gets a quiet time of 1 s and a maximum wait of 10 s
+- **THEN** Core Services gets a quiet time of 0.5 s and a maximum wait of 10 s
 
 #### Scenario: A value that cannot work
 - **WHEN** the maximum wait is set to 1 s and the quiet time to 2 s
@@ -56,7 +56,7 @@ The quiet time and the maximum wait SHALL be values of the platform's chart, 1 s
 The quiet time SHOULD be at least four times the validation's mini-batch latency. The chart's documentation SHALL say so. Rendering the platform or the validation with a shorter quiet time SHALL print a warning that names both values, and SHALL go on.
 
 #### Scenario: Below four times the latency
-- **WHEN** the platform or the validation is rendered with a latency of 250 ms and a quiet time of 500 ms
+- **WHEN** the platform or the validation is rendered with a latency of 100 ms and a quiet time of 300 ms
 - **THEN** a warning names both values, and the rendering succeeds
 
 #### Scenario: The defaults fit
@@ -64,25 +64,38 @@ The quiet time SHOULD be at least four times the validation's mini-batch latency
 - **THEN** there is no such warning
 
 ### Requirement: A restart loses no waiting alert
-When it starts, Core Services SHALL read `iff.alerts.bulk` from a look-back time before the start: 60 s, or the maximum wait plus 30 s if that is longer. An alert with several records in that time SHALL be forwarded with its newest state only. An alert forwarded before the restart MAY be forwarded once more with the same state. The platform SHALL keep the records of `iff.alerts.bulk` for longer than the look-back time.
+When it starts, Core Services SHALL read `iff.alerts.bulk` from a look-back time before the start, a value of the chart, 10 minutes by default. An alert with several records in that time SHALL be forwarded with its newest state only. An alert forwarded before the restart MAY be forwarded once more with the same state.
 
 #### Scenario: A restart inside the wait
 - **GIVEN** a raise written to `iff.alerts.bulk`
-- **WHEN** Core Services is restarted before the quiet time has passed, and runs again within 30 s
+- **WHEN** Core Services is restarted before the quiet time has passed, and runs again within the look-back time
 - **THEN** the raise is forwarded
 
 #### Scenario: A raise during the restart
-- **WHEN** an alert is raised while Core Services restarts, and it runs again within 30 s
+- **WHEN** an alert is raised while Core Services is down, and it runs again within the look-back time
 - **THEN** the raise is forwarded
 
-#### Scenario: The topic holds the look-back time
-- **WHEN** the platform is rendered with the default values
-- **THEN** the retention of `iff.alerts.bulk` is 120 s
+#### Scenario: An outage longer than the look-back time
+- **WHEN** an alert is raised, no record of it follows, and Core Services runs again only after more than the look-back time
+- **THEN** the raise is not forwarded
 
 #### Scenario: An old state in the look-back time
 - **GIVEN** an alert that was raised and then cleared within the look-back time
 - **WHEN** Core Services starts
 - **THEN** the raise is not forwarded
+
+### Requirement: The topic holds the look-back time
+The platform SHALL keep the records of `iff.alerts.bulk` for longer than the look-back time, whatever its value. Core Services SHALL refuse to start, and name both values, with a look-back time that is not longer than the maximum wait.
+
+#### Scenario: The retention follows
+- **WHEN** the platform is rendered with the default values
+- **THEN** the retention of `iff.alerts.bulk` is 15 minutes
+- **AND WHEN** the look-back time is set to 1 hour
+- **THEN** the retention is 65 minutes
+
+#### Scenario: A look-back that cannot work
+- **WHEN** the look-back time is set to 10 s and the maximum wait is 10 s
+- **THEN** Core Services does not start, and its log names both values
 
 ### Requirement: The look-back is logged
 After a start, Core Services SHALL log how many alerts it read again from the look-back time and how many of them it forwarded, so that a repeated or reopened alert can be explained.

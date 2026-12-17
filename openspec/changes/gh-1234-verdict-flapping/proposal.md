@@ -13,23 +13,26 @@ Measured with the real statement set of the e2e KMS in local containers, with th
 - A larger batch (10,000 instead of 1,000 records) does not help: the time limit of 500 ms splits the pairs as well.
 - A shorter time limit makes the wrong intervals shorter: with 250 ms at most 0.5 s (default) and 0.8 s (`highthroughput`) at a steady load, instead of 1.5 and 2 s.
 
-Core Services forwards `iff.alerts.bulk` to `iff.alerts` after an alert has been quiet for 200 ms. So nearly all of these changes pass it, and the alerta-bridge posts every record: an operator sees alerts close and reopen. This last step follows from the code and the recorded topics; it has not been run with Core Services and Alerta yet.
+Core Services forwards `iff.alerts.bulk` to `iff.alerts` after an alert has been quiet for 200 ms. So nearly all of these changes pass it, and the alerta-bridge posts every record: an operator sees alerts close and reopen. Run with the real Core Services and alerta-bridge and a stand-in for Alerta, they do arrive.
+
+Alerts also come later than they need to. On a quiet k3d cluster an alert takes 3.3 to 4.7 s in the median, from the device or the write to Scorpio until Alerta has it. Core Services waits for 1.8 to 2.9 s of that: its 200 ms end only when a later record moves the event time, and on a quiet platform that is a heartbeat dated 2 s back.
 
 ## What Changes
 
-- **The validation processes in batches of 250 ms** instead of 500 ms, so that a wrong verdict is corrected sooner. The latency becomes a value of the chart.
-- **Core Services waits longer before it forwards an alert**: until the alert has been quiet for 1 s, at most 10 s after the first record that waits. Then the newest state goes out, if it differs from the one forwarded last. Both limits are values of the chart.
-- **A restart of Core Services loses no waiting alert**: it starts reading 60 s back instead of at the end of the topic. Today it loses what arrives while it is down. The topic's retention rises from 10 s to 120 s for it.
+- **The validation processes in batches of 100 ms** instead of 500 ms, so that a wrong verdict is corrected sooner, **and hands each record on at once** instead of holding it for up to 100 ms between two operators. Both become values of the chart.
+- **Core Services waits longer before it forwards an alert**: until the alert has been quiet for 0.5 s, at most 10 s after the first record that waits. Then the newest state goes out, if it differs from the one forwarded last. Both limits are values of the chart.
+- **A restart of Core Services loses no waiting alert**: it starts reading 10 minutes back, a value of the chart, instead of at the end of the topic. Today it loses what arrives while it is down. The topic's retention rises from 10 s to 15 minutes for it and follows the value.
 - **The resync empties `iff.alerts.bulk`** before it restarts Core Services, so that the look-back brings back no alert it has just closed.
 - **The text of an alert with several violated members gets a fixed order.** Today the members stand in the order in which their verdicts arrived, so a pair can change the text of an alert that stays open, and it goes out again. No wait helps against that.
 - **It is specified that the last record of a verdict counts**: the trigger topic and `iff.alerts.bulk` may hold a verdict that is withdrawn and set again. Two end-to-end tests, test 6 of the deploy suite and test 24 of the e2e suite, accept such a pair, still fail on a lasting change, and print the records when they fail.
 
 **What operators notice**
-- An alert takes about as long as today, 2.3 s instead of 2.1 s (default) and 1.9 s (`highthroughput`) in the median: the shorter batches save most of what the longer wait costs.
-- A state that lasts less than 1 s doesn't reach Alerta.
+- An alert comes sooner than today: from the attribute's record to `iff.alerts` 0.55 to 0.8 s in the median, depending on the rule type (measured locally). On the quiet k3d cluster it is 3.2 to 4.4 s today.
+- A state that lasts less than 0.5 s doesn't reach Alerta.
 - After the upgrade, an alert with several violated members may go out once more, with its text in the new order.
+- After a start of Core Services, every alert that changed in the 10 minutes before is posted once more. One that was closed by hand in that time opens again.
 
-**The price:** about a third more CPU for the validation job at a steady load, and with the default profile a backlog is read 12 to 18 % more slowly. Memory is unchanged. An environment that needs the throughput can raise the latency, and should raise the quiet time with it.
+**The price:** at a steady 50 values per second 60 % more CPU for the validation job (default), 25 % (`highthroughput`). At 400 values per second the default profile uses 0.88 of its one core instead of 0.50. A backlog is read 28 % more slowly (default), about half as fast (`highthroughput`). An environment that needs the throughput, as a guide above 1500 values per second, sets 250 ms, 100 ms and a quiet time of 1 s.
 
 ## Capabilities
 

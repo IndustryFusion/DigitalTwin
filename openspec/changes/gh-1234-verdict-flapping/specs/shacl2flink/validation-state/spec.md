@@ -30,15 +30,19 @@ Where the text of a verdict lists the texts of several violated members, as for 
 ## MODIFIED Requirements
 
 ### Requirement: Mini-batch with one-phase aggregation
-The validation statementset SHALL process in mini-batches with an allowed latency of 250 ms and a size of 1000 records, and SHALL aggregate in one phase, without local pre-aggregation. An attribute update reaches the joins as the withdrawal of the old row and the addition of the new one; the two SHALL be folded before the joins and aggregates when they fall into one batch. A batch that ends between them, by its size or its time, writes a verdict that is corrected with a later batch ("The last record of a verdict counts"). The latency SHALL be a value of the platform's chart.
+The validation statementset SHALL process in mini-batches with an allowed latency of 100 ms and a size of 1000 records, and SHALL aggregate in one phase, without local pre-aggregation. An attribute update reaches the joins as the withdrawal of the old row and the addition of the new one; the two SHALL be folded before the joins and aggregates when they fall into one batch. A batch that ends between them, by its size or its time, writes a verdict that is corrected with a later batch ("The last record of a verdict counts"). The latency, and the time the job holds a record at most before it hands it to its next operator, SHALL be values of the platform's chart.
 
 #### Scenario: The settings
 - **WHEN** the validation statementset is generated
-- **THEN** it enables mini-batch with size 1000 and sets the aggregation phase strategy to one phase, and rendered with the default values it has an allow-latency of 250 ms
+- **THEN** it enables mini-batch with size 1000 and sets the aggregation phase strategy to one phase, and rendered with the default values it has an allow-latency of 100 ms
 
 #### Scenario: An environment with another latency
 - **WHEN** the chart's value for the latency is set to 500 ms in an environment
 - **THEN** the rendered statementset has an allow-latency of 500 ms, without a new build of the package
+
+#### Scenario: The time a record is held
+- **WHEN** the validation is rendered with the default values, and once with the value set to 100 ms
+- **THEN** the statementset hands every record on at once, and holds a record for at most 100 ms
 
 #### Scenario: The verdicts are those without mini-batch
 - **WHEN** the end-to-end suites of the validation run against a job with mini-batch on
