@@ -1,0 +1,102 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Software bills of materials (SPDX as JSON): one of the repository, from
+# GitHub's dependency graph, and one of every named image, which syft reads
+# from the registry. Each is an artifact "sbom-<name>". The nightly calls it
+# with the images it pushed, license-scan.yaml by hand. It only reads.
+name: SBOM
+
+on:
+  workflow_call:
+    inputs:
+      images:
+        description: Images with their tags, separated by spaces; empty for the repository's SBOM only
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  repository:
+    name: SBOM of the repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - name: List the images
+        id: images
+        env:
+          IMAGES: ${{ inputs.images }}
+        run: echo "images=$(jq -cn --arg images "$IMAGES" '$images | split(" ") | map(select(. != "")) | unique')" >> "$GITHUB_OUTPUT"
+      - name: SBOM from the dependency graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="${GITHUB_REPOSITORY#*/}.spdx.json"
+          gh api "repos/${GITHUB_REPOSITORY}/dependency-graph/sbom" --jq .sbom > "$file"
+          echo "$(jq -e '.packages | length | select(. > 1)' "$file") packages"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-repository
+          path: "*.spdx.json"
+          if-no-files-found: error
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::The SBOM of the repository failed. The tests of this run are not affected."
+
+  image:
+    name: SBOM of ${{ matrix.image }}
+    needs: repository
+    if: ${{ !cancelled() && inputs.images != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        image: ${{ fromJSON(needs.repository.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: SBOM of the image
+        id: sbom
+        env:
+          IMAGE: ${{ matrix.image }}
+          SYFT_VERSION: 1.58.0
+          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
+        run: |
+          set -euo pipefail
+          sh DebeziumPostgresConnector/fetch-verified.sh \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
+            "${SYFT_SHA256}" "$RUNNER_TEMP/syft.tar.gz"
+          tar -xzf "$RUNNER_TEMP/syft.tar.gz" -C "$RUNNER_TEMP" syft
+          name="${IMAGE##*/}"
+          name="${name%%:*}"
+          mkdir -p "$RUNNER_TEMP/sbom"
+          "$RUNNER_TEMP/syft" scan "registry:${IMAGE}" -q -o "spdx-json=$RUNNER_TEMP/sbom/${name}.spdx.json"
+          echo "$(jq -e '.packages | length | select(. > 1)' "$RUNNER_TEMP/sbom/${name}.spdx.json") packages"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ steps.sbom.outputs.name }}
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::The SBOM of an image failed. The tests of this run are not affected."

@@ -33,12 +33,20 @@ jobs:
     uses: IndustryFusion/DigitalTwin/.github/workflows/context-broker.yaml@main
   call-license-scan:
     uses: IndustryFusion/DigitalTwin/.github/workflows/license-scan.yaml@main
+    # Only its job "Licenses, pull request" uses them.
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      update: true
     secrets:
       FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}
   push-images:
     needs: call-test
     runs-on: private
     timeout-minutes: 60
+    outputs:
+      images: ${{ steps.push.outputs.images }}
     env:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
@@ -46,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Push images
+        id: push
         shell: bash
         run: |
           set +o pipefail
@@ -62,4 +71,13 @@ jobs:
             newimage=$(echo $image | sed -r "s/:${DOCKER_TAG}/:${TARGET_DOCKER_TAG}/g" | sed -r "s/k3d-iff.localhost:12345\///g");
             docker tag ${image} ${newimage};
             docker push ${newimage};
+            pushed="${pushed} ${newimage}"
           done
+          echo "images=${pushed# }" >> "$GITHUB_OUTPUT"
+  # After a failed test no image was pushed: then only the repository's SBOM.
+  call-sbom:
+    needs: push-images
+    if: ${{ !cancelled() }}
+    uses: IndustryFusion/DigitalTwin/.github/workflows/sbom.yaml@main
+    with:
+      images: ${{ needs.push-images.outputs.images }}
