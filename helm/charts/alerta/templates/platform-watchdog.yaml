@@ -22,6 +22,9 @@ rules:
 - apiGroups: ["industry-fusion.com"]
   resources: ["beamsqlstatementsets"]
   verbs: ["get", "list"]
+- apiGroups: ["flink.apache.org"]
+  resources: ["flinksessionjobs"]
+  verbs: ["get"]
 - apiGroups: ["kafka.strimzi.io"]
   resources: ["kafkaconnectors"]
   verbs: ["get", "list"]
@@ -170,6 +173,77 @@ data:
     # Alerta is the watchdog's only channel: an alert it does not accept reaches no one, also the one that
     # would say so. The run reports it outside Alerta instead: CRITICAL in its log and a failed Job (#1233).
     ALERTA_FAILURES=0
+
+    # --- check 0: no job may be in a restart loop (gh-1405). Between two
+    # restarts Flink reports such a job as RUNNING, like a healthy one; its
+    # exception history has one entry for each failover.
+    RESTART_LOOP_FAILOVERS="${RESTART_LOOP_FAILOVERS:-3}"
+    RESTART_LOOP_SECONDS=$(parse_duration "${RESTART_LOOP_WINDOW:-10m}") || exit 1
+
+    # loop_verdict <job id>: "<verdict>|<state>|<failovers>|<cause>", nothing
+    # when Flink does not answer fully. The verdicts:
+    #   loop     often enough within a window, and no whole window RUNNING since
+    #   running  RUNNING for a whole window without a failover
+    #   stopped  cancelled or finished, which happens only on purpose
+    #   open     none of these: what was reported before still holds
+    # The cause is the deepest one, without what would break the alert's JSON.
+    loop_verdict() {
+      jq -rn --slurpfile job <(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1") \
+         --slurpfile exceptions <(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/exceptions?maxExceptions=1000") \
+         --argjson now "$NOW" --argjson window "$RESTART_LOOP_SECONDS" --argjson often "$RESTART_LOOP_FAILOVERS" '
+        ($window * 1000) as $w | ($now * 1000) as $t
+        | $job[0].state as $state | $job[0].timestamps.RUNNING as $since
+        | $exceptions[0].exceptionHistory.entries as $entries
+        | select($state != null and $since != null and $entries != null)
+        | ($entries | sort_by(.timestamp)) as $e
+        | (reduce $e[].timestamp as $f ({last: 0, recent: [], loop: false};
+             (if $f - .last >= $w then .loop = false else . end)
+             | .recent = [(.recent[] | select($f - . < $w)), $f]
+             | .loop = (.loop or (.recent | length) >= $often)
+             | .last = $f)) as $h
+        | (if $state == "CANCELED" or $state == "FINISHED" then "stopped"
+           elif $state == "RUNNING" and $t - $since >= $w and $t - $h.last >= $w then "running"
+           elif $h.loop then "loop" else "open" end) as $verdict
+        | ($h.recent | length) as $n
+        | ($e | last | .stacktrace // .exceptionName // "unknown" | split("\n")
+           | (map(select(startswith("Caused by: "))) | last | .[11:]?) // .[0]
+           | gsub("[\"\\\\[:cntrl:]]"; " ") | .[0:300]) as $cause
+        | "\($verdict)|\($state)|\(if $n >= 16 and $n == ($e | length) then "at least " else "" end)\($n)|\($cause)"' 2>/dev/null
+    }
+
+    # check_loop <resource> <kind> <job id>: posts RestartLoop for a job, and
+    # sets LOOP when it is in one. Without a timeout: a loop is over when the
+    # job runs, not when time passes.
+    check_loop() {
+      local res="$1" kind="$2" job="$3" state count cause err window="$(( RESTART_LOOP_SECONDS / 60 )) min"
+      LOOP=""
+      if [ -z "$job" ]; then
+        # only "not found" means removed; without an answer nothing is known
+        err=$(kubectl -n "$NAMESPACE" get "$kind" "$res" -o name 2>&1 >/dev/null)
+        if [[ "$err" == *NotFound* ]]; then
+          post_alert normal "$res" RestartLoop "removed" "The job ${res} was removed."
+        fi
+        return
+      fi
+      IFS='|' read -r LOOP state count cause <<<"$(loop_verdict "$job")"
+      case "$LOOP" in
+        loop)
+          post_alert critical "$res" RestartLoop "${count} restarts in ${window}" \
+            "RESTART LOOP: the Flink job ${res} (${job}) failed over ${count} times within ${window} and is ${state} now. It does no useful work while this lasts, and a refresh or a resync does not help. Newest cause: ${cause}. Fix the cause and deploy the job again; the JobManager's log has the whole stack trace. This alert closes when the job has run for ${window} without a failover." 0
+          return ;;
+        running)
+          post_alert normal "$res" RestartLoop "running" \
+            "The Flink job ${res} has run for at least ${window} without a failover." ;;
+        stopped)
+          post_alert normal "$res" RestartLoop "stopped" "The Flink job ${res} was stopped: it is ${state}." ;;
+      esac
+      LOOP=""
+    }
+    check_loop "$CORE_SERVICES" flinksessionjob "$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" \
+        -o jsonpath='{.status.jobStatus.jobId}' 2>/dev/null)"
+    check_loop "$STATEMENTSET" beamsqlstatementsets "$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.status.job_id}' 2>/dev/null)"
+    VALIDATION_LOOP="$LOOP"
 
     # --- check 1: the validation state must be consistent (see the top).
     SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
@@ -363,6 +437,19 @@ data:
         fi
       }
 
+      # A refresh can't help a job that keeps restarting, so none is asked
+      # for. The state is judged from its last failover once the job runs.
+      if [ -n "$VALIDATION_LOOP" ]; then
+        if [ -n "$(sget latch_reason)" ]; then
+          inconsistent "The consistency can't be checked again now: the job restarts again and again (RestartLoop)."
+        elif ! resync_report; then
+          post_alert warning "$STATEMENTSET" ValidationConsistency "job restarts again and again" \
+            "The consistency of the validation can't be assessed: the job ${JOB_ID} restarts again and again, see the alert RestartLoop. It is judged again once the job runs."
+        fi
+        persist
+        return
+      fi
+
       # 1b. The complete refreshes come from the Debezium log of the Connect
       # pods; a failed read of the pods or a log is no answer either.
       declare -A CONNECT_LOG
@@ -550,6 +637,18 @@ data:
     # --- check 3: bridge deployments must be Ready. A bridge pod can stay
     # Running while its Kafka consumer is dead, but every incident so far
     # (mqtt auth outage, alerta silent consumer) surfaced as not-Ready.
+    # The MQTT bridge is the exception: it has to be Ready without Kafka, as
+    # EMQX authenticates its clients through it, so its log is asked (gh-1499).
+    # The log's two lines are pinned in KafkaBridge/test.
+    no_kafka_producer() {
+      local pod last
+      for pod in $(kubectl -n "$NAMESPACE" get pods -l app=mqtt-bridge -o name 2>/dev/null); do
+        last=$(kubectl -n "$NAMESPACE" logs "$pod" --since=180s 2>/dev/null \
+          | grep -E 'Could not connect Kafka producer|Kafka SparkplugB metric producer connected' | tail -1)
+        [[ "$last" == *"Could not connect"* ]] && return 0
+      done
+      return 1
+    }
     for d in $BRIDGES; do
       REPL=$(kubectl -n "$NAMESPACE" get deployment "$d" \
           -o jsonpath='{.spec.replicas} {.status.readyReplicas}' 2>/dev/null)
@@ -568,6 +667,9 @@ data:
       elif [ "$ready" -eq 0 ]; then
         post_alert critical "$d" BridgeHealth "0/${desired} ready" \
           "Bridge ${d} has no ready pods: its data path is down."
+      elif [ "$d" = mqtt-bridge ] && no_kafka_producer; then
+        post_alert critical "$d" BridgeHealth "no Kafka producer" \
+          "Bridge ${d} can't connect to Kafka: values from devices don't reach the platform. MQTT clients can still sign in. The bridge keeps trying and restarts itself after a while; check the Kafka brokers."
       elif [ "$ready" -lt "$desired" ]; then
         post_alert warning "$d" BridgeHealth "${ready}/${desired} ready" \
           "Bridge ${d} is degraded (${ready}/${desired} pods ready)."
@@ -698,6 +800,10 @@ spec:
                 value: {{ .Values.alerta.alertEnvironment | default "Development" | quote }}
               - name: FALLBACK_TTL
                 value: {{ .Values.flink.ttl | quote }}
+              - name: RESTART_LOOP_FAILOVERS
+                value: {{ .Values.watchdog.restartLoop.failovers | quote }}
+              - name: RESTART_LOOP_WINDOW
+                value: {{ .Values.watchdog.restartLoop.window | quote }}
               - name: FLINK_HOST
                 value: "flink-jobmanager-rest"
               - name: FLINK_PORT

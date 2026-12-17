@@ -58,6 +58,7 @@ data:
     # Otherwise it does nothing. Flink is read over HTTP with bash's /dev/tcp
     # as the platform watchdog does (the image has jq, no curl); when Flink
     # does not answer, (a) is not judged and nothing is restarted for it.
+    # A job in a restart loop is left alone: no refresh helps it (gh-1405).
     # After a restart the Connect pods are newer than the job, so (a) does
     # not fire again for the same start.
 
@@ -97,6 +98,10 @@ data:
     # may still report the state of the replaced pod.
     CONNECT_SETTLE=300
     NOW="${RESTARTER_NOW:-$(date +%s)}"
+    # A restart loop, as the platform watchdog defines it: that many failovers
+    # within the window, until a window has passed without one.
+    RESTART_LOOP_FAILOVERS="${RESTART_LOOP_FAILOVERS:-3}"
+    RESTART_LOOP_SECONDS=$(parse_duration "${RESTART_LOOP_WINDOW:-10m}") || exit 1
 
     # http_get <path>: the body of Flink's answer, empty when unreachable.
     http_get() {
@@ -113,7 +118,7 @@ data:
     # Without a state TTL: restart kafka-connect only on (a) or (b), see the top.
     restart_on_event() {
       local created newest=0 t c json states overview job start_ms emptied cause
-      local checkpoints restored_ms failover_ms jm_pods jm_started jm jid all_running
+      local exceptions loop checkpoints restored_ms failover_ms jm_pods jm_started jm jid all_running
       if ! created=$(kubectl get pods -n "$NAMESPACE" -l "$LABEL_SELECTOR" \
           -o jsonpath='{range .items[*]}{.metadata.creationTimestamp}{"\n"}{end}' 2>/dev/null); then
         echo "kafka-connect pods not readable, nothing to do"
@@ -158,10 +163,21 @@ data:
       read -r jid start_ms all_running <<<"$job"
       checkpoints=$(http_get "/jobs/${jid}/checkpoints")
       restored_ms=$(jq -e 'select(.counts) | .latest.restored.restore_timestamp // 0' <<<"$checkpoints" 2>/dev/null)
-      failover_ms=$(http_get "/jobs/${jid}/exceptions?maxExceptions=1000" \
-        | jq -e 'select(.exceptionHistory) | [.exceptionHistory.entries[]?.timestamp] | max // 0' 2>/dev/null)
+      exceptions=$(http_get "/jobs/${jid}/exceptions?maxExceptions=1000")
+      failover_ms=$(jq -e 'select(.exceptionHistory) | [.exceptionHistory.entries[]?.timestamp] | max // 0' <<<"$exceptions" 2>/dev/null)
       if ! [[ "$start_ms" =~ ^[0-9]+$ && "$restored_ms" =~ ^[0-9]+$ && "$failover_ms" =~ ^[0-9]+$ ]]; then
         echo "Flink does not answer fully for the job ${jid}, the job is not judged, nothing to do"
+        return 0
+      fi
+      loop=$(jq -r --argjson t "$(( NOW * 1000 ))" --argjson w "$(( RESTART_LOOP_SECONDS * 1000 ))" --argjson often "$RESTART_LOOP_FAILOVERS" '
+        reduce ([.exceptionHistory.entries[]?.timestamp] | sort[]) as $f ({last: 0, recent: [], loop: false};
+          (if $f - .last >= $w then .loop = false else . end)
+          | .recent = [(.recent[] | select($f - . < $w)), $f]
+          | .loop = (.loop or (.recent | length) >= $often)
+          | .last = $f)
+        | select(.loop and $t - .last < $w) | .recent | length' <<<"$exceptions" 2>/dev/null)
+      if [ -n "$loop" ]; then
+        echo "the job ${jid} restarts again and again (${loop} failovers within ${RESTART_LOOP_SECONDS}s), a refresh does not help it, nothing to do"
         return 0
       fi
       # when the state was last emptied: a start, a failover or a JobManager
@@ -289,3 +305,8 @@ spec:
               - name: script-volume
                 mountPath: /scripts
               command: ["/bin/bash", "/scripts/my-script.sh"]
+              env:
+              - name: RESTART_LOOP_FAILOVERS
+                value: {{ .Values.watchdog.restartLoop.failovers | quote }}
+              - name: RESTART_LOOP_WINDOW
+                value: {{ .Values.watchdog.restartLoop.window | quote }}

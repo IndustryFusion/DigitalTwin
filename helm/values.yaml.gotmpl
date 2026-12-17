@@ -96,6 +96,14 @@ alertForwarding:
   # kafkaBridge.alerta.bulkTopicRetention has to be longer.
   lookBackMilliseconds: {{ .StateValues | get "alertForwarding.lookBackMilliseconds" 600000 }}
 
+# A Flink job that failed over this often within the window is in a restart
+# loop: the platform watchdog raises RestartLoop, and the Kafka Connect
+# restarter leaves the job alone until a window has passed without a failover.
+watchdog:
+  restartLoop:
+    failovers: 3
+    window: 10m
+
 flink:
   imageTag: 1.16.1
   clusterId: iff

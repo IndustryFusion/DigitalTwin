@@ -979,6 +979,17 @@ The `flink-throughput` shard of K8s e2e (`.github/workflows/k8s-e2e.yaml`) insta
 
 The shard runs for changes to the profile, to the Flink chart and to its own test, and with the label `e2e-all`.
 
+# Alerts About the Platform Itself
+
+The platform watchdog runs every 2 minutes and posts to Alerta, with the origin `platform-watchdog`. An alert closes by itself once its cause is gone. Two of them name states in which every pod and job looks healthy:
+
+| Alert | Meaning | What to do |
+|---|---|---|
+| `RestartLoop` on `shacl-validation` or `core-services-job` | The Flink job failed and restarted again and again: at least `watchdog.restartLoop.failovers` (3) times within `watchdog.restartLoop.window` (10 minutes). Between two restarts Flink reports it as `RUNNING`, but it does no useful work. | The alert names the newest cause; the JobManager's log has the whole stack trace. Fix the cause and deploy the job again. A refresh or a resync doesn't help, and Kafka Connect isn't restarted for this job meanwhile. |
+| `BridgeHealth` on `mqtt-bridge` with the value `no Kafka producer` | The MQTT bridge can't connect to Kafka, so values from devices don't arrive. Its pod stays ready, as EMQX authenticates MQTT clients through it. | Check the Kafka brokers. The bridge keeps trying to connect. |
+
+`RestartLoop` closes when the job has run for a whole window without a failover, or when it was stopped or removed on purpose. A job that fails less often, e.g. every 15 minutes, isn't found with the defaults: set a longer window for that.
+
 # Troubleshooting
 
 1. Keycloak instance not ready or there is no 'iff' realm. Check the keycloak realm import job, it can timeout if the postgres database does not come up on time. You can delete the job and the keycloak operator will automatically create a new one. Afterwards keycloak should come up.

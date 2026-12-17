@@ -33,8 +33,8 @@ setup() {
 
     # Alerta sink: answers 201 to every POST and appends each body to
     # SINK_LOG. Flink REST: answers a GET of /jobs/<id>[/exceptions|
-    # /checkpoints] from ${WORK}/flink/{job,exceptions,checkpoints}.json, 404
-    # without job.json. Binds port 0 and reports the chosen port via a file.
+    # /checkpoints] from ${WORK}/flink/{job,exceptions,checkpoints}.json, or
+    # from ${WORK}/flink/<id>/ when that exists, 404 without job.json. Binds port 0 and reports the chosen port via a file.
     mkdir -p "${WORK}/flink"
     cat > "${WORK}/sink.py" <<'EOF'
 import http.server
@@ -50,10 +50,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
         kind = 'exceptions' if path.endswith('/exceptions') else 'checkpoints' if path.endswith('/checkpoints') else 'job'
-        name = os.path.join(FLINK, kind + '.json')
+        own = os.path.join(FLINK, path.split('/')[2])
+        flink = own if os.path.isdir(own) else FLINK
+        name = os.path.join(flink, kind + '.json')
         if os.path.exists(name):
             body = open(name, 'rb').read()
-        elif kind != 'job' and os.path.exists(os.path.join(FLINK, 'job.json')):
+        elif kind != 'job' and os.path.exists(os.path.join(flink, 'job.json')):
             body = DEFAULTS[kind]
         else:
             self.send_response(404)
@@ -126,6 +128,26 @@ case "$*" in
         ;;
     *"get beamsqlstatementsets"*"jsonpath={.status.job_id}"*)
         printf '%s' "${MOCK_JOB_ID}"
+        ;;
+    *"get beamsqlstatementsets"*"-o name"* | *"get flinksessionjob"*"-o name"*)
+        # whether the job's resource exists: yes, GONE or ERROR
+        [[ "$*" == *flinksessionjob* ]] && exists="${MOCK_CS_EXISTS}" || exists="${MOCK_SS_EXISTS}"
+        if [ "${exists}" = "GONE" ]; then
+            echo 'Error from server (NotFound): not found' >&2
+            exit 1
+        fi
+        [ "${exists}" = "ERROR" ] && { echo 'Unable to connect to the server: net/http: TLS handshake timeout' >&2; exit 1; }
+        echo "there"
+        ;;
+    *"get flinksessionjob"*"jsonpath={.status.jobStatus.jobId}"*)
+        printf '%s' "${MOCK_CS_JOB_ID}"
+        ;;
+    *"get pods"*"app=mqtt-bridge"*)
+        [ "${MOCK_BRIDGE_LOG}" = "ERROR" ] && exit 1
+        echo "pod/mqtt-bridge-0"
+        ;;
+    *"logs pod/mqtt-bridge-0"*)
+        [ -f "${WORK}/bridge.log" ] && cat "${WORK}/bridge.log"
         ;;
     *"get pods"*"component=jobmanager"*)
         [ "${MOCK_JM}" = "ERROR" ] && exit 1
@@ -216,11 +238,14 @@ EOF
     export MOCK_SS_STATE="RUNNING"
     export MOCK_JOB_ID=5ca51a5f717ed2d9a0c16efc2c820b3a
     export MOCK_JM_STARTED=$(( B - 60 ))
+    export MOCK_CS_JOB_ID=c0de5e881ce5
     export BRIDGES="mqtt-bridge"
     # the tests jump the clock between runs; the gap in the watchdog's own
     # runs has a test of its own
     export RUN_GAP=1000000
-    printf '{"state":"RUNNING","start-time":%d000}' "${B}" > "${WORK}/flink/job.json"
+    printf '{"state":"RUNNING","start-time":%d000,"timestamps":{"RUNNING":%d000}}' "${B}" "${B}" > "${WORK}/flink/job.json"
+    mkdir "${WORK}/flink/${MOCK_CS_JOB_ID}"
+    cp "${WORK}/flink/job.json" "${WORK}/flink/${MOCK_CS_JOB_ID}/job.json"
     printf '{"observing_since":"%d"}' $(( B - 10 )) > "${WORK}/state.json"
     : > "${WORK}/connect.log"
     refresh $(( B + 100 )) $(( B + 105 ))
@@ -992,4 +1017,193 @@ teardown() {
     [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: resync failed"* ]]
     # the sink got it as JSON, without the control characters
     consistency | jq -e '(.text | explode | all(. >= 32 and . != 127)) and (.text | contains("ab"))'
+}
+
+# ---------------------------------------------------------------- a job in a restart loop (gh-1405)
+
+# job_is <state> <running since> [<job id>]: the state Flink reports for a job
+job_is() {
+    printf '{"state":"%s","start-time":%d000,"timestamps":{"RUNNING":%d000}}' "$1" "${B}" "$2" > "${WORK}/flink${3:+/$3}/job.json"
+}
+
+# failovers [-j <job id>] <time>...: the job failed over then, newest first as Flink lists them; the stack trace
+# has the shape Flink 1.20.4 answers with
+failovers() {
+    local dir="${WORK}/flink" t entries=""
+    if [ "$1" = -j ]; then dir="${dir}/$2"; shift 2; fi
+    for t in "$@"; do
+        entries=$(jq -c --argjson t "${t}000" '[{
+            exceptionName: "org.apache.flink.runtime.JobException", timestamp: $t, concurrentExceptions: [],
+            stacktrace: "org.apache.flink.runtime.JobException: Recovery is suppressed\n\tat a.B.c(B.java:1)\nCaused by: java.lang.RuntimeException: outer\n\tat d.E.f(E.java:2)\nCaused by: java.lang.ArithmeticException: \"x\\y\" / by zero at \($t)\n\tat g.H.i(H.java:3)\n"
+        }] + .' <<<"${entries:-[]}")
+    done
+    jq -c '{exceptionHistory: {entries: ., truncated: false}}' <<<"${entries:-[]}" > "${dir}/exceptions.json"
+}
+
+# restart_loop [<resource>]: the last RestartLoop alert posted for it
+restart_loop() {
+    grep '"event":"RestartLoop"' "${SINK_LOG}" | grep "\"resource\":\"${1:-shacl-validation}\"" | tail -1
+}
+
+watch_at() { WATCHDOG_NOW=$(( B + $1 )) bash "${WORK}/watchdog.sh"; }
+
+@test "a job that failed over three times within the window is in a restart loop: critical, with the cause" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    job_is RUNNING $(( B + 1230 ))
+    run watch_at 1260
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"[critical] shacl-validation/RestartLoop: 3 restarts in 10 min"* ]]
+    restart_loop | jq -e '.timeout == 0 and .severity == "critical"'
+    restart_loop | jq -e --arg cause "java.lang.ArithmeticException:  x y  / by zero at $(( B + 1200 ))000" '.text | contains($cause)'
+    restart_loop | jq -e '.text | contains("shacl-validation") and contains("failed over 3 times") and (contains("outer") | not) and (contains("H.java") | not)'
+}
+
+@test "one or two failovers raise no restart loop, and don't end one" {
+    failovers $(( B + 1100 )) $(( B + 1200 ))
+    job_is RUNNING $(( B + 1230 ))
+    run watch_at 1260
+    [ -z "$(restart_loop)" ]
+}
+
+@test "a restart loop stays critical while Flink waits between two restarts" {
+    # only two failovers are within the last 10 minutes
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 )) $(( B + 1650 )) $(( B + 1700 ))
+    job_is RESTARTING $(( B + 1690 ))
+    run watch_at 1801
+    [[ "${output}" == *"[critical] shacl-validation/RestartLoop"* ]]
+    restart_loop | jq -e '.text | contains("RESTARTING")'
+}
+
+@test "a job that ended or stays in RESTARTING after a restart loop keeps the alert" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    for state in FAILED RESTARTING; do
+        job_is "${state}" $(( B + 1190 ))
+        run watch_at 9000
+        [[ "${output}" == *"[critical] shacl-validation/RestartLoop"* ]]
+        restart_loop | jq -e --arg state "${state}" '.text | contains($state)'
+    done
+}
+
+@test "a restart loop closes once the job has run for a whole window, not before" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    job_is RUNNING $(( B + 1300 ))
+    # 10 minutes after the last failover, but running for less
+    run watch_at 1850
+    [[ "${output}" == *"[critical] shacl-validation/RestartLoop"* ]]
+    run watch_at 1900
+    [[ "${output}" == *"[normal] shacl-validation/RestartLoop: running"* ]]
+}
+
+@test "a new job in place of a looping one leaves the alert as it is until it has run for the window" {
+    failovers
+    job_is RUNNING $(( B + 1300 ))
+    run watch_at 1500
+    [ -z "$(restart_loop)" ]
+    run watch_at 1900
+    [[ "${output}" == *"[normal] shacl-validation/RestartLoop: running"* ]]
+}
+
+@test "a job cancelled or finished on purpose ends its restart loop" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    for state in CANCELED FINISHED; do
+        job_is "${state}" $(( B + 1190 ))
+        run watch_at 1260
+        [[ "${output}" == *"[normal] shacl-validation/RestartLoop: stopped"* ]]
+    done
+}
+
+@test "a removed statementset or FlinkSessionJob ends the restart loop, an unreadable one doesn't" {
+    export MOCK_JOB_ID="" MOCK_CS_JOB_ID="" MOCK_SS_EXISTS=GONE MOCK_CS_EXISTS=GONE
+    run watch_at 1260
+    [[ "${output}" == *"[normal] shacl-validation/RestartLoop: removed"* ]]
+    [[ "${output}" == *"[normal] core-services-job/RestartLoop: removed"* ]]
+    for exists in ERROR there; do
+        : > "${SINK_LOG}"
+        MOCK_SS_EXISTS="${exists}" MOCK_CS_EXISTS="${exists}" run watch_at 1260
+        [ -z "$(restart_loop)" ]
+        [ -z "$(restart_loop core-services-job)" ]
+    done
+}
+
+@test "without an answer from Flink no restart loop is posted" {
+    rm "${WORK}/flink/job.json"
+    run watch_at 1260
+    [ -z "$(restart_loop)" ]
+    # the job answers, its exceptions don't
+    job_is RUNNING $(( B + 1230 ))
+    echo '{"errors":["internal"]}' > "${WORK}/flink/exceptions.json"
+    run watch_at 1260
+    [ -z "$(restart_loop)" ]
+}
+
+@test "Core Services in a restart loop is reported on its own" {
+    job_is RUNNING $(( B + 1230 )) "${MOCK_CS_JOB_ID}"
+    failovers -j "${MOCK_CS_JOB_ID}" $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    run watch_at 1260
+    [[ "${output}" == *"[critical] core-services-job/RestartLoop: 3 restarts in 10 min"* ]]
+    [[ "${output}" == *"[normal] shacl-validation/RestartLoop: running"* ]]
+    [[ "${output}" != *"ValidationConsistency: job restarts"* ]]
+}
+
+@test "Flink keeps 16 failovers: a faster loop says at least 16" {
+    # shellcheck disable=SC2046  # one argument each
+    failovers $(seq $(( B + 1000 )) 10 $(( B + 1150 )))
+    job_is RUNNING $(( B + 1155 ))
+    run watch_at 1160
+    [[ "${output}" == *"[critical] shacl-validation/RestartLoop: at least 16 restarts in 10 min"* ]]
+}
+
+@test "the number of failovers and the window are settings" {
+    failovers $(( B + 1000 )) $(( B + 2000 ))
+    job_is RUNNING $(( B + 2030 ))
+    RESTART_LOOP_FAILOVERS=2 RESTART_LOOP_WINDOW=30m run watch_at 2060
+    [[ "${output}" == *"[critical] shacl-validation/RestartLoop: 2 restarts in 30 min"* ]]
+}
+
+@test "during a restart loop the consistency asks for no refresh, after it the state is rebuilding" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    job_is RUNNING $(( B + 1230 ))
+    MOCK_NO_TTL=1 run watch_at 1260
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: job restarts again and again"* ]]
+    consistency | jq -e '.text | (contains("RestartLoop")) and (contains("REFRESH") | not) and (contains("restarting kafka-connect") | not)'
+    MOCK_NO_TTL=1 run watch_at 1900
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: rebuilding since"* ]]
+}
+
+@test "during a restart loop a kept inconsistency and a resync come first" {
+    failovers $(( B + 1000 )) $(( B + 1100 )) $(( B + 1200 ))
+    job_is RUNNING $(( B + 1230 ))
+    running "2/6 start the job"
+    MOCK_NO_TTL=1 run watch_at 1260
+    [[ "${output}" == *"[warning] shacl-validation/ValidationConsistency: resync in progress"* ]]
+    jq -c '. + {latch_reset: "1", latch_at: "2", latch_reason: "kept", latch_deadline: "3"}' "${WORK}/state.json" > "${WORK}/state.new"
+    mv "${WORK}/state.new" "${WORK}/state.json"
+    MOCK_NO_TTL=1 run watch_at 1260
+    [[ "${output}" == *"[critical] shacl-validation/ValidationConsistency: inconsistent since"* ]]
+}
+
+# ---------------------------------------------------------------- the MQTT bridge without a Kafka producer (gh-1499)
+
+FAILED_LINE='error: Could not connect Kafka producer: KafkaJSNumberOfRetriesExceeded: connect ECONNREFUSED'
+CONNECTED_LINE='info: Kafka SparkplugB metric producer connected: [object Object]'
+
+@test "a ready MQTT bridge that can't connect its Kafka producer is critical" {
+    printf '%s\n' "${CONNECTED_LINE}" "${FAILED_LINE}" "info: something else" > "${WORK}/bridge.log"
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[critical] mqtt-bridge/BridgeHealth: no Kafka producer"* ]]
+    grep -qE 'logs pod/mqtt-bridge-0 --since=180s' "${MOCK_LOG}"
+}
+
+@test "the MQTT bridge is healthy again once its producer is connected" {
+    printf '%s\n' "${FAILED_LINE}" "${CONNECTED_LINE}" > "${WORK}/bridge.log"
+    run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[normal] mqtt-bridge/BridgeHealth: 1/1 ready"* ]]
+}
+
+@test "without the MQTT bridge's log its health follows the pods" {
+    MOCK_BRIDGE_LOG=ERROR run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[normal] mqtt-bridge/BridgeHealth: 1/1 ready"* ]]
+    printf '%s\n' "${FAILED_LINE}" > "${WORK}/bridge.log"
+    MOCK_DEPLOY_mqtt_bridge="1 " run bash "${WORK}/watchdog.sh"
+    [[ "${output}" == *"[critical] mqtt-bridge/BridgeHealth: 0/1 ready"* ]]
 }

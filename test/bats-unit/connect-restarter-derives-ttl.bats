@@ -268,6 +268,22 @@ job() {
     grep -q "DELETE" "${MOCK_LOG}"
 }
 
+@test "without a state ttl a job in a restart loop restarts nothing, and after it kafka-connect again (gh-1405)" {
+    start_flink
+    job 5000
+    local at='{"exceptionHistory":{"entries":[{"timestamp":%d000},{"timestamp":%d000},{"timestamp":%d000}]}}'
+    # shellcheck disable=SC2059  # the format is the test's own
+    printf "${at}" $(( RESTARTER_NOW - 100 )) $(( RESTARTER_NOW - 300 )) $(( RESTARTER_NOW - 500 )) > "${WORK}/flink/exceptions.json"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"the job 5ca51a5f restarts again and again (3 failovers within 600s)"*"nothing to do"* ]]
+    run ! grep -q "DELETE" "${MOCK_LOG}"
+    # shellcheck disable=SC2059
+    printf "${at}" $(( RESTARTER_NOW - 700 )) $(( RESTARTER_NOW - 900 )) $(( RESTARTER_NOW - 1100 )) > "${WORK}/flink/exceptions.json"
+    MOCK_NO_TTL=1 run bash "${WORK}/restarter.sh"
+    [[ "${output}" == *"restarting kafka-connect: the job 5ca51a5f failed over without a checkpoint"* ]]
+    grep -q "DELETE" "${MOCK_LOG}"
+}
+
 @test "without a state ttl a failover restored from a checkpoint restarts nothing" {
     start_flink
     job 5000

@@ -398,6 +398,25 @@ describe('Test KafkaAggregator delivery', function () {
     aggregator.stop();
   });
 
+  it('Should log the two lines that the platform watchdog reads', async function () {
+    // helm/charts/alerta/templates/platform-watchdog.yaml, no_kafka_producer
+    const lines = [];
+    const handlers = {};
+    const log = line => lines.push(line);
+    const restore = ToTest.__set__('Logger', function () { return { info: log, debug: log, warn: log, error: log }; });
+    producer = lateProducer();
+    producer.on = (event, handler) => { handlers[event] = handler; };
+    const KafkaAggregator = ToTest.__get__('KafkaAggregator');
+    const aggregator = new KafkaAggregator(config, () => {});
+    await clock.tickAsync(10);
+    handlers['producer.connect']({});
+    aggregator.stop();
+    restore();
+    const seen = lines.filter(line => /Could not connect Kafka producer|Kafka SparkplugB metric producer connected/.test(line));
+    assert.equal(seen.length, 2, JSON.stringify(lines));
+    assert.match(seen[0], /Could not connect/);
+  });
+
   it('Should not connect any more after stop()', async function () {
     const fatals = [];
     producer = lateProducer();
