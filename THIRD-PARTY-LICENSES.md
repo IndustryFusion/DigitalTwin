@@ -2,7 +2,7 @@
 
 The third-party software that [IndustryFusion DigitalTwin](https://github.com/IndustryFusion/DigitalTwin) uses or distributes, with its copyright notices and license texts.
 
-Generated from the FOSSA report of 2026-12-17, revision fc0201ec58ddeb675c05bebafbfe512577ca7eba. Change only the part between the two MANUAL markers by hand.
+Generated from the FOSSA report of 2026-12-17, revision 9a4093ee73e10054a6c2f96a62a154f465f924ef. Change only the part between the two MANUAL markers by hand.
 
 <!-- MANUAL BEGIN: maintained by hand, kept by the generator -->
 
@@ -842,6 +842,7 @@ Package|Licenses|Concluded Licenses
 **[unpipe (1.0.0)](#unpipe-100)**|MIT|-
 **[util-deprecate (1.0.2)](#util-deprecate-102)**|MIT|-
 **[utils-merge (1.0.1)](#utils-merge-101)**|MIT|-
+**[uuid (11.1.1)](#uuid-1111)**|MIT|-
 **[validate-iri (1.0.1)](#validate-iri-101)**|MIT|-
 **[validator (13.15.35)](#validator-131535)**|MIT|-
 **[vary (1.1.2)](#vary-112)**|MIT|-
@@ -84908,6 +84909,51 @@ Copyright (c) 2013-2017 Jared Hanson <[http://jaredhanson.net/](http://jaredhans
 **Package Download URL**: https://registry.npmjs.org/utils-merge/-/utils-merge-1.0.1.tgz
 **Dependency Paths**: express > utils-merge > express-rate-limit > express > utils-merge > express-rate-limit > express > utils-merge
 **File Path(s)**: FlinkSqlGateway/package-lock.json KafkaBridge/package-lock.json
+
+---
+
+### [uuid (11.1.1)](https://github.com/uuidjs/uuid#readme)
+RFC9562 UUIDs
+**Usage**: Transitive
+#### Declared Licenses
+MIT
+```
+The MIT License (MIT)
+
+Copyright (c) 2010-2020 Robert Kieffer and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+```
+
+**License Header:**
+```
+The MIT License (MIT)
+
+Copyright (c) 2010-2020 Robert Kieffer and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+```
+
+#### Copyrights
+  License: MIT
+Copyright (c) 2010-2020 Robert Kieffer and other contributors
+### Package Info
+
+**Package Manager**: NPM
+**Package Homepage**: https://github.com/uuidjs/uuid#readme
+**Package Download URL**: https://registry.npmjs.org/uuid/-/uuid-11.1.1.tgz
+**Dependency Paths**: @comunica/query-sparql-rdfjs > @comunica/actor-query-operation-extend > @comunica/expression-evaluator > uuid > @comunica/query-sparql-rdfjs > @comunica/actor-query-operation-filter > @comunica/expression-evaluator > uuid > @comunica/query-sparql-rdfjs > @comunica/actor-query-operation-group > @comunica/expression-evaluator > uuid > @comunica/query-sparql-rdfjs > @comunica/actor-query-operation-leftjoin > @comunica/expression-evaluator > uuid > @comunica/query-sparql-rdfjs > @comunica/actor-query-operation-orderby > @comunica/expression-evaluator > uuid > sequelize > uuid
+**File Path(s)**: KafkaBridge/package-lock.json semantic-model/datamodel/tools/package-lock.json
 
 ---
 
