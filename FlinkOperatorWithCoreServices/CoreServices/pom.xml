@@ -262,11 +262,35 @@
               <!-- Merge services for ExecutorFactory (cluster's planner provides) -->
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                <!-- Apache License 2.0, section 4(d): the notices of all libraries, as they are. The default keeps one
+                     file per name. What has no notice or license file of its own is in META-INF/licenses (#1519). -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+                  <resource>META-INF/NOTICE</resource>
+                </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>org.industryfusion.CoreServices</mainClass>
                 </transformer>
               </transformers>
             </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Tests of the packaged jar, *IT: mvn verify -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.3.0</version>
+        <configuration>
+          <systemPropertyVariables>
+            <shaded.jar>${project.build.directory}/${project.build.finalName}.jar</shaded.jar>
+          </systemPropertyVariables>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
           </execution>
         </executions>
       </plugin>

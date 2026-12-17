@@ -31,8 +31,9 @@ RUN --mount=type=cache,id=maven-repo,target=/root/.m2/repository,sharing=locked 
     mvn dependency:go-offline test -B -Pcluster
 COPY CoreServices/src ./src
 COPY CoreServices/config ./config
+# verify alone: it tests and packages once. A second package merges the merged jar again, with each notice twice (#1519).
 RUN --mount=type=cache,id=maven-repo,target=/root/.m2/repository,sharing=locked \
-    mvn package verify test -B -Pcluster
+    mvn verify -B -Pcluster
 FROM apache/flink-kubernetes-operator:1.11.0
 WORKDIR /app
 COPY --from=build /app/target/CoreServices*.jar ./CoreServices.jar

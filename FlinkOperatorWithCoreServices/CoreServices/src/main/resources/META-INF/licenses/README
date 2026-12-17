@@ -1,0 +1,22 @@
+CoreServices.jar merges these libraries, whose own jars contain no license or
+notice file. Their texts are copied unchanged from the sources they are built
+from. Update them with the version in pom.xml.
+
+zstd-jni 1.5.6-4
+  LICENSE             https://github.com/luben/zstd-jni, tag v1.5.6-4
+  LICENSE-zstd        https://github.com/facebook/zstd, tag v1.5.6, the native
+                      library, used under its BSD license
+  LICENSE-divsufsort  the head of dictBuilder/divsufsort.c in the native library
+
+snappy-java 1.1.10.12
+  LICENSE, NOTICE     https://github.com/xerial/snappy-java, tag v1.1.10.12
+  LICENSE-snappy      https://github.com/google/snappy, tag 1.1.10, COPYING, the
+                      native library
+  LICENSE-bitshuffle  https://github.com/kiyo-masui/bitshuffle, tag 0.3.4, in the
+                      native library
+
+lz4-java 1.11.4
+  LICENSE             https://github.com/yawkat/lz4-java, tag v1.11.4, LICENSE.txt
+  LICENSE-lz4         https://github.com/lz4/lz4, commit ebb370ca83af (1.10.0),
+                      lib/LICENSE, the native library
+  LICENSE-xxhash      the head of lib/xxhash.c in the same commit
