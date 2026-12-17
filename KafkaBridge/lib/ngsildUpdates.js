@@ -17,7 +17,26 @@
 
 const Logger = require('./logger.js');
 const NgsiLd = require('./ngsild.js');
+const NotDeliveredError = require('./notDelivered.js');
 const Keycloak = require('keycloak-connect');
+
+// Codes of the network, such as ECONNREFUSED, ETIMEDOUT or EAI_AGAIN; Node's
+// own errors have codes as well, such as ERR_INVALID_ARG_TYPE.
+const isUnreachable = function (err) {
+  return typeof err.code === 'string' && /^E(?!RR_)/.test(err.code);
+};
+
+// Answers that say the context broker is not ready, at its start or behind a
+// proxy, or has too much to do. Any other refusal, 500 included, can be the
+// record's own fault, and repeating it would block the topic.
+const NOT_READY = [429, 502, 503, 504];
+
+const ready = function (result) {
+  if (NOT_READY.includes(result.statusCode)) {
+    throw new NotDeliveredError('the context broker is not ready', `status code ${result.statusCode}`);
+  }
+  return result;
+};
 
 const getFlag = function (value) {
   if (value === 'true' || value === true) {
@@ -145,7 +164,7 @@ module.exports = function NgsildUpdates (conf) {
    * is every entity an answer names neither as done nor as refused.
    */
   const upsertWithoutOverwrite = async function (entities) {
-    let result = await ngsild.createEntities(entities, { headers });
+    let result = ready(await ngsild.createEntities(entities, { headers }));
     if (result.statusCode === 201) {
       return;
     }
@@ -169,7 +188,7 @@ module.exports = function NgsildUpdates (conf) {
     if (toUpdate.length === 0) {
       return;
     }
-    result = await ngsild.updateEntities(toUpdate, false, { headers });
+    result = ready(await ngsild.updateEntities(toUpdate, false, { headers }));
     if (result.statusCode === 204) {
       return;
     }
@@ -195,7 +214,11 @@ module.exports = function NgsildUpdates (conf) {
    */
   this.ngsildUpdates = async function (body, timestamp) {
     if (token === undefined) {
-      await this.updateToken();
+      try {
+        await this.updateToken();
+      } catch (e) {
+        throw new NotDeliveredError('no token for the context broker', e);
+      }
     }
     headers = {};
     headers.Authorization = 'Bearer ' + token.access_token.token;
@@ -254,7 +277,7 @@ module.exports = function NgsildUpdates (conf) {
           // context-broker, #1274). IRI, typed and language-tagged values merge
           // too, with the fork's patch for IndustryFusion/ScorpioBroker#8.
           if (entities.length > 0) {
-            result = await ngsild.batchMerge(entities, { headers });
+            result = ready(await ngsild.batchMerge(entities, { headers }));
             if (result.statusCode === 207) {
               // A 207 is a partial success: the BatchOperationResult lists
               // the refused entities under errors (CIM 009 6.31.3.1), each
@@ -281,7 +304,7 @@ module.exports = function NgsildUpdates (conf) {
         // in this case, entity will be created if not existing
         logger.debug('Upserting: ' + JSON.stringify(entities));
         if (overwriteOrReplace) {
-          result = await ngsild.replaceEntities(entities, overwriteOrReplace, { headers });
+          result = ready(await ngsild.replaceEntities(entities, overwriteOrReplace, { headers }));
           if (result.statusCode !== 204 && result.statusCode !== 201) {
             logger.error('Cannot upsert entity:' + JSON.stringify(result.body) + ' and status code ' + result.statusCode); // throw no error, log it and igonore it, repeating would probalby not solve it
           }
@@ -290,6 +313,12 @@ module.exports = function NgsildUpdates (conf) {
         }
       }
     } catch (e) {
+      if (e instanceof NotDeliveredError) {
+        throw e;
+      }
+      if (isUnreachable(e)) {
+        throw new NotDeliveredError('could not reach the context broker', e);
+      }
       throw new Error('Error in REST call: ' + e.stack);
     }
   };
