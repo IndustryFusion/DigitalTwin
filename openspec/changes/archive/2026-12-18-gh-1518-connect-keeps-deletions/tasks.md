@@ -14,8 +14,8 @@
 ## 3. Tests
 
 - [x] 3.1 In `Build`, with containers: the platform's connector image, Kafka and Postgres; a deletion and changes while a task is failed and while the worker is stopped arrive after the restart, then the snapshot. Fails with `always`. Also: the heartbeat table set up by the Job's rendered script, run twice; the heartbeat topics; no heartbeat in the platform's topics; the snapshot after a restart in a quiet database.
-- [ ] 3.2 K8s, outage shard: Kafka Connect stopped, an entity deleted and another changed in Scorpio, Connect started: the deletion and the values are in `iff.ngsild.attributes` and in the history. Run once without the change, to show it catches the defect.
-- [ ] 3.3 The suites of the resync and the deployment pass unchanged.
+- [x] 3.2 K8s, outage shard: Kafka Connect stopped, an entity deleted and another changed in Scorpio, Connect started: the deletion and the values are in `iff.ngsild.attributes` and in the history. Run once without the change, to show it catches the defect.
+- [x] 3.3 The suites of the resync and the deployment pass unchanged.
 
 ## 4. Documentation
 
