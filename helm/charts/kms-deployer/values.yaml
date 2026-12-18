@@ -14,6 +14,8 @@
 # limitations under the License.
 #
 # Set by the platform's values.yaml.gotmpl; the defaults serve `helm template`.
+# the registry of third-party images, such as kubectl's
+externalRegistry: docker.io
 mainRegistry: k3d-iff.localhost:12345
 mainRepo: ibn40
 mainVersion: v0.10
@@ -31,6 +33,11 @@ kmsDeployer:
   # the ConfigMap kms-deployer-prepared, where a caller sees that its prepared
   # builds are outdated (openspec gh-1328-kms-deployer, design 15).
   buildKeyHook: true
+  # Before that hook, a Job dry-runs it until the API server enforces the
+  # chart's admission policy for the new image, at most this long (#1532).
+  policyWait:
+    seconds: 120
+    image: bitnamilegacy/kubectl:1.28-debian-11
   # The pods the Job may exec into: the Postgres pods of the RDF and
   # constraint tables, and the broker pod of the resync's fallback.
   execPods:

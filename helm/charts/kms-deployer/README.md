@@ -42,6 +42,8 @@ from the helmfile environment.
 | `kmsDeployer.callers` | none | ServiceAccounts (`name`, `namespace`) that may start the Job, such as a GUI's backend |
 | `kmsDeployer.resources` | 1 CPU (limit 2), 512Mi (limit 2Gi) | the Job's resources |
 | `kmsDeployer.buildKeyHook` | `true` | record the build key after every install and upgrade |
+| `kmsDeployer.policyWait.seconds` | `120` | how long the upgrade waits for the admission policy to admit a new image (#1532) |
+| `kmsDeployer.policyWait.image` | `bitnamilegacy/kubectl:1.28-debian-11` | the image of that wait, from `externalRegistry` |
 | `kmsDeployer.execPods` | the Postgres and Kafka broker pods | the only pods the Job may exec into |
 | `kmsDeployer.activeDeadlineSeconds` | 7200 | a deploy that has not ended by then is stopped |
 | `kmsDeployer.ttlSecondsAfterFinished` | 86400 | how long an ended Job is kept |
@@ -73,3 +75,15 @@ make kms-deployer-build-key
 
 It runs a Job with `TARGET=package ACTION=build-key`, which takes no Lease and
 changes nothing else.
+
+**An upgrade with a new image tag.** The upgrade changes the admission policy
+`kms-deployer-<namespace>` to the new image and starts the build-key hook with
+it, and the API server enforces the changed policy a moment later. So the hook
+Job `kms-deployer-policy-wait` runs first: it dry-runs the build-key Job until
+the policy admits the new image, for at most `kmsDeployer.policyWait.seconds`
+(120). Its ServiceAccount `kms-deployer-policy-wait` may create Jobs, so it
+exists only while the hooks run, and the policy
+`kms-deployer-policy-wait-<namespace>` refuses every request of it that is not
+a dry run. If the wait ran out, the release is `failed` and the log of
+`job/kms-deployer-policy-wait` names the policy: run the same upgrade, or
+`helmfile sync`, again.

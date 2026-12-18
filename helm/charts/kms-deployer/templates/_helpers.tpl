@@ -109,3 +109,17 @@ spec:
                   expirationSeconds: 600
                   path: token
 {{- end -}}
+
+
+{{/* The Job the post-install and post-upgrade hook starts to record the build
+     key (build-key-hook.yaml); policy-wait.yaml dry-runs the same Job. */}}
+{{- define "kms-deployer.build-key-job" -}}
+{{- $job := include "kms-deployer.job" . | fromYaml }}
+{{- $_ := set $job.metadata "name" "kms-deployer-build-key" }}
+{{- $container := index $job.spec.template.spec.containers 0 }}
+{{- $_ := set $container "env" (concat $container.env (list
+      (dict "name" "TARGET" "value" "package")
+      (dict "name" "ACTION" "value" "build-key")
+      (dict "name" "REQUESTED_BY" "value" "helm"))) }}
+{{- toYaml $job }}
+{{- end -}}
