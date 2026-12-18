@@ -16,6 +16,14 @@ spec:
     enabled: true
   config:
     snapshot.mode: {{ .Values.kafka.connect.snapshotMode }}
+    {{- with .Values.kafka.connect.snapshotModeName }}
+    snapshot.mode.custom.name: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.kafka.connect.heartbeatIntervalMs }}
+    heartbeat.interval.ms: {{ .Values.kafka.connect.heartbeatIntervalMs | quote }}
+    heartbeat.action.query: "UPDATE public.{{ .Values.kafka.connect.heartbeatTable }} SET at = now() WHERE id = 1"
+    topic.heartbeat.prefix: __debezium-heartbeat
+    {{- end }}
     database.hostname: {{ .Values.clusterSvcName | quote }}
     database.port: {{ .Values.db.svcPort | quote }}
     database.user: {{ .Values.db.dbUser | quote }}
@@ -63,6 +71,14 @@ spec:
     enabled: true
   config:
     snapshot.mode: {{ .Values.kafka.connect.snapshotMode }}
+    {{- with .Values.kafka.connect.snapshotModeName }}
+    snapshot.mode.custom.name: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.kafka.connect.heartbeatIntervalMs }}
+    heartbeat.interval.ms: {{ .Values.kafka.connect.heartbeatIntervalMs | quote }}
+    heartbeat.action.query: "UPDATE public.{{ .Values.kafka.connect.heartbeatTable }} SET at = now() WHERE id = 1"
+    topic.heartbeat.prefix: __debezium-heartbeat
+    {{- end }}
     database.hostname: {{ .Values.clusterSvcName | quote }}
     database.port: {{ .Values.db.svcPort | quote }}
     database.user: {{ .Values.flink.db.replicationUser | quote}}

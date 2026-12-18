@@ -698,6 +698,16 @@ data:
     # --- check 4: the Debezium connectors that feed the validation must run.
     # Read from the KafkaConnector status, as Strimzi's network policy
     # keeps the Connect REST API to the operator.
+    # heartbeat_failing <connector>: its last failed heartbeat of the last
+    # three minutes, from the Connect log. The task stays RUNNING then, but
+    # after a restart in a quiet database its snapshot waits (openspec
+    # gh-1518-connect-keeps-deletions).
+    heartbeat_failing() {
+      local pod
+      for pod in $(kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=kafka-connect -o name 2>/dev/null); do
+        kubectl -n "$NAMESPACE" logs "$pod" --since=180s 2>/dev/null | grep -F "[${1}|task-" | grep -F "Could not execute heartbeat action"
+      done | tail -1
+    }
     for c in $CONNECTORS; do
       # stderr apart: a kubectl warning there must not spoil the JSON
       CONNECTOR_ERR=$(mktemp)
@@ -719,6 +729,9 @@ data:
         fi
         post_alert critical "$c" ConnectorState "$STATES" \
           "Debezium connector ${c} is not running (connector and tasks: ${STATES}): changes in the platform no longer reach the validation. ${CONNECTOR_ADVICE}"
+      elif HEARTBEAT=$(heartbeat_failing "$c") && [ -n "$HEARTBEAT" ]; then
+        post_alert critical "$c" ConnectorState "heartbeat failing" \
+          "Debezium connector ${c} runs, but its heartbeat fails ($(grep -oE 'Error: [0-9A-Z]+' <<<"$HEARTBEAT" | head -1)): after a restart in a quiet database its snapshot waits, and the validation gets no refresh. Its table debezium_heartbeat is missing or not writable; the Job debezium-heartbeat-tables of the kafka release creates it (helmfile apply)."
       else
         post_alert normal "$c" ConnectorState "$STATES" \
           "Debezium connector ${c} is running."

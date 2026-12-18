@@ -736,7 +736,13 @@ Rolling `sql-core` or `shacl` back (`helm rollback`) to a revision from before t
 Kafka Connect runs two Debezium connectors, `entity-table-connector` (Scorpio's entities) and `rdf-table-connector`
 (the knowledge). A task that fails, as after an outage of the database, is restarted by Strimzi (`autoRestart` on
 both KafkaConnectors): at its next reconciliation, within about two minutes, and then after 2, 6, 12 … up to 60 minutes
-while it keeps failing. The release that brings Debezium 3.1.3 (before: 1.8.1) needs no step of its own for the **upgrade**:
+while it keeps failing.
+
+**What a restart passes on.** Every start of a connector task publishes its whole table, as the validation's refresh. Before that, it passes on what the database changed since the connector's last stored position, in order and with deletions: the snapshot mode `always_from_slot` of the connector image (`kafka.connect.snapshotMode: custom`, `snapshotModeName`). Debezium's own `always` skipped those changes, so an entity deleted while Connect was down stayed in the validation and the history.
+
+**The heartbeat.** That catch-up ends only when the database writes again, so each connector updates one row of the table `debezium_heartbeat` in its database every 5 seconds (`kafka.connect.heartbeatIntervalMs`). The helm hook Job `debezium-heartbeat-tables` of the kafka release creates both tables on every install and upgrade, as the owner of Scorpio's database and as `flink.db.writeUser` in the knowledge's database, and fails the release when it can't. Without the table a connector logs `Could not execute heartbeat action` every 5 s, its snapshot after a restart in a quiet database waits, and the platform watchdog raises `ConnectorState` as critical. The heartbeat records go to `__debezium-heartbeat.iff` and `__debezium-heartbeat.iff.ngsild`, kept for an hour; they reach no bridge and no validation.
+
+**Rollback** to Debezium's `always`: set `kafka.connect.snapshotMode: always`, `snapshotModeName: ""` and `heartbeatIntervalMs: 0`. The release that brings Debezium 3.1.3 (before: 1.8.1) needs no step of its own for the **upgrade**:
 
 - The new connectors read the offsets of the old ones. As after every restart of Kafka Connect, they then publish both
   tables once completely (`snapshot.mode: always`).

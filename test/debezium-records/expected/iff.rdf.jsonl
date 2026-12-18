@@ -7,3 +7,7 @@
 {"subject":"<urn:s4>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o4\"","predicate":"<urn:p>","subject":"<urn:s4>"}
 {"subject":"<urn:s1>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o1b\"","predicate":"<urn:p>","subject":"<urn:s1>"}
 {"subject":"<urn:s5>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o5\"","predicate":"<urn:p>","subject":"<urn:s5>"}
+{"subject":"<urn:s3>","predicate":"<urn:p>","index":1}	{"index":1,"object":"<urn:o>","predicate":"<urn:p>","subject":"<urn:s3>"}
+{"subject":"<urn:s4>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o4\"","predicate":"<urn:p>","subject":"<urn:s4>"}
+{"subject":"<urn:s1>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o1b\"","predicate":"<urn:p>","subject":"<urn:s1>"}
+{"subject":"<urn:s5>","predicate":"<urn:p>","index":0}	{"index":0,"object":"\"o5\"","predicate":"<urn:p>","subject":"<urn:s5>"}

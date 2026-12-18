@@ -1,0 +1,97 @@
+{{- /*
+Copyright (c) 2026 IndustryFusion Foundation
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+The table each Debezium connector updates every heartbeatIntervalMs (openspec
+gh-1518-connect-keeps-deletions), in Scorpio's database and in the one of the
+knowledge, on every install and upgrade: a new platform and one that existed
+before both get it. It only creates what is missing, so a second run changes
+nothing. Without the table a connector logs "Could not execute heartbeat
+action" every interval and, after a restart in a quiet database, takes no
+snapshot; so a failure of this Job fails the release, and the platform
+watchdog reports the error from the Connect log.
+
+In Scorpio's database the Job works as its owner, db.dbUser. In the
+knowledge's database it works as flink.db.writeUser, which creates the tables
+there (shacl2flink): since PostgreSQL 15 only a schema's owner, or who was
+granted it, may create tables in public. It gives the knowledge connector's
+user the right to update the row. Both passwords come from their Secrets.
+The image is the database's own (Spilo), which has psql.
+*/}}
+{{- if .Values.kafka.connect.heartbeatIntervalMs }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: debezium-heartbeat-tables
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: heartbeat-tables
+          image: {{ .Values.externalRegistry4 }}/zalando/spilo-15:3.2-p1
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              # the database may still be starting on a new platform
+              for _ in $(seq 1 60); do
+                psql -d {{ .Values.db.scorpioDb | quote }} -Atqc 'select 1' >/dev/null 2>&1 && break
+                echo "the database does not answer yet"; sleep 10
+              done
+              table() {  # table <database> <user> <password> [<user who may update it>]
+                PGUSER="$2" PGPASSWORD="$3" psql -d "$1" -v ON_ERROR_STOP=1 -q <<SQL
+              CREATE TABLE IF NOT EXISTS public.{{ .Values.kafka.connect.heartbeatTable }} (id int PRIMARY KEY, at timestamptz NOT NULL DEFAULT now());
+              INSERT INTO public.{{ .Values.kafka.connect.heartbeatTable }} VALUES (1, now()) ON CONFLICT (id) DO NOTHING;
+              ${4:+GRANT SELECT, UPDATE ON public.{{ .Values.kafka.connect.heartbeatTable }} TO "$4";}
+              SQL
+                echo "heartbeat table ready in $1"
+              }
+              table {{ .Values.db.scorpioDb | quote }} "$PGUSER" "$PGPASSWORD"
+              table {{ .Values.flink.db.name | quote }} "$FLINK_PGUSER" "$FLINK_PGPASSWORD" {{ .Values.flink.db.replicationUser | quote }}
+          env:
+            - name: PGHOST
+              value: {{ .Values.clusterSvcName | quote }}
+            - name: PGPORT
+              value: {{ .Values.db.svcPort | quote }}
+            - name: PGUSER
+              value: {{ .Values.db.dbUser | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.dbUser }}.{{ .Values.clusterSvcName }}.{{ .Values.db.secretPostfix }}
+                  key: password
+            - name: FLINK_PGUSER
+              value: {{ .Values.flink.db.writeUser | quote }}
+            - name: FLINK_PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.flink.db.writeUser | replace "_" "-" }}.{{ .Values.clusterSvcName }}.{{ .Values.db.secretPostfix }}
+                  key: password
+            - name: PGSSLMODE
+              value: prefer
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+{{- end }}
