@@ -734,7 +734,9 @@ Rolling `sql-core` or `shacl` back (`helm rollback`) to a revision from before t
 ## Debezium on Upgrade and Rollback
 
 Kafka Connect runs two Debezium connectors, `entity-table-connector` (Scorpio's entities) and `rdf-table-connector`
-(the knowledge). The release that brings Debezium 3.1.3 (before: 1.8.1) needs no step of its own for the **upgrade**:
+(the knowledge). A task that fails, as after an outage of the database, is restarted by Strimzi (`autoRestart` on
+both KafkaConnectors): at its next reconciliation, within about two minutes, and then after 2, 6, 12 … up to 60 minutes
+while it keeps failing. The release that brings Debezium 3.1.3 (before: 1.8.1) needs no step of its own for the **upgrade**:
 
 - The new connectors read the offsets of the old ones. As after every restart of Kafka Connect, they then publish both
   tables once completely (`snapshot.mode: always`).
