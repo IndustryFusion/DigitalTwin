@@ -574,6 +574,7 @@ lockout at once:
    * Install an ingress controller, in case of K3s it is traefik, in other cases, install nginx ingress controller. [Instructions here.](https://kubernetes.github.io/ingress-nginx/deploy/#quick-start)
    * Edit you /etc/hosts file to make sure that `keycloak.local`, `alerta.local` and `ngsild.local` point to the ingress IP of your kubernetes cluster.
    * Make sure that the Pods within your Kubernetes cluster can resolve keycloak.local, if not check if you need to modify local DNS. See test/setup-local-ingress.sh script for example.
+   * Keep the clocks of the nodes synchronised (NTP, as Kubernetes distributions do by default). The order of a deletion and a re-creation in the validation and the history rests on the database's clock and the context broker's clock agreeing to within a few milliseconds (KafkaBridge/README.md, "The time of a change").
 
 3. Install helm with diff plugin, helmfile 0.149.0 and bats in machine from where you are installing Digital Twin PDT:
 
