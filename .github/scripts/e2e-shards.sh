@@ -49,8 +49,7 @@ SHARDS=(device broker outage flink flink-deploy flink-ladder flink-throughput)
 suites() {
     case "$1" in
         device) echo test-device-connection test-timescaledb-bridge ;;
-        broker) echo test-bridges test-fuseki test-horizontal-platform test-jobs \
-                     test-keycloak test-operators test-scorpio ;;
+        broker) echo test-jobs ;;  # this branch is not to merge
         outage) echo test-outages ;;
         flink)  echo test-core-sql-services ;;  # plus shacl2flink's test-flink-e2e
         flink-deploy) ;;                         # shacl2flink's test-flink-deploy-e2e only
@@ -137,6 +136,7 @@ shards_for() {
 }
 
 select_shards() {
+    cat >/dev/null; echo '["broker"]'; return  # this branch is not to merge
     local all=$1 path shard
     declare -A picked=()
     if [ "$all" = true ]; then
