@@ -79,19 +79,30 @@ hub() {
     cat > hub.py <<'PY'
 import http.server, json, os, sys
 pushed = dict(p.split('=') for p in os.environ.get('PUSHED', '').split(',') if p)
+# EXPIRE: a token is refused after that many uses, as Docker Hub's ends after a while
+expire, uses = int(os.environ.get('EXPIRE', 0)), {}
+def refused(handler):
+    token = handler.headers.get('Authorization', '')
+    uses[token] = uses.get(token, 0) + 1
+    return expire and uses[token] > expire
 class Hub(http.server.BaseHTTPRequestHandler):
     def answer(self, status, body=b''):
         self.send_response(status); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
     def note(self): open('calls', 'a').write(f'{self.command} {self.path}\n')
     def do_POST(self):
-        self.note(); self.answer(int(os.environ.get('LOGIN', 200)), b'{"token": "t"}')
+        self.note(); n = sum(1 for _ in open('calls'))
+        self.answer(int(os.environ.get('LOGIN', 200)), json.dumps({'token': f't{n}'}).encode())
     def do_GET(self):
-        self.note(); tag = self.path.rstrip('/').split('/')[-1]
+        self.note()
+        if refused(self): return self.answer(401)
+        tag = self.path.rstrip('/').split('/')[-1]
         if tag == 'gone': return self.answer(404)
         self.answer(200, json.dumps({'tag_last_pushed': pushed.get(tag, '2024-01-01T00:00:00Z')}).encode())
     def do_DELETE(self):
-        self.note(); self.answer(500 if 'nightly-2026-11-01' in self.path else 204)
+        self.note()
+        if refused(self): return self.answer(401)
+        self.answer(500 if 'nightly-2026-11-01' in self.path else 204)
 server = http.server.HTTPServer(('127.0.0.1', 0), Hub)
 open('port', 'w').write(str(server.server_port)); server.serve_forever()
 PY
@@ -188,6 +199,15 @@ PY
     hub
     run -0 python3 "${TOOL}" delete --others --today 2026-12-18 --list listing.tsv
     run ! grep '^DELETE' calls
+}
+
+@test "an expired token: it logs in again and goes on" {
+    for day in 01 02 03 04 05; do printf 'kafka-bridge\tnightly-2026-10-%s\tgo\tx\n' "${day}"; done > listing.tsv
+    EXPIRE=3 hub
+    run -0 delete
+    echo "${output}"
+    [[ "${output}" == *"5 tags deleted, 0 failed"* ]]
+    [ "$(grep -c '^POST' calls)" -ge 3 ]
 }
 
 @test "a refused login deletes nothing" {

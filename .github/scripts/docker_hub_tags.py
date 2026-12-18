@@ -110,13 +110,31 @@ def request(method, url, token=None, body=None):
     return 0, b''
 
 
-def delete(listing, today, nightlies_only=False, others=False):
-    known = set() if nightlies_only else releases()
+def login():
     status, answer = request('POST', f'{HUB}/v2/users/login',
                              body={'username': os.environ['DOCKER_USERNAME'], 'password': os.environ['DOCKER_PASSWORD']})
     if status != 200:
         sys.exit(f'error: Docker Hub refused the login ({status})')
-    token = json.loads(answer)['token']
+    return json.loads(answer)['token']
+
+
+class Session:
+    """Requests with a token; Docker Hub's token ends after a while, so on 401
+    it logs in again and asks once more"""
+    def __init__(self):
+        self.token = login()
+
+    def __call__(self, method, url):
+        status, answer = request(method, url, self.token)
+        if status == 401:
+            self.token = login()
+            status, answer = request(method, url, self.token)
+        return status, answer
+
+
+def delete(listing, today, nightlies_only=False, others=False):
+    known = set() if nightlies_only else releases()
+    hub = Session()
     deleted = failed = 0
     for line in open(listing, encoding='utf-8'):
         repository, tag, verdict, _ = line.rstrip('\n').split('\t')
@@ -126,7 +144,7 @@ def delete(listing, today, nightlies_only=False, others=False):
         if repository not in REPOSITORIES:
             sys.exit(f'error: {repository} is not one of our repositories; nothing more is deleted')
         url = f'{HUB}/v2/repositories/{NAMESPACE}/{repository}/tags/{tag}/'
-        status, answer = request('GET', url, token)
+        status, answer = hub('GET', url)
         if status == 404:
             print(f'{repository}\t{tag}\twas not there')
             continue
@@ -138,7 +156,7 @@ def delete(listing, today, nightlies_only=False, others=False):
         if judge(tag, now.get('tag_last_pushed') or now.get('last_updated'), today, known)[0] != verdict:
             print(f'{repository}\t{tag}\tkept: it would stay if judged today')
             continue
-        status, _ = request('DELETE', url, token)
+        status, _ = hub('DELETE', url)
         if status in (204, 404):
             print(f'{repository}\t{tag}\t{"deleted" if status == 204 else "was not there"}')
             deleted += status == 204
