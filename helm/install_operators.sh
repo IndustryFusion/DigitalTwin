@@ -18,19 +18,117 @@ set -e
 
 . env.sh
 
-# install_operators.sh [keycloak]: every operator, for a new platform, or Keycloak's alone,
-# for its upgrade (README.md, Keycloak on Upgrade and Rollback)
+# install_operators.sh [keycloak|flink]: every operator, for a new platform, or one alone, for an
+# upgrade (README.md, Upgrading the Platform): Keycloak's, or the Flink operator, whose image
+# also holds Core Services (#1533)
 ONLY=${1:-}
-if [ -n "$ONLY" ] && [ "$ONLY" != "keycloak" ]; then
-  echo "Usage: $0 [keycloak]" >&2
+if [ -n "$ONLY" ] && [ "$ONLY" != "keycloak" ] && [ "$ONLY" != "flink" ]; then
+  echo "Usage: $0 [keycloak|flink]" >&2
   exit 2
 fi
+
+# The Flink operator, with Core Services in its image (FlinkOperatorWithCoreServices), at DOCKER_TAG
+flink_operator() {
+  printf "\n"
+  printf "\033[1mInstalling Flink Operator\n"
+  printf -- "------------------------\033[0m\n"
+
+  FLINK_OPERATOR_IMAGE_REGISTRY=${COMMON_MAIN_REGISTRY}/${MAIN_REPO}
+  # The operator's configuration, e.g. how long it waits for a job submission
+  FLINK_OPERATOR_VALUES="$(pwd)/flink-operator-values.yaml"
+  if [ "$LOCAL" = "true" ]; then
+    FLINK_OPERATOR_IMAGE_REGISTRY=${LOCAL_REGISTRY}/${MAIN_REPO}
+    echo selected local image for flink operator: ${FLINK_OPERATOR_IMAGE_REGISTRY}
+  fi
+  if [ "$OFFLINE" = "true" ]; then
+    ( cd ${OFFLINE_DIR}/flink-kubernetes-operator && helm -n ${NAMESPACE} upgrade --install flink-kubernetes-operator flink-kubernetes-operator-1.14.0-helm.tgz \
+        -f "${FLINK_OPERATOR_VALUES}" \
+        --set image.repository="${FLINK_OPERATOR_IMAGE_REGISTRY}/flink-operator" --set image.tag="${DOCKER_TAG}" )
+  else
+    helm repo add flink-kubernetes-operator https://downloads.apache.org/flink/flink-kubernetes-operator-1.14.0
+    helm repo update
+    # upgrade --install: install_operators.sh flink brings an existing operator to DOCKER_TAG
+    helm -n ${NAMESPACE} upgrade --install flink-kubernetes-operator flink-kubernetes-operator/flink-kubernetes-operator -f "${FLINK_OPERATOR_VALUES}" --set image.repository="${FLINK_OPERATOR_IMAGE_REGISTRY}/flink-operator" --set image.tag="${DOCKER_TAG}"
+
+  fi
+
+  # The platform's flink release goes through the operator's mutating and
+  # validating webhooks (#1413). A webhook that doesn't answer yet failed the
+  # nightly's installation ("failed calling webhook ... context deadline
+  # exceeded"), so the operator counts as installed only when its webhook
+  # answers: a server-side dry-run of a FlinkDeployment is admitted, or denied
+  # by the webhook itself. When it never answers, the operator's pods, logs and
+  # events are printed, so the failure shows its cause.
+  FLINK_WEBHOOK_ATTEMPTS=${FLINK_WEBHOOK_ATTEMPTS:-60}
+  flink_webhook_probe() {
+    kubectl -n "${NAMESPACE}" apply --dry-run=server -o name -f - <<'PROBE'
+apiVersion: flink.apache.org/v1beta1
+kind: FlinkDeployment
+metadata:
+  name: webhook-probe
+spec:
+  image: flink:1.20
+  flinkVersion: v1_20
+  serviceAccount: flink
+  jobManager:
+    resource:
+      memory: 1024m
+      cpu: 0.5
+  taskManager:
+    resource:
+      memory: 1024m
+      cpu: 0.5
+PROBE
+  }
+  flink_operator_diagnostics() {
+    selector=app.kubernetes.io/name=flink-kubernetes-operator
+    kubectl -n "${NAMESPACE}" get pods -l "${selector}" -o wide || true
+    kubectl -n "${NAMESPACE}" describe pods -l "${selector}" || true
+    kubectl -n "${NAMESPACE}" logs -l "${selector}" --all-containers --tail=200 || true
+    kubectl -n "${NAMESPACE}" get events --sort-by=.lastTimestamp || true
+  }
+  printf "\033[1mWaiting for the Flink operator and its webhook\033[0m\n"
+  kubectl -n "${NAMESPACE}" rollout status deployment/flink-kubernetes-operator --timeout=300s || true
+  attempt=1
+  until answer=$(flink_webhook_probe 2>&1) || ! printf '%s' "$answer" | grep -q -E 'failed calling webhook|connection refused|no endpoints available'; do
+    if [ "$attempt" -ge "$FLINK_WEBHOOK_ATTEMPTS" ]; then
+      printf "\033[1mThe Flink operator's webhook did not answer in %s attempts:\033[0m\n%s\n" "$FLINK_WEBHOOK_ATTEMPTS" "$answer" >&2
+      flink_operator_diagnostics >&2
+      exit 1
+    fi
+    attempt=$((attempt+1))
+    sleep 5
+  done
+}
+
+# Core Services runs the jar of the operator's image (file:///app/CoreServices.jar), and a running
+# job keeps the jar it was submitted with: a new restart nonce cancels it and submits it again from
+# the new image, stateless, as shacl_resync.sh does (#1533). Nothing to do before the platform runs it.
+restart_core_services() {
+  local nonce old
+  if ! old=$(kubectl -n "${NAMESPACE}" get flinksessionjob core-services-job -o jsonpath='{.status.jobStatus.jobId}' 2>/dev/null); then
+    echo "Core Services is not deployed yet: nothing to restart"
+    return 0
+  fi
+  nonce=$(kubectl -n "${NAMESPACE}" get flinksessionjob core-services-job -o jsonpath='{.spec.restartNonce}')
+  kubectl -n "${NAMESPACE}" patch flinksessionjob core-services-job --type merge \
+    -p "{\"spec\":{\"restartNonce\":$(( ${nonce:-0} + 1 ))}}" >/dev/null
+  echo "Core Services (job ${old:-none}) restarts from the jar of the new operator image"
+}
 
 printf "\n"
 printf "\033[1mCreate Namspaces ${NAMESPACE}, ${EMQX_OPERATOR_NAMESPACE}\n"
 printf -- "------------------------\033[0m\n"
 kubectl create namespace ${NAMESPACE} --dry-run=client -o yaml | kubectl apply -f -
 kubectl create namespace ${EMQX_OPERATOR_NAMESPACE} --dry-run=client -o yaml | kubectl apply -f -
+
+# On an upgrade of the platform only this operator changes
+if [ "$ONLY" = "flink" ]; then
+  flink_operator
+  restart_core_services
+  printf -- "\033[1mThe Flink operator runs %s.\033[0m\n" "${DOCKER_TAG}"
+  exit 0
+fi
 
 printf "\n"
 printf "\033[1mInstalling Keycloak Operator\n"
@@ -162,74 +260,6 @@ printf -- "------------------------\033[0m\n"
 ( cd ${OFFLINE_DIR} && rm -rf helm-charts && git clone https://github.com/vmware-tanzu/helm-charts.git && cd helm-charts && git checkout ${VELERO_HELM_VERSION} && kubectl -n velero apply -f ./charts/velero/crds/ )
 
 
-printf "\n"
-printf "\033[1mInstalling Flink Operator\n"
-printf -- "------------------------\033[0m\n"
-
-FLINK_OPERATOR_IMAGE_REGISTRY=${COMMON_MAIN_REGISTRY}/${MAIN_REPO}
-# The operator's configuration, e.g. how long it waits for a job submission
-FLINK_OPERATOR_VALUES="$(pwd)/flink-operator-values.yaml"
-if [ "$LOCAL" = "true" ]; then
-  FLINK_OPERATOR_IMAGE_REGISTRY=${LOCAL_REGISTRY}/${MAIN_REPO}
-  echo selected local image for flink operator: ${FLINK_OPERATOR_IMAGE_REGISTRY}
-fi
-if [ "$OFFLINE" = "true" ]; then
-  ( cd ${OFFLINE_DIR}/flink-kubernetes-operator && helm -n ${NAMESPACE} upgrade --install flink-kubernetes-operator flink-kubernetes-operator-1.14.0-helm.tgz \
-      -f "${FLINK_OPERATOR_VALUES}" \
-      --set image.repository="${FLINK_OPERATOR_IMAGE_REGISTRY}/flink-operator" --set image.tag="${DOCKER_TAG}" )
-else
-  helm repo add flink-kubernetes-operator https://downloads.apache.org/flink/flink-kubernetes-operator-1.14.0
-  helm repo update
-  helm -n ${NAMESPACE} install flink-kubernetes-operator flink-kubernetes-operator/flink-kubernetes-operator -f "${FLINK_OPERATOR_VALUES}" --set image.repository="${FLINK_OPERATOR_IMAGE_REGISTRY}/flink-operator" --set image.tag="${DOCKER_TAG}"
-
-fi
-
-# The platform's flink release goes through the operator's mutating and
-# validating webhooks (#1413). A webhook that doesn't answer yet failed the
-# nightly's installation ("failed calling webhook ... context deadline
-# exceeded"), so the operator counts as installed only when its webhook
-# answers: a server-side dry-run of a FlinkDeployment is admitted, or denied
-# by the webhook itself. When it never answers, the operator's pods, logs and
-# events are printed, so the failure shows its cause.
-FLINK_WEBHOOK_ATTEMPTS=${FLINK_WEBHOOK_ATTEMPTS:-60}
-flink_webhook_probe() {
-  kubectl -n "${NAMESPACE}" apply --dry-run=server -o name -f - <<'PROBE'
-apiVersion: flink.apache.org/v1beta1
-kind: FlinkDeployment
-metadata:
-  name: webhook-probe
-spec:
-  image: flink:1.20
-  flinkVersion: v1_20
-  serviceAccount: flink
-  jobManager:
-    resource:
-      memory: 1024m
-      cpu: 0.5
-  taskManager:
-    resource:
-      memory: 1024m
-      cpu: 0.5
-PROBE
-}
-flink_operator_diagnostics() {
-  selector=app.kubernetes.io/name=flink-kubernetes-operator
-  kubectl -n "${NAMESPACE}" get pods -l "${selector}" -o wide || true
-  kubectl -n "${NAMESPACE}" describe pods -l "${selector}" || true
-  kubectl -n "${NAMESPACE}" logs -l "${selector}" --all-containers --tail=200 || true
-  kubectl -n "${NAMESPACE}" get events --sort-by=.lastTimestamp || true
-}
-printf "\033[1mWaiting for the Flink operator and its webhook\033[0m\n"
-kubectl -n "${NAMESPACE}" rollout status deployment/flink-kubernetes-operator --timeout=300s || true
-attempt=1
-until answer=$(flink_webhook_probe 2>&1) || ! printf '%s' "$answer" | grep -q -E 'failed calling webhook|connection refused|no endpoints available'; do
-  if [ "$attempt" -ge "$FLINK_WEBHOOK_ATTEMPTS" ]; then
-    printf "\033[1mThe Flink operator's webhook did not answer in %s attempts:\033[0m\n%s\n" "$FLINK_WEBHOOK_ATTEMPTS" "$answer" >&2
-    flink_operator_diagnostics >&2
-    exit 1
-  fi
-  attempt=$((attempt+1))
-  sleep 5
-done
+flink_operator
 
 printf -- "\033[1mOperators installed successfully.\033[0m\n"
