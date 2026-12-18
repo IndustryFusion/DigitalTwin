@@ -27,6 +27,6 @@ Every script comes with unit tests that fail without it. The end-to-end test of 
 
 - [ ] 5.1 The check after publishing. Verified: it fails for an image of before this change and names what is missing.
 - [ ] 5.2 A manual workflow lists the tags it would delete (nightlies older than 30 days, releases before 2025 that nothing supported needs) and those it keeps with the reason; a second run deletes. Verified: the list is looked at by the maintainers before the second run.
-- [ ] 5.3 Nightlies older than 30 days are deleted regularly. Verified: the nightly's run deletes them and lists what it deleted.
+- [ ] 5.3 Every week the same workflow deletes the nightlies older than 30 days on its own, never a release, with the list of what it deleted (decided by Marcel on 2026-12-18). Verified: the first weekly run's list.
 - [ ] 5.4 The README. Verified: followed with an image of a nightly.
-- [ ] 5.5 What the person with legal responsibility needs, put together; their answer is recorded in #1527.
+- [ ] 5.5 What the person with legal responsibility needs, put together. Marcel confirmed the license work on 2026-12-18 ("I confirm the license work legal"); recorded in #1527.

@@ -1,0 +1,188 @@
+#!/usr/bin/env bats
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Which Docker Hub tags go (#1527), and that the deletion takes exactly the
+# list a person has seen: against recorded pages and a stand-in for Docker Hub
+# on localhost that records every call.
+
+# shellcheck disable=SC2030,SC2031  # bats runs each test in a subshell
+bats_require_minimum_version 1.5.0
+
+TOOL="${BATS_TEST_DIRNAME}/../../.github/scripts/docker_hub_tags.py"
+
+setup() {
+    cd "${BATS_TEST_TMPDIR}" || return 1
+    printf 'v0.6.0\nv0.7.1\nv0.10\n' > releases
+    export RELEASES="${PWD}/releases"
+    cat > pages.json <<'JSON'
+{"kafka-bridge": [{"results": [
+  {"name": "nightly-2026-11-17", "tag_last_pushed": "2026-11-17T01:00:00Z"},
+  {"name": "nightly-2026-11-18", "tag_last_pushed": "2026-11-18T01:00:00Z"},
+  {"name": "v0.6.0", "tag_last_pushed": "2024-05-22T01:00:00Z"},
+  {"name": "v0.7.1", "tag_last_pushed": "2025-07-11T01:00:00Z"},
+  {"name": "v0.10-latest", "tag_last_pushed": "2026-11-09T01:00:00Z"},
+  {"name": "v3.0.11", "tag_last_pushed": "2023-06-16T01:00:00Z"},
+  {"name": "latest", "tag_last_pushed": "2026-12-01T01:00:00Z"}]}]}
+JSON
+    for repository in flink-sql-gateway flink-services-operator debezium-postgresql-connector keycloak \
+                      flink-operator fuseki kms-deployer scorpio-all-in-one-runner; do
+        jq --arg r "${repository}" '.[$r] = [{"results": [{"name": "latest", "tag_last_pushed": "2026-01-01T00:00:00Z"}]}]' pages.json > p && mv p pages.json
+    done
+}
+
+list() { python3 "${TOOL}" list --today 2026-12-18 --from pages.json; }
+
+@test "nightlies older than 30 days and releases pushed before 2025 go, everything else stays" {
+    run -0 list
+    echo "${output}"
+    [[ "${output}" == *$'kafka-bridge\tnightly-2026-11-17\tgo\tnightly, 31 days old'* ]]
+    [[ "${output}" == *$'kafka-bridge\tnightly-2026-11-18\tkeep\tnightly, 30 days old'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.6.0\tgo\trelease, pushed 2024-05-22'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.7.1\tkeep\trelease, pushed 2025-07-11'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.10-latest\tkeep\trelease, pushed 2026-11-09'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv3.0.11\tother\tneither a nightly nor a release of this repository, pushed 2023-06-16'* ]]
+    [[ "${output}" == *$'kafka-bridge\tlatest\tkeep\tlatest, pushed 2026-12-01'* ]]
+    [[ "${output}" == *$'fuseki\tlatest\tother\tneither a nightly nor a release of this repository, pushed 2026-01-01'* ]]
+    [[ "${output}" == *"2 tags go, 9 others go only with --others, 4 stay"* ]]
+}
+
+@test "without the repository's releases nothing is judged" {
+    : > releases
+    run ! list
+    [[ "${output}" == *"no release of the repository found"* ]]
+}
+
+@test "a repository without tags stops the list instead of judging less" {
+    jq '.fuseki = []' pages.json > p && mv p pages.json
+    run ! list
+    [[ "${output}" == *"ibn40/fuseki lists no tag"* ]]
+}
+
+# hub: a stand-in for Docker Hub on a free port; LOGIN, PUSHED (tag=date,...);
+# deleting nightly-2026-11-01 fails
+hub() {
+    cat > hub.py <<'PY'
+import http.server, json, os, sys
+pushed = dict(p.split('=') for p in os.environ.get('PUSHED', '').split(',') if p)
+class Hub(http.server.BaseHTTPRequestHandler):
+    def answer(self, status, body=b''):
+        self.send_response(status); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+    def note(self): open('calls', 'a').write(f'{self.command} {self.path}\n')
+    def do_POST(self):
+        self.note(); self.answer(int(os.environ.get('LOGIN', 200)), b'{"token": "t"}')
+    def do_GET(self):
+        self.note(); tag = self.path.rstrip('/').split('/')[-1]
+        if tag == 'gone': return self.answer(404)
+        self.answer(200, json.dumps({'tag_last_pushed': pushed.get(tag, '2024-01-01T00:00:00Z')}).encode())
+    def do_DELETE(self):
+        self.note(); self.answer(500 if 'nightly-2026-11-01' in self.path else 204)
+server = http.server.HTTPServer(('127.0.0.1', 0), Hub)
+open('port', 'w').write(str(server.server_port)); server.serve_forever()
+PY
+    rm -f port calls
+    python3 hub.py 3>&- &
+    HUB_PID=$!
+    for _ in $(seq 50); do [ -s port ] && break; sleep 0.1; done
+    DOCKER_HUB_API="http://127.0.0.1:$(cat port)"
+    export DOCKER_HUB_API DOCKER_USERNAME=u DOCKER_PASSWORD=p
+}
+teardown() { [ -z "${HUB_PID:-}" ] || kill "${HUB_PID}" 2> /dev/null || true; }
+
+delete() { python3 "${TOOL}" delete --today 2026-12-18 --list listing.tsv; }
+
+@test "the deletion takes the tags the list marks go, and nothing else" {
+    printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\nkafka-bridge\tnightly-2026-12-17\tkeep\tx\nkafka-bridge\tv0.6.0\tgo\tx\n' > listing.tsv
+    hub
+    run -0 delete
+    [[ "${output}" == *"2 tags deleted, 0 failed"* ]]
+    [ "$(grep -c '^DELETE' calls)" -eq 2 ]
+    grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/nightly-2026-11-17/' calls
+    grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/v0.6.0/' calls
+}
+
+@test "a release pushed again since the list stays" {
+    printf 'kafka-bridge\tv0.6.0\tgo\tx\n' > listing.tsv
+    PUSHED=v0.6.0=2026-12-18T00:00:00Z hub
+    run -0 delete
+    [[ "${output}" == *"kept: it would stay if judged today"* ]]
+    run ! grep '^DELETE' calls
+}
+
+@test "a list that names another repository stops before it deletes there" {
+    printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\nother-image\tnightly-2026-11-17\tgo\tx\n' > listing.tsv
+    hub
+    run ! delete
+    [[ "${output}" == *"other-image is not one of our repositories"* ]]
+    run ! grep 'other-image' calls
+}
+
+@test "a tag that is gone counts as done; one that can't be deleted fails the run" {
+    printf 'kafka-bridge\tgone\tgo\tx\nkafka-bridge\tnightly-2026-11-01\tgo\tx\n' > listing.tsv
+    printf 'kafka-bridge\tnightly-2026-11-02\tgo\tx\n' >> listing.tsv
+    hub
+    run -1 delete
+    [[ "${output}" == *$'gone\twas not there'* ]]
+    [[ "${output}" == *"1 tags deleted, 1 failed"* ]]
+}
+
+@test "the weekly run deletes nightlies, never a release" {
+    printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\nkafka-bridge\tv0.6.0\tgo\tx\n' > listing.tsv
+    hub
+    run -0 python3 "${TOOL}" delete --nightlies-only --today 2026-12-18 --list listing.tsv
+    [ "$(grep -c '^DELETE' calls)" -eq 1 ]
+    run ! grep 'v0.6.0' calls
+}
+
+@test "the workflow deletes releases only by hand, with a list, and every week nightlies only" {
+    run -0 python3 - "${BATS_TEST_DIRNAME}/../../.github/workflows/docker-hub-tags.yaml" <<'PY'
+import sys, yaml
+flow = yaml.safe_load(open(sys.argv[1]))
+jobs = flow['jobs']
+assert set(flow[True]) == {'schedule', 'workflow_dispatch'}, flow[True]
+assert "workflow_dispatch" in jobs['delete']['if'] and 'inputs.delete' in jobs['delete']['if']
+assert '--others' not in ' '.join(s.get('run', '') for s in jobs['weekly']['steps'])
+assert 'inputs.list_run' in str(jobs['delete'])
+weekly = ' '.join(s.get('run', '') for s in jobs['weekly']['steps'])
+assert '--nightlies-only' in weekly and "schedule" in jobs['weekly']['if']
+PY
+}
+
+@test "tags marked other are deleted only with --others, and then only those" {
+    printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\nkafka-bridge\ttest-0.7.0\tother\tx\n' > listing.tsv
+    PUSHED=test-0.7.0=2024-01-01T00:00:00Z hub
+    run -0 delete
+    run ! grep 'test-0.7.0' calls
+    rm calls
+    run -0 python3 "${TOOL}" delete --others --today 2026-12-18 --list listing.tsv
+    [ "$(grep -c '^DELETE' calls)" -eq 1 ]
+    grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/test-0.7.0/' calls
+}
+
+@test "a latest pushed since the list stays" {
+    printf 'kafka-bridge\tlatest\tother\tx\n' > listing.tsv
+    PUSHED=latest=2026-12-18T00:00:00Z hub
+    run -0 python3 "${TOOL}" delete --others --today 2026-12-18 --list listing.tsv
+    run ! grep '^DELETE' calls
+}
+
+@test "a refused login deletes nothing" {
+    printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\n' > listing.tsv
+    LOGIN=401 hub
+    run ! delete
+    [[ "${output}" == *"refused the login (401)"* ]]
+    run ! grep -E '^(GET|DELETE)' calls
+}

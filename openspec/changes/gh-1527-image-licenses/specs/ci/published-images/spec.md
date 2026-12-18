@@ -67,7 +67,7 @@ The source image of a release SHALL be available at least as long as the images 
 - **THEN** the source image it names is there, too
 
 ### Requirement: Nightly images say where the sources are
-Nightly images SHALL be offered for 30 days only. A nightly SHALL publish the same list, with each source package's exact version and its distributor's address, but not the files. Its images SHALL say in `/licenses` that they are test builds, where the list is, and that releases come with the source code.
+Nightly images SHALL be offered for 30 days only: once a week, older ones SHALL be deleted, and the run SHALL list them. A nightly SHALL publish the same list, with each source package's exact version and its distributor's address, but not the files. Its images SHALL say in `/licenses` that they are test builds, where the list is, and that releases come with the source code.
 
 #### Scenario: Somebody uses a nightly
 - **WHEN** somebody reads `/licenses` in an image of a nightly

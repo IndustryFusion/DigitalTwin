@@ -1,0 +1,131 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# The tags of our nine Docker Hub repositories that go (#1527): nightlies older
+# than 30 days, and releases pushed before 2025 that nothing supported needs.
+# By hand, the first run lists them, as the artifact docker-hub-tags; a person
+# looks at the list. Only then a second run deletes what that list marks go,
+# and nothing else:
+#   gh workflow run docker-hub-tags.yaml
+#   gh workflow run docker-hub-tags.yaml -f delete=true -f list_run=<id of the first run>
+# The tags the list marks other (neither nightly nor release) only with
+# -f others=true, in a run of their own.
+# Every week it lists and deletes the nightlies older than 30 days on its own;
+# releases only ever by hand.
+name: Docker Hub tags
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: Delete the tags that the list of the run list_run marks go
+        type: boolean
+        default: false
+      list_run:
+        description: With delete, the id of the run whose list a person has seen
+        type: string
+        default: ''
+      others:
+        description: With delete, delete only the tags the list marks other, neither nightly nor release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-hub-tags
+  cancel-in-progress: false
+
+jobs:
+  list:
+    if: ${{ github.event_name == 'schedule' || !inputs.delete }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: List
+        run: |
+          set -o pipefail
+          python3 .github/scripts/docker_hub_tags.py list > docker-hub-tags.tsv 2> summary.txt
+          cat summary.txt
+          { echo '### Docker Hub tags'; cat summary.txt; echo;
+            echo '| repository | go | other | stay |'; echo '|---|---|---|---|'
+            awk -F'\t' '{ n[$1] = 1; c[$1 FS $3]++ } END { for (r in n) printf "| %s | %d | %d | %d |\n", r, c[r FS "go"], c[r FS "other"], c[r FS "keep"] }' docker-hub-tags.tsv | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-hub-tags
+          path: docker-hub-tags.tsv
+          if-no-files-found: error
+
+  weekly:
+    needs: list
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-hub-tags
+      - name: Delete the old nightlies
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/docker_hub_tags.py delete --nightlies-only --list docker-hub-tags.tsv | tee deleted.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: docker-hub-tags-deleted
+          path: deleted.tsv
+
+  delete:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.delete }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Refuse a deletion without a list
+        if: ${{ inputs.list_run == '' }}
+        run: |
+          echo "::error::delete needs list_run, the run whose list a person has seen."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-hub-tags
+          run-id: ${{ inputs.list_run }}
+          github-token: ${{ github.token }}
+      - name: Delete
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          OTHERS: ${{ inputs.others && 'yes' || '' }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/docker_hub_tags.py delete --list docker-hub-tags.tsv ${OTHERS:+--others} | tee deleted.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: docker-hub-tags-deleted
+          path: deleted.tsv

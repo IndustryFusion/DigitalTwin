@@ -65,7 +65,7 @@ These are lists and file headers; no complete set of files was downloaded yet.
   3. Collect the sources of everything. Whether the distributors still have everything since 2022 is not checked, and it is the most work for images nobody should use.
   4. Leave them. Nothing to do, and the obligation stays open.
 
-The maintainers decided on 2026-12-18: delete the nightlies older than 30 days, and the releases from before 2025 where nothing supported needs them. A manual workflow lists first, per repository, what it would delete and what it keeps with the reason; a second run with an explicit input deletes, after the maintainers have seen the list.
+The maintainers decided on 2026-12-18: delete the nightlies older than 30 days, and the releases from before 2025 where nothing supported needs them. A manual workflow (`docker-hub-tags.yaml`) lists first, per repository, what it would delete and what it keeps with the reason. A second run deletes exactly what that list marks, after the maintainers have seen it: it takes the first run's id, refuses other repositories, and fetches each release tag again, so that one pushed again since stays. A release is a tag of this repository, with or without a suffix; Tags that are neither (`latest`, `test-0.7.0`, `v3.0.11` in the Debezium repository and others) go as well, except a `latest` pushed within 30 days; they are deleted only in a run of their own. A tag counts by its last push: `v0.7.0` and `v0.7.1`, tagged in 2024 and pushed again in July 2025, stay.
 
 ## Risks
 
