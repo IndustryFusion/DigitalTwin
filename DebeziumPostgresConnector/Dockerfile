@@ -21,7 +21,22 @@ RUN sh /tmp/fetch-verified.sh "${DEBEZIUM_URL}" "${DEBEZIUM_SHA256}" /tmp/debezi
     mkdir -p /plugins && \
     tar -xzf /tmp/debezium-connector-postgres.tar.gz -C /plugins
 
+# The snapshot mode always_from_slot (openspec gh-1518-connect-keeps-deletions),
+# compiled against the plugin's Debezium and checked: Debezium has to find it
+# by its name. The JDK is in this stage only.
+FROM eclipse-temurin:17-jdk AS snapshotter
+COPY --from=plugin /plugins/debezium-connector-postgres/ /plugin/
+COPY --from=plugin /opt/kafka/libs/ /kafka-libs/
+COPY snapshotter/ /src/
+RUN mkdir /out && \
+    javac --release 17 -cp '/plugin/*:/kafka-libs/*' -d /out $(find /src -name '*.java') && \
+    cp -r /src/META-INF /out/ && \
+    java -cp '/out:/plugin/*:/kafka-libs/*' io.industryfusion.debezium.CheckSnapshotter && \
+    rm /out/io/industryfusion/debezium/CheckSnapshotter.class && \
+    jar cf /debezium-always-from-slot.jar -C /out .
+
 # A stage of its own, so that the copied archive is in no layer of the image.
 FROM quay.io/strimzi/kafka:0.45.0-kafka-3.9.0
 COPY --from=plugin /plugins/ plugins/
+COPY --from=snapshotter /debezium-always-from-slot.jar plugins/debezium-connector-postgres/
 USER 1001

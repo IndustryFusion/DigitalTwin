@@ -797,6 +797,18 @@ teardown() {
     [[ "${output}" == *"[normal] platform-watchdog/WatchdogState"* ]]
 }
 
+@test "a running connector whose heartbeat fails is critical, and normal again once it works" {
+    printf '%s ERROR [rdf-table-connector|task-0] Could not execute heartbeat action (Error: 42P01) (io.debezium.heartbeat.DatabaseHeartbeatImpl:60)\n' \
+        "$(date -u -d "@$(( B + 150 ))" '+%Y-%m-%d %H:%M:%S'),286" >> "${WORK}/connect.log"
+    run run_script watchdog.sh
+    [[ "${output}" == *"[critical] rdf-table-connector/ConnectorState: heartbeat failing"* ]]
+    [[ "${output}" == *"[normal] entity-table-connector/ConnectorState: RUNNING RUNNING"* ]]
+    grep '"resource":"rdf-table-connector"' "${SINK_LOG}" | grep '"event":"ConnectorState"' | tail -1 | jq -e '.text | contains("Error: 42P01") and contains("debezium-heartbeat-tables")'
+    : > "${WORK}/connect.log"
+    run run_script watchdog.sh
+    [[ "${output}" == *"[normal] rdf-table-connector/ConnectorState: RUNNING RUNNING"* ]]
+}
+
 @test "a failed connector task is critical, and normal again once it runs" {
     export MOCK_CONNECTOR_rdf_table_connector="RUNNING FAILED"
     run run_script watchdog.sh
