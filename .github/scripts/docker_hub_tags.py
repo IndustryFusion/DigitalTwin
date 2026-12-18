@@ -20,13 +20,13 @@
   docker_hub_tags.py delete --list <the file list wrote> [--nightlies-only | --others]
 
 
-A tag goes when it is a nightly (nightly-YYYY-MM-DD) older than 30 days, or a
-release last pushed before 2025-01-01, unless KEEP below names it with a
-reason. A release is a tag of this git repository (vX...), or one with a
-suffix (v0.10-latest); RELEASES, a file with one per line, lists them, else
-git ls-remote of the repository. Every other tag is marked other: it goes
-too, except `latest` pushed within 30 days, but only `delete --others`
-deletes it. Every other tag stays, with its reason. Prints
+Kept are the nightlies (nightly-YYYY-MM-DD) of the last 30 days, the releases
+in KEEP_RELEASES, also with a suffix (v0.10-latest), and `latest`; this was
+decided in the maintainers' meeting of 2026-12-18. Every other nightly and
+release goes. A release is a tag of this git repository (vX...), or one with a
+suffix; RELEASES, a file with one per line, lists them, else git ls-remote of
+the repository. Every other tag is marked other: it goes too, but only
+`delete --others` deletes it. Every other tag stays, with its reason. Prints
 tab-separated lines: repository, tag, go|keep, reason; and a summary on stderr.
 `list` only reads. `delete` deletes the tags marked go in a list that `list`
 wrote in an earlier run, after a person has seen it, and nothing else: no
@@ -49,9 +49,8 @@ HUB = os.environ.get('DOCKER_HUB_API', 'https://hub.docker.com')
 REPOSITORIES = ('flink-sql-gateway', 'flink-services-operator', 'debezium-postgresql-connector', 'kafka-bridge',
                 'keycloak', 'flink-operator', 'fuseki', 'kms-deployer', 'scorpio-all-in-one-runner')
 NIGHTLY_DAYS = 30
-RELEASES_BEFORE = '2025-01-01'
-# tags something supported still needs: tag -> reason
-KEEP = {}
+# the releases that stay, with their suffixes
+KEEP_RELEASES = ('v0.9', 'v0.10')
 SOURCE = 'https://github.com/IndustryFusion/DigitalTwin'
 
 
@@ -81,19 +80,16 @@ def pages(repository, recorded):
 
 
 def judge(tag, pushed, today, known):
-    if tag in KEEP:
-        return 'keep', KEEP[tag]
     nightly = re.fullmatch(r'nightly-(\d{4}-\d\d-\d\d)', tag)
     if nightly:
         age = (today - datetime.date.fromisoformat(nightly[1])).days
         return ('go', f'nightly, {age} days old') if age > NIGHTLY_DAYS else ('keep', f'nightly, {age} days old')
-    if tag in known or any(tag.startswith(release + '-') for release in known):
-        if not pushed:
-            return 'keep', 'release, date of push unknown'
-        return ('go', f'release, pushed {pushed[:10]}') if pushed[:10] < RELEASES_BEFORE \
-            else ('keep', f'release, pushed {pushed[:10]}')
-    if tag == 'latest' and pushed and (today - datetime.date.fromisoformat(pushed[:10])).days <= NIGHTLY_DAYS:
-        return 'keep', f'latest, pushed {pushed[:10]}'
+    if tag == 'latest':
+        return 'keep', f'latest, pushed {(pushed or "?")[:10]}'
+    release = next((r for r in known if tag == r or tag.startswith(r + '-')), None)
+    if release:
+        kept = release in KEEP_RELEASES
+        return ('keep' if kept else 'go'), f'release {release}{" (kept)" if kept else ""}, pushed {(pushed or "?")[:10]}'
     return 'other', f'neither a nightly nor a release of this repository, pushed {(pushed or "?")[:10]}'
 
 

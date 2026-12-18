@@ -666,7 +666,7 @@ installs first subpart where iff specific images are pulled locally and all othe
 
 ## Install with Dockerhub Access
 
-The nightly builds and releases can be found at [Dockerhub](https://hub.docker.com/u/ibn40). Nightlies stay there for 30 days; releases from before 2025 were removed. To install a specific version, checkout the respective branch, update the tag description and apply the install script. For instance, to deploy version `v0.10`, edit the file `.env` to contain the respective tag `DOCKER_TAG=v0.10` and apply the procedure as follows:
+The nightly builds and releases can be found at [Dockerhub](https://hub.docker.com/u/ibn40). Nightlies stay there for 30 days; of the releases, `v0.9` and `v0.10` are kept. To install a specific version, checkout the respective branch, update the tag description and apply the install script. For instance, to deploy version `v0.10`, edit the file `.env` to contain the respective tag `DOCKER_TAG=v0.10` and apply the procedure as follows:
 
       git checkout v0.10
       (cd ../test && bash ./install-platform.sh -c all)

@@ -25,7 +25,7 @@ TOOL="${BATS_TEST_DIRNAME}/../../.github/scripts/docker_hub_tags.py"
 
 setup() {
     cd "${BATS_TEST_TMPDIR}" || return 1
-    printf 'v0.6.0\nv0.7.1\nv0.10\n' > releases
+    printf 'v0.6.0\nv0.7.1\nv0.9\nv0.10\n' > releases
     export RELEASES="${PWD}/releases"
     cat > pages.json <<'JSON'
 {"kafka-bridge": [{"results": [
@@ -34,6 +34,7 @@ setup() {
   {"name": "v0.6.0", "tag_last_pushed": "2024-05-22T01:00:00Z"},
   {"name": "v0.7.1", "tag_last_pushed": "2025-07-11T01:00:00Z"},
   {"name": "v0.10-latest", "tag_last_pushed": "2026-11-09T01:00:00Z"},
+  {"name": "v0.9", "tag_last_pushed": "2026-04-24T01:00:00Z"},
   {"name": "v3.0.11", "tag_last_pushed": "2023-06-16T01:00:00Z"},
   {"name": "latest", "tag_last_pushed": "2026-12-01T01:00:00Z"}]}]}
 JSON
@@ -45,18 +46,19 @@ JSON
 
 list() { python3 "${TOOL}" list --today 2026-12-18 --from pages.json; }
 
-@test "nightlies older than 30 days and releases pushed before 2025 go, everything else stays" {
+@test "only the nightlies of 30 days, v0.9, v0.10 and latest stay" {
     run -0 list
     echo "${output}"
     [[ "${output}" == *$'kafka-bridge\tnightly-2026-11-17\tgo\tnightly, 31 days old'* ]]
     [[ "${output}" == *$'kafka-bridge\tnightly-2026-11-18\tkeep\tnightly, 30 days old'* ]]
-    [[ "${output}" == *$'kafka-bridge\tv0.6.0\tgo\trelease, pushed 2024-05-22'* ]]
-    [[ "${output}" == *$'kafka-bridge\tv0.7.1\tkeep\trelease, pushed 2025-07-11'* ]]
-    [[ "${output}" == *$'kafka-bridge\tv0.10-latest\tkeep\trelease, pushed 2026-11-09'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.6.0\tgo\trelease v0.6.0, pushed 2024-05-22'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.7.1\tgo\trelease v0.7.1, pushed 2025-07-11'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.9\tkeep\trelease v0.9 (kept), pushed 2026-04-24'* ]]
+    [[ "${output}" == *$'kafka-bridge\tv0.10-latest\tkeep\trelease v0.10 (kept), pushed 2026-11-09'* ]]
     [[ "${output}" == *$'kafka-bridge\tv3.0.11\tother\tneither a nightly nor a release of this repository, pushed 2023-06-16'* ]]
     [[ "${output}" == *$'kafka-bridge\tlatest\tkeep\tlatest, pushed 2026-12-01'* ]]
-    [[ "${output}" == *$'fuseki\tlatest\tother\tneither a nightly nor a release of this repository, pushed 2026-01-01'* ]]
-    [[ "${output}" == *"2 tags go, 9 others go only with --others, 4 stay"* ]]
+    [[ "${output}" == *$'fuseki\tlatest\tkeep\tlatest, pushed 2026-01-01'* ]]
+    [[ "${output}" == *"3 tags go, 1 others go only with --others, 12 stay"* ]]
 }
 
 @test "without the repository's releases nothing is judged" {
@@ -104,6 +106,15 @@ teardown() { [ -z "${HUB_PID:-}" ] || kill "${HUB_PID}" 2> /dev/null || true; }
 
 delete() { python3 "${TOOL}" delete --today 2026-12-18 --list listing.tsv; }
 
+@test "v0.9 and v0.10 with a suffix stay, v0.91 is no v0.9" {
+    printf 'v0.9\nv0.10\nv0.91\n' > releases
+    jq '."kafka-bridge" = [{"results": [{"name": "v0.10-latest"}, {"name": "v0.9-debezium"}, {"name": "v0.91"}]}]' pages.json > p && mv p pages.json
+    run -0 list
+    [[ "${output}" == *$'v0.10-latest\tkeep'* ]]
+    [[ "${output}" == *$'v0.9-debezium\tkeep'* ]]
+    [[ "${output}" == *$'v0.91\tgo\trelease v0.91,'* ]]
+}
+
 @test "the deletion takes the tags the list marks go, and nothing else" {
     printf 'kafka-bridge\tnightly-2026-11-17\tgo\tx\nkafka-bridge\tnightly-2026-12-17\tkeep\tx\nkafka-bridge\tv0.6.0\tgo\tx\n' > listing.tsv
     hub
@@ -114,9 +125,9 @@ delete() { python3 "${TOOL}" delete --today 2026-12-18 --list listing.tsv; }
     grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/v0.6.0/' calls
 }
 
-@test "a release pushed again since the list stays" {
-    printf 'kafka-bridge\tv0.6.0\tgo\tx\n' > listing.tsv
-    PUSHED=v0.6.0=2026-12-18T00:00:00Z hub
+@test "a tag that would stay if judged today stays" {
+    printf 'kafka-bridge\tnightly-2026-12-17\tgo\tx\n' > listing.tsv
+    hub
     run -0 delete
     [[ "${output}" == *"kept: it would stay if judged today"* ]]
     run ! grep '^DELETE' calls
@@ -172,9 +183,9 @@ PY
     grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/test-0.7.0/' calls
 }
 
-@test "a latest pushed since the list stays" {
+@test "latest stays, also when an old list marks it" {
     printf 'kafka-bridge\tlatest\tother\tx\n' > listing.tsv
-    PUSHED=latest=2026-12-18T00:00:00Z hub
+    hub
     run -0 python3 "${TOOL}" delete --others --today 2026-12-18 --list listing.tsv
     run ! grep '^DELETE' calls
 }
