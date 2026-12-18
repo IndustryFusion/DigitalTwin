@@ -268,14 +268,14 @@ kafka:
     # slot kept while Connect was down: Debezium's "always" skipped those
     # (openspec gh-1518-connect-keeps-deletions). The snapshotter is in the
     # connector image. Back to "always" for a rollback, with snapshotModeName empty.
-    snapshotMode: custom
-    snapshotModeName: always_from_slot
+    snapshotMode: always
+    snapshotModeName: ""
     # With always_from_slot the catch-up after a restart ends only when the
     # database writes again: every heartbeatIntervalMs the connector updates
     # one row of debezium_heartbeat (created by the Job heartbeat-tables), so
     # a quiet database still gets its snapshot. The heartbeat records go to
     # __debezium-heartbeat.<prefix>, kept for an hour.
-    heartbeatIntervalMs: 5000
+    heartbeatIntervalMs: 0
     heartbeatTable: debezium_heartbeat
     restartAfter: 43200
     rdfSlotName: rdf_slot
