@@ -226,19 +226,9 @@ platform_answers() {
     return "${missing}"
 }
 
-# An outage of the database ends the connectors' tasks, and Kafka Connect leaves
-# them so. With a validation deployed, the platform's restarter repairs that
-# within minutes; without one, as here, only after half an hour (#1516).
-restart_failed_connectors() {
-    k get kafkaconnectors -o json | jq -e '[.items[].status.connectorStatus | .connector.state, .tasks[]?.state] | index("FAILED")' >/dev/null || return 0
-    echo "a connector has failed, Kafka Connect restarts"
-    k delete pod -l app.kubernetes.io/instance=kafka-connect --timeout=180s
-}
-
+# An outage of the database ends the connectors' tasks. Strimzi restarts them
+# (autoRestart, #1516) at its next reconciliation, every two minutes.
 connectors_recover() {
-    # Strimzi reads their state every two minutes
-    wait_until 180 "the Debezium connectors run" connectors_run && return 0
-    restart_failed_connectors
     wait_until 600 "the Debezium connectors run" connectors_run
 }
 

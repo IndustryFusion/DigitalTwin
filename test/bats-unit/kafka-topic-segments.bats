@@ -176,3 +176,16 @@ PY
     echo "${output}"
     [ "${status}" -eq 0 ]
 }
+
+@test "both Debezium connectors restart a failed task by themselves (#1516)" {
+    run python3 - "${CHARTS}/kafka/templates/kafkaConnector.yml" <<'PY'
+import re, sys
+docs = [d for d in re.split(r'^---', open(sys.argv[1]).read(), flags=re.M) if re.search(r'^kind: KafkaConnector\s*$', d, flags=re.M)]
+assert len(docs) == 2, f'{len(docs)} KafkaConnectors'
+for d in docs:
+    name = re.search(r'^  name: (.*)$', d, flags=re.M).group(1)
+    assert re.search(r'^  autoRestart:\n    enabled: true$', d, flags=re.M), f'{name}: no autoRestart'
+PY
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+}
