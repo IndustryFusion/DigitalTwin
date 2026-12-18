@@ -103,16 +103,6 @@ first record of a snapshot `source.snapshot: "first"` (1.8.1: `"true"`).
 `test/debezium-records` pins the records, the topic names and the two log
 lines the platform watchdog and `shacl_resync.sh` match.
 
-### The time of a change
-
-The Debezium bridge stamps each attribute record with a time (`observedAt`), and the newest one wins in the validation and in the history:
-
-- a value with `observedAt` in the context broker: that one;
-- a value with `modifiedAt` only: that one;
-- a value with neither, and a deletion: the time the database made the change, which Debezium sends with each record (`source.ts_ms`; for a snapshot the time of the snapshot). Only a record without it gets the time it is processed.
-
-So a bridge that reads its changes late still puts them in the right order: an entity deleted and created again counts as existing. A value observed before a deletion that came after it stays deleted, on purpose: it doesn't undo the deletion. The clocks of the context broker and of the database have to agree to within the time between a deletion and the re-creation after it: measured, a script that re-creates at once leaves about 10 ms. NTP keeps the nodes within a few milliseconds.
-
 ## TimescaledDB Bridge
 
 This service which listens at specific Kafka topic ("entityTopic": "iff.ngsild.entities","attributeTopic": "iff.ngsild.attributes") and forwards NGSI-LD data to timescaledb(tsdb) running in postgres database.
@@ -168,7 +158,7 @@ One case looks like an outage and isn't: a record at which the context broker cl
 
 Two limits after a long outage:
 
-- Kafka keeps the records of these topics for 1 hour by default and for 8 hours in the production environment (`kafkaBridge.*.*Retention` in the values). What waits for longer is lost. The TimescaleDB and the Debezium bridge then go on with the oldest record that is still there; for the Debezium bridge the next complete snapshot of the connector brings the current state of what was lost. The updates bridge goes on with the newest one, so the context broker misses these changes until the next update of each value.
+- Kafka keeps the records of these topics for 1 hour by default and for 8 hours in the production environment (`kafkaBridge.*.*Retention` in the values). What waits for longer is lost. The TimescaleDB bridge then goes on with the oldest record that is still there. The other two go on with the newest one, so everything that waited is lost: for the Debezium bridge the next complete snapshot of the connector brings the current state, for the updates bridge the context broker misses these changes until the next update of each value.
 - While the other side is away, a bridge ends itself after a few seconds of retries, so its pod isn't ready. Kubernetes restarts it with a growing delay, so it can take up to 5 minutes until it goes on after the other side is back. Nothing is lost in that time.
 
 ## MQTT Bridge: MQTT topics

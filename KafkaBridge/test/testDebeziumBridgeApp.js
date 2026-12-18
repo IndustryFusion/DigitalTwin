@@ -337,7 +337,7 @@ describe('Test startListener', function () {
       connect: function () {},
       subscribe: function (obj) {
         obj.topic.should.equal('topic');
-        obj.fromBeginning.should.equal(true);
+        obj.fromBeginning.should.equal(false);
       },
       disconnect: function () {
       }

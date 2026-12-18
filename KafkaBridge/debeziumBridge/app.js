@@ -56,10 +56,7 @@ const startListener = async function () {
   const health = new KafkaHealth(consumer, logger);
   const repeated = new RepeatedRecord(logger);
   await consumer.connect();
-  // A position the topic's retention has deleted goes on with the oldest
-  // change left: each one carries the time it was made (#1513), so a late one
-  // can't win over a newer one.
-  await consumer.subscribe({ topic: config.debeziumBridge.topic, fromBeginning: true });
+  await consumer.subscribe({ topic: config.debeziumBridge.topic, fromBeginning: false });
   await producer.connect();
 
   await consumer.run({
@@ -73,8 +70,7 @@ const startListener = async function () {
             deletedEntity: result.deletedEntity,
             updatedAttrs: result.updatedAttrs,
             deletedAttrs: result.deletedAttrs,
-            insertedAttrs: result.insertedAttrs,
-            changedAt: changeTime(body)
+            insertedAttrs: result.insertedAttrs
           });
         }
       } catch (e) {
@@ -156,29 +152,22 @@ const startListener = async function () {
 // producer.
 const nowMillis = function () { return Date.now(); };
 
-// changeTime <Debezium record>: when the database made the change, which
-// Debezium sends with each record (source.ts_ms; the time of the snapshot for
-// one read in a snapshot). The time of processing only for a record without it.
-const changeTime = function (body) {
-  const millis = body && body.source ? Number(body.source.ts_ms) : NaN;
-  return Number.isFinite(millis) && millis > 0 ? millis : nowMillis();
-};
-
 const asSqlTimestamp = function (millis) {
   return new Date(millis).toISOString().replace('T', ' ').replace('Z', '');
 };
 
-const carryObservedAt = function (val, changedAt) {
+const carryObservedAt = function (val) {
   let observedAt = null;
   try {
     observedAt = new Date(val['https://uri.etsi.org/ngsi-ld/observedAt'][0]['@value']).getTime();
     delete (val['https://uri.etsi.org/ngsi-ld/observedAt']);
   } catch (err) {}
-  // An attribute carrying no observedAt is observed when it was changed.
+  // An attribute carrying no observedAt is observed when it is received. That
+  // is what Kafka's own stamp meant before, so the ordering is unchanged.
   // Leaving it null instead would make such an attribute lose every comparison
   // in the dedup and disappear.
   val.observedAt = asSqlTimestamp(
-    (observedAt !== null && !isNaN(observedAt)) ? observedAt : changedAt);
+    (observedAt !== null && !isNaN(observedAt)) ? observedAt : nowMillis());
 };
 
 /**
@@ -188,8 +177,7 @@ const carryObservedAt = function (val, changedAt) {
  * @param deleteAttrs {object} - contains the list of attributes of the entity which have to be deleted
  * @returns
  */
-const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, deletedAttrs, insertedAttrs, changedAt }) {
-  const at = changedAt || nowMillis();
+const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, deletedAttrs, insertedAttrs }) {
   let removeType = false;
   let updateOnly = false;
 
@@ -255,10 +243,8 @@ const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, delet
     // the broker showed it present. The consequence of deletion-time
     // stamping is deliberate: restoring an attribute after a deletion
     // requires a value observed at or after the deletion -- re-publication
-    // of history does not undo a deletion. The deletion time is that of the
-    // change in the database, not of its processing: a bridge that is behind
-    // stamped an old deletion later than the re-creation after it (#1513).
-    const deletionMillis = at;
+    // of history does not undo a deletion.
+    const deletionMillis = nowMillis();
     const deleteMessages = Object.entries(deletedAttrs).flatMap(([key, value]) =>
       value.map(val => {
         val.deleted = true;
@@ -281,7 +267,7 @@ const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, delet
     const updateMessages = Object.entries(updatedAttrs).flatMap(([key, value]) => {
       return value.map(val => {
         val.synced = true;
-        carryObservedAt(val, at);
+        carryObservedAt(val);
         return { key: genKey, value: JSON.stringify(val) };
       });
     });
@@ -295,7 +281,7 @@ const sendUpdates = async function ({ entity, deletedEntity, updatedAttrs, delet
     const insertMessages = Object.entries(insertedAttrs).flatMap(([key, value]) => {
       return value.map(val => {
         val.synced = true;
-        carryObservedAt(val, at);
+        carryObservedAt(val);
         return { key: genKey, value: JSON.stringify(val) };
       });
     });
