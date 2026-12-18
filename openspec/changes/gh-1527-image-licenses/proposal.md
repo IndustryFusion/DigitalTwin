@@ -9,11 +9,10 @@ Nobody can tell from our published images what is in them, under which licenses,
 1. **Files and labels**: every image has `/licenses` and the standard labels.
 2. **Smaller base images**: `-slim` where possible, and current releases of the others.
 3. **SBOM and provenance attached to the image**: written by BuildKit while it builds. The image that was tested is published by digest, with both.
-4. **Signature**: without a key of ours, by GitHub's identity, in a job of its own.
-5. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
-6. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
+4. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
+5. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
 
-Each point is a Pull Request of its own, in this order.
+Each point is a Pull Request of its own, in this order. The images are not signed: the maintainers decided so on 2026-12-18.
 
 ## Out of Scope
 
@@ -28,4 +27,4 @@ Each point is a Pull Request of its own, in this order.
 - `docker-compose.yml`, every Dockerfile, `test/build-local-platform.sh`, `test/platform-images.sh`, `nightly.yaml`, `release.yaml`, `sbom.yaml`, new scripts under `.github/scripts`.
 - The Scorpio image is built from its own repository. It gets the same through this repository's build.
 - No contract between components changes.
-- New on Docker Hub: attestations, signatures and an image `digitaltwin-sources`. New in a public log that can't be changed: one entry per signed image.
+- New on Docker Hub: attestations and an image `digitaltwin-sources`. Deleted on Docker Hub, after the maintainers have seen the list: nightlies older than 30 days, and releases from before 2025 that nothing supported needs.

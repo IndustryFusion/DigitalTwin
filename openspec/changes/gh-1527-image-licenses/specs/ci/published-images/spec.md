@@ -40,13 +40,6 @@ The nightly and the release workflow SHALL publish the image that passed the tes
 - **WHEN** the tests fail
 - **THEN** nothing is published
 
-### Requirement: Signature
-When the maintainers have consented to public signing, every published image SHALL be signed by digest with the identity of the workflow. The job SHALL run on a GitHub-hosted runner, SHALL get digests only, and no long-lived key SHALL exist.
-
-#### Scenario: Verifying an image
-- **WHEN** somebody verifies a published image for this repository's workflow
-- **THEN** the verification succeeds, and it fails for an image with another digest
-
 ### Requirement: Source code of what asks for it
 For every package of an image, of its base system or of an application, whose license is of the GPL, LGPL, AGPL, MPL, EPL or CDDL family, or is unknown after a look-up where the package is published, the source image of the same release SHALL hold the source of exactly that version. It SHALL have a list of every package with its images, license, version and file. A missing source SHALL stop the release and be named, unless a reviewed exception gives the reason.
 
@@ -81,14 +74,14 @@ Nightly images SHALL be offered for 30 days only. A nightly SHALL publish the sa
 - **THEN** they find the list for that nightly, and each entry leads to the source package at its distributor
 
 ### Requirement: Check after publishing
-After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the license texts, the labels, the SBOM, the provenance, the signature if images are signed, and, for a release, that the source image is complete, for a nightly the list. A missing part SHALL fail the run and be named.
+After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the license texts, the labels, the SBOM, the provenance, and, for a release, that the source image is complete, for a nightly the list. A missing part SHALL fail the run and be named.
 
 #### Scenario: An image without an SBOM
 - **WHEN** a published image has no SBOM
 - **THEN** the check fails and names the image and what is missing
 
 ### Requirement: Documented for users
-The README SHALL say how to read the SBOM, how to verify the signature if images are signed, and how to get the source code.
+The README SHALL say how to read the SBOM and how to get the source code.
 
 #### Scenario: Following the README
 - **WHEN** somebody follows it with a published image

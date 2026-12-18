@@ -39,7 +39,7 @@ These are lists and file headers; no complete set of files was downloaded yet.
 - **Copy by digest with `crane`.** Alternative: build again for Docker Hub; then the published image would not be the tested one.
 - **Files and labels come in a last step on top of the finished image**, the same for all nine. Alternative: a named build context in every Dockerfile; plain `docker build`, as four tests and Makefiles use it, would fail without it, the pinned docker-compose doesn't know it, and Scorpio's Dockerfile isn't ours. Scorpio's image gets its own license (BSD-3-Clause, NEC) and commit.
 - **`fuseki` moves from Alpine to Debian or Ubuntu**: Alpine's packages bring no license text at all (75 of 75), and a distributor less has to be covered.
-- **The signing job runs on a GitHub-hosted runner** and gets only the digests. The self-hosted runner never holds an identity token. The job starts only after the digests are checked to be the ones that were pushed.
+- **No signature.** The maintainers decided on 2026-12-18 not to sign the images: every signature would be an entry in a public log for good. The digest of a published image is in the release's SBOM and in its provenance.
 - **One source image for all nine**, `digitaltwin-sources:<version>`, each source file once as a layer of its own, with a list in machine-readable form. Alternative: one per image; that repeats most files. Files that Docker Hub has already are not uploaded again.
 - **Our own script with ORAS instead of BuildSourceImage**, which reads RPMs only, while three of the four distributors don't use them.
 - **A nightly has the list, not the files.** Sources of some gigabytes for every night are out of proportion. Its images say: this is a test build; here is the list of the source packages with their versions and the distributors' addresses; releases come with the files. The person with legal responsibility has to confirm this, or the nightlies go to a registry that isn't public.
@@ -56,15 +56,16 @@ These are lists and file headers; no complete set of files was downloaded yet.
 
 ## Open questions
 
-- **Signing writes to a public log for good.** According to Fulcio's documentation an entry names the repository, the workflow, commit, branch or tag, the run, its trigger and the kind of runner, but no person. The maintainers decide before the first signature. Without their consent point 4 is left out, and the check doesn't ask for a signature.
 - **Does k3d run an image with attestations?** The K8s e2e on the Pull Request of point 3 answers it, before anything is published.
 - **Three Red Hat packages** (cups, java-21-openjdk, shadow-utils) were found nowhere at their exact version. They come from bases on RHEL 9.4 and 9.5. Point 2 updates the bases; what is left then is listed again.
 
 - **Images that are published already.** On 2026-12-17 the nine repositories had 5,429 tags on Docker Hub: 5,324 of nightlies, 87 of releases, 18 others, the oldest of February 2022. None has an SBOM, a label or a source. The maintainers decide:
-  1. Delete the nightlies older than 30 days, and keep the releases that are still supported, with their sources collected afterwards. Recommended. An installation that uses an old nightly can't pull it any more.
+  1. Delete the nightlies older than 30 days, and keep the releases that are still supported, with their sources collected afterwards. An installation that uses an old nightly can't pull it any more.
   2. Delete the old releases as well. The least to look after, but an installation of an old release can't be repeated.
   3. Collect the sources of everything. Whether the distributors still have everything since 2022 is not checked, and it is the most work for images nobody should use.
   4. Leave them. Nothing to do, and the obligation stays open.
+
+The maintainers decided on 2026-12-18: delete the nightlies older than 30 days, and the releases from before 2025 where nothing supported needs them. A manual workflow lists first, per repository, what it would delete and what it keeps with the reason; a second run with an explicit input deletes, after the maintainers have seen the list.
 
 ## Risks
 
