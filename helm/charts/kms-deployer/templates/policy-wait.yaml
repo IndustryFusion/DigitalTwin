@@ -1,0 +1,174 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+{{- if .Values.kmsDeployer.buildKeyHook }}
+{{- /* Before the build-key hook (#1532): an upgrade with a new image tag
+     changes the policy kms-deployer-<namespace> and starts the hook with the
+     new image in the same release, and the API server enforces its compiled
+     copy of the policy a moment after the object changed. Reading the object
+     proves nothing, so this Job asks the API server itself: it dry-runs the
+     build-key Job until it is admitted, for at most
+     kmsDeployer.policyWait.seconds. The policy decides by the Job's
+     ServiceAccount, image, command, volumes and securityContext, not by who
+     sends it, so the dry run passes the same expressions as helm's request.
+
+     Its ServiceAccount may create Jobs, which RBAC can't limit to dry runs. So
+     it exists only while the hooks run (deleted once they succeeded, and
+     before the next ones), and the policy kms-deployer-policy-wait-<namespace>
+     refuses every request of it that is not a dry run. */ -}}
+{{- $hook := dict "helm.sh/hook" "post-install,post-upgrade" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+{{- $probe := include "kms-deployer.build-key-job" . | fromYaml }}
+{{- $_ := set $probe.metadata "name" "kms-deployer-policy-probe" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kms-deployer-policy-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kms-deployer-policy-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kms-deployer-policy-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-10") $hook) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kms-deployer-policy-wait
+subjects:
+  - kind: ServiceAccount
+    name: kms-deployer-policy-wait
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kms-deployer-policy-wait
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+  annotations: {{- toYaml (merge (dict "helm.sh/hook-weight" "-5") $hook) | nindent 4 }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add .Values.kmsDeployer.policyWait.seconds 120 }}
+  template:
+    metadata:
+      labels:
+        app: kms-deployer-policy-wait
+    spec:
+      serviceAccountName: kms-deployer-policy-wait
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: policy-wait
+          image: {{ .Values.externalRegistry }}/{{ .Values.kmsDeployer.policyWait.image }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -u
+              end=$((SECONDS + WAIT_SECONDS))
+              while :; do
+                if out=$(printf '%s' "$PROBE" | kubectl create --dry-run=server -o name -f - 2>&1); then
+                  echo "the policy admits the chart's image: $out"
+                  exit 0
+                fi
+                case "$out" in
+                  *"ValidatingAdmissionPolicy 'kms-deployer-{{ .Release.Namespace }}'"*)
+                    if [ "$SECONDS" -ge "$end" ]; then
+                      echo "the policy kms-deployer-{{ .Release.Namespace }} still refuses the chart's image after ${WAIT_SECONDS} s: $out"
+                      exit 1
+                    fi
+                    echo "the API server still applies the earlier policy: $out"
+                    sleep 2 ;;
+                  *)
+                    echo "the dry run failed for another reason: $out"
+                    exit 1 ;;
+                esac
+              done
+          env:
+            - name: WAIT_SECONDS
+              value: {{ .Values.kmsDeployer.policyWait.seconds | quote }}
+            - name: PROBE
+              value: {{ toJson $probe | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kms-deployer-policy-wait-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        resources: ["jobs"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  matchConditions:
+    - name: sent-by-the-policy-wait
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:kms-deployer-policy-wait'
+  validations:
+    - expression: request.dryRun
+      message: "kms-deployer-policy-wait only dry-runs the build-key Job"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kms-deployer-policy-wait-{{ .Release.Namespace }}
+  labels:
+    app: kms-deployer
+spec:
+  policyName: kms-deployer-policy-wait-{{ .Release.Namespace }}
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

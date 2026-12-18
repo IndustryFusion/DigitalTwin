@@ -20,15 +20,10 @@
      packages again. Every other Job of the deployer records it too; an image
      pushed under the same tag without a chart upgrade needs
      `make kms-deployer-build-key` (README.md). */ -}}
-{{- $job := include "kms-deployer.job" . | fromYaml }}
-{{- $_ := set $job.metadata "name" "kms-deployer-build-key" }}
+{{- $job := include "kms-deployer.build-key-job" . | fromYaml }}
 {{- $_ := set $job.metadata "annotations" (dict
       "helm.sh/hook" "post-install,post-upgrade"
+      "helm.sh/hook-weight" "0"
       "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded") }}
-{{- $container := index $job.spec.template.spec.containers 0 }}
-{{- $_ := set $container "env" (concat $container.env (list
-      (dict "name" "TARGET" "value" "package")
-      (dict "name" "ACTION" "value" "build-key")
-      (dict "name" "REQUESTED_BY" "value" "helm"))) }}
 {{ toYaml $job }}
 {{- end }}
