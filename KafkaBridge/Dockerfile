@@ -1,4 +1,6 @@
-FROM node:24
+# slim: without compilers and libraries the bridges don't use, so fewer
+# packages under the GPL to distribute with their source (#1527)
+FROM node:24-slim
 COPY alerta/ /opt/alerta/
 COPY debeziumBridge/ /opt/debeziumBridge/
 COPY ngsildUpdates/ /opt/ngsildUpdates/

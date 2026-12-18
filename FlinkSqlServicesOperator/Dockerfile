@@ -13,8 +13,10 @@ PYTHONPATH=/opt coverage run -a  /opt/test/test_flink_util.py && \
 PYTHONPATH=/opt coverage run -a  /opt/test/test_util.py
 RUN coverage report --omit "*/test*" -m --fail-under 80
 
-FROM python:3.12
-RUN pip3 install kubernetes==35.0.0 python-json-logger==2.0.7 kopf==1.37.3 oisp pytimeparse
+# slim: without compilers and libraries the operator doesn't use, so fewer
+# packages under the GPL to distribute with their source (#1527)
+FROM python:3.12-slim
+RUN pip3 install --no-cache-dir kubernetes==35.0.0 python-json-logger==2.0.7 kopf==1.37.3 oisp pytimeparse
 COPY --from=precheck /opt/*.py /opt/
 WORKDIR /opt
 RUN groupadd -r bsoperator && useradd -r -g bsoperator bsoperator
