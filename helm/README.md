@@ -717,6 +717,29 @@ PING keycloak.local (172.27.0.2): 56 data bytes
 
 ```
 
+## Upgrading the Platform
+
+An upgrade brings every part of the platform to a new `mainVersion`. The operators are not part of
+`helmfile.yaml`, and the Flink operator's image also holds Core Services
+(`FlinkOperatorWithCoreServices`, run from `file:///app/CoreServices.jar`): without its own step,
+Core Services keeps running the old code behind healthy pods (#1533).
+
+1. In a checkout of the new version, whose `.env` names it (`DOCKER_TAG`), upgrade the Flink
+   operator: `bash install_operators.sh flink`, with the environment of the installation (for example
+   `LOCAL=true` or `OFFLINE=true`). It upgrades the operator's release to the new image, waits until its webhook
+   answers, and restarts Core Services with a new restart nonce, so that its job is submitted again
+   from the new jar.
+2. A new Keycloak version needs its own steps first: see "Keycloak on Upgrade and Rollback".
+3. Upgrade the charts with the same environment and `--set` options as at the installation and the
+   new `mainVersion`: `./helmfile sync`.
+4. Deploy the validation again, as after an installation.
+5. Check:
+   - the operator runs the new version:
+     `kubectl -n iff get deployment flink-kubernetes-operator -o jsonpath='{..image}'`;
+   - Core Services runs a new job: `kubectl -n iff get flinksessionjob core-services-job
+     -o jsonpath='{.status.jobStatus.jobId} {.status.jobStatus.state}'` shows another job id than
+     before step 1, and `RUNNING`.
+
 ## Kafka Topics on Upgrade and Uninstall
 
 Each platform topic belongs to one release. `sql-core` owns the KafkaTopics `iff.alerts`, `iff.alerts.bulk`, `iff.ngsild-updates` and `iff.ngsild.attributes-insert` (Kafka topic `iff.ngsild.attributes_insert`). `kafka-bridges` owns `iff.ngsild.public.entity`, `iff.ngsild.attributes` and `iff.ngsild.entities`; the retention of `iff.ngsild.entities` is `kafkaBridge.debezium.entityTopicRetention`. A validation (the `shacl` release) declares only its own topics. Every upgrade renders the platform topics, so a topic config changed in the values reaches the existing topic.
