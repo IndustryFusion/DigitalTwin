@@ -14,9 +14,10 @@
 # limitations under the License.
 #
 # The last step of every image we publish (#1527): the license files and the
-# labels. test/finish-image.sh builds it on top of the finished image, so no
-# Dockerfile has to know of it, and Scorpio's image gets the same.
-ARG IMAGE
+# labels. test/platform-bake.py links it to each component's own build, so no
+# Dockerfile has to know of it, Scorpio's image gets the same, and one SBOM and
+# one provenance record cover both.
+ARG IMAGE=app
 FROM ${IMAGE}
 COPY --chown=0:0 licenses/ /licenses/
 ARG LICENSES SOURCE REVISION VERSION BASE_NAME BASE_DIGEST

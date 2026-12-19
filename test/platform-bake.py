@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+"""Writes the bake file of the platform's images (#1527, point 3).
+
+  platform-bake.py --licenses <empty dir> [--scorpio <checkout>] [--output registry|docker] [--no-attest]
+
+For every image of docker-compose.yml, and Scorpio's when --scorpio names its
+checkout, two targets: `<name>-app` builds the component's own Dockerfile, and
+`<name>` builds images/Dockerfile on top of it, linked, so that one SBOM and one
+provenance record cover both. The base image of each component is pinned to
+the digest it has now, which the label org.opencontainers.image.base.digest
+names. Images go to ${LOCAL_REGISTRY}/ibn40/<name>:${DOCKER_TAG}.
+
+Reads DOCKER_TAG and LOCAL_REGISTRY; IMAGE_VERSION replaces the version git
+says. Needs docker with buildx, and git.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+SOURCE = 'https://github.com/IndustryFusion/DigitalTwin'
+SCORPIO_SOURCE = 'https://github.com/IndustryFusion/ScorpioBroker'
+SCORPIO_DOCKERFILE = os.path.join(ROOT, 'images', 'scorpio-all-in-one-runner.Dockerfile')
+# BuildKit's Syft scanner, by digest
+SBOM_GENERATOR = 'docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430'
+
+
+def run(*command, cwd=ROOT):
+    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def base_of(dockerfile, args=None):
+    """The image the last stage starts from: names of stages followed, ARG defaults and build args put in"""
+    values, stages, last = {}, {}, None
+    text = re.sub(r'\\\n', ' ', open(dockerfile, encoding='utf-8').read())
+    for line in text.splitlines():
+        arg = re.match(r'\s*ARG\s+(\w+)=(\S+)', line, re.I)
+        if arg and last is None:
+            values[arg[1]] = arg[2].strip('"\'')
+        start = re.match(r'\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?', line, re.I)
+        if start:
+            merged = {**values, **(args or {})}
+            name = re.sub(r'\$\{?(\w+)\}?', lambda m: merged.get(m[1], m[0]), start[1])
+            last = stages.get(name.lower(), name)
+            if start[2]:
+                stages[start[2].lower()] = last
+    if not last or '$' in last:
+        sys.exit(f'error: no base image found in {dockerfile}: {last}')
+    return last
+
+
+def digest_of(image):
+    answer = run('docker', 'buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest}}')
+    digest = json.loads(answer).get('digest', '')
+    if not digest.startswith('sha256:'):
+        sys.exit(f'error: no digest for {image}')
+    return digest
+
+
+def licenses(directory, name, checkout):
+    """The context of the last step: the license files of the project"""
+    target = os.path.join(directory, name, 'licenses')
+    os.makedirs(target)
+    if checkout == ROOT:
+        for file in ('LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.md'):
+            shutil.copy(os.path.join(ROOT, file), target)
+        shutil.copy(os.path.join(ROOT, 'images', 'README.md'), target)
+    else:
+        shutil.copy(os.path.join(checkout, 'LICENSE'), target)
+        shutil.copy(os.path.join(ROOT, 'images', 'README-other-project.md'), os.path.join(target, 'README.md'))
+    return os.path.dirname(target)
+
+
+def targets(name, context, dockerfile, args, checkout, source, license, prefix, tag, version, directory, attest, output):
+    base = base_of(dockerfile, args)
+    digest = digest_of(base)
+    app = {'context': context, 'dockerfile': dockerfile, 'args': args, 'contexts': {base: f'docker-image://{base}@{digest}'}}
+    final = {
+        'context': licenses(directory, name, checkout),
+        'dockerfile': os.path.join(ROOT, 'images', 'Dockerfile'),
+        'contexts': {'app': f'target:{name}-app'},
+        'args': {'IMAGE': 'app', 'LICENSES': license, 'SOURCE': source, 'REVISION': run('git', 'rev-parse', 'HEAD', cwd=checkout).strip(),
+                 'VERSION': version, 'BASE_NAME': base, 'BASE_DIGEST': digest},
+        'tags': [f'{prefix}/{name}:{tag}'],
+        'output': [f'type={output}'],
+    }
+    if attest:
+        final['attest'] = [f'type=sbom,generator={SBOM_GENERATOR}', 'type=provenance,mode=max']
+    print(f'{name}: on {base}@{digest}', file=sys.stderr)
+    return {f'{name}-app': app, name: final}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--licenses', required=True, help='an empty directory for the license files')
+    parser.add_argument('--scorpio', help="Scorpio's checkout, with its application built")
+    parser.add_argument('--output', choices=['registry', 'docker'], default='registry')
+    parser.add_argument('--no-attest', action='store_true', help='no SBOM and provenance (a docker load drops them)')
+    args = parser.parse_args()
+    tag = os.environ['DOCKER_TAG']
+    prefix = f'{os.environ["LOCAL_REGISTRY"]}/ibn40'
+    revision = run('git', 'rev-parse', '--short=9', 'HEAD').strip()
+    version = os.environ.get('IMAGE_VERSION') or subprocess.run(
+        ['git', 'describe', '--tags', '--exact-match'], cwd=ROOT, capture_output=True, text=True).stdout.strip() \
+        or f'{tag}-{revision}'
+    common = dict(prefix=prefix, tag=tag, version=version, directory=os.path.abspath(args.licenses),
+                  attest=not args.no_attest, output=args.output)
+    compose = json.loads(run('docker', 'compose', 'config', '--format', 'json'))
+    target = {}
+    for service in compose['services'].values():
+        name = service['image'].rsplit('/', 1)[-1].split(':')[0]
+        build = service['build']
+        target.update(targets(name, build['context'], os.path.join(build['context'], build.get('dockerfile', 'Dockerfile')),
+                              build.get('args') or {}, ROOT, SOURCE, 'Apache-2.0', **common))
+    if args.scorpio:
+        scorpio = os.path.abspath(args.scorpio)
+        target.update(targets('scorpio-all-in-one-runner', os.path.join(scorpio, 'AllInOneRunner'), SCORPIO_DOCKERFILE,
+                              {}, scorpio, SCORPIO_SOURCE, 'BSD-3-Clause', **common))
+    finals = sorted(n for n in target if not n.endswith('-app'))
+    json.dump({'group': {'default': {'targets': finals}}, 'target': target}, sys.stdout, indent=2)
+    print()
+
+
+if __name__ == '__main__':
+    main()

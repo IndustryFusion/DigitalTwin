@@ -23,6 +23,8 @@ jobs:
       - name: Prepare K3d cluster
         run: |
           cd ./test && bash ./prepare-platform.sh
+      - name: BuildKit builder of the platform's images
+        run: echo "BUILDX_BUILDER=$(bash test/platform-builder.sh)" >> "$GITHUB_ENV"
       - name: Debezium plugin archive from the cache
         uses: ./.github/actions/debezium-archive
       - name: Maven repository from the cache
@@ -41,27 +43,19 @@ jobs:
           mode: save
           name: platform
           hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
+      # The built images, from the cluster's registry, whole: with their SBOM
+      # and provenance, and the same digest (#1527).
       - name: Push release images
         id: push
         shell: bash
         run: |
-          set +o pipefail
-          docker login -u "${DOCKER_USERNAME}" -p "${DOCKER_PASSWORD}"
-          # Export current docker tag (release version) as env variable DOCKER_TAG
-          export $(cat .env | xargs)
-          TARGET_DOCKER_TAG=`git describe --tags --exact-match` || exit 1
-          echo Selected tag ${TARGET_DOCKER_TAG}
-          # Tag and push passed "k3d-iff.localhost:12345" with release tag
-          images=$(docker images --format "{{.Repository}}:{{.Tag}}" | grep k3d-iff | grep ${DOCKER_TAG} )
-          echo I will push the following images: ${images}
-          for image in $images; do
-            newimage=$(echo $image | sed -r "s/:${DOCKER_TAG}/:${TARGET_DOCKER_TAG}/g" | sed -r "s/k3d-iff.localhost:12345\///g");
-            echo I will push image ${image} as ${newimage}
-            docker tag ${image} ${newimage};
-            docker push ${newimage};
-            pushed="${pushed} ${newimage}"
-          done
-          echo "images=${pushed# }" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          echo "${DOCKER_PASSWORD}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
+          tag="$(git describe --tags --exact-match)"
+          echo "Selected tag ${tag}"
+          bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          echo "images=$(bash .github/scripts/publish-images.sh "${tag}")" >> "$GITHUB_OUTPUT"
 
   # The SBOMs of the repository and of every image pushed above.
   sbom:

@@ -43,3 +43,25 @@ shipped_base() {
 @test "Fuseki's image uses no tool of Alpine" {
     run ! grep -nE '\b(apk|addgroup|adduser)\b' "${ROOT}/Fuseki/Dockerfile"
 }
+
+# updates_after <Dockerfile> <base>: the stage of <base> brings its packages to the current release
+updates_after() {
+    awk -v base="$2" '$1 == "FROM" { on = index($2, base) == 1 } on && /microdnf -y update|dnf .*--installroot.* update/ { found = 1 } END { exit !found }' "$1"
+}
+
+@test "the images on Red Hat's base bring its packages to the current release, whose sources are published" {
+    updates_after "${ROOT}/DebeziumPostgresConnector/Dockerfile" quay.io/strimzi/kafka
+    updates_after "${ROOT}/images/scorpio-all-in-one-runner.Dockerfile" eclipse-temurin
+    updates_after "${ROOT}/Keycloak/Dockerfile" registry.access.redhat.com/ubi9/ubi
+    # and Keycloak's image takes the updated files
+    grep -q '^COPY --from=keycloak-update /out/ /$' "${ROOT}/Keycloak/Dockerfile"
+}
+
+@test "the Debezium image runs as Strimzi's user again after the update" {
+    [ "$(awk '$1 == "USER" { user = $2 } END { print user }' "${ROOT}/DebeziumPostgresConnector/Dockerfile")" = 1001 ]
+}
+
+@test "the platform builds Scorpio's image from this repository's Dockerfile" {
+    grep -q "os.path.join(ROOT, 'images', 'scorpio-all-in-one-runner.Dockerfile')" "${ROOT}/test/platform-bake.py"
+    grep -q -- '--scorpio ../../ScorpioBroker' "${ROOT}/test/build-local-platform.sh"
+}
