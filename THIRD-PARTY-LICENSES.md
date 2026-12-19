@@ -2,7 +2,7 @@
 
 The third-party software that [IndustryFusion DigitalTwin](https://github.com/IndustryFusion/DigitalTwin) uses or distributes, with its copyright notices and license texts.
 
-Generated from the FOSSA report of 2026-12-17, revision fc0201ec58ddeb675c05bebafbfe512577ca7eba. Change only the part between the two MANUAL markers by hand.
+Generated from the FOSSA report of 2026-12-19, revision 8be8a12e998632afadb4de4ba052db5084c19640. Change only the part between the two MANUAL markers by hand.
 
 <!-- MANUAL BEGIN: maintained by hand, kept by the generator -->
 
@@ -771,6 +771,7 @@ Package|Licenses|Concluded Licenses
 **[scala-xml (1.0.6)](#scala-xml-106)**|BSD-3-Clause|-
 **[semver (7.8.1)](#semver-781)**|ISC|-
 **[semver (7.8.5)](#semver-785)**|ISC|-
+**[semver (7.8.6)](#semver-786)**|ISC|-
 **[send (0.19.0)](#send-0190)**|MIT|-
 **[send (0.19.2)](#send-0192)**|MIT|-
 **[sequelize (6.37.8)](#sequelize-6378)**|MIT|-
@@ -79172,8 +79173,65 @@ Copyright (c) Isaac Z. Schlueter and Contributors
 **Package Manager**: NPM
 **Package Homepage**: https://github.com/npm/node-semver#readme
 **Package Download URL**: https://registry.npmjs.org/semver/-/semver-7.8.5.tgz
-**Dependency Paths**: sequelize > semver > sqlite3 > node-gyp > semver > sqlite3 > prebuild-install > node-abi > semver > vscode-languageclient > semver
-**File Path(s)**: KafkaBridge/package-lock.json NgsildAgent/package-lock.json semantic-model/SemForge-SDK/vscode/package-lock.json
+**Dependency Paths**: sequelize > semver
+**File Path(s)**: KafkaBridge/package-lock.json
+
+---
+
+### [semver (7.8.6)](https://github.com/npm/node-semver#readme)
+The semantic version parser used by npm.
+**Usage**: Transitive
+#### Declared Licenses
+ISC
+```
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+```
+
+**License Header:**
+```
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+```
+
+#### Copyrights
+  License: ISC
+Copyright (c) Isaac Z. Schlueter and Contributors
+### Package Info
+
+**Package Manager**: NPM
+**Package Homepage**: https://github.com/npm/node-semver#readme
+**Package Download URL**: https://registry.npmjs.org/semver/-/semver-7.8.6.tgz
+**Dependency Paths**: sqlite3 > node-gyp > semver > sqlite3 > prebuild-install > node-abi > semver > vscode-languageclient > semver
+**File Path(s)**: NgsildAgent/package-lock.json semantic-model/SemForge-SDK/vscode/package-lock.json
 
 ---
 
