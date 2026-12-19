@@ -37,6 +37,11 @@ RUN mkdir /out && \
 
 # A stage of its own, so that the copied archive is in no layer of the image.
 FROM quay.io/strimzi/kafka:0.45.0-kafka-3.9.0
+# The base is RHEL 9.5 of February 2025, and Red Hat publishes the source of a
+# package only as long as its version is current. Its packages are brought to
+# the current release, whose sources are in the UBI repositories (#1527).
+USER root
+RUN microdnf -y update --nodocs && microdnf clean all
 COPY --from=plugin /plugins/ plugins/
 COPY --from=snapshotter /debezium-always-from-slot.jar plugins/debezium-connector-postgres/
 USER 1001

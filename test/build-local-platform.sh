@@ -56,11 +56,13 @@ MVN_SETTINGS=()
 ( cd ../../ScorpioBroker && docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e MAVEN_CONFIG=/tmp/.m2 -v "$PWD:/src" -v "$HOME/.m2:/m2" -w /src \
     maven:3.9-eclipse-temurin-21 mvn -B -Duser.name=scorpio -Dmaven.repo.local=/m2/repository "${MVN_SETTINGS[@]}" clean package -DskipTests \
     -Dkafka -Pkafka -Dquarkus.profile=kafka -pl AllInOneRunner -am ) || fail "the Maven build of Scorpio failed"
-( cd ../../ScorpioBroker && docker build -f AllInOneRunner/src/main/docker/Dockerfile.jvm \
+# The fork's Dockerfile.jvm, with the base's packages brought to the current release (#1527)
+SCORPIO_DOCKERFILE="$(cd .. && pwd)/images/scorpio-all-in-one-runner.Dockerfile"
+( cd ../../ScorpioBroker && docker build -f "$SCORPIO_DOCKERFILE" \
     -t "ibn40/scorpio-all-in-one-runner:$DOCKER_TAG" AllInOneRunner ) \
     || fail "docker build of ibn40/scorpio-all-in-one-runner:$DOCKER_TAG failed"
 bash ./finish-image.sh "ibn40/scorpio-all-in-one-runner:$DOCKER_TAG" \
-    ../../ScorpioBroker/AllInOneRunner/src/main/docker/Dockerfile.jvm ../../ScorpioBroker \
+    "$SCORPIO_DOCKERFILE" ../../ScorpioBroker \
     https://github.com/IndustryFusion/ScorpioBroker BSD-3-Clause \
     || fail "adding /licenses and the labels to ibn40/scorpio-all-in-one-runner:$DOCKER_TAG failed"
 
