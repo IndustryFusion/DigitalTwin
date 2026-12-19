@@ -61,8 +61,7 @@ updates_after() {
     [ "$(awk '$1 == "USER" { user = $2 } END { print user }' "${ROOT}/DebeziumPostgresConnector/Dockerfile")" = 1001 ]
 }
 
-@test "the platform builds Scorpio's image from this repository's Dockerfile, and finishes it with it" {
-    grep -q 'images/scorpio-all-in-one-runner.Dockerfile' "${ROOT}/test/build-local-platform.sh"
-    # shellcheck disable=SC2016  # the variable's name, literally
-    [ "$(grep -c '"$SCORPIO_DOCKERFILE"' "${ROOT}/test/build-local-platform.sh")" -eq 2 ]
+@test "the platform builds Scorpio's image from this repository's Dockerfile" {
+    grep -q "os.path.join(ROOT, 'images', 'scorpio-all-in-one-runner.Dockerfile')" "${ROOT}/test/platform-bake.py"
+    grep -q -- '--scorpio ../../ScorpioBroker' "${ROOT}/test/build-local-platform.sh"
 }

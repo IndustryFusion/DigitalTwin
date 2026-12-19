@@ -15,10 +15,12 @@
 # limitations under the License.
 #
 # Moves the images build-local-platform.sh built from one runner to others:
-# the K8s e2e builds them once and every shard loads them.
+# the K8s e2e builds them once and every shard loads them. The images are
+# indexes with their SBOM and provenance; skopeo copies them whole, as an OCI
+# layout, so that the shards run what the nightly publishes (#1527).
 #
-#   platform-images.sh save <file>  the built ibn40 images -> zstd archive
-#   platform-images.sh load <file>  archive -> docker -> local registry
+#   platform-images.sh save <file>  the local registry's ibn40 images -> zstd archive
+#   platform-images.sh load <file>  archive -> local registry
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -27,42 +29,38 @@ cd "$(dirname "$0")"
 # shellcheck disable=SC1091
 . ../helm/env.sh
 
-images() {
-    docker images --format '{{.Repository}}:{{.Tag}}' \
-        | grep "^${LOCAL_REGISTRY}/ibn40/" | grep ":${DOCKER_TAG}\$" | sort -u
-}
+# the cluster's registry, as seen from the host
+REGISTRY="localhost:${LOCAL_REGISTRY##*:}"
 
-# Every image the install needs: the services of docker-compose.yml and
-# Scorpio's all-in-one runner. build-local-platform.sh doesn't stop on a failed
-# build, so save checks for them instead of handing an incomplete set on.
+# Every image the install needs, as ibn40/<name>:<tag>: the services of
+# docker-compose.yml and Scorpio's all-in-one runner.
 expected() {
-    DOCKER_PREFIX="${LOCAL_REGISTRY}/ibn40" DOCKER_TAG="${DOCKER_TAG}" \
-        docker compose -f ../docker-compose.yml config --images
-    echo "${LOCAL_REGISTRY}/ibn40/scorpio-all-in-one-runner:${DOCKER_TAG}"
+    DOCKER_PREFIX=ibn40 DOCKER_TAG="${DOCKER_TAG}" docker compose -f ../docker-compose.yml config --images
+    echo "ibn40/scorpio-all-in-one-runner:${DOCKER_TAG}"
 }
 
 case "${1:-}" in
     save)
-        mapfile -t list < <(images)
-        missing=0
+        layout=$(mktemp -d)
         while read -r image; do
-            if ! printf '%s\n' "${list[@]}" | grep -qxF "${image}"; then
-                echo "missing image: ${image}" >&2
-                missing=1
-            fi
+            skopeo copy -q --all --src-tls-verify=false "docker://${REGISTRY}/${image}" "oci:${layout}:${image}" \
+                || { echo "missing image: ${REGISTRY}/${image}" >&2; exit 1; }
+            echo "saved ${image}"
         done < <(expected)
-        [ "${missing}" = 0 ] || exit 1
-        printf 'saving %s\n' "${list[@]}"
-        docker save "${list[@]}" | zstd -q -T0 -3 -o "${2:?file missing}"
+        tar -C "${layout}" -cf - . | zstd -q -T0 -3 -o "${2:?file missing}"
+        rm -rf "${layout}"
         ls -lh "$2"
         ;;
     load)
-        zstd -q -dc "${2:?file missing}" | docker load
-        mapfile -t list < <(images)
-        for image in "${list[@]}"; do
-            docker push -q "$image"
-        done
-        echo "pushed ${#list[@]} images to ${LOCAL_REGISTRY}"
+        layout=$(mktemp -d)
+        zstd -q -dc "${2:?file missing}" | tar -C "${layout}" -xf -
+        count=0
+        while read -r image; do
+            skopeo copy -q --all --dest-tls-verify=false "oci:${layout}:${image}" "docker://${REGISTRY}/${image}"
+            count=$((count + 1))
+        done < <(jq -r '.manifests[].annotations["org.opencontainers.image.ref.name"]' "${layout}/index.json")
+        rm -rf "${layout}"
+        echo "pushed ${count} images to ${REGISTRY}"
         ;;
     *) echo "usage: $0 save|load <file>" >&2; exit 2 ;;
 esac

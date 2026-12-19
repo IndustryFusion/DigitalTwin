@@ -47,6 +47,8 @@ jobs:
     - uses: actions/checkout@v4
     - name: Prepare the runner for the build
       run: bash test/prepare-platform-for-github-runner.sh images
+    - name: BuildKit builder of the platform's images
+      run: echo "BUILDX_BUILDER=$(bash test/platform-builder.sh)" >> "$GITHUB_ENV"
     - name: Debezium plugin archive from the cache
       uses: ./.github/actions/debezium-archive
     - name: Maven repository from the cache

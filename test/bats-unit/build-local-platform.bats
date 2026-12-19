@@ -14,11 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# test/build-local-platform.sh fails as soon as an image build or push fails,
-# naming what failed, instead of ending successfully and letting the install
-# fail later on image pulls (gh-1015). Removing an old Scorpio checkout may
-# still fail. The whole script runs against stubs for docker-compose, docker,
-# git, rm and yq; each stub fails on request.
+#
+# test/build-local-platform.sh fails as soon as a step fails, naming it,
+# instead of ending successfully and letting the install fail later on image
+# pulls (gh-1015). Since #1527 one bake builds every image with its license
+# files, labels, SBOM and provenance, and pushes it to the cluster's registry.
+# The script runs against stubs for docker, git, rm and the bake file
+# generator; each stub fails on request.
 
 bats_require_minimum_version 1.5.0
 
@@ -32,55 +34,46 @@ setup() {
     LOG="${BATS_TEST_TMPDIR}/calls"
     mkdir -p "${T}/test" "${T}/helm/airgap-deployment" "${BIN}" "${BATS_TEST_TMPDIR}/home"
     cp "${SCRIPT}" "${T}/test/build-local-platform.sh"
-    # its own tests are in finish-image.bats
-    # shellcheck disable=SC2016
-    printf '#!/bin/sh\necho "finish-image $DOCKER_PREFIX $*" >> "%s"\ncase "${FINISH_FAIL:+$1}" in ?*) case "$1" in "$FINISH_FAIL"*) exit 1 ;; esac ;; esac\n' "${LOG}" > "${T}/test/finish-image.sh"
     cp "${REPO}/helm/env.sh" "${T}/helm/"
     touch "${T}/helm/common.yaml"
     echo "DOCKER_TAG=v9.9" > "${T}/.env"
     : > "${LOG}"
-
+    # the generator and the builder script have tests of their own
+    cat > "${T}/test/platform-bake.py" <<BAKE
+import os, sys
+open("${LOG}", "a").write("platform-bake DOCKER_TAG=" + os.environ["DOCKER_TAG"] + " LOCAL_REGISTRY=" + os.environ["LOCAL_REGISTRY"] + " " + " ".join(sys.argv[1:]) + "\n")
+if os.environ.get("BAKEFILE_FAIL"):
+    sys.exit(1)
+print('{"target": {}}')
+BAKE
+    printf '#!/bin/sh\necho "platform-builder" >> "%s"\necho iff-platform\n' "${LOG}" > "${T}/test/platform-builder.sh"
     printf '#!/bin/sh\necho "yq $*" >> "%s"\n' "${LOG}" > "${BIN}/yq"
-    cat > "${BIN}/docker-compose" <<EOF
-#!/bin/sh
-echo "docker-compose \$*" >> "${LOG}"
-# like docker-compose, take DOCKER_TAG from the .env of the directory it runs in
-. ./.env
-case "\$1" in
-    build) [ -z "\${COMPOSE_BUILD_FAIL:-}" ] || { echo "target keycloak: failed to solve" >&2; exit 17; } ;;
-    push) [ -z "\${COMPOSE_PUSH_FAIL:-}" ] || { echo "push of keycloak denied" >&2; exit 1; } ;;
-    config) printf '%s\n' "\${DOCKER_PREFIX}/flink-sql-gateway:\${DOCKER_TAG}" "\${DOCKER_PREFIX}/keycloak:\${DOCKER_TAG}" ;;
-esac
-EOF
-    cat > "${BIN}/docker" <<EOF
+    cat > "${BIN}/docker" <<DOCKER
 #!/bin/sh
 echo "docker \$*" >> "${LOG}"
-case "\$1" in
-    image) case "\$3" in *keycloak*) exit 1 ;; esac ;;
-    run) [ -z "\${MVN_FAIL:-}" ] || exit 1 ;;
-    images) printf '%s\n' \${SCORPIO_IMAGES-ibn40/scorpio-all-in-one-runner:v9.9 other/thing:v9.9} ;;
-    tag) [ -z "\${TAG_FAIL:-}" ] || exit 1 ;;
-    push) [ -z "\${PUSH_FAIL:-}" ] || exit 1 ;;
+case "\$1 \$2" in
+    "run "*) [ -z "\${MVN_FAIL:-}" ] || exit 1 ;;
+    "buildx bake") [ -z "\${BAKE_FAIL:-}" ] || { echo "target keycloak: failed to solve" >&2; exit 1; } ;;
 esac
-EOF
-    cat > "${BIN}/git" <<EOF
+DOCKER
+    cat > "${BIN}/git" <<GIT
 #!/bin/sh
 echo "git \$*" >> "${LOG}"
 if [ "\$1" = clone ]; then
     [ -z "\${CLONE_FAIL:-}" ] || exit 128
     mkdir -p ScorpioBroker
 fi
-EOF
+GIT
     # removing the old checkout fails on request; any other rm is the real one
-    cat > "${BIN}/rm" <<EOF
+    cat > "${BIN}/rm" <<RM
 #!/bin/sh
 if [ "\$*" = "-rf ScorpioBroker" ] && [ -n "\${RM_FAIL:-}" ]; then
     echo "rm: cannot remove 'ScorpioBroker': Permission denied" >&2
     exit 1
 fi
 exec /bin/rm "\$@"
-EOF
-    chmod +x "${BIN}"/*
+RM
+    chmod +x "${BIN}"/docker "${BIN}"/git "${BIN}"/rm "${BIN}"/yq
 }
 
 build() {
@@ -88,42 +81,45 @@ build() {
     echo "$output"
 }
 
-@test "a build where every step succeeds pushes the Scorpio image and succeeds" {
+@test "Scorpio's application, then one bake of every image on the platform's builder" {
     build
     [ "$status" -eq 0 ]
-    grep -q "^docker push k3d-iff.localhost:12345/ibn40/scorpio-all-in-one-runner:v9.9$" "${LOG}"
+    steps="$(grep -E "^(docker run|platform-builder|platform-bake|docker buildx bake)" "${LOG}" | cut -d' ' -f1-3)"
+    [[ "${steps}" == "docker run --rm"*"platform-builder"*"platform-bake DOCKER_TAG=v9.9 LOCAL_REGISTRY=localhost:12345"*"docker buildx bake"* ]]
+    grep -qE "^platform-bake .* --scorpio \.\./\.\./ScorpioBroker$" "${LOG}"
+    grep -qE "^docker buildx bake --builder iff-platform -f " "${LOG}"
+    # only what it reads outside the working directory, not the whole check off
+    bake="$(grep "^docker buildx bake" "${LOG}")"
+    [[ "${bake}" == *"--allow fs.read=${T} "* ]]
+    [[ "${bake}" == *"--allow fs.read=${W}/ScorpioBroker "* ]]
+    [ "$(grep -o -- '--allow fs.read=' <<< "${bake}" | wc -l)" -eq 3 ]
+    [[ "${bake}" != *"ENTITLEMENTS"* ]]
 }
 
-@test "a failed docker-compose build ends the script and names the image not built" {
-    COMPOSE_BUILD_FAIL=1 build
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"docker-compose build failed"*"k3d-iff.localhost:12345/ibn40/keycloak:v9.9"* ]]
-    [[ "$output" != *"flink-sql-gateway:v9.9 "* ]]
-    [ "$(grep -c "^git clone" "${LOG}")" -eq 0 ]
-}
-
-@test "every image gets its license files and labels before it is pushed" {
+@test "nothing is tagged or pushed from the local docker store" {
     build
     [ "$status" -eq 0 ]
-    steps="$(grep -E "^(finish-image|docker-compose push|docker push)" "${LOG}")"
-    [[ "${steps}" == "finish-image k3d-iff.localhost:12345/ibn40 --compose"*"docker-compose push"*"finish-image "*" ibn40/scorpio-all-in-one-runner:v9.9 "*"BSD-3-Clause"*"docker push"* ]]
+    run ! grep -E "^docker (tag|push|build )|docker-compose" "${LOG}"
 }
 
-@test "license files or labels that can't be added end the script" {
-    FINISH_FAIL=--compose build
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"adding /licenses and the labels to the images failed"* ]]
-    [ "$(grep -c "^docker-compose push" "${LOG}")" -eq 0 ]
-    FINISH_FAIL=ibn40/scorpio build
-    [ "$status" -ne 0 ]
-    [ "$(grep -c "^docker push" "${LOG}")" -eq 0 ]
+@test "a builder of the environment is used as it is" {
+    BUILDX_BUILDER=ci-builder build
+    [ "$status" -eq 0 ]
+    grep -q "^docker buildx bake --builder ci-builder " "${LOG}"
+    run ! grep -q "^platform-builder" "${LOG}"
 }
 
-@test "a failed docker-compose push ends the script" {
-    COMPOSE_PUSH_FAIL=1 build
+@test "a failed bake ends the script" {
+    BAKE_FAIL=1 build
     [ "$status" -ne 0 ]
-    [[ "$output" == *"docker-compose push"*"failed"* ]]
-    [ "$(grep -c "^git clone" "${LOG}")" -eq 0 ]
+    [[ "$output" == *"the build of the images failed"* ]]
+}
+
+@test "a bake file that can't be written ends the script before the build" {
+    BAKEFILE_FAIL=1 build
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"the bake file of the images could not be written"* ]]
+    run ! grep -q "^docker buildx bake" "${LOG}"
 }
 
 @test "a failed clone of ScorpioBroker ends the script" {
@@ -136,30 +132,12 @@ build() {
     MVN_FAIL=1 build
     [ "$status" -ne 0 ]
     [[ "$output" == *"Maven build of Scorpio failed"* ]]
-}
-
-@test "a failed tag of the Scorpio image ends the script and names the image" {
-    TAG_FAIL=1 build
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"docker tag ibn40/scorpio-all-in-one-runner:v9.9"*"failed"* ]]
-    [ "$(grep -c "^docker push" "${LOG}")" -eq 0 ]
-}
-
-@test "a failed push of the Scorpio image ends the script and names the image" {
-    PUSH_FAIL=1 build
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"docker push k3d-iff.localhost:12345/ibn40/scorpio-all-in-one-runner:v9.9 failed"* ]]
-}
-
-@test "no Scorpio image to push ends the script" {
-    SCORPIO_IMAGES="other/thing:v9.9" build
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"no ibn40 Scorpio image"* ]]
+    run ! grep -q "^docker buildx bake" "${LOG}"
 }
 
 @test "removing an old Scorpio checkout may fail" {
     RM_FAIL=1 build
     [ "$status" -eq 0 ]
     [[ "$output" == *"cannot remove 'ScorpioBroker'"* ]]
-    grep -q "^docker push k3d-iff.localhost:12345/ibn40/scorpio-all-in-one-runner:v9.9$" "${LOG}"
+    grep -q "^docker buildx bake" "${LOG}"
 }

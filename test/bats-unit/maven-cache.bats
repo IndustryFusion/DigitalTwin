@@ -122,9 +122,9 @@ EOF
     run python3 - "${REPO}/.github/workflows" <<'EOF'
 import pathlib, re, sys, yaml
 # a step that builds the images with Maven: docker compose build of every
-# service, or one that runs build-local-platform.sh (one service alone, such
+# service, the bake of all of them, or one that runs build-local-platform.sh (one service alone, such
 # as the Debezium image, needs no Maven)
-BUILDS = re.compile(r'(^|[;&|]\s*)(docker compose build\s*$|bash build-local-platform\.sh\b)', re.M)
+BUILDS = re.compile(r'(^|[;&|]\s*)(docker compose build\s*$|docker buildx bake\b|bash build-local-platform\.sh\b)', re.M)
 bad, seen = [], 0
 for path in sorted(pathlib.Path(sys.argv[1]).glob('*.y*ml')):
     doc = yaml.safe_load(path.read_text())
