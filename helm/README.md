@@ -729,7 +729,13 @@ Core Services keeps running the old code behind healthy pods (#1533).
    `LOCAL=true` or `OFFLINE=true`). It upgrades the operator's release to the new image, waits until its webhook
    answers, and restarts Core Services with a new restart nonce, so that its job is submitted again
    from the new jar.
-2. A new Keycloak version needs its own steps first: see "Keycloak on Upgrade and Rollback".
+2. If the new version brings another Keycloak version (from a platform with Keycloak 25, such as
+   v0.10, to Keycloak 26.8), do steps 1 to 4 of
+   [Keycloak on Upgrade and Rollback](#keycloak-on-upgrade-and-rollback) now, before the other charts:
+   list the sign-ins the new limits end, dump Keycloak's database, run
+   `bash install_operators.sh keycloak` and `./helmfile -l app=keycloak apply`, and check the log of
+   the Job `keycloak-xana-identity`. Then go on here with step 3. Check the Keycloak version that
+   runs now with `kubectl -n iff get keycloak keycloak -o jsonpath='{.spec.image}'`.
 3. Fetch Velero's chart and its CRDs, which `helmfile.yaml` takes from the checkout:
    `bash install_operators.sh velero`.
 4. Upgrade the charts with the same environment and `--set` options as at the installation and the
