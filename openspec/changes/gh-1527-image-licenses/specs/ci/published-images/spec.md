@@ -80,6 +80,28 @@ After every nightly and release a job SHALL read each published image from Docke
 - **WHEN** a published image has no SBOM
 - **THEN** the check fails and names the image and what is missing
 
+### Requirement: Docker Hub pages
+The Docker Hub page of every published image SHALL say what the image is, with a link to its source repository, its license as the next requirement says, where the source code of the packages is and how to get it, which tags are supported, and where to get help. The texts SHALL be kept in the repository and set on every release and when started by hand.
+
+#### Scenario: A release
+- **WHEN** a release is published
+- **THEN** each image's page on Docker Hub has its short and its full description from the repository
+
+#### Scenario: A page that differs
+- **WHEN** a published page differs from the text in the repository
+- **THEN** the check after publishing fails and names the image
+
+### Requirement: License part of a Docker Hub page
+The license part of each page SHALL name the image's main component and that component's license where the image is mainly third-party software, then what this repository adds and that it is under Apache-2.0, then that the image contains other software under its own licenses, listed in `/licenses` and in the SBOM. It SHALL give no legal advice beyond that.
+
+#### Scenario: An image that is mainly third-party software
+- **WHEN** somebody reads the page of the Scorpio image
+- **THEN** it names Scorpio and its license, BSD-3-Clause, before what this repository adds under Apache-2.0
+
+#### Scenario: An image of this repository
+- **WHEN** somebody reads the page of the kafka-bridge image
+- **THEN** it names Apache-2.0 for the image's own code, and `/licenses` and the SBOM for the rest
+
 ### Requirement: Documented for users
 The README SHALL say how to read the SBOM and how to get the source code.
 

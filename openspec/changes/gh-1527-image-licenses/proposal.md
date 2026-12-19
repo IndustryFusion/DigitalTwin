@@ -11,6 +11,7 @@ Nobody can tell from our published images what is in them, under which licenses,
 3. **SBOM and provenance attached to the image**: written by BuildKit while it builds. The image that was tested is published by digest, with both.
 4. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
 5. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
+6. **The Docker Hub pages**: each image's page says what it is, its license, where the source code is, which tags are supported and where to get help. Today all nine pages are empty. This comes after point 4, whose source image the pages name.
 
 Each point is a Pull Request of its own, in this order. The images are not signed: the maintainers decided so on 2026-12-18.
 
@@ -23,6 +24,8 @@ Each point is a Pull Request of its own, in this order. The images are not signe
 - Other platforms than linux/amd64.
 
 ## Impact
+
+- New: the texts of the Docker Hub pages in `images/hub/`, and a workflow that sets them.
 
 - `docker-compose.yml`, every Dockerfile, `test/build-local-platform.sh`, `test/platform-images.sh`, `nightly.yaml`, `release.yaml`, `sbom.yaml`, new scripts under `.github/scripts`.
 - The Scorpio image is built from its own repository. It gets the same through this repository's build.
