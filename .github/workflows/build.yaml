@@ -35,6 +35,8 @@ jobs:
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@v4
+    - name: BuildKit builder of the platform's images
+      run: echo "BUILDX_BUILDER=$(bash test/platform-builder.sh)" >> "$GITHUB_ENV"
     - name: Debezium plugin archive from the cache
       uses: ./.github/actions/debezium-archive
     - name: Maven repository from the cache
@@ -43,13 +45,16 @@ jobs:
         mode: restore
         name: compose
         hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile') }}
+    # The bake of the platform build (#1527), loaded into docker, where SBOM and
+    # provenance can't go; then the license files and labels are checked.
     - name: Build the Docker images
-      run: docker compose build
-    - name: License files and labels
       run: |
-        command -v docker-compose > /dev/null || { printf '#!/bin/sh\nexec docker compose "$@"\n' | sudo tee /usr/local/bin/docker-compose > /dev/null; sudo chmod +x /usr/local/bin/docker-compose; }
-        bash test/finish-image.sh --compose
-        bash test/check-images.sh $(docker compose config --images)
+        mkdir -p "$RUNNER_TEMP/licenses"
+        DOCKER_TAG="$(sed -n 's/^DOCKER_TAG=//p' .env)" LOCAL_REGISTRY=build.local \
+          python3 test/platform-bake.py --licenses "$RUNNER_TEMP/licenses" --output docker --no-attest > "$RUNNER_TEMP/bake.json"
+        docker buildx bake -f "$RUNNER_TEMP/bake.json" --allow "fs.read=$RUNNER_TEMP/licenses"
+    - name: License files and labels
+      run: bash test/check-images.sh $(jq -r '.target[].tags[]?' "$RUNNER_TEMP/bake.json")
     - name: Maven repository into the cache
       if: success()
       uses: ./.github/actions/maven-cache
@@ -502,7 +507,7 @@ jobs:
         bats linting.bats
         shellcheck *.sh *.bats test-*/*.bats ../bats-unit/*.bats ../bats-unit/in_image.bash \
           ../../.github/scripts/*.sh ../prepare-platform-for-github-runner.sh \
-          ../platform-images.sh ../finish-image.sh ../check-images.sh ../wait-for-flink-jobs.sh ../wait-for-kubefwd.sh \
+          ../platform-images.sh ../platform-builder.sh ../check-images.sh ../wait-for-flink-jobs.sh ../wait-for-kubefwd.sh \
           ../../DebeziumPostgresConnector/fetch-verified.sh ../../DebeziumPostgresConnector/fetch-plugin.sh \
           ../../helm/adopt-kafka-topics.sh ../../helm/check-release-keeps-topics.sh ../../helm/check-alert-timing.sh \
           ../../semantic-model/shacl2flink/shacl_resync.sh \
