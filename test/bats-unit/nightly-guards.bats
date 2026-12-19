@@ -63,6 +63,34 @@ PY
     [ "${output}" = "called.yaml tests none" ]
 }
 
+# Nightly 50445312641: install, e2e suites, shacl2flink and the outage suites in
+# one job passed its limit of 340 min while shacl2flink still ran.
+@test "the full K8s tests run as three jobs one after the other, each with its own limit, on one runner's cluster" {
+    run python3 - "${ROOT}/.github/workflows/k8s-tests.yaml" <<'PY'
+import sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))['jobs']
+build, shacl, outages = jobs['build'], jobs['shacl2flink'], jobs['outages']
+names = lambda j: [s.get('name') for s in j['steps']]
+assert 'Install from local registry' in names(build) and 'Run all e2e tests' in names(build), names(build)
+assert names(shacl)[-1] == 'Test shacl2flink against the platform', names(shacl)
+assert names(outages)[-1] == 'Run the outage suites', names(outages)
+assert shacl['needs'] == 'build' and outages['needs'] == ['build', 'shacl2flink'], (shacl['needs'], outages['needs'])
+# the outage suites also after a failed shacl2flink, never without a platform
+assert "needs.build.result == 'success'" in outages['if'] and '!cancelled()' in outages['if'], outages['if']
+for name, job in (('build', build), ('shacl2flink', shacl), ('outages', outages)):
+    assert job['runs-on'] == 'private' and job['timeout-minutes'] <= 340, (name, job['runs-on'], job['timeout-minutes'])
+# the later jobs keep the workspace and refuse a platform another run installed
+mark = [s['run'] for s in build['steps'] if s.get('name') == "Mark the platform as this run's"][0]
+assert 'GITHUB_RUN_ID' in mark and 'k8s-tests-run' in mark, mark
+for name, job in (('shacl2flink', shacl), ('outages', outages)):
+    assert job['steps'][0]['uses'].startswith('actions/checkout') and job['steps'][0]['with']['clean'] is False, name
+    check = job['steps'][1]
+    assert check['name'] == 'The platform of this run' and 'k8s-tests-run' in check['run'] and 'exit 1' in check['run'], name
+PY
+    echo "${output}"
+    [ "${status}" -eq 0 ]
+}
+
 @test "the nightly can be started by hand, and never runs twice at a time" {
     run python3 -c '
 import sys, yaml
