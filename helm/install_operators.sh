@@ -18,14 +18,21 @@ set -e
 
 . env.sh
 
-# install_operators.sh [keycloak|flink]: every operator, for a new platform, or one alone, for an
-# upgrade (README.md, Upgrading the Platform): Keycloak's, or the Flink operator, whose image
-# also holds Core Services (#1533)
+# install_operators.sh [keycloak|flink|velero]: every operator, for a new platform, or one part
+# alone, for an upgrade (README.md, Upgrading the Platform): Keycloak's operator, the Flink operator,
+# whose image also holds Core Services (#1533), or Velero's chart and CRDs, which helmfile.yaml takes
+# from the checkout (#1438)
 ONLY=${1:-}
-if [ -n "$ONLY" ] && [ "$ONLY" != "keycloak" ] && [ "$ONLY" != "flink" ]; then
-  echo "Usage: $0 [keycloak|flink]" >&2
+if [ -n "$ONLY" ] && [ "$ONLY" != "keycloak" ] && [ "$ONLY" != "flink" ] && [ "$ONLY" != "velero" ]; then
+  echo "Usage: $0 [keycloak|flink|velero]" >&2
   exit 2
 fi
+
+# Velero's chart, at VELERO_HELM_VERSION, where helm/charts/velero takes it from
+# (airgap-deployment/helm-charts), and its CRDs
+velero_chart() {
+  ( cd ${OFFLINE_DIR} && rm -rf helm-charts && git clone https://github.com/vmware-tanzu/helm-charts.git && cd helm-charts && git checkout ${VELERO_HELM_VERSION} && kubectl -n velero apply -f ./charts/velero/crds/ )
+}
 
 # The Flink operator, with Core Services in its image (FlinkOperatorWithCoreServices), at DOCKER_TAG
 flink_operator() {
@@ -121,6 +128,12 @@ printf "\033[1mCreate Namspaces ${NAMESPACE}, ${EMQX_OPERATOR_NAMESPACE}\n"
 printf -- "------------------------\033[0m\n"
 kubectl create namespace ${NAMESPACE} --dry-run=client -o yaml | kubectl apply -f -
 kubectl create namespace ${EMQX_OPERATOR_NAMESPACE} --dry-run=client -o yaml | kubectl apply -f -
+
+# On an upgrade of the platform: the chart helmfile.yaml needs from the checkout of the new version
+if [ "$ONLY" = "velero" ]; then
+  velero_chart
+  exit 0
+fi
 
 # On an upgrade of the platform only this operator changes
 if [ "$ONLY" = "flink" ]; then
@@ -257,7 +270,7 @@ printf "\n"
 printf "\033[1mPrepare Velero Helm Chart Repo\n"
 printf -- "------------------------\033[0m\n"
 
-( cd ${OFFLINE_DIR} && rm -rf helm-charts && git clone https://github.com/vmware-tanzu/helm-charts.git && cd helm-charts && git checkout ${VELERO_HELM_VERSION} && kubectl -n velero apply -f ./charts/velero/crds/ )
+velero_chart
 
 
 flink_operator

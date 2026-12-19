@@ -31,9 +31,18 @@ setup() {
     cp "${REPO}/helm/install_operators.sh" "${REPO}/helm/env.sh" "${T}/helm/"
     touch "${T}/.env" "${T}/helm/common.yaml" "${T}/helm/flink-operator-values.yaml"
     : > "${LOG}"
-    for cmd in wget yq helm git sleep; do
+    for cmd in wget yq helm sleep; do
         printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "${cmd}" "${LOG}" > "${BIN}/${cmd}"
     done
+    # git: a clone makes the repository's folder
+    cat > "${BIN}/git" <<STUB
+#!/bin/sh
+echo "git \$*" >> "${LOG}"
+if [ "\$1" = clone ]; then
+    for last; do :; done
+    mkdir -p "\$(basename "\${last}" .git)"
+fi
+STUB
     # kubectl: the webhook answers; Core Services has the job abc and the
     # nonce 4, or isn't there with CORE_MISSING=1
     cat > "${BIN}/kubectl" <<STUB
@@ -87,8 +96,18 @@ install_operators() {  # install_operators [part]
     run ! grep -q 'patch flinksessionjob' "${LOG}"
 }
 
-@test "only keycloak and flink can be installed alone" {
+# helmfile.yaml takes Velero's chart from the checkout: an upgrade from a fresh checkout needs it (#1438)
+@test "install_operators.sh velero fetches Velero's chart at its version and applies its CRDs, and nothing else" {
+    install_operators velero
+    [ "${status}" -eq 0 ]
+    grep -q "^git clone https://github.com/vmware-tanzu/helm-charts.git" "${LOG}"
+    grep -q "^git checkout velero-" "${LOG}"
+    grep -q "^kubectl -n velero apply -f ./charts/velero/crds/" "${LOG}"
+    run ! grep -qE '^helm|flinksessionjob|keycloak' "${LOG}"
+}
+
+@test "only keycloak, flink and velero can be installed alone" {
     install_operators strimzi
     [ "${status}" -eq 2 ]
-    [[ "${output}" == *"Usage: install_operators.sh [keycloak|flink]"* ]]
+    [[ "${output}" == *"Usage: install_operators.sh [keycloak|flink|velero]"* ]]
 }

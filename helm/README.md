@@ -730,10 +730,12 @@ Core Services keeps running the old code behind healthy pods (#1533).
    answers, and restarts Core Services with a new restart nonce, so that its job is submitted again
    from the new jar.
 2. A new Keycloak version needs its own steps first: see "Keycloak on Upgrade and Rollback".
-3. Upgrade the charts with the same environment and `--set` options as at the installation and the
+3. Fetch Velero's chart and its CRDs, which `helmfile.yaml` takes from the checkout:
+   `bash install_operators.sh velero`.
+4. Upgrade the charts with the same environment and `--set` options as at the installation and the
    new `mainVersion`: `./helmfile sync`.
-4. Deploy the validation again, as after an installation.
-5. Check:
+5. Deploy the validation again, as after an installation.
+6. Check:
    - the operator runs the new version:
      `kubectl -n iff get deployment flink-kubernetes-operator -o jsonpath='{..image}'`;
    - Core Services runs a new job: `kubectl -n iff get flinksessionjob core-services-job
