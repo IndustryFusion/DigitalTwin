@@ -1020,7 +1020,16 @@ step 8/8 end the degraded state: done" ]
     grep -qx 'cleanup.policy=compact,delete' <<<"${configs}"
     grep -qx 'retention.ms=-1' <<<"${configs}"
     grep -qx 'segment.ms=3600000' <<<"${configs}"
-    grep -qx 'delete.retention.ms=86400000' <<<"${configs}"
+    # The broker's default. Where Strimzi created the topic it is an override, as
+    # ever. Where Strimzi adopted a topic the broker had created, on a platform
+    # upgraded from a release before #1331 (test/upgrade-from-v0.10 sets
+    # UPGRADED_FROM), it alters only what differs from the defaults, so the value
+    # is in effect without being an override.
+    if [ -z "${UPGRADED_FROM:-}" ]; then
+        grep -qx 'delete.retention.ms=86400000' <<<"${configs}"
+    else
+        grep -qx 'delete.retention.ms=86400000' <<<"$(effective_configs "${RDF_TOPIC}")"
+    fi
 }
 
 @test "a topic the broker created on its first write is adopted by its KafkaTopic and gets its config" {
