@@ -28,11 +28,16 @@ jobs:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'e2e-full')
     uses: ./.github/workflows/docker-clean.yaml
 
+  # Three jobs one after the other on the same self-hosted runner and cluster,
+  # each with its own time limit: the install and the e2e suites (about
+  # 150 min), shacl2flink against the platform (about 200 min) and the outage
+  # suites last (about 30 min). In one job they passed the job limit of
+  # 340 min (nightly 50445312641). The later jobs keep the workspace (conda,
+  # Bats) and check that the platform they find is the one this run installed.
   build:
     needs: clean-docker
     runs-on: private
-    # A full run takes 220 to 260 min (December 2026)
-    timeout-minutes: 340
+    timeout-minutes: 200
     steps:
     - uses: actions/checkout@v4
     - name: Prepare K3d cluster
@@ -62,6 +67,10 @@ jobs:
     # still deploy, and a job that runs twice is named here, not by the suites.
     - name: Wait until the Flink jobs run every task
       run: bash test/wait-for-flink-jobs.sh 600
+    - name: Mark the platform as this run's
+      run: |
+        kubectl -n iff create configmap k8s-tests-run --from-literal=run="${GITHUB_RUN_ID}" \
+          --dry-run=client -o yaml | kubectl apply -f -
     - name: Run all e2e tests
       run: |
         echo sleep 60s to let the system settle
@@ -77,6 +86,24 @@ jobs:
         mapfile -t suites < <(ls ./*/*.bats | grep -v '/test-outages/')
         DEBUG=true bats "${suites[@]}"
         killall kubefwd
+
+  shacl2flink:
+    needs: build
+    runs-on: private
+    # make test-flink-deploy-e2e, test-flink-e2e and the ladder's: about 200 min
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # conda (miniconda3) and the Bats libraries of the build job stay
+        clean: false
+    - name: The platform of this run
+      run: |
+        run=$(kubectl -n iff get configmap k8s-tests-run -o jsonpath='{.data.run}') || run=none
+        if [ "${run}" != "${GITHUB_RUN_ID}" ]; then
+          echo "::error::the cluster holds the platform of run ${run}, not of this run: the job ran on another runner, or the install failed"
+          exit 1
+        fi
     - name: Test shacl2flink against the platform
       run: |
         source ./miniconda3/etc/profile.d/conda.sh
@@ -100,6 +127,25 @@ jobs:
         ( cd semantic-model/shacl2flink && make test-flink-e2e ) || rc=1
         ( cd semantic-model/shacl2flink && SPARQL_ENGINE=ladder make test-flink-e2e ) || rc=1
         exit $rc
+
+  outages:
+    # Last, also when shacl2flink failed, as long as the platform was installed
+    needs: [ build, shacl2flink ]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: private
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # conda (miniconda3) and the Bats libraries of the build job stay
+        clean: false
+    - name: The platform of this run
+      run: |
+        run=$(kubectl -n iff get configmap k8s-tests-run -o jsonpath='{.data.run}') || run=none
+        if [ "${run}" != "${GITHUB_RUN_ID}" ]; then
+          echo "::error::the cluster holds the platform of run ${run}, not of this run: the job ran on another runner, or the install failed"
+          exit 1
+        fi
     # Last: it stops Kafka, Scorpio and the database. What doesn't come back
     # after that then spoils no other test.
     - name: Run the outage suites

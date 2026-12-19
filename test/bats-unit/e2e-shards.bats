@@ -184,7 +184,8 @@ select_for() {
     [ "$(bash "${SCRIPT}" suites outage)" = test-outages ]
     nightly="${BATS_TEST_DIRNAME}/../../.github/workflows/k8s-tests.yaml"
     grep -qF "grep -v '/test-outages/'" "${nightly}"
-    [ "$(grep -E '^    - name:' "${nightly}" | tail -1)" = "    - name: Run the outage suites" ]
+    # a job of its own, the last one (nightly-guards.bats)
+    [ "$(python3 -c "import yaml,sys; j=yaml.safe_load(open(sys.argv[1]))['jobs']; print(list(j)[-1], j['outages']['steps'][-1]['name'])" "${nightly}")" = "outages Run the outage suites" ]
 }
 
 @test "a Debezium connector change runs broker and flink" {
