@@ -29,6 +29,9 @@ jobs:
     uses: IndustryFusion/DigitalTwin/.github/workflows/build.yaml@main
   call-test:
     uses: IndustryFusion/DigitalTwin/.github/workflows/k8s-tests.yaml@main
+  # The upgrade from v0.10 (#1438): GitHub-hosted runners only, apart from the self-hosted K8s tests
+  call-upgrade-from-v0-10:
+    uses: IndustryFusion/DigitalTwin/.github/workflows/upgrade-from-v0.10.yaml@main
   call-context-broker:
     uses: IndustryFusion/DigitalTwin/.github/workflows/context-broker.yaml@main
   call-license-scan:

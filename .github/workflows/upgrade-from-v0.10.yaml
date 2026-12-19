@@ -1,0 +1,103 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+name: Upgrade from v0.10
+
+# The upgrade from the release v0.10 to this checkout (#1438,
+# test/upgrade-from-v0.10/test.sh). Only on GitHub-hosted runners: the scripts
+# of v0.10 change the machine they run on. The nightly calls it; a pull request
+# runs it for its own files and the upgrade's scripts.
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'test/upgrade-from-v0.10/**'
+      - '.github/workflows/upgrade-from-v0.10.yaml'
+      - 'helm/install_operators.sh'
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: upgrade-from-v0.10-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+    - name: Prepare the runner for the build
+      run: bash test/prepare-platform-for-github-runner.sh images
+    - name: Debezium plugin archive from the cache
+      uses: ./.github/actions/debezium-archive
+    - name: Maven repository from the cache
+      uses: ./.github/actions/maven-cache
+      with:
+        mode: restore
+        name: platform
+        hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
+    - name: Build Platform locally
+      run: cd test && bash build-local-platform.sh
+    - name: Maven repository into the cache
+      if: success()
+      uses: ./.github/actions/maven-cache
+      with:
+        mode: save
+        name: platform
+        hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
+    - name: Save the images
+      run: bash test/platform-images.sh save "$RUNNER_TEMP/platform-images.tar.zst"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: upgrade-platform-images
+        path: ${{ runner.temp }}/platform-images.tar.zst
+        retention-days: 3
+        compression-level: 0
+
+  upgrade:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      KUBECONFIG: /home/runner/.kube/config
+    steps:
+    - name: Never on a self-hosted runner
+      run: |
+        if [ -n "${SELF_HOSTED_RUNNER:-}" ] || [ "${RUNNER_ENVIRONMENT}" != github-hosted ]; then
+          echo "::error::the scripts of v0.10 change the machine they run on: GitHub-hosted runners only"
+          exit 1
+        fi
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.10"
+    - name: Prepare the runner and the k3d cluster
+      run: bash test/prepare-platform-for-github-runner.sh cluster
+    - uses: actions/download-artifact@v4
+      with:
+        name: upgrade-platform-images
+        path: ${{ runner.temp }}
+    - name: v0.10, then the upgrade to this checkout
+      run: bash test/upgrade-from-v0.10/test.sh "$RUNNER_TEMP/platform-images.tar.zst"
+    - name: Pods on failure
+      if: failure()
+      run: |
+        kubectl get pods -A -o wide || true
+        kubectl get kafkaconnectors -n iff -o wide || true
+        kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
