@@ -19,7 +19,10 @@
 # 219,500-row rdf table (the size of the OPC UA pumps knowledge) twice:
 #
 #   1. Debezium/producer defaults      -> expected to run out of memory
-#                                         (proves the test can fail)
+#                                         (proves the test can fail): an
+#                                         OutOfMemoryError, or the live heap at
+#                                         the limit when the time runs out
+#                                         (verdict.bash, #1268)
 #   2. the bounds from the chart       -> must complete, every row in Kafka,
 #                                         live heap below LIMIT_MB
 #
@@ -31,6 +34,8 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 cd "$HERE" || exit 1
+# shellcheck source-path=SCRIPTDIR source=verdict.bash
+. "$HERE/verdict.bash"
 
 value() { sed -n "/^  connect:/,/^  [a-z]/s/^    $1: *\"\?\([^\"]*\)\"\?\$/\1/p" "$ROOT/helm/values.yaml.gotmpl" | head -1; }
 HEAP=$(value heap)
@@ -103,7 +108,8 @@ run() {
 FAIL=0
 read -r R P N <<< "$(run defaults '')"
 echo "defaults:     result=$R peak_live_heap_MB=$P records=$N/$ROWS"
-[ "$R" = OOM ] || { echo "FAIL: the defaults did not run out of memory -- the test no longer reproduces the problem"; FAIL=1; }
+defaults_reproduce "$R" "$P" "$N" "$ROWS" "$(heap_mb "$HEAP")" \
+  || { echo "FAIL: the defaults did not run out of memory -- the test no longer reproduces the problem"; FAIL=1; }
 
 read -r R P N <<< "$(run chart ",\"producer.override.buffer.memory\":\"$BUFFER\",\"max.queue.size\":\"$QUEUE\",\"max.batch.size\":\"$BATCH\"")"
 echo "chart bounds: result=$R peak_live_heap_MB=$P records=$N/$ROWS"
