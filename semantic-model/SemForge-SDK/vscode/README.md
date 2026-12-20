@@ -62,8 +62,7 @@ on any folder in the Explorer (right-click ▸ SemForge):
 | **Delete project…** | moves the whole directory to the trash, after telling you what is in it |
 
 On the command line: `semforge new "Plant Line"` creates `./plant-line`;
-`semforge init <path>` scaffolds a directory you already have. Same scaffold
-either way. An empty view also shows the buttons directly. It writes a package
+`semforge new <path>` scaffolds a directory you already have, if it is empty. An empty view also shows the buttons directly. It writes a package
 that already works —
 knowledge with one entity type and one vocabulary, shapes in the NGSI-LD
 two-layer encoding, a scratchpad instance, and an example on *each side* of one
@@ -320,8 +319,8 @@ active editor**:
 * **pinned** (after you choose one) — the views stay put whatever you open.
   Right while you are reading a second package.
 
-On the command line the same question is `semforge where`, and every command
-that reads a package prints the one it resolved.
+On the command line every command that reads a package prints the one it
+resolved.
 
 ### Adding an entity
 
@@ -581,7 +580,7 @@ them. A package with no `semforge.yaml` at all — the kms layout — gets one o
 the first edit.
 
 Two rows carry a warning rather than a blank: a **published context** that is
-not declared (`semforge export` has nowhere to point the model) and **no test
+not declared (the platform has no URL to fetch the context from) and **no test
 cases** (nothing proves a constraint can fire). A setting that is simply not
 set says so and names what applies instead — a list of whatever happens to be
 in the file cannot show what you have *not* set, which is most of what you need
@@ -674,7 +673,7 @@ cached in the package and verified against it.
 A package that declares none gets the **default**: the official url, or what
 the `SEMFORGE_NGSILD` environment variable names instead (a path or a url — a
 machine or a CI job can point every undeclared package at one copy).
-`semforge init` writes the default into a new package, pinned. The Knowledge
+`semforge new` writes the default into a new package, pinned. The Knowledge
 view says which source applies, and the Problems panel says when it matters:
 `ngsild-unavailable` (it did not load: missing, offline, wrong hash),
 `ngsild-unpinned` (a url without a sha256), `ngsild-undeclared` (the default
@@ -2061,8 +2060,7 @@ work the command exists to remove.
 
 `sh:nodeKind sh:BlankNode` is **not shown on an attribute**. In NGSI-LD an
 attribute *is* a blank node carrying `hasValue`/`hasObject`, so stating it
-decides nothing — `semforge export` adds it to every forward attribute path,
-because a SHACL consumer knows nothing of that convention. Two places it stays
+decides nothing. Two places it stays
 visible, because there it is a real decision: on a **value** (`sh:IRI` for a
 relationship target, `sh:Literal` for a plain value), and wherever an attribute
 declares something *other* than `BlankNode`, which is a modelling error rather

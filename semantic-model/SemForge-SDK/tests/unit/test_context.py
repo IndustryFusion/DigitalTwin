@@ -21,9 +21,7 @@ import shutil
 import urllib.request
 
 import pytest
-from click.testing import CliRunner
 
-from semforge.cli import cli
 from semforge.package import load
 from semforge.package.context import (ContextServer, check_export_readiness,
                                       context_config, local_context_value,
@@ -134,26 +132,6 @@ def test_a_locally_declared_term_blocks_export_until_it_is_published(package,
     assert 'PUBLISHED context does not declare it' in blocking[0].message
 
 
-def test_export_writes_nothing_when_the_context_is_not_ready(package, tmp_path):
-    with open(package.sources['model']) as handle:
-        model = json.load(handle)
-    model[0]['neverPublished:attr'] = {'type': 'Property', 'value': 1}
-    with open(package.sources['model'], 'w') as handle:
-        json.dump(model, handle)
-    with open(f'{package.path}/context.jsonld') as handle:
-        context = json.load(handle)
-    context['@context'][1]['neverPublished'] = {
-        '@id': 'https://example.org/np/', '@prefix': True}
-    with open(f'{package.path}/context.jsonld', 'w') as handle:
-        json.dump(context, handle)
-
-    out = tmp_path / 'out'
-    result = CliRunner().invoke(cli, ['export', package.path, '-o', str(out)])
-    assert result.exit_code == 2
-    assert 'published context must be updated' in result.output
-    assert not out.exists() or not list(out.iterdir())
-
-
 # --- import / retarget -------------------------------------------------------
 
 def test_retargeting_a_model_to_local_and_back(package):
@@ -162,16 +140,6 @@ def test_retargeting_a_model_to_local_and_back(package):
     assert model_context(package.sources['model']) == 'context.jsonld'
 
     retarget_model(package.sources['model'], PUBLISHED)
-    assert model_context(package.sources['model']) == PUBLISHED
-
-
-def test_retarget_command_switches_an_imported_model(package):
-    result = CliRunner().invoke(cli, ['retarget', package.path, '--to', 'local'])
-    assert result.exit_code == 0
-    assert model_context(package.sources['model']) == 'context.jsonld'
-
-    result = CliRunner().invoke(cli, ['retarget', package.path,
-                                      '--to', 'published'])
     assert model_context(package.sources['model']) == PUBLISHED
 
 

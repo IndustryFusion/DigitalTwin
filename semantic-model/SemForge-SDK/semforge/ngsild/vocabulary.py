@@ -37,7 +37,7 @@ read too.
 A package that declares nothing gets the DEFAULT: the official url, or what
 SEMFORGE_NGSILD names instead -- a path or a url, so a machine or a CI job can
 point every undeclared package at one copy (the test suite points it at the
-repo's local file and never reaches the network). `semforge init` writes the
+repo's local file and never reaches the network). `semforge new` writes the
 default into the new package, pinned.
 
 A remote source is fetched through the dependency machinery: cached in the

@@ -40,7 +40,7 @@ def test_the_guide_has_the_steps_the_issue_asks_for():
                    for c, _ in guides.commands(block))
     for command in ('semforge new', 'semforge validate', 'semforge check', 'semforge test',
                     'semforge verify', 'semforge version', 'semforge pack', 'semforge publish',
-                    'semforge component add', 'semforge override', 'semforge assemble', 'semforge compact'):
+                    'semforge component add', 'semforge override', 'semforge compact'):
         assert command in run, f'the guide runs no `{command}`'
 
 
@@ -66,7 +66,7 @@ def shell(tmp_path):
     work.mkdir()
     environment = dict(os.environ, PATH=f'{tools}{os.pathsep}{os.environ["PATH"]}')
     # As a user runs it: the unit tests' conftest points new packages at the
-    # repository's vocabulary, which would hide what `semforge init` really pins.
+    # repository's vocabulary, which would hide what `semforge new` really pins.
     environment.pop('SEMFORGE_NGSILD', None)
     return work, environment
 

@@ -20,7 +20,7 @@ The scenarios of "Published versions are immutable", "Only tested versions are
 published", "Coverage counts the constraints that fire", "The release record
 holds the test results", and of `publish`, `version` and `verify --tests`.
 
-The fixture is a fresh `semforge init` package: two examples, both passing,
+The fixture is a fresh `semforge new` package: two examples, both passing,
 and one of its fifteen constraints (MachineShape/hasTemperature/MaxInclusive)
 asserted to fire -- 6.7 %. A declared threshold decides whether it may be
 published.
@@ -270,9 +270,6 @@ def test_default_threshold_shown(fresh):
     from semforge.package.config import settings
     row = {s.key: s for s in settings(fresh)}['tests.coverage']
     assert row.value == '' and row.default == '80' and row.editable
-    result = CliRunner().invoke(cli, ['where', fresh])
-    assert 'coverage threshold 80 %  (the default)' in result.output
-    assert 'version  0.1.0  (draft)' in result.output
 
 
 # --- what CI runs: `semforge verify --tests` on every package (make kms-check) ---

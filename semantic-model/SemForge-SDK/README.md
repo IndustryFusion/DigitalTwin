@@ -77,7 +77,7 @@ three known and documented — and the compiled SQL agrees with pyshacl.
 ```bash
 semforge validate tests/corpus/kms
 semforge test tests/corpus/kms --coverage
-semforge explain tests/corpus/kms StateOnFilterShape
+semforge test tests/corpus/kms --shape StateOnFilterShape   # one shape: where declared, which examples fire it
 semforge verify --tests ../kms/default     # the package contract and the examples, offline
 semforge pack ../kms/default -o /tmp/example-1.0.0.kms.zip
 semforge validate /tmp/example-1.0.0.kms.zip   # any reading command takes an archive
@@ -96,9 +96,6 @@ $ cd kms/examples/test_FilterShape && semforge validate
 package: /home/you/kms  (knowledge, shapes and model beside each other)
 ...
 ```
-
-`semforge where` is the same question asked on its own — the root, how it was
-found, and which file or directory holds each role.
 
 A package declares a **local** and a **published** context. Work resolves the
 local one, so a term is usable as soon as it is agreed and no build needs the
@@ -125,7 +122,8 @@ semforge test --with-components plant                        # + the components'
 semforge component update opcua-pumps opcua-pumps-0.2.0.kms.zip --in plant [--check]
 #  -> a newer patch or minor version, checked first (see below)
 semforge component switch opcua-pumps opcua-pumps-1.0.0.kms.zip --in plant   # another major
-semforge assemble plant -o plant-0.1.0 --pack [--context inline]  # one plain format-1 package
+semforge compact plant -o plant-0.1.0-compact --pack        # assembles first, then compacts
+semforge assemble plant -o plant-0.1.0 --pack [--context inline]  # one plain package, for tools
 make -C ../shacl2flink build KMS=$PWD/plant                  # assembles it itself (context inline)
 ```
 
@@ -195,9 +193,10 @@ What cannot be bounded is refused, nothing written: a SPARQL variable predicate
 over the knowledge (the NGSI-LD attribute pattern
 `$this ?attribute [ ngsi-ld:hasValue ?v ]` reads entity data and is allowed, as
 long as the knowledge holds no NGSI-LD triple; `$PATH` of a constraint
-component is the shape's path), a negated property path, a closed shape, a
-query that does not parse, and a package with components (`semforge assemble`
-it first).
+component is the shape's path), a negated property path, a closed shape,
+and a query that does not parse. A package with components is assembled first
+and compacted as one plain package; the compacted form records the package
+with its components as its source.
 
 Where a query or target reads a predicate in every triple (`rdf:first`, say),
 all of them stay, also list cells nothing points at; `compact` then warns how
@@ -251,7 +250,7 @@ follows immediately. [vscode/README.md](./vscode/README.md) describes it.
 | Packages, validation (pyshacl), rules, data views | implemented | the per-variable *mixed* view is refused (`SF-CAP-005`); it needs the algebra of H2 step 4 |
 | Test cases, expectations, residue, coverage, regression diff | implemented | |
 | Cooked editing (types, shapes, attributes, constraints, cases, vocabulary) | implemented | in the VS Code extension; the write layer is `semforge.rdfio` |
-| NGSI-LD vocabulary | implemented | declared by the package (`ngsild: {source, sha256}`), never chosen by the SDK: a local file while it is worked on — this repo's is `semantic-model/ontology/ngsild.ttl` — or the official url, pinned. `semforge init` and `new` copy the complete vocabulary the SDK ships (`semforge/package/vocabularies/ngsild.ttl`, this repo's file byte for byte) into the package as `vocabulary/ngsild.ttl`, or the file `SEMFORGE_NGSILD` names. Undeclared: the official url, or `SEMFORGE_NGSILD`. The official version still lacks the terms the local copy adds; publishing them is open. A package's test run reads the official url from a pinned copy the SDK ships (`semforge/package/vocabularies/`, checked by its hash) and fetches no other remote one without `--allow-network`; `SEMFORGE_NGSILD` is ignored there |
+| NGSI-LD vocabulary | implemented | declared by the package (`ngsild: {source, sha256}`), never chosen by the SDK: a local file while it is worked on — this repo's is `semantic-model/ontology/ngsild.ttl` — or the official url, pinned. `semforge new` copies the complete vocabulary the SDK ships (`semforge/package/vocabularies/ngsild.ttl`, this repo's file byte for byte) into the package as `vocabulary/ngsild.ttl`, or the file `SEMFORGE_NGSILD` names. Undeclared: the official url, or `SEMFORGE_NGSILD`. The official version still lacks the terms the local copy adds; publishing them is open. A package's test run reads the official url from a pinned copy the SDK ships (`semforge/package/vocabularies/`, checked by its hash) and fetches no other remote one without `--allow-network`; `SEMFORGE_NGSILD` is ignored there |
 | NGSI-LD instances: `datasetId`, `observedAt` series, `unitCode` | implemented | only the latest observation per `datasetId` is validated, an unstamped one counting as now — the platform's rule |
 | Export | implemented | `compile` keeps every observation; `broker` keeps the one validated per `datasetId` and **refuses** a tie (two unstamped, or the same time) rather than guessing. The `sh:nodeKind sh:BlankNode` it adds to attribute shapes is listed shape by shape, and pinned to change no verdict (`test_export_contract.py`) |
 | Target profile (shacl2flink) | implemented, copied | a hand-kept copy of the compiler's facts; `test_profile_drift.py` reads shacl2flink's source and fails when they drift. A descriptor shacl2flink publishes is planned |

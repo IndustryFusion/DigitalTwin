@@ -35,7 +35,7 @@ def init_package(ls, params):
 
     The editor asks for this rather than shelling out to the CLI: the scaffold
     is the SDK's business, and a package created by a different code path would
-    drift from the one `semforge init` produces.
+    drift from the one `semforge new` produces.
     """
     from ..package.scaffold import create_package
 

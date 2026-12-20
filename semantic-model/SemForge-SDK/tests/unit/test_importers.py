@@ -20,9 +20,7 @@ import os
 import shutil
 
 import pytest
-from click.testing import CliRunner
 
-from semforge.cli import cli
 from semforge.errors import PackageError
 from semforge.importers import (accept_proposal, import_ontology,
                                 load_proposal, observe_examples,
@@ -210,25 +208,3 @@ def test_dependencies_need_a_name_and_a_source():
 
 
 # --- CLI ---------------------------------------------------------------------
-
-def test_there_is_no_import_command():
-    """`semforge import` left the 1.0 command line (#1564): its proposals had
-    no way to be accepted. The ontology importer stays for its reviewed
-    successor (#1567)."""
-    assert 'import' not in cli.commands
-    result = CliRunner().invoke(cli, ['import', '--help'])
-    assert result.exit_code != 0
-
-
-def test_observe_command_concludes_nothing(workspace):
-    result = CliRunner().invoke(cli, ['observe', workspace])
-    assert 'Nothing here is a constraint' in result.output
-
-
-def test_resolve_command_flags_unpinned(tmp_path):
-    _module(tmp_path, 'a.ttl', '@prefix a: <https://a/> .\n')
-    (tmp_path / 'kms.yaml').write_text(
-        'dependencies:\n  - name: a\n    source: a.ttl\n    version: "0.1"\n')
-    result = CliRunner().invoke(cli, ['resolve', str(tmp_path)])
-    assert 'UNPINNED' in result.output
-    assert 'cannot be reproduced' in result.output

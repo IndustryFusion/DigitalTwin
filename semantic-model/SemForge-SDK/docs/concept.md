@@ -36,8 +36,8 @@ Beside the three parts a package holds:
 - **Examples**, in `examples/` or `model/examples/`: the package's tests (see
   [Model and examples](#model-and-examples)).
 
-`semforge new` and `semforge init` write a package with all of this that
-already validates and has one example on each side of one constraint. The
+`semforge new` writes a package with all of this that already validates and
+has one example on each side of one constraint. The
 **layout** says where the model and the examples go: *grouped* (the default)
 puts both under `model/`, *flat* keeps them at the root. Every command reads
 both.
@@ -118,7 +118,6 @@ A package declares two contexts in `kms.yaml`: the **local** one, the file
 `context.jsonld` in the package, and the **published** one, the URL the
 platform resolves. While you work, every command reads the local file, so a new
 term can be used as soon as it is written down and nothing needs the network.
-`semforge retarget` points the model at either one.
 
 Testing a package is offline: contexts come from the package or from the copies
 SemForge ships (the NGSI-LD core context, the official NGSI-LD vocabulary),
@@ -167,8 +166,9 @@ the package's own files still fit it; another major version is a new model and
 is switched to deliberately (`semforge component switch`).
 
 Tools downstream read one plain package. **Assembling** writes the package
-with its components and overrides applied as one format 1 package
-(`semforge assemble`).
+with its components and overrides applied as one format 1 package.
+`semforge compact` and shacl2flink assemble by themselves, so an author never
+needs to.
 
 ## Compaction
 
@@ -191,35 +191,58 @@ broker (the platform's store of NGSI-LD entities). From then on every change of
 an entity is checked against the shapes as it happens, and a violation becomes
 an alert. See the [deployer's README](../../../helm/charts/kms-deployer/README.md).
 
-shacl2flink compiles most of SHACL, not all of it. `semforge export` checks a
-package against what shacl2flink can compile and writes the three parts as the
-platform reads them, for a tool that reads no packages.
+shacl2flink compiles most of SHACL, not all of it. A shape it cannot compile
+would never be validated on the platform, so `semforge check` reports it as an
+error.
 
 ## Glossary
 
-| Term | Meaning |
-|---|---|
-| archive | the packed package, `<name>-<version>.kms.zip`, with `SHA256SUMS` ([Versions, archives and publishing](#versions-archives-and-publishing)) |
-| assemble | write a package with its components and overrides applied as one plain package ([Components](#components)) |
-| compacted form | the package with its knowledge reduced to what validation reads ([Compaction](#compaction)) |
-| component | a package another package is built on, kept in it as its archive ([Components](#components)) |
-| constraint | one condition of a shape on one path, such as a maximum ([Model and examples](#model-and-examples)) |
-| constraint identity | shape, path and constraint, such as `MachineShape/hasPressure/MaxInclusiveConstraintComponent` |
-| context | the JSON-LD context that maps the model's short names to IRIs; local or published ([Contexts and offline work](#contexts-and-offline-work)) |
-| coverage | the share of constraints that some example makes fire as it asserts ([Model and examples](#model-and-examples)) |
-| data view | how NGSI-LD data is reduced before the shapes see it, e.g. the latest observation per dataset ([How NGSI-LD data meets SHACL](#how-ngsi-ld-data-meets-shacl)) |
-| digest | `sha256:` and the checksum of `SHA256SUMS`: identifies a package's content |
-| draft | a version not yet published |
-| example | a test case: entities with an `expectations.yaml` ([Model and examples](#model-and-examples)) |
-| expectations | what an example declares: valid or invalid, and the constraints that must fire |
-| format | the version of the package rules a package follows: 1 plain, 2 with components |
-| knowledge | the ontology part of a package ([What a package is](#what-a-package-is)) |
-| layout | where model and examples go: grouped under `model/`, or flat at the root |
-| model | the NGSI-LD entities of the plant; never fails a test run |
-| override | a change to a component's constraint, declared in `kms.yaml` ([Components](#components)) |
-| publish | test, pack and record a version; it is immutable afterwards |
-| release record | `.kms/releases.yaml`: every published version with digest, date and test results |
-| residue | what an example produces beyond its assertions, recorded so that changes show ([Model and examples](#model-and-examples)) |
-| rule | a SHACL rule that derives values ([Rules](#rules)) |
-| shapes | the SHACL part: constraints and rules |
-| violation | a constraint an entity breaks |
+Every technical word the help of a `semforge` command uses is here, and the
+help uses it in exactly this sense.
+
+| Term | Meaning | Example |
+|---|---|---|
+| archive | The packed package: one file `<name>-<version>.kms.zip`, with `SHA256SUMS` inside. See [Versions, archives and publishing](#versions-archives-and-publishing). | `dist/demo-0.2.0.kms.zip` |
+| assemble | Write a package with its components and overrides applied, as one plain package. See [Components](#components). | `semforge compact line` assembles `line` and its component `demo` first. |
+| attribute | A property of an entity in NGSI-LD; it has a value and may have a unit and a time. | `hasTemperature` of a machine, value 21.5 |
+| checksum | The SHA-256 of one file, as `SHA256SUMS` lists it. | `3f9a…  knowledge.ttl` |
+| compacted form | The package with its knowledge reduced to what the shapes and rules read. You deploy it. See [Compaction](#compaction). | `deploy/line-0.1.0` |
+| component | A package another package is built on, kept inside it as its archive and read-only. See [Components](#components). | `line` has the component `demo-0.2.0.kms.zip`. |
+| constraint | One condition of a shape on one attribute or value. | the maximum of 120 on `hasTemperature` |
+| context | The JSON-LD file that maps the short names in the model to full IRIs. | `context.jsonld` maps `demoEntities:` to `https://example.org/demo/entities/` |
+| coverage | The share of constraints that some example makes fire as it asserts. See [Model and examples](#model-and-examples). | 6 of 8 constraints fire in an example: 75 % |
+| data view | How NGSI-LD data is reduced before the shapes see it. See [How NGSI-LD data meets SHACL](#how-ngsi-ld-data-meets-shacl). | only the latest of three temperature readings is validated |
+| digest | `sha256:` and the checksum of `SHA256SUMS`. It identifies a package's content: one changed byte changes it. | `sha256:6705…2b85` |
+| draft | A version that is not published yet. It may still change. | `0.2.0` after `semforge version minor`, before `semforge publish` |
+| entity | One thing in the model, in NGSI-LD: a machine, a filter. | `urn:demo:machine:1` |
+| entity type | The class of an entity, declared in the knowledge. | `demoEntities:Machine` |
+| IRI | A full name on the web for a thing or a property; RDF uses them as identifiers. | `https://example.org/demo/entities/Machine` |
+| example | A test case: a few entities in a directory with an `expectations.yaml`. See [Model and examples](#model-and-examples). | `model/examples/test_MachineShape/bad/too-hot.jsonld` |
+| expectations | What an example declares: valid or invalid, and the constraints that must fire. | `expect: invalid`, asserting the maximum on `hasTemperature` |
+| format | The version of the package rules a package follows. 1: a plain package. 2: a package with components. | `format: 2` in `kms.yaml` |
+| knowledge | The ontology part of a package: entity types, attributes, vocabularies. See [What a package is](#what-a-package-is). | `knowledge.ttl` |
+| kms.yaml | The package's descriptor: name, version, format, contexts, namespaces, components. | `name: demo`, `version: 0.1.0` |
+| layout | Where model and examples go: grouped under `model/`, or flat at the root. | `semforge new demo --layout flat` |
+| local context | The context file inside the package. Every command reads it while you work. See [Contexts and offline work](#contexts-and-offline-work). | `context.jsonld` |
+| model | The entities of the plant, in NGSI-LD. It never fails a test run. | `model/model-instance.jsonld` with one machine |
+| namespace | The common start of a group of IRIs. | `https://example.org/demo/shapes/` |
+| NGSI-LD | The standard format of the entities the platform receives (ETSI). An attribute is a small node with its value below it. | `{"hasTemperature": {"type": "Property", "value": 21.5}}` |
+| NGSI-LD vocabulary | The terms NGSI-LD itself defines, kept in the package. | `ngsild:hasValue` in `vocabulary/ngsild.ttl` |
+| OPC UA | The industrial standard whose nodesets describe machine types; packages can be generated from them. See [From an OPC UA nodeset to a package](opcua-package.md). | the pump of OPC UA for Pumps |
+| override | A change to one constraint of a component, stored in `kms.yaml`. See [Components](#components). | the maximum of `hasTemperature` raised to 150 for `line` |
+| pinned | Fixed to exactly one content by its digest. A pinned component cannot change unnoticed. | `line` pins `demo` by `sha256:6705…` |
+| prefix | The short name of a namespace. | `demoShacl:` for `https://example.org/demo/shapes/` |
+| publish | Test, pack and record a version. It cannot change afterwards. See [Versions, archives and publishing](#versions-archives-and-publishing). | `semforge publish demo` |
+| published context | The URL of the context, which the platform fetches. See [Contexts and offline work](#contexts-and-offline-work). | `https://example.org/demo/context.jsonld` |
+| release record | `.kms/releases.yaml`: each published version with its digest, date and test results. | `0.2.0: sha256:…, 2026-12-20, 12 of 12 examples, 83 %` |
+| residue | The violations an example produces beyond what it asserts. A change fails the example until you accept it. See [Model and examples](#model-and-examples). | a new minimum that also fires on `too-hot.jsonld` |
+| rule | A SHACL rule that derives values. See [Rules](#rules). | a waste class that escalates |
+| severity | How serious a violation is: violation, warning or info. | `sh:Warning` on a missing serial number |
+| SHACL | The W3C language the shapes are written in. | `sh:maxInclusive 120` |
+| shacl2flink | The platform's compiler from shapes to streaming SQL for Apache Flink. | `make flink-deploy` runs it |
+| shape | A SHACL shape: the constraints for one entity type, or a rule. | `demoShacl:MachineShape` |
+| shapes | The SHACL part of a package. | `shacl.ttl` |
+| SPARQL | The RDF query language; constraints and rules may be written in it. | `SELECT $this WHERE { … }` |
+| SHA256SUMS | The file in an archive that lists the checksum of every other file. | `3f9a…  knowledge.ttl` per line |
+| threshold | The coverage a version needs to be published: `tests.coverage` in `kms.yaml`, 80 % by default. | `tests: {coverage: 70}` |
+| violation | A constraint an entity breaks. | `urn:demo:machine:1` has a temperature of 130 |

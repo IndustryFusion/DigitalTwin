@@ -75,7 +75,7 @@ def test_nothing_found_says_where_it_looked_and_what_would_count(tmp_path):
     assert found is None and roles == {}
     assert str(tmp_path) in why            # where it looked
     assert 'kms.yaml' in why          # what would have counted
-    assert 'semforge init' in why          # what to do about it
+    assert 'semforge new' in why          # what to do about it
 
 
 def test_the_editor_and_the_command_line_agree(corpus_path):
@@ -100,23 +100,13 @@ def test_every_command_says_which_package_it_resolved(corpus_path):
     assert f'package: {corpus_path}' in result.output
 
 
-def test_where_reports_the_root_and_the_roles(corpus_path):
-    result = CliRunner().invoke(cli, ['where',
-                                      os.path.join(corpus_path, 'examples')])
-    assert result.exit_code == 0, result.output
-    assert corpus_path in result.output
-    for role in ('knowledge', 'shapes', 'model'):
-        assert role in result.output
-    assert 'shacl.ttl' in result.output
-
-
-def test_where_outside_a_package_exits_2_and_explains(tmp_path):
-    result = CliRunner().invoke(cli, ['where', str(tmp_path)])
+def test_outside_a_package_a_command_exits_2_and_explains(tmp_path):
+    result = CliRunner().invoke(cli, ['validate', str(tmp_path)])
     assert result.exit_code == 2
-    assert 'semforge init' in result.output
+    assert 'semforge new' in result.output
 
 
-@pytest.mark.parametrize('command', ['validate', 'test', 'observe'])
+@pytest.mark.parametrize('command', ['validate', 'test', 'check'])
 def test_no_package_anywhere_is_a_usage_error_not_a_crash(tmp_path, command):
     result = CliRunner().invoke(cli, [command, str(tmp_path)])
     assert result.exit_code == 2

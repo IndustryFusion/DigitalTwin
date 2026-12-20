@@ -697,7 +697,7 @@ def test_a_package_can_be_created_over_the_protocol(tmp_path, corpus):
     """The editor asks the SDK for the scaffold rather than shelling out.
 
     A package created by a second code path would drift from the one
-    `semforge init` produces, and the drift would show up as "it works from the
+    `semforge new` produces, and the drift would show up as "it works from the
     CLI but not from the editor".
     """
     import json as _json
@@ -749,7 +749,7 @@ def test_the_project_is_answered_and_a_setting_can_be_written(tmp_path, corpus):
     """The fourth view, over the wire: what the package IS, and changing it.
 
     The settings are read and written by the SDK, not by the extension: a
-    second writer would drift from the one `semforge init` produces, and the
+    second writer would drift from the one `semforge new` produces, and the
     comments in kms.yaml are the documentation -- a YAML round-trip in the
     editor layer would quietly delete them.
     """

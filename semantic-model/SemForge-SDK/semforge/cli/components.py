@@ -35,10 +35,10 @@ def _fail(exc, code=2):
 
 @cli.group('component')
 def component_group():
-    """Build a package on other packages: add, list, update, switch and remove its components.
+    """Build a package on other packages: its components.
 
-    A component is another package, kept inside this one as its archive and read-only; this
-    package's own files add to it, and overrides change single constraints of it.
+    A component is a package kept inside this one as its archive. It is read-only. Your own files
+    add to it. An override changes one of its constraints.
 
     \b
     See:     docs/concept.md: Components
@@ -52,14 +52,13 @@ def component_group():
 def component_add(archive, path):
     """Add a package as a component of this one.
 
-    The component is kept in the package as its archive under components/, pinned by its digest, and
-    is read-only; your own files add to it. A package directory is packed on the way in. The package
-    becomes a format 2 package; a directory without kms.yaml gets a new, empty one. Use it to put
-    your own rules on a base, such as a package generated from OPC UA.
+    The component is stored as its archive under components/, pinned by its digest. A package
+    directory is packed first. Use it to put your own rules on a base, such as a package generated
+    from OPC UA.
 
     \b
     Reads:   ARCHIVE, a .kms.zip or a package directory
-    Writes:  the archive under components/ and the component's entry in kms.yaml
+    Writes:  the archive under components/ and its entry in kms.yaml
     Example: semforge component add dist/demo-0.2.0.kms.zip --to line
     See:     docs/concept.md: Components
     """
@@ -89,9 +88,8 @@ def component_add(archive, path):
 def component_update(name, archive, path, check_only, force, downgrade):
     """Update a component to a newer patch or minor version.
 
-    First checks, as `semforge component switch` does, that the package's own files still fit the
-    new version. The same version with other content is refused, an older one is taken only with
-    --downgrade, and another major version needs `semforge component switch`.
+    update checks first, like switch, that your own files still fit. The same version with other
+    content is refused. An older version needs --downgrade. Another major version needs switch.
 
     \b
     Reads:   the package and ARCHIVE
@@ -119,12 +117,11 @@ def component_update(name, archive, path, check_only, force, downgrade):
 @click.option('--force', is_flag=True,
               help='switch although some of this package no longer fits')
 def component_switch(name, archive, path, check_only, force):
-    """Move a component to another major version, which is a new model.
+    """Move a component to another major version.
 
-    First checks that the package's own files still fit the new version: its overrides, its
-    references, the names its rules use and the entities it extends. Anything that breaks refuses
-    the switch with a report, unless --force. With --check it only reports. A package holds one
-    major version of a model at a time.
+    Another major version is a new model. switch first checks that your own files still fit it:
+    overrides, references, and the names your rules use. It refuses when something breaks, unless
+    --force. --check only reports.
 
     \b
     Reads:   the package and ARCHIVE
@@ -197,9 +194,9 @@ def _report_update(report, name, check_only):
 @click.option('--in', 'path', type=PACKAGE_RW, default='.',
               help='the package that has the component (default: the one here)')
 def component_remove(name, path):
-    """Remove a component and its archive from the package.
+    """Remove a component from the package.
 
-    Use it when the package no longer builds on that component. Its own files stay as they are.
+    Its archive and its entry in kms.yaml go. Your own files stay.
 
     \b
     Reads:   kms.yaml
@@ -219,9 +216,9 @@ def component_remove(name, path):
 @component_group.command('list')
 @click.argument('path', type=PACKAGE, default='.')
 def component_list(path):
-    """Show the components and overrides of a package, and what each override replaces.
+    """Show the components and overrides of a package.
 
-    Use it to see what a package is built on before you update a component or add an override.
+    Each override is numbered and says what it replaces.
 
     \b
     Reads:   kms.yaml and the components' archives
@@ -276,11 +273,11 @@ def component_list(path):
               help='remove the override with this number instead ([N] in semforge component list)')
 def override_command(shape, attribute, constraint, value, remove_, deactivate, reason,
                      path, drop):
-    """Replace, remove or switch off a constraint of a component, without editing the component.
+    """Change a constraint of a component without editing the component.
 
-    The override is recorded in kms.yaml, named by shape, path and constraint, and applies wherever
-    the package is read or assembled. An override that matches nothing fails `semforge verify`. To
-    replace a value:
+    An override replaces a constraint's value, removes the constraint, or switches a shape off. It
+    is stored in kms.yaml. An override that matches nothing fails `semforge verify`. To replace a
+    value:
 
     \b
       semforge override pumps:DriveMeasurementsTypeShape \\
@@ -332,15 +329,14 @@ def _number(text):
               default='published', show_default=True,
               help='the context when neither --context nor `assemble: {context: …}` in kms.yaml names one')
 def assemble_command(path, out, and_pack, context, default_context):
-    """Write a package with its components and overrides applied, as one plain package.
+    """Write one plain package with the components applied (a tool command: not needed by authors).
 
-    Tools that know nothing of components read a package in this form; the platform's build
-    (shacl2flink's `make build`) assembles by itself. A package without components is written again
-    in the standard layout, its content unchanged. The package itself is not changed.
+    Tools that know nothing of components read this form. shacl2flink and `semforge compact`
+    assemble by themselves. The package itself is not changed.
 
     \b
     Reads:   the package, its components and the overrides in kms.yaml
-    Writes:  a plain (format 1) package at -o; with --pack also its archive beside it
+    Writes:  a format 1 package at -o; with --pack also its archive
     Example: semforge assemble line -o dist/line-0.1.0 --pack
     See:     docs/concept.md: Components
     """

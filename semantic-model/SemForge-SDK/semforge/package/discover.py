@@ -158,7 +158,7 @@ def explain(start='.'):
         f'no SemForge package at or above {os.path.abspath(start)}. '
         f'Looked in: {", ".join(looked)}. A package is a directory holding '
         f'{MANIFEST}, or holding {wanted}. '
-        f'Run `semforge init` to make one here.'
+        f'Run `semforge new` to make one here.'
     )
 
 

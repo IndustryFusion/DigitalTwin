@@ -8,48 +8,40 @@ what it reads and writes, and an example. `semforge <command> --help` prints
 the same. The words they use, such as residue, coverage or component, are
 explained in [The KMS package](concept.md). A command that reads a package takes a directory or a `.kms.zip`,
 and without one walks up from the current directory to the package it stands
-in (see `semforge where`).
+in; each says on stderr which package it found.
 
 The examples use the packages of the [getting-started guide](getting-started.md):
 `demo`, and `line`, which is built on it.
 
 | Command | What it does |
 |---|---|
-| [`semforge accept`](#semforge-accept) | Record what each example produces beyond its assertions, so that later test runs compare with it. |
-| [`semforge assemble`](#semforge-assemble) | Write a package with its components and overrides applied, as one plain package. |
-| [`semforge check`](#semforge-check) | Find references between the package's files that point at nothing, and declarations nothing uses. |
-| [`semforge compact`](#semforge-compact) | Write the compacted form of a package: the same validation with a much smaller knowledge. |
-| [`semforge component`](#semforge-component) | Build a package on other packages: add, list, update, switch and remove its components. |
+| [`semforge accept`](#semforge-accept) | Record the current residue of every example as the expected one. |
+| [`semforge assemble`](#semforge-assemble) | Write one plain package with the components applied (a tool command: not needed by authors). |
+| [`semforge check`](#semforge-check) | Find broken references between the package's files, and shapes the platform cannot run. |
+| [`semforge compact`](#semforge-compact) | Write the form of a package you deploy: the same validation, a smaller knowledge. |
+| [`semforge component`](#semforge-component) | Build a package on other packages: its components. |
 | [`semforge component add`](#semforge-component-add) | Add a package as a component of this one. |
-| [`semforge component list`](#semforge-component-list) | Show the components and overrides of a package, and what each override replaces. |
-| [`semforge component remove`](#semforge-component-remove) | Remove a component and its archive from the package. |
-| [`semforge component switch`](#semforge-component-switch) | Move a component to another major version, which is a new model. |
+| [`semforge component list`](#semforge-component-list) | Show the components and overrides of a package. |
+| [`semforge component remove`](#semforge-component-remove) | Remove a component from the package. |
+| [`semforge component switch`](#semforge-component-switch) | Move a component to another major version. |
 | [`semforge component update`](#semforge-component-update) | Update a component to a newer patch or minor version. |
-| [`semforge diff`](#semforge-diff) | Compare two versions of a package: changed constraints and rules, and changed example results. |
-| [`semforge explain`](#semforge-explain) | Show where a shape is declared and which examples make each of its constraints fire. |
-| [`semforge export`](#semforge-export) | Write knowledge, shapes and model as three files, after checking that shacl2flink compiles them. |
-| [`semforge init`](#semforge-init) | Make a package of a directory you already have, one that validates from the start. |
-| [`semforge new`](#semforge-new) | Create a new directory with a package in it that validates from the start. |
-| [`semforge observe`](#semforge-observe) | Show which attributes the examples carry and their datatypes, to help you decide constraints. |
-| [`semforge override`](#semforge-override) | Replace, remove or switch off a constraint of a component, without editing the component. |
-| [`semforge pack`](#semforge-pack) | Pack a package into its archive, <name>-<version>.kms.zip, with the checksum of every file. |
-| [`semforge packages`](#semforge-packages) | List the packages in a directory of packages, such as semantic-model/kms. |
-| [`semforge prefixes`](#semforge-prefixes) | Check that every namespace has the same short name in all files of the package, and align them. |
-| [`semforge publish`](#semforge-publish) | Publish the current version: test it, pack it and add it to the release record. The version is immutable afterwards. |
-| [`semforge resolve`](#semforge-resolve) | Check that the dependencies kms.yaml declares are pinned, and assemble the knowledge from them. |
-| [`semforge retarget`](#semforge-retarget) | Point the model's entities at the package's local context file or at its published URL. |
-| [`semforge serve-context`](#semforge-serve-context) | Serve the package's local context over HTTP, for tools that read a context only from a URL. |
+| [`semforge diff`](#semforge-diff) | Show what changed between two versions of a package, and which example results changed. |
+| [`semforge new`](#semforge-new) | Create a package that validates from the start. |
+| [`semforge override`](#semforge-override) | Change a constraint of a component without editing the component. |
+| [`semforge pack`](#semforge-pack) | Write the package's archive, <name>-<version>.kms.zip. |
+| [`semforge packages`](#semforge-packages) | List the packages in a directory such as semantic-model/kms (a tool command: not needed by authors). |
+| [`semforge prefixes`](#semforge-prefixes) | Make every file of the package use the same prefix for each namespace. |
+| [`semforge publish`](#semforge-publish) | Release the current version: test it, pack it and record it. It cannot change afterwards. |
 | [`semforge test`](#semforge-test) | Run the package's examples and compare each with its expectations. |
 | [`semforge validate`](#semforge-validate) | Check the package's model against its shapes and list every violation. |
-| [`semforge verify`](#semforge-verify) | Check a package directory or archive against the package rules, and print its digest. |
-| [`semforge version`](#semforge-version) | Raise the package's version: patch, minor or major. |
-| [`semforge where`](#semforge-where) | Show which package a command uses here, and where its parts are. |
+| [`semforge verify`](#semforge-verify) | Check that a package or an archive follows the package rules, and print its digest. |
+| [`semforge version`](#semforge-version) | Raise the package's version. |
 
 ## semforge accept
 
-Record what each example produces beyond its assertions, so that later test runs compare with it.
+Record the current residue of every example as the expected one.
 
-Runs every example and writes its residue, the violations it was not written for, into its expectations.yaml. Use it when `semforge test` reports a changed residue and you have checked that the new result is right, for example after adding a constraint that now also fires on older examples. Only the expectations files change.
+Run it after `semforge test` reports a changed residue. Check first that the new violations are right. For example, a new constraint may now also fire on an older example. Only the expectations files change.
 
 | | |
 |---|---|
@@ -69,14 +61,14 @@ Usage: `semforge accept [OPTIONS] [PATH]`
 
 ## semforge assemble
 
-Write a package with its components and overrides applied, as one plain package.
+Write one plain package with the components applied (a tool command: not needed by authors).
 
-Tools that know nothing of components read a package in this form; the platform's build (shacl2flink's `make build`) assembles by itself. A package without components is written again in the standard layout, its content unchanged. The package itself is not changed.
+Tools that know nothing of components read this form. shacl2flink and `semforge compact` assemble by themselves. The package itself is not changed.
 
 | | |
 |---|---|
 | Reads | the package, its components and the overrides in kms.yaml |
-| Writes | a plain (format 1) package at -o; with --pack also its archive beside it |
+| Writes | a format 1 package at -o; with --pack also its archive |
 | See | [Components](concept.md#components) |
 
 ```bash
@@ -95,15 +87,15 @@ Usage: `semforge assemble [OPTIONS] [PATH]`
 
 ## semforge check
 
-Find references between the package's files that point at nothing, and declarations nothing uses.
+Find broken references between the package's files, and shapes the platform cannot run.
 
-Lists a shape path or a query naming an attribute the knowledge does not declare, a key in the model or an example that no knowledge file declares, an expectation naming a constraint no shape has, a class nothing declares, an attribute declared but never used, and SPARQL that shacl2flink cannot compile (when a shacl2flink checkout is found beside the package). VS Code shows the same in its Problems panel. Use it after editing and in CI: it exits 1 on an error, with --strict also on a warning.
+It reports a shape path to an attribute the knowledge does not declare. It reports an attribute in the model or an example that no knowledge declares. It reports an expectation for a constraint that no longer exists. It reports a shape that shacl2flink cannot compile: the platform would never validate it. It exits 1 on an error, and with --strict also on a warning. Run it after editing and in CI.
 
 | | |
 |---|---|
-| Reads | the package; a shacl2flink checkout beside it, when there is one |
+| Reads | the package; a shacl2flink checkout beside it, if there is one |
 | Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples) |
+| See | [Model and examples](concept.md#model-and-examples), [Deployment](concept.md#deployment) |
 
 ```bash
 semforge check demo --strict
@@ -118,18 +110,18 @@ Usage: `semforge check [OPTIONS] [PATH]`
 
 ## semforge compact
 
-Write the compacted form of a package: the same validation with a much smaller knowledge.
+Write the form of a package you deploy: the same validation, a smaller knowledge.
 
-Keeps of the knowledge what the shapes, rules and queries can read, and every class hierarchy. Before it writes anything, it validates the model and every example with the full and with the compacted knowledge, and refuses on any difference. Use it on the package you deploy, once it is tested: deploy the compacted form, publish the package itself. The package is not changed; the compacted form names it under compactedFrom in its kms.yaml. Assemble a package with components first.
+The knowledge keeps only what the shapes and rules read. Before writing, compact validates the model and every example with both knowledges. It refuses on any difference. A package with components is assembled first. The package itself is not changed. Deploy the compacted form; publish the package.
 
 | | |
 |---|---|
-| Reads | the package, its model and its examples |
-| Writes | the compacted form at -o; with --pack also its archive beside it |
+| Reads | the package, its components, its model and its examples |
+| Writes | the compacted form at -o; with --pack also its archive |
 | See | [Compaction](concept.md#compaction) |
 
 ```bash
-semforge compact dist/line-0.1.0 -o deploy/line-0.1.0 --pack
+semforge compact line -o deploy/line-0.1.0 --pack
 ```
 
 Usage: `semforge compact [OPTIONS] [PATH]`
@@ -142,9 +134,9 @@ Usage: `semforge compact [OPTIONS] [PATH]`
 
 ## semforge component
 
-Build a package on other packages: add, list, update, switch and remove its components.
+Build a package on other packages: its components.
 
-A component is another package, kept inside this one as its archive and read-only; this package's own files add to it, and overrides change single constraints of it.
+A component is a package kept inside this one as its archive. It is read-only. Your own files add to it. An override changes one of its constraints.
 
 Commands: [`add`](#semforge-component-add), [`list`](#semforge-component-list), [`remove`](#semforge-component-remove), [`switch`](#semforge-component-switch), [`update`](#semforge-component-update).
 
@@ -154,12 +146,12 @@ See: [Components](concept.md#components).
 
 Add a package as a component of this one.
 
-The component is kept in the package as its archive under components/, pinned by its digest, and is read-only; your own files add to it. A package directory is packed on the way in. The package becomes a format 2 package; a directory without kms.yaml gets a new, empty one. Use it to put your own rules on a base, such as a package generated from OPC UA.
+The component is stored as its archive under components/, pinned by its digest. A package directory is packed first. Use it to put your own rules on a base, such as a package generated from OPC UA.
 
 | | |
 |---|---|
 | Reads | ARCHIVE, a .kms.zip or a package directory |
-| Writes | the archive under components/ and the component's entry in kms.yaml |
+| Writes | the archive under components/ and its entry in kms.yaml |
 | See | [Components](concept.md#components) |
 
 ```bash
@@ -175,9 +167,9 @@ Usage: `semforge component add [OPTIONS] ARCHIVE`
 
 ## semforge component list
 
-Show the components and overrides of a package, and what each override replaces.
+Show the components and overrides of a package.
 
-Use it to see what a package is built on before you update a component or add an override.
+Each override is numbered and says what it replaces.
 
 | | |
 |---|---|
@@ -197,9 +189,9 @@ Usage: `semforge component list [OPTIONS] [PATH]`
 
 ## semforge component remove
 
-Remove a component and its archive from the package.
+Remove a component from the package.
 
-Use it when the package no longer builds on that component. Its own files stay as they are.
+Its archive and its entry in kms.yaml go. Your own files stay.
 
 | | |
 |---|---|
@@ -220,9 +212,9 @@ Usage: `semforge component remove [OPTIONS] NAME`
 
 ## semforge component switch
 
-Move a component to another major version, which is a new model.
+Move a component to another major version.
 
-First checks that the package's own files still fit the new version: its overrides, its references, the names its rules use and the entities it extends. Anything that breaks refuses the switch with a report, unless --force. With --check it only reports. A package holds one major version of a model at a time.
+Another major version is a new model. switch first checks that your own files still fit it: overrides, references, and the names your rules use. It refuses when something breaks, unless --force. --check only reports.
 
 | | |
 |---|---|
@@ -247,7 +239,7 @@ Usage: `semforge component switch [OPTIONS] NAME ARCHIVE`
 
 Update a component to a newer patch or minor version.
 
-First checks, as `semforge component switch` does, that the package's own files still fit the new version. The same version with other content is refused, an older one is taken only with --downgrade, and another major version needs `semforge component switch`.
+update checks first, like switch, that your own files still fit. The same version with other content is refused. An older version needs --downgrade. Another major version needs switch.
 
 | | |
 |---|---|
@@ -271,9 +263,9 @@ Usage: `semforge component update [OPTIONS] NAME ARCHIVE`
 
 ## semforge diff
 
-Compare two versions of a package: changed constraints and rules, and changed example results.
+Show what changed between two versions of a package, and which example results changed.
 
-Lists each change by kind, such as a constraint made weaker, a datatype changed or a rule edited, and runs the examples under both versions to show which results changed. A changed SPARQL query is reported without a guess about its effect; the examples show it. Use it to review a change before you raise the version or publish.
+It lists each changed constraint and rule, for example a maximum that was raised. It runs the examples under both versions. A changed SPARQL query is listed without a guess about its effect. Use it before you raise the version or publish.
 
 | | |
 |---|---|
@@ -292,91 +284,16 @@ Usage: `semforge diff [OPTIONS] BEFORE AFTER`
 | `--impact / --no-impact` | also run the examples under both versions (the default); --no-impact compares the files only |
 | `--help` | Show this message and exit. |
 
-## semforge explain
-
-Show where a shape is declared and which examples make each of its constraints fire.
-
-For the shape SUBJECT names: the file and line that declare it, and for each of its constraints the examples it fires on and those it holds on, with a note where no example makes it fire. Use it before you change or delete a shape whose purpose is not clear.
-
-| | |
-|---|---|
-| Reads | the package, its examples and their expectations |
-| Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples) |
-
-```bash
-semforge explain demo MachineShape
-```
-
-Usage: `semforge explain [OPTIONS] [PATH] [SUBJECT]`
-
-| Option | |
-|---|---|
-| `--help` | Show this message and exit. |
-
-## semforge export
-
-Write knowledge, shapes and model as three files, after checking that shacl2flink compiles them.
-
-For a tool that reads these three files instead of a package; the platform itself takes the package or its archive. A shape shacl2flink cannot compile is reported with its file and line, and nothing is written. The model is pointed at the published context, and export refuses when that context lacks a term the model uses.
-
-| | |
-|---|---|
-| Reads | the package |
-| Writes | knowledge.ttl, shacl.ttl and model-instance.jsonld into -o; nothing when a shape cannot be compiled |
-| See | [Deployment](concept.md#deployment), [Contexts and offline work](concept.md#contexts-and-offline-work) |
-
-```bash
-semforge export demo -o out/demo --mode broker
-```
-
-Usage: `semforge export [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
-| `-o, --out PATH` | the directory to write knowledge, shapes and model into  [required] |
-| `--target [kms]` | the target format; kms is the only one |
-| `--mode [compile\|broker]` | broker: the latest observation per dataset, as the context broker stores it; compile: all of them |
-| `--profile TEXT` | the compiler to check against; shacl2flink is the only one |
-| `--no-check` | write without checking that shacl2flink can compile every shape |
-| `--help` | Show this message and exit. |
-
-## semforge init
-
-Make a package of a directory you already have, one that validates from the start.
-
-Writes kms.yaml, a knowledge with one entity type and one vocabulary, a shape, a model with one machine, the context, the NGSI-LD vocabulary and two examples, one on each side of a constraint, for later additions to copy. Refuses a directory that already holds package files. `semforge new` does the same in a new directory.
-
-| | |
-|---|---|
-| Reads | nothing |
-| Writes | the package's files into PATH |
-| See | [What a package is](concept.md#what-a-package-is) |
-
-```bash
-semforge init plant --namespace https://example.org/plant/
-```
-
-Usage: `semforge init [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
-| `--name TEXT` | the package name; defaults to the directory name |
-| `--namespace TEXT` | the base IRI of the package's names, e.g. https://example.org/plant/ |
-| `--published TEXT` | the URL the context will be published at; defaults to <namespace>context.jsonld |
-| `--layout [grouped\|flat]` | grouped: model and examples under model/; flat: at the root  [default: grouped] |
-| `--help` | Show this message and exit. |
-
 ## semforge new
 
-Create a new directory with a package in it that validates from the start.
+Create a package that validates from the start.
 
-`semforge new plant-line` writes ./plant-line with the same files as `semforge init`. Use it to start a package; `semforge init` makes one of a directory you already have.
+NAME is a name or a directory. A name such as "Plant Line" becomes the directory plant-line. A directory is used as it is. If it exists, it must be empty. The package has one entity type, one shape, a model with one machine, and two examples. One example makes the shape's constraint fire, the other holds.
 
 | | |
 |---|---|
 | Reads | nothing |
-| Writes | the directory NAME, in lowercase with dashes, and the package's files in it |
+| Writes | kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two examples |
 | See | [What a package is](concept.md#what-a-package-is) |
 
 ```bash
@@ -388,37 +305,17 @@ Usage: `semforge new [OPTIONS] NAME`
 | Option | |
 |---|---|
 | `--in PATH` | the directory to create it in (default: here) |
+| `--name TEXT` | the package name (default: NAME, or the directory's name) |
 | `--namespace TEXT` | the base IRI of the package's names, e.g. https://example.org/plant/ |
+| `--published TEXT` | the URL the context will be published at (default: <namespace>context.jsonld) |
 | `--layout [grouped\|flat]` | grouped: model and examples under model/; flat: at the root  [default: grouped] |
-| `--help` | Show this message and exit. |
-
-## semforge observe
-
-Show which attributes the examples carry and their datatypes, to help you decide constraints.
-
-Lists per entity type each attribute the examples carry, on how many entities, and the type of its values. It proposes nothing: that every example carries a serial number does not make it required; that is for you to decide.
-
-| | |
-|---|---|
-| Reads | the examples of the package |
-| Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples) |
-
-```bash
-semforge observe demo
-```
-
-Usage: `semforge observe [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
 | `--help` | Show this message and exit. |
 
 ## semforge override
 
-Replace, remove or switch off a constraint of a component, without editing the component.
+Change a constraint of a component without editing the component.
 
-The override is recorded in kms.yaml, named by shape, path and constraint, and applies wherever the package is read or assembled. An override that matches nothing fails `semforge verify`. To replace a value:
+An override replaces a constraint's value, removes the constraint, or switches a shape off. It is stored in kms.yaml. An override that matches nothing fails `semforge verify`. To replace a value:
 
 ```bash
 semforge override pumps:DriveMeasurementsTypeShape \
@@ -451,9 +348,9 @@ Usage: `semforge override [OPTIONS] SHAPE`
 
 ## semforge pack
 
-Pack a package into its archive, <name>-<version>.kms.zip, with the checksum of every file.
+Write the package's archive, <name>-<version>.kms.zip.
 
-Checks the package first. Files in the directory that are not part of the package are listed and left out. Use it to hand a package on or to deploy a draft; `semforge publish` packs a tested version and records it.
+pack checks the package first. Files that are not part of the package are left out and listed. Use it to hand a package on or to deploy a draft. To release a version, use `semforge publish`.
 
 | | |
 |---|---|
@@ -475,9 +372,9 @@ Usage: `semforge pack [OPTIONS] [PATH]`
 
 ## semforge packages
 
-List the packages in a directory of packages, such as semantic-model/kms.
+List the packages in a directory such as semantic-model/kms (a tool command: not needed by authors).
 
-Each package once; the one `default` links to is marked.
+Each package is listed once. The one `default` links to is marked. Scripts use --format paths.
 
 | | |
 |---|---|
@@ -498,14 +395,14 @@ Usage: `semforge packages [OPTIONS] [DIRECTORY]`
 
 ## semforge prefixes
 
-Check that every namespace has the same short name in all files of the package, and align them.
+Make every file of the package use the same prefix for each namespace.
 
-The names the context declares count, with those kms.yaml adds under namespaces:. --fix rewrites the files to these names, --define adds a name to kms.yaml. Use it after bringing in files that name a namespace differently.
+The prefixes come from the context and from namespaces: in kms.yaml. Without options, it reports differences. --fix rewrites the files. --define adds a prefix to kms.yaml. Use it after you copied files from elsewhere into the package.
 
 | | |
 |---|---|
 | Reads | the package |
-| Writes | with --fix the prefixes in its files; with --define kms.yaml |
+| Writes | with --fix its files; with --define kms.yaml |
 | See | [Contexts and offline work](concept.md#contexts-and-offline-work) |
 
 ```bash
@@ -522,9 +419,9 @@ Usage: `semforge prefixes [OPTIONS] [PATH]`
 
 ## semforge publish
 
-Publish the current version: test it, pack it and add it to the release record. The version is immutable afterwards.
+Release the current version: test it, pack it and record it. It cannot change afterwards.
 
-Every example must meet its expectations, and coverage must reach the package's threshold (tests.coverage in kms.yaml, 80 % by default); otherwise nothing is written. The tests run offline, as with `semforge verify --tests`. A compacted form cannot be published: publish the package it comes from.
+Every example must meet its expectations. Coverage must reach the threshold: tests.coverage in kms.yaml, 80 % by default. Otherwise nothing is written. The tests run offline. A compacted form cannot be published; publish its package.
 
 | | |
 |---|---|
@@ -544,81 +441,11 @@ Usage: `semforge publish [OPTIONS] [PATH]`
 | `--allow-network` | let the tests fetch remote JSON-LD contexts and NGSI-LD vocabularies the package and the SDK do not hold |
 | `--help` | Show this message and exit. |
 
-## semforge resolve
-
-Check that the dependencies kms.yaml declares are pinned, and assemble the knowledge from them.
-
-Lists each dependency with its version, whether kms.yaml pins it by a checksum, and the checksum it has. Use it to check that the package can be rebuilt from exactly these dependencies; --require-pinned fails when one is not pinned.
-
-| | |
-|---|---|
-| Reads | the dependencies kms.yaml declares, and their files |
-| Writes | with --out the assembled knowledge |
-| See | [Contexts and offline work](concept.md#contexts-and-offline-work) |
-
-```bash
-semforge resolve demo --require-pinned
-```
-
-Usage: `semforge resolve [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
-| `--out PATH` | also write the knowledge assembled from the dependencies to this file |
-| `--require-pinned` | fail when a dependency is not pinned by its checksum |
-| `--help` | Show this message and exit. |
-
-## semforge retarget
-
-Point the model's entities at the package's local context file or at its published URL.
-
-Rewrites the @context of every entity of the model. local: after bringing in a model written elsewhere, so that the package's own context resolves it; published: before handing the model to a system that fetches the URL.
-
-| | |
-|---|---|
-| Reads | the package |
-| Writes | the @context of every entity of the model |
-| See | [Contexts and offline work](concept.md#contexts-and-offline-work) |
-
-```bash
-semforge retarget demo --to local
-```
-
-Usage: `semforge retarget [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
-| `--to [local\|published]` | local: the context file in the package; published: the URL kms.yaml declares  [required] |
-| `--help` | Show this message and exit. |
-
-## semforge serve-context
-
-Serve the package's local context over HTTP, for tools that read a context only from a URL.
-
-SemForge itself does not need it. It serves until you stop it with Ctrl+C.
-
-| | |
-|---|---|
-| Reads | the package's local context |
-| Writes | nothing |
-| See | [Contexts and offline work](concept.md#contexts-and-offline-work) |
-
-```bash
-semforge serve-context demo --port 8099
-```
-
-Usage: `semforge serve-context [OPTIONS] [PATH]`
-
-| Option | |
-|---|---|
-| `--port INTEGER` | the port to serve on; 0 picks a free one |
-| `--help` | Show this message and exit. |
-
 ## semforge test
 
 Run the package's examples and compare each with its expectations.
 
-Every example is validated against all constraints. One that does not show what its expectations.yaml declares, or whose recorded residue changed, fails the run (exit 1). It also reports entity ids used twice and attributes the knowledge does not declare. Use it after every change, and with --coverage before you publish.
+Every example is validated against all constraints. An example fails if it does not show what its expectations.yaml says. It also fails if its residue changed. --coverage lists which constraints an example makes fire. --shape shows this for one shape, with the file and line that declare it. Run it after every change.
 
 | | |
 |---|---|
@@ -636,6 +463,7 @@ Usage: `semforge test [OPTIONS] [PATH]`
 |---|---|
 | `--coverage` | also list, for every constraint, whether an example makes it fire and whether one satisfies it |
 | `--fail-on [no-firing-example\|no-conforming-example]` | fail when a constraint has this status: no example makes it fire, or none satisfies it |
+| `--shape SHAPE` | the coverage of the shapes whose name contains SHAPE, with the file and line that declare each (implies --coverage) |
 | `--with-components` | also run the components' examples on this package; reported, never failing |
 | `--help` | Show this message and exit. |
 
@@ -643,7 +471,7 @@ Usage: `semforge test [OPTIONS] [PATH]`
 
 Check the package's model against its shapes and list every violation.
 
-Applies the rules, then validates the model and lists each violation with its severity, the entity, the attribute and the constraint; it exits 1 when there is one. The examples are run by `semforge test`. With --cross-check sqlite it also runs the model through shacl2flink's SQLite build and compares the results.
+The rules run first. Each violation names its severity, the entity, the attribute and the constraint. It exits 1 if there is a violation. The examples are run by `semforge test`.
 
 | | |
 |---|---|
@@ -666,15 +494,15 @@ Usage: `semforge validate [OPTIONS] [PATH]`
 
 ## semforge verify
 
-Check a package directory or archive against the package rules, and print its digest.
+Check that a package or an archive follows the package rules, and print its digest.
 
-For an archive: every file against SHA256SUMS, then the package in it. For a directory: the package, the rule that a published version does not change, and the digest its archive would have. --tests also runs the examples, offline, and compares the results with the release record when there is one. --against checks that the release record only adds to the one at a git ref. Exits 0 when everything holds, 2 otherwise. Use it before you hand a package on, and in CI.
+For an archive, it checks every file against SHA256SUMS. For a directory, it also checks that a published version is unchanged. --tests also runs the examples, offline. --against checks that the release record only grew since a git ref. It exits 0 if everything holds, 2 otherwise. Run it before you hand a package on, and in CI.
 
 | | |
 |---|---|
 | Reads | a package directory or archive; with --against the release record at a git ref |
 | Writes | nothing |
-| See | [Versions, archives and publishing](concept.md#versions-archives-and-publishing), [Contexts and offline work](concept.md#contexts-and-offline-work) |
+| See | [Versions, archives and publishing](concept.md#versions-archives-and-publishing) |
 
 ```bash
 semforge verify dist/demo-0.2.0.kms.zip
@@ -693,9 +521,9 @@ Usage: `semforge verify [OPTIONS] TARGET`
 
 ## semforge version
 
-Raise the package's version: patch, minor or major.
+Raise the package's version.
 
-patch for a fix, minor for an addition, major for a change that makes valid models invalid. The new version is a draft until it is published.
+patch: a fix. minor: something added. major: a change that makes valid models invalid. The new version is a draft until you publish it.
 
 | | |
 |---|---|
@@ -708,28 +536,6 @@ semforge version minor demo
 ```
 
 Usage: `semforge version [OPTIONS] {patch|minor|major} [PATH]`
-
-| Option | |
-|---|---|
-| `--help` | Show this message and exit. |
-
-## semforge where
-
-Show which package a command uses here, and where its parts are.
-
-Every command that reads a package walks up from the current directory to the nearest package, as git does for a repository. This shows which package it finds, how, and the file or directory of each part.
-
-| | |
-|---|---|
-| Reads | the directory and its parents |
-| Writes | nothing |
-| See | [What a package is](concept.md#what-a-package-is) |
-
-```bash
-semforge where
-```
-
-Usage: `semforge where [OPTIONS] [PATH]`
 
 | Option | |
 |---|---|

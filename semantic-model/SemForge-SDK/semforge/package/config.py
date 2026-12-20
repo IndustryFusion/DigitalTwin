@@ -71,8 +71,8 @@ SPEC = [
     ('context.local', 'local context',
      'Resolved while you work, so a term is usable the moment it is agreed.'),
     ('context.published', 'published context',
-     'Where the context will be served. `semforge export` points the model '
-     'here and checks it declares everything the model uses.'),
+     'The URL the platform fetches the context from. Once published, it must '
+     'declare every term the model uses.'),
     ('entityRoot', 'entity root',
      'The class every entity type descends from -- what separates an entity '
      '(the target of a Relationship) from a vocabulary term (the value of a '

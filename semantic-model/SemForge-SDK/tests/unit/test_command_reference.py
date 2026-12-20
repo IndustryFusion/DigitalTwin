@@ -28,6 +28,7 @@ import subprocess
 import sys
 
 import click
+from click.testing import CliRunner
 import pytest
 
 from semforge.cli.main import cli
@@ -104,11 +105,46 @@ def test_every_section_the_help_names_is_in_the_concept_page():
             assert slug(section) in headings, f'semforge {" ".join(path)}: no section "{section}" in concept.md'
 
 
-def test_the_help_uses_no_word_the_concept_page_does_not_explain():
+# The technical words the help may use; each has a row in the glossary of docs/concept.md
+# with its meaning and an example (#1564, the term audit).
+TERMS = ('archive', 'assemble', 'attribute', 'checksum', 'compacted form', 'component', 'constraint',
+         'context', 'coverage', 'data view', 'digest', 'draft', 'entity', 'entity type', 'example',
+         'expectations', 'format', 'IRI', 'knowledge', 'kms.yaml', 'layout', 'local context', 'model',
+         'namespace', 'NGSI-LD', 'NGSI-LD vocabulary', 'OPC UA', 'override', 'pinned', 'prefix', 'publish',
+         'published context', 'release record', 'residue', 'rule', 'severity', 'shape', 'shapes', 'SHACL',
+         'shacl2flink', 'SHA256SUMS', 'SPARQL', 'threshold', 'violation')
+# Jargon the help must not use unless it is one of TERMS: a word here without a glossary row fails.
+JARGON = TERMS + ('scratchpad', 'tier', 'provenance', 'fixpoint', 'triple', 'artifact', 'hash',
+                  'capability', 'profile', 'cooked', 'proposal', 'evidence', 'datasetid', 'dependency',
+                  'dependencies', 'vendored', 'flat package', 'kms triple', 'focus node')
+
+
+def glossary():
+    """{term: (meaning, example)} of the glossary of docs/concept.md."""
+    with open(CONCEPT, encoding='utf-8') as handle:
+        text = handle.read().split('## Glossary', 1)[1]
+    rows = [line.split(' | ') for line in text.splitlines() if line.startswith('| ') and not line.startswith('| Term')
+            and not line.startswith('|---')]
+    return {row[0][2:].strip(): (row[1].strip(), row[2].rstrip(' |').strip()) for row in rows}
+
+
+def test_every_term_has_a_meaning_and_an_example_in_the_glossary():
+    entries = glossary()
+    for term in TERMS:
+        assert term in entries, f'"{term}" is not in the glossary of docs/concept.md'
+        meaning, example = entries[term]
+        assert len(meaning) > 20 and example, term
+
+
+def test_the_help_uses_only_jargon_the_glossary_explains():
+    import re
+    entries = glossary()
     for path, command in commands(groups=True):
-        text = (command.help or '').lower()
-        for word in ('cooked', 'proposal', 'evidence', 'kms triple', 'tier'):
-            assert word not in text, f'semforge {" ".join(path)} says "{word}"'
+        texts = [command.help or ''] + [p.help or '' for p in command.params if isinstance(p, click.Option)]
+        text = ' '.join(texts).lower()
+        for word in JARGON:
+            if re.search(r'(?<![\w-])' + re.escape(word.lower()) + r'(?![\w-])', text):
+                assert word in entries, f'semforge {" ".join(path)} says "{word}", which the glossary lacks'
 
 
 def test_the_help_prints_the_fields_as_written():
@@ -131,3 +167,30 @@ def test_a_field_may_go_on_over_further_lines():
 def test_a_block_that_is_not_the_fields_is_code():
     _, body, _ = parse('Do it.\n\n    \b\n      semforge x \\\n          --y\n')
     assert body == [('code', 'semforge x \\\n    --y')]
+
+
+# Commands that left the 1.0 command line (#1564, Marcel's decisions of 2026-12-20): import (its
+# proposals could not be accepted; #1567), init (merged into new), explain (test --shape), and
+# resolve, observe, serve-context, retarget, where and export (no author needs them; export's
+# compile check is part of check).
+REMOVED = ('import', 'init', 'explain', 'resolve', 'observe', 'serve-context', 'retarget', 'where', 'export')
+USER_DOCS = ('README.md', 'docs/README.md', 'docs/installation.md', 'docs/concept.md', 'docs/getting-started.md',
+             'docs/opcua-package.md', 'docs/commands.md', 'vscode/README.md', '../kms/README.md',
+             '../kms/example/README.md', '../../README.md')
+
+
+@pytest.mark.parametrize('name', REMOVED)
+def test_a_removed_command_is_gone(name):
+    assert name not in cli.commands
+    result = CliRunner().invoke(cli, [name, '--help'])
+    assert result.exit_code != 0
+
+
+@pytest.mark.parametrize('page', USER_DOCS)
+def test_no_page_names_a_removed_command(page):
+    import re
+    sdk = os.path.normpath(os.path.join(HERE, '..', '..'))
+    with open(os.path.join(sdk, page), encoding='utf-8') as handle:
+        text = handle.read()
+    for name in REMOVED:
+        assert not re.search(rf'semforge {re.escape(name)}\b', text), f'{page} names `semforge {name}`'

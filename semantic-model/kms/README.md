@@ -24,7 +24,7 @@ checkout without symbolic link support (Windows without `core.symlinks`) gets
 a text file instead of the link; builds and CI run on Linux.
 
 A subdirectory that is not a package is ignored. A new package is created with
-`semforge init kms/<name>`; lowercase kebab-case (`machine-cell`) is the
+`semforge new kms/<name>`; lowercase kebab-case (`machine-cell`) is the
 convention for new names.
 
 Packages named `opcua-*` are generated from OPC UA models
@@ -59,7 +59,7 @@ network.
   URLs and files inside the package are read, whatever the spelling of the
   scheme.
 - The NGSI-LD vocabulary resolves from the package (`ngsild: {source: …}`) or,
-  for the official url `semforge init` pins, from a copy the SDK ships. Any
+  for the official url `semforge new` pins, from a copy the SDK ships. Any
   other remote vocabulary is fetched only with `--allow-network`; a vocabulary
   that does not load fails the tests, naming its source. A package that names
   none is tested with the official one; `SEMFORGE_NGSILD` is ignored.

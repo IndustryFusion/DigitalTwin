@@ -67,20 +67,21 @@ def test_tiers_exist_and_declared_is_the_only_one_that_compiles():
                   tier=Tier.PROPOSED.value).tier != Tier.DECLARED.value
 
 
-def test_explain_reports_declaration_site_and_evidence(corpus_path):
-    result = CliRunner().invoke(cli, ['explain', corpus_path, 'StateOnFilterShape'])
-    assert 'imported-shacl' in result.output
-    assert 'shacl.ttl:' in result.output
-    assert 'tier: declared' in result.output
+def test_coverage_of_one_shape_names_where_it_is_declared(corpus_path):
+    """`semforge test --shape` took over `semforge explain` (#1564)."""
+    result = CliRunner().invoke(cli, ['test', corpus_path, '--shape', 'StateOnFilterShape'])
+    assert 'StateOnFilterShape' in result.output
+    assert 'declared  ' in result.output and 'shacl.ttl:' in result.output
+    assert 'fires on' in result.output and 'holds on' in result.output
 
 
-def test_explain_warns_when_nothing_proves_a_constraint_can_fire(corpus_path):
+def test_coverage_of_one_shape_says_when_no_example_makes_it_fire(corpus_path):
     """The H6 warning, surfaced where an author will actually read it."""
-    result = CliRunner().invoke(cli, ['explain', corpus_path, 'StateOnFilterShape'])
-    assert 'no example proves this can fire' in result.output
+    result = CliRunner().invoke(cli, ['test', corpus_path, '--shape', 'StateOnFilterShape'])
+    assert 'fires on  no example' in result.output
 
 
-def test_explain_on_an_unknown_subject_says_so(corpus_path):
-    result = CliRunner().invoke(cli, ['explain', corpus_path, 'NoSuchShape'])
+def test_coverage_of_an_unknown_shape_says_so(corpus_path):
+    result = CliRunner().invoke(cli, ['test', corpus_path, '--shape', 'NoSuchShape'])
     assert result.exit_code == 1
-    assert 'nothing known' in result.output
+    assert "no shape whose name contains 'NoSuchShape'" in result.output

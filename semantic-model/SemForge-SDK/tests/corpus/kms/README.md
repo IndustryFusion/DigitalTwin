@@ -15,7 +15,7 @@ that URL**. `create_sql_checks_from_shacl.py` needs a local context, and the
 model names a remote one, so a build of the model as shipped depends on the
 network and on whatever that URL serves today. That is the same class of
 supply-chain problem as `make ontology2kms`'s `wget -r` (architecture.md section
-13), and it is why `semforge export` copies a context into its output and the
+13), and it is why the
 cross-check refuses to run without one rather than fetching silently.
 
 Being a snapshot, it can drift from the URL. That is the trade for a build that

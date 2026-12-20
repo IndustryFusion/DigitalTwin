@@ -25,7 +25,7 @@
  * "Open a folder and click the icon" needs an answer for the folder that is not
  * a package yet, and "run this CLI command" is not it. The scaffold itself
  * stays in the SDK -- the editor asks `semforge/init` for it -- so a package
- * made here is the same package `semforge init` makes.
+ * made here is the same package `semforge new` makes.
  */
 
 const fs = require('fs');

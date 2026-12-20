@@ -81,11 +81,11 @@ def test_the_settings_show_what_is_not_declared_too(package):
 
 
 def test_a_missing_published_context_is_a_warning_not_a_blank(tmp_path, package):
-    """Absence is flagged only where it costs something: export cannot run."""
+    """Absence is flagged only where it costs something: the platform cannot fetch the context."""
     config.set_value(package, 'context.published', '')
     rows = _by_label(package)
     assert rows['published context'].severity == 'warning'
-    assert 'export' in rows['published context'].detail
+    assert 'the platform has no URL' in rows['published context'].detail
 
 
 def test_every_setting_points_at_its_own_line(package):

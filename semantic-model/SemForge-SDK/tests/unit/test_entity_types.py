@@ -201,7 +201,7 @@ def test_declaring_it_first_makes_it_usable(package):
 
 
 def test_a_prefixed_entity_root_is_expanded(tmp_path):
-    """`semforge init` writes `entityRoot: testEntities:Entity`.
+    """`semforge new` writes `entityRoot: testEntities:Entity`.
 
     Taking that literally made URIRef('testEntities:Entity'), which matches
     nothing in the knowledge -- so every scaffolded package reported a

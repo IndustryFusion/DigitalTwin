@@ -188,7 +188,24 @@ def test_package_with_components_is_refused(example, tmp_path):
         handle.write('components:\n- name: other\n  version: 1.0.0\n  digest: sha256:' + '0' * 64 + '\n')
     with pytest.raises(PackageError) as refused:
         compact(example, str(tmp_path / 'out'))
-    assert 'semforge assemble' in str(refused.value)
+    assert 'semforge compact' in str(refused.value)
+
+
+def test_the_command_assembles_a_package_with_components_first(tmp_path):
+    """`semforge compact` assembles by itself (#1564); the compacted form names the package with its
+    components as its source."""
+    runner = CliRunner()
+    base, line, out = tmp_path / 'demo', tmp_path / 'line', tmp_path / 'deploy'
+    assert runner.invoke(cli, ['new', str(base), '--namespace', 'https://example.org/demo/']).exit_code == 0
+    archive = str(tmp_path / 'demo-0.1.0.kms.zip')
+    assert runner.invoke(cli, ['pack', str(base), '-o', archive]).exit_code == 0
+    assert runner.invoke(cli, ['new', str(line), '--namespace', 'https://example.org/line/']).exit_code == 0
+    assert runner.invoke(cli, ['component', 'add', archive, '--to', str(line)]).exit_code == 0
+    done = runner.invoke(cli, ['compact', str(line), '-o', str(out), '--pack'])
+    assert done.exit_code == 0, done.output
+    assert 'assembled line 0.1.0 with its components first' in done.output
+    assert compaction.compacted_from(str(out))['digest'] == check(str(line)).digest
+    assert os.path.isfile(str(tmp_path / 'line-0.1.0.kms.zip'))
 
 
 # --- A compacted form is not published -----------------------------------------------------------

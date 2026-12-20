@@ -131,8 +131,8 @@ instance nodeset, the namespaces, the instance type, and
 The generated package is a base. Your own constraints, rules and examples go
 into a package built on it, with the generated one as a **component**: when the
 nodeset changes, the base is generated again and replaced, and your package
-stays as it is. Here the plant switches the rule `EURange` off for its pump, then
-writes one plain package and compacts it:
+stays as it is. Here the plant switches the rule `EURange` off for its pump and
+compacts the result, which assembles the components first:
 
 ```bash
 mkdir -p dist
@@ -140,9 +140,8 @@ semforge pack ../kms/opcua-pumps-eurange -o dist/opcua-pumps-eurange-0.1.0.kms.z
 semforge new plant --namespace https://example.org/plant/
 semforge component add dist/opcua-pumps-eurange-0.1.0.kms.zip --to plant
 semforge override uarules:EURange --deactivate --in plant
-semforge assemble plant -o dist/plant-0.1.0
-semforge validate dist/plant-0.1.0
-semforge compact dist/plant-0.1.0 -o deploy/plant-0.1.0 --pack
+semforge validate plant
+semforge compact plant -o deploy/plant-0.1.0 --pack
 semforge verify deploy/plant-0.1.0.kms.zip
 ```
 

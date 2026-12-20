@@ -81,7 +81,7 @@ def test_the_sdk_ships_the_pinned_official_and_the_complete_vocabulary():
     """The package still chooses its vocabulary; the SDK answers the official
     url, pinned, while a package's tests run offline (openspec
     gh-943-offline-package-tests, D6), and ships the complete vocabulary that
-    `semforge init` copies into a new package (openspec
+    `semforge new` copies into a new package (openspec
     gh-1418-init-local-vocabulary). Nothing else ships."""
     from semforge.package.offline import PINNED_VOCABULARIES, VOCABULARY_DIR
     shipped = sorted(os.path.join(where, name)

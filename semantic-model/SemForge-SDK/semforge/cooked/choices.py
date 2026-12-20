@@ -70,7 +70,7 @@ def declared_entity_root(package_path):
     """`entityRoot:` from kms.yaml, if the package declares one.
 
     It may be a full IRI or a prefixed name, and a prefixed name is what a
-    human writes -- `semforge init` writes one. Taking it literally made
+    human writes -- `semforge new` writes one. Taking it literally made
     `URIRef('testEntities:Entity')`, which matches nothing in the knowledge, so
     every scaffolded package reported an entity hierarchy of exactly one class:
     the root, with no descendants. Silently, because a hierarchy of one is a
@@ -526,7 +526,7 @@ def _attribute_terms(package):
         is_ngsild = bool(kind) or str(iri) in constrained
         if not kind and is_ngsild and ranges:
             # A package may name the VALUE class instead of the NGSI-LD half --
-            # `semforge init` used to. A class in the entity hierarchy can only
+            # `semforge new` used to. A class in the entity hierarchy can only
             # be the target of a Relationship; anything else is a value, so a
             # Property.
             kind = 'Relationship' if any(r in entity_family for r in ranges) \

@@ -14,7 +14,7 @@
 # limitations under the License.
 #
 
-"""`semforge init`: a package that already works.
+"""`semforge new`: a package that already works.
 
 Three empty files would be a worse starting point than none, because the first
 run blames the author for the tool's omissions. So these assert the promise
@@ -158,7 +158,7 @@ def test_the_flat_layout_is_available(tmp_path):
 
 def test_init_reports_what_it_wrote_and_proves_it_loads(tmp_path):
     target = tmp_path / 'via-cli'
-    result = CliRunner().invoke(cli, ['init', str(target), '--name', 'Via CLI'])
+    result = CliRunner().invoke(cli, ['new', str(target), '--name', 'Via CLI'])
     assert result.exit_code == 0, result.output
     assert 'knowledge.ttl' in result.output
     assert '0 violation(s)' in result.output
@@ -169,12 +169,12 @@ def test_init_reports_what_it_wrote_and_proves_it_loads(tmp_path):
     assert 'FAIL' not in outcome.output
 
 
-def test_init_into_an_occupied_directory_exits_2(tmp_path):
+def test_new_into_an_occupied_directory_exits_2(tmp_path):
     target = tmp_path / 'twice'
-    assert CliRunner().invoke(cli, ['init', str(target)]).exit_code == 0
-    again = CliRunner().invoke(cli, ['init', str(target)])
+    assert CliRunner().invoke(cli, ['new', str(target)]).exit_code == 0
+    again = CliRunner().invoke(cli, ['new', str(target)])
     assert again.exit_code == 2
-    assert 'already holds' in again.output
+    assert 'not empty' in again.output
 
 
 # --- a project is a directory --------------------------------------------------
@@ -208,7 +208,7 @@ def test_new_and_init_produce_the_same_package(tmp_path):
     other is a bug waiting to be reported as "works on the command line"."""
     CliRunner().invoke(cli, ['new', 'twinned', '--in', str(tmp_path)])
     second = tmp_path / 'by-init'
-    CliRunner().invoke(cli, ['init', str(second), '--name', 'twinned'])
+    CliRunner().invoke(cli, ['new', str(second), '--name', 'twinned'])
 
     def layout(root):
         # .semforge/ holds what loading derives (parsed graphs, views), not

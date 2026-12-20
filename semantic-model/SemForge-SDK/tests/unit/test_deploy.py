@@ -250,11 +250,10 @@ def test_two_target_classes_in_the_editor(kms, monkeypatch):
     assert 'refused for https://example.org/Other' in found.message
 
 
-def test_export_refuses_what_cannot_be_deployed(broken, tmp_path):
-    out = tmp_path / 'out'
-    done = CliRunner(mix_stderr=False).invoke(cli, ['export', broken, '-o', str(out)])
-    assert done.exit_code == 2 and 'SF-CAP-006' in done.stderr and 'broken one' in done.stderr
-    assert not out.exists() or not any(out.iterdir())
+def test_check_reports_what_cannot_be_deployed(broken):
+    """The check `semforge export` made before it wrote anything is part of `semforge check` (#1564)."""
+    done = CliRunner().invoke(cli, ['check', broken])
+    assert done.exit_code == 1 and 'SF-CAP-006' in done.output and 'broken one' in done.output
 
 
 def test_the_named_checkout_is_used(monkeypatch):

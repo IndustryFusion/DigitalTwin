@@ -80,7 +80,7 @@ def test_a_new_package_tests_without_ngsild_findings(user):
 
 def test_init_does_the_same(user, tmp_path):
     os.makedirs('plant')
-    result = user.invoke(cli, ['init', 'plant'])
+    result = user.invoke(cli, ['new', 'plant'])
     assert result.exit_code == 0, result.output
     assert (tmp_path / 'plant' / 'vocabulary' / 'ngsild.ttl').is_file()
     assert user.invoke(cli, ['verify', 'plant']).exit_code == 0

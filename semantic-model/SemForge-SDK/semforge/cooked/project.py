@@ -183,11 +183,11 @@ def _settings(package):
         severity = ''
         if not setting.value:
             # Only where absence actually costs something. A missing published
-            # context is not a style question: export cannot run without it.
+            # context is not a style question: the platform cannot fetch it.
             if setting.key == 'context.published':
                 severity = 'warning'
-                detail = 'not declared — `semforge export` has nowhere to ' \
-                         'point the model. ' + setting.doc
+                detail = 'not declared — the platform has no URL to fetch ' \
+                         'the context from. ' + setting.doc
             elif setting.default:
                 detail = f'not declared — {setting.default} applies. {setting.doc}'
             else:

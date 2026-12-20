@@ -34,8 +34,8 @@ package fails `semforge verify` until the version is raised (`semforge version
 patch|minor|major`).
 
 Not members, and left out of the archive: `model-instance.scorpio.jsonld`, a
-broker serialisation of `model-instance.jsonld` that `semforge export --mode
-broker` derives.
+broker serialisation of `model-instance.jsonld` (the latest observation of
+each attribute and dataset).
 
 ## Conventions
 
@@ -117,10 +117,5 @@ useless to anyone who resolves that url themselves. Loading substitutes the
 **local** file's content in memory, so work here never depends on the network
 and a term is usable as soon as it is agreed locally.
 
-`semforge export` points the exported model back at the published url, and
-checks first: any term the model uses that the published context does not
-declare is an **error**, and nothing is written. That is the moment the split
-has to be paid for, and the only moment anybody can act on it.
-
-`semforge retarget --to local` is the other direction, for a model imported from
-somewhere else.
+The platform resolves the published url, so once published it must declare
+every term the model uses.

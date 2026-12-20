@@ -47,8 +47,8 @@ Editing the file to point somewhere local would make the package useless to
 everyone who resolves the URL themselves; fetching the URL would make every load
 depend on the network and on whatever it serves today.
 
-`semforge serve-context` exists for tools that genuinely need an HTTP URL rather
-than a file.
+A tool that needs an HTTP URL rather than a file can be served the local file by
+any static web server.
 """
 
 import json

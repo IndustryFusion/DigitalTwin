@@ -32,7 +32,7 @@ easy to get wrong:
   * every case says what it is FOR, and the suite has a good and a bad one, so
     the constraint is proven to fire as well as to be satisfiable.
 
-`semforge init` writes it; `semforge validate` and `semforge test` pass on it
+`semforge new` writes it; `semforge validate` and `semforge test` pass on it
 immediately, which the tests here assert rather than assume.
 """
 
@@ -127,7 +127,7 @@ def _config(name, prefixes, published, layout, ngsild=()):
     lines = [
         f'# {name}',
         '#',
-        '# Written by `semforge init`. Everything here is editable; the comments',
+        '# Written by `semforge new`. Everything here is editable; the comments',
         '# say what each part decides.',
         '',
         '# The package\'s name. Two directories called `test` are not the same',
@@ -144,9 +144,8 @@ def _config(name, prefixes, published, layout, ngsild=()):
         '#',
         '# Locally the LOCAL file answers, so a term is usable the moment it is',
         '# agreed rather than after it is published, and no build depends on the',
-        '# network. `semforge export` points the model at the PUBLISHED url and',
-        '# checks that it declares everything the model uses -- shipping values',
-        '# that will not expand is the failure that check exists to prevent.',
+        '# network. The platform fetches the PUBLISHED url, so once published it',
+        '# must declare every term the model uses.',
         'context:',
         '  local: context.jsonld',
         f'  published: {published}',
@@ -314,7 +313,7 @@ def create_package(path, name=None, namespace=None, published=None,
     if existing:
         raise PackageError(
             f'{path} already holds {", ".join(sorted(existing))}. '
-            f'`semforge init` writes a new package and will not merge into an '
+            f'`semforge new` writes a new package and will not merge into an '
             f'existing one.')
 
     entities = (f'{slug}Entities', f'{namespace}entities/')

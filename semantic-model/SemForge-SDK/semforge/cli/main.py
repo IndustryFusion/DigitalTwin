@@ -29,16 +29,15 @@ from .. import __version__
 from ..errors import CapabilityError, PackageError
 from ..expect import (coverage, load_expectations, run_tests,
                       save_expectations)
-from ..expect.store import Example, examples_root
+from ..expect.store import Example
 from ..package import load
 from ..package.archive import (PackageInvalid, is_archive, pack as pack_archive,
                                verify as verify_archive, verify_directory)
 from ..package.discover import describe
 from ..provenance import build_provenance
 from ..sanity import known_constraints
-from ..target import EmissionMode, builtin_profile, check_package, export as export_package
+from ..target import builtin_profile, check_package
 from ..target.crosscheck import cross_check
-from ..importers import observe_examples
 from ..diff import semantic_diff
 from ..diff.model import format_changes
 from ..diff.impact import format_regression, regression_report
@@ -134,10 +133,8 @@ def cli():
 def validate(path, no_strict, cross_check, shacl2flink):
     """Check the package's model against its shapes and list every violation.
 
-    Applies the rules, then validates the model and lists each violation with its severity, the
-    entity, the attribute and the constraint; it exits 1 when there is one. The examples are run by
-    `semforge test`. With --cross-check sqlite it also runs the model through shacl2flink's SQLite
-    build and compares the results.
+    The rules run first. Each violation names its severity, the entity, the attribute and the
+    constraint. It exits 1 if there is a violation. The examples are run by `semforge test`.
 
     \b
     Reads:   the package and its model
@@ -212,83 +209,6 @@ def cross_check_sqlite(package, report, shacl2flink_dir):
     return cross_check(package, report, shacl2flink_dir, python_exe=sys.executable)
 
 
-@cli.command('export')
-@click.argument('path', type=PACKAGE, default='.')
-@click.option('-o', '--out', 'out_dir', required=True, type=click.Path(),
-              help='the directory to write knowledge, shapes and model into')
-@click.option('--target', type=click.Choice(['kms']), default='kms', help='the target format; kms is the only one')
-@click.option('--mode', type=click.Choice([m.value for m in EmissionMode]),
-              default=EmissionMode.COMPILE.value,
-              help='broker: the latest observation per dataset, as the context broker stores it; compile: all of them')
-@click.option('--profile', 'profile_name', default='shacl2flink',
-              help='the compiler to check against; shacl2flink is the only one')
-@click.option('--no-check', is_flag=True, help='write without checking that shacl2flink can compile every shape')
-def export_command(path, out_dir, target, mode, profile_name, no_check):
-    """Write knowledge, shapes and model as three files, after checking that shacl2flink compiles them.
-
-    For a tool that reads these three files instead of a package; the platform itself takes the
-    package or its archive. A shape shacl2flink cannot compile is reported with its file and line,
-    and nothing is written. The model is pointed at the published context, and export refuses when
-    that context lacks a term the model uses.
-
-    \b
-    Reads:   the package
-    Writes:  knowledge.ttl, shacl.ttl and model-instance.jsonld into -o; nothing when a shape cannot
-             be compiled
-    Example: semforge export demo -o out/demo --mode broker
-    See:     docs/concept.md: Deployment; Contexts and offline work
-    """
-    try:
-        package = load(path)
-    except PackageError as exc:
-        click.echo(f'package error: {exc}', err=True)
-        sys.exit(2)
-
-    if not no_check:
-        problems = check_package(package, builtin_profile(profile_name))
-        if problems:
-            click.echo('ERROR: the following shapes cannot be compiled by the '
-                       f'{profile_name} profile and would be silently '
-                       'unvalidated:', err=True)
-            for diagnostic in problems:
-                click.echo(f'  - {diagnostic}', err=True)
-            sys.exit(2)
-
-    # Readiness is checked BEFORE writing. A term the published context does
-    # not declare exports as a value that will not expand, and the moment to
-    # say so is now -- not when a broker rejects it.
-    from ..package.context import check_export_readiness
-
-    readiness = check_export_readiness(
-        package, cache_dir=os.path.join(path, '.semforge', 'cache', 'contexts'))
-    blocking = [d for d in readiness if d.severity == 'error']
-    for diagnostic in readiness:
-        click.echo(f'  {diagnostic}', err=diagnostic.severity == 'error')
-    if blocking:
-        click.echo('\nERROR: the published context must be updated before this '
-                   'package can be exported. Nothing was written.', err=True)
-        sys.exit(2)
-
-    from ..target.export import AmbiguousInstances
-
-    try:
-        written = export_package(package, out_dir, EmissionMode(mode))
-    except AmbiguousInstances as exc:
-        click.echo(f'ERROR: {exc} Nothing was written.', err=True)
-        sys.exit(2)
-    for role in ('knowledge', 'shapes', 'model', 'context'):
-        if role in written:
-            click.echo(f'{role:>10}  {written[role]}')
-    if written.get('context_url'):
-        click.echo(f'{"@context":>10}  {written["context_url"]} '
-                   f'({written.get("retargeted", 0)} entity/entities retargeted)')
-    for place in written.get('node_kinds_where', []):
-        click.echo(f'{"nodeKind":>10}  sh:BlankNode added: {place}')
-    if written.get('collapsed'):
-        click.echo(f'{"collapsed":>10}  {written["collapsed"]} attribute '
-                   f'instance(s) to the latest observedAt')
-
-
 def _examples_and_reports(package, expectations):
     """Every declared example paired with its report.
 
@@ -317,68 +237,50 @@ def _examples_and_reports(package, expectations):
 @click.argument('name')
 @click.option('--in', 'parent', type=click.Path(), default='.',
               help='the directory to create it in (default: here)')
+@click.option('--name', 'package_name',
+              help='the package name (default: NAME, or the directory\'s name)')
 @click.option('--namespace',
               help='the base IRI of the package\'s names, e.g. https://example.org/plant/')
+@click.option('--published',
+              help='the URL the context will be published at (default: <namespace>context.jsonld)')
 @click.option('--layout', type=click.Choice(['grouped', 'flat']),
               default='grouped', show_default=True,
               help='grouped: model and examples under model/; flat: at the root')
-@click.pass_context
-def new_command(ctx, name, parent, namespace, layout):
-    """Create a new directory with a package in it that validates from the start.
+def new_command(name, parent, package_name, namespace, published, layout):
+    """Create a package that validates from the start.
 
-    `semforge new plant-line` writes ./plant-line with the same files as `semforge init`. Use it to
-    start a package; `semforge init` makes one of a directory you already have.
+    NAME is a name or a directory. A name such as "Plant Line" becomes the directory plant-line. A
+    directory is used as it is. If it exists, it must be empty. The package has one entity type, one
+    shape, a model with one machine, and two examples. One example makes the shape's constraint
+    fire, the other holds.
 
     \b
     Reads:   nothing
-    Writes:  the directory NAME, in lowercase with dashes, and the package's files in it
+    Writes:  kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two examples
     Example: semforge new demo --namespace https://example.org/demo/
     See:     docs/concept.md: What a package is
     """
     import re
 
-    slug = re.sub(r'[^A-Za-z0-9]+', '-', name).strip('-').lower()
-    if not slug:
-        click.echo('a name needs letters or digits in it', err=True)
-        sys.exit(2)
-    directory = os.path.join(parent, slug)
-    if os.path.isdir(directory) and os.listdir(directory):
-        click.echo(f'{directory} already exists and is not empty', err=True)
-        sys.exit(2)
-    ctx.invoke(init_command, path=directory, name=name, namespace=namespace,
-               published=None, layout=layout)
-
-
-@cli.command('init')
-@click.argument('path', type=click.Path(), default='.')
-@click.option('--name', help='the package name; defaults to the directory name')
-@click.option('--namespace',
-              help='the base IRI of the package\'s names, e.g. https://example.org/plant/')
-@click.option('--published',
-              help='the URL the context will be published at; defaults to '
-                   '<namespace>context.jsonld')
-@click.option('--layout', type=click.Choice(['grouped', 'flat']),
-              default='grouped', show_default=True,
-              help='grouped: model and examples under model/; flat: at the root')
-def init_command(path, name, namespace, published, layout):
-    """Make a package of a directory you already have, one that validates from the start.
-
-    Writes kms.yaml, a knowledge with one entity type and one vocabulary, a shape, a model with one
-    machine, the context, the NGSI-LD vocabulary and two examples, one on each side of a constraint,
-    for later additions to copy. Refuses a directory that already holds package files. `semforge
-    new` does the same in a new directory.
-
-    \b
-    Reads:   nothing
-    Writes:  the package's files into PATH
-    Example: semforge init plant --namespace https://example.org/plant/
-    See:     docs/concept.md: What a package is
-    """
     from ..package.scaffold import create_package
 
+    separators = [sep for sep in (os.sep, os.altsep) if sep]
+    if any(sep in name for sep in separators) or os.path.isdir(os.path.join(parent, name)):
+        path = os.path.join(parent, name)
+        default_name = None
+    else:
+        slug = re.sub(r'[^A-Za-z0-9]+', '-', name).strip('-').lower()
+        if not slug:
+            click.echo('a name needs letters or digits in it', err=True)
+            sys.exit(2)
+        path = os.path.join(parent, slug)
+        default_name = name
+    if os.path.isdir(path) and os.listdir(path):
+        click.echo(f'{path} already exists and is not empty', err=True)
+        sys.exit(2)
     os.makedirs(path, exist_ok=True)
     try:
-        written = create_package(path, name=name, namespace=namespace,
+        written = create_package(path, name=package_name or default_name, namespace=namespace,
                                  published=published, layout=layout)
     except PackageError as exc:
         click.echo(str(exc), err=True)
@@ -411,21 +313,19 @@ def init_command(path, name, namespace, published, layout):
 @click.option('--strict', is_flag=True,
               help='fail on warnings too, not only on errors')
 def check_command(path, strict):
-    """Find references between the package's files that point at nothing, and declarations nothing
-    uses.
+    """Find broken references between the package's files, and shapes the platform cannot run.
 
-    Lists a shape path or a query naming an attribute the knowledge does not declare, a key in the
-    model or an example that no knowledge file declares, an expectation naming a constraint no shape
-    has, a class nothing declares, an attribute declared but never used, and SPARQL that shacl2flink
-    cannot compile (when a shacl2flink checkout is found beside the package). VS Code shows the same
-    in its Problems panel. Use it after editing and in CI: it exits 1 on an error, with --strict
-    also on a warning.
+    It reports a shape path to an attribute the knowledge does not declare. It reports an attribute
+    in the model or an example that no knowledge declares. It reports an expectation for a
+    constraint that no longer exists. It reports a shape that shacl2flink cannot compile: the
+    platform would never validate it. It exits 1 on an error, and with --strict also on a warning.
+    Run it after editing and in CI.
 
     \b
-    Reads:   the package; a shacl2flink checkout beside it, when there is one
+    Reads:   the package; a shacl2flink checkout beside it, if there is one
     Writes:  nothing
     Example: semforge check demo --strict
-    See:     docs/concept.md: Model and examples
+    See:     docs/concept.md: Model and examples; Deployment
     """
     from ..expect.vocabulary import undeclared_attributes
     from ..sanity import sanity
@@ -445,6 +345,14 @@ def check_command(path, strict):
         rows.append((problem.file or package.sources['shapes'], problem.line or 1, 'error', 'not-deployable',
                      f'{local_name(problem.shape)}: {describe(problem)} cannot be compiled to Flink SQL: '
                      f'{problem.reason}{pattern}'))
+    # What shacl2flink's profile cannot express is never validated on the platform; the former
+    # `semforge export` refused it.
+    for diagnostic in check_package(package, builtin_profile('shacl2flink')):
+        file, _, line = diagnostic.locator.rpartition(':')
+        if not line.isdigit():
+            file, line = diagnostic.locator, '1'
+        rows.append((os.path.abspath(file) if file else package.sources['shapes'], int(line),
+                     'error', diagnostic.code, diagnostic.message))
     for entry in undeclared_attributes(package):
         for where, line in entry.places:
             rows.append((os.path.abspath(where), line, entry.severity,
@@ -477,11 +385,10 @@ def _problems(problems):
 @click.option('--store', is_flag=True,
               help='do not compress; the digest is the same either way')
 def pack_command(path, output, store):
-    """Pack a package into its archive, <name>-<version>.kms.zip, with the checksum of every file.
+    """Write the package's archive, <name>-<version>.kms.zip.
 
-    Checks the package first. Files in the directory that are not part of the package are listed and
-    left out. Use it to hand a package on or to deploy a draft; `semforge publish` packs a tested
-    version and records it.
+    pack checks the package first. Files that are not part of the package are left out and listed.
+    Use it to hand a package on or to deploy a draft. To release a version, use `semforge publish`.
 
     \b
     Reads:   the package
@@ -510,23 +417,20 @@ def pack_command(path, output, store):
 @click.option('--pack', 'and_pack', is_flag=True,
               help='also pack it, beside the directory, as <name>-<version>.kms.zip')
 def compact_command(path, out, and_pack):
-    """Write the compacted form of a package: the same validation with a much smaller knowledge.
+    """Write the form of a package you deploy: the same validation, a smaller knowledge.
 
-    Keeps of the knowledge what the shapes, rules and queries can read, and every class hierarchy.
-    Before it writes anything, it validates the model and every example with the full and with the
-    compacted knowledge, and refuses on any difference. Use it on the package you deploy, once it is
-    tested: deploy the compacted form, publish the package itself. The package is not changed; the
-    compacted form names it under compactedFrom in its kms.yaml. Assemble a package with components
-    first.
+    The knowledge keeps only what the shapes and rules read. Before writing, compact validates the
+    model and every example with both knowledges. It refuses on any difference. A package with
+    components is assembled first. The package itself is not changed. Deploy the compacted form;
+    publish the package.
 
     \b
-    Reads:   the package, its model and its examples
-    Writes:  the compacted form at -o; with --pack also its archive beside it
-    Example: semforge compact dist/line-0.1.0 -o deploy/line-0.1.0 --pack
+    Reads:   the package, its components, its model and its examples
+    Writes:  the compacted form at -o; with --pack also its archive
+    Example: semforge compact line -o deploy/line-0.1.0 --pack
     See:     docs/concept.md: Compaction
     """
     from ..package.archive import default_name
-    from ..package.compaction import compact
     from ..package.conformance import check
 
     # The compacted form has the source's name and version, so its archive has
@@ -538,7 +442,7 @@ def compact_command(path, out, and_pack):
                    f'name and version); write the compacted form into another directory', err=True)
         sys.exit(2)
     try:
-        result = compact(path, out)
+        result = _compact_assembled(path, out)
     except PackageError as exc:
         click.echo(f'not compacted; nothing written: {exc}', err=True)
         sys.exit(2)
@@ -557,6 +461,31 @@ def compact_command(path, out, and_pack):
         click.echo(f'packed    {packed.path}')
 
 
+def _compact_assembled(path, out):
+    """Compact the package; one with components is assembled first, into a temporary directory.
+
+    The compacted form records the package with its components as its source."""
+    import shutil
+    import tempfile
+
+    from ..package import components as comp
+    from ..package.assemble import assemble, context_setting
+    from ..package.compaction import compact
+    from ..package.conformance import check
+
+    if not comp.declares_components(path):
+        return compact(path, out)
+    source = check(path, parse=False).digest
+    scratch = tempfile.mkdtemp(prefix='semforge-assemble-')
+    try:
+        assembled = assemble(path, os.path.join(scratch, 'package'),
+                             (context_setting(path) or 'published') == 'inline')
+        click.echo(f'assembled {assembled.name} {assembled.version} with its components first')
+        return compact(assembled.path, out, record_digest=source)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 @cli.command('verify')
 @click.argument('target', type=click.Path(exists=True))
 @click.option('--tests', 'with_tests', is_flag=True,
@@ -572,19 +501,18 @@ def compact_command(path, out, and_pack):
 @click.option('--format', 'fmt', type=click.Choice(['text', 'json']),
               default='text', help='json: name, version, digest and problems, for a script')
 def verify_command(target, with_tests, record, against, allow_network, fmt):
-    """Check a package directory or archive against the package rules, and print its digest.
+    """Check that a package or an archive follows the package rules, and print its digest.
 
-    For an archive: every file against SHA256SUMS, then the package in it. For a directory: the
-    package, the rule that a published version does not change, and the digest its archive would
-    have. --tests also runs the examples, offline, and compares the results with the release record
-    when there is one. --against checks that the release record only adds to the one at a git ref.
-    Exits 0 when everything holds, 2 otherwise. Use it before you hand a package on, and in CI.
+    For an archive, it checks every file against SHA256SUMS. For a directory, it also checks that a
+    published version is unchanged. --tests also runs the examples, offline. --against checks that
+    the release record only grew since a git ref. It exits 0 if everything holds, 2 otherwise. Run
+    it before you hand a package on, and in CI.
 
     \b
     Reads:   a package directory or archive; with --against the release record at a git ref
     Writes:  nothing
     Example: semforge verify dist/demo-0.2.0.kms.zip
-    See:     docs/concept.md: Versions, archives and publishing; Contexts and offline work
+    See:     docs/concept.md: Versions, archives and publishing
     """
     import shutil
     import tempfile
@@ -673,13 +601,11 @@ def verify_command(target, with_tests, record, against, allow_network, fmt):
               help='let the tests fetch remote JSON-LD contexts and NGSI-LD '
                    'vocabularies the package and the SDK do not hold')
 def publish_command(path, output, allow_network):
-    """Publish the current version: test it, pack it and add it to the release record. The version is
-    immutable afterwards.
+    """Release the current version: test it, pack it and record it. It cannot change afterwards.
 
-    Every example must meet its expectations, and coverage must reach the package's threshold
-    (tests.coverage in kms.yaml, 80 % by default); otherwise nothing is written. The tests run
-    offline, as with `semforge verify --tests`. A compacted form cannot be published: publish the
-    package it comes from.
+    Every example must meet its expectations. Coverage must reach the threshold: tests.coverage in
+    kms.yaml, 80 % by default. Otherwise nothing is written. The tests run offline. A compacted form
+    cannot be published; publish its package.
 
     \b
     Reads:   the package, its examples and .kms/releases.yaml
@@ -715,10 +641,10 @@ def publish_command(path, output, allow_network):
 @click.argument('part', type=click.Choice(['patch', 'minor', 'major']))
 @click.argument('path', type=PACKAGE_RW, default='.')
 def version_command(part, path):
-    """Raise the package's version: patch, minor or major.
+    """Raise the package's version.
 
-    patch for a fix, minor for an addition, major for a change that makes valid models invalid. The
-    new version is a draft until it is published.
+    patch: a fix. minor: something added. major: a change that makes valid models invalid. The new
+    version is a draft until you publish it.
 
     \b
     Reads:   kms.yaml
@@ -741,9 +667,9 @@ def version_command(part, path):
 @click.option('--format', 'fmt', type=click.Choice(['text', 'json', 'paths']),
               default='text', help='json for a script; paths: one package directory per line')
 def packages_command(directory, fmt):
-    """List the packages in a directory of packages, such as semantic-model/kms.
+    """List the packages in a directory such as semantic-model/kms (a tool command: not needed by authors).
 
-    Each package once; the one `default` links to is marked.
+    Each package is listed once. The one `default` links to is marked. Scripts use --format paths.
 
     \b
     Reads:   DIRECTORY
@@ -768,70 +694,6 @@ def packages_command(directory, fmt):
         click.echo(f'no packages in {directory}', err=True)
 
 
-@cli.command('where')
-@click.argument('path', type=click.Path(exists=True), default='.')
-def where_command(path):
-    """Show which package a command uses here, and where its parts are.
-
-    Every command that reads a package walks up from the current directory to the nearest package,
-    as git does for a repository. This shows which package it finds, how, and the file or directory
-    of each part.
-
-    \b
-    Reads:   the directory and its parents
-    Writes:  nothing
-    Example: semforge where
-    See:     docs/concept.md: What a package is
-    """
-    if is_archive(path):
-        path = PACKAGE.convert(path, None, click.get_current_context())
-    found, why, roles = describe(path)
-    click.echo(f'here     {os.path.abspath(path)}')
-    if found is None:
-        click.echo(f'package  (none)\n\n{why}')
-        sys.exit(2)
-    from ..package import config
-
-    declared = config.read(found)
-    click.echo(f'package  {found}')
-    click.echo(f'  name     {declared.get("name") or os.path.basename(found)}'
-               f'{"" if declared.get("name") else "  (the directory name)"}')
-    click.echo(f'  found by {why}')
-    from ..package.releases import released
-    version = declared.get('version')
-    if version is not None:
-        try:
-            state = 'published' if released(found, version) else 'draft'
-        except Exception:                          # noqa: BLE001 -- malformed record
-            state = 'release record unreadable'
-        click.echo(f'  version  {version}  ({state})')
-    tests = declared.get('tests') if isinstance(declared.get('tests'), dict) else {}
-    if tests.get('coverage') is not None:
-        click.echo(f'  coverage threshold {tests["coverage"]} %')
-    else:
-        click.echo('  coverage threshold 80 %  (the default)')
-
-    try:
-        package = load(found)
-    except (PackageError, CapabilityError) as exc:
-        click.echo(f'\nit does not load: {exc}', err=True)
-        sys.exit(2)
-
-    for role, where_ in roles.items():
-        files = package.files(role)
-        listing = ', '.join(os.path.relpath(f, found) for f in files[:4])
-        if len(files) > 4:
-            listing += f', ... ({len(files)} files)'
-        click.echo(f'  {role:<10} {where_ or "?":<22} {listing}')
-
-    examples = examples_root(found)
-    if examples and os.path.isdir(examples):
-        cases = sorted(entry for entry in os.listdir(examples)
-                       if os.path.isdir(os.path.join(examples, entry)))
-        click.echo(f'  {"tests":<10} {os.path.relpath(examples, found) + os.sep:<22} '
-                   f'{", ".join(cases) if cases else "(no cases)"}')
-
-
 @cli.command()
 @click.argument('path', type=PACKAGE, default='.')
 @click.option('--coverage', 'want_coverage', is_flag=True,
@@ -839,15 +701,18 @@ def where_command(path):
 @click.option('--fail-on', type=click.Choice(['no-firing-example',
                                               'no-conforming-example']),
               help='fail when a constraint has this status: no example makes it fire, or none satisfies it')
+@click.option('--shape', metavar='SHAPE',
+              help='the coverage of the shapes whose name contains SHAPE, with the file and line that '
+                   'declare each (implies --coverage)')
 @click.option('--with-components', is_flag=True,
               help="also run the components' examples on this package; reported, never failing")
-def test(path, want_coverage, fail_on, with_components):
+def test(path, want_coverage, fail_on, shape, with_components):
     """Run the package's examples and compare each with its expectations.
 
-    Every example is validated against all constraints. One that does not show what its
-    expectations.yaml declares, or whose recorded residue changed, fails the run (exit 1). It also
-    reports entity ids used twice and attributes the knowledge does not declare. Use it after every
-    change, and with --coverage before you publish.
+    Every example is validated against all constraints. An example fails if it does not show what
+    its expectations.yaml says. It also fails if its residue changed. --coverage lists which
+    constraints an example makes fire. --shape shows this for one shape, with the file and line that
+    declare it. Run it after every change.
 
     \b
     Reads:   the package, its examples and their expectations.yaml
@@ -913,6 +778,7 @@ def test(path, want_coverage, fail_on, with_components):
         for failure in outcome.failures:
             click.echo(f'        {failure}')
 
+    want_coverage = want_coverage or bool(shape)
     if want_coverage:
         # A package with components: its own constraints (component_ops.own_constraints).
         from ..package.component_ops import own_constraints
@@ -920,7 +786,12 @@ def test(path, want_coverage, fail_on, with_components):
             if package.components else None
         entries = [e for e in coverage(paired) if own is None or e.constraint in own]
         click.echo('\nCoverage')
-        for entry in entries:
+        if shape:
+            entries = [e for e in entries if shape in e.constraint.split('/')[0]]
+            if not _shape_coverage(package, shape, entries):
+                click.echo(f'no shape whose name contains {shape!r}', err=True)
+                sys.exit(1)
+        for entry in ([] if shape else entries):
             marker = {'two-sided': '  ok  ', 'no-firing-example': '  !!  ',
                       'no-conforming-example': '  ..  '}[entry.status]
             click.echo(f'{marker}{entry.constraint}  [{entry.status}]')
@@ -954,6 +825,28 @@ def test(path, want_coverage, fail_on, with_components):
     sys.exit(1 if failed or broken or invisible else 0)
 
 
+def _shape_coverage(package, shape, entries):
+    """Print, per shape matching `shape`, where it is declared and its constraints' examples.
+
+    False when no shape matches."""
+    provenance = build_provenance(package)
+    matched = False
+    for origin in sorted(provenance.origins.values(), key=lambda o: o.subject):
+        if shape not in origin.subject:
+            continue
+        name = origin.subject.rsplit('/', 1)[-1].rsplit('#', 1)[-1]
+        related = [e for e in entries if e.constraint.split('/')[0].endswith(name)]
+        matched = True
+        click.echo(f'{origin.subject}')
+        click.echo(f'  declared  {origin.locator or "unknown"}')
+        for entry in sorted(related, key=lambda e: e.constraint):
+            click.echo(f'  {entry.constraint.split("/", 1)[-1]}  [{entry.status}]')
+            click.echo(f'      fires on  {", ".join(entry.firing_examples) or "no example"}')
+            click.echo(f'      holds on  {", ".join(entry.conforming_examples) or "no example"}')
+        click.echo('')
+    return matched
+
+
 def _coverage_summary(path, package, expectations, paired, entries, passed):
     """The coverage `publish` gates on, and how the list above adds up to it.
 
@@ -985,124 +878,21 @@ def _coverage_summary(path, package, expectations, paired, entries, passed):
                f'{"publishable" if publishable else "not publishable"}')
 
 
-@cli.command('observe')
-@click.argument('path', type=PACKAGE, default='.')
-def observe_command(path):
-    """Show which attributes the examples carry and their datatypes, to help you decide constraints.
-
-    Lists per entity type each attribute the examples carry, on how many entities, and the type of
-    its values. It proposes nothing: that every example carries a serial number does not make it
-    required; that is for you to decide.
-
-    \b
-    Reads:   the examples of the package
-    Writes:  nothing
-    Example: semforge observe demo
-    See:     docs/concept.md: Model and examples
-    """
-    try:
-        package = load(path)
-    except PackageError as exc:
-        click.echo(f'package error: {exc}', err=True)
-        sys.exit(2)
-
-    observations, proposal = observe_examples([package.model], source=path)
-    for (entity_type, attribute), record in sorted(observations.items()):
-        types = ', '.join(sorted(record.datatypes)) or '-'
-        click.echo(f'{entity_type:<16} {attribute:<22} '
-                   f'on {len(record.entities)} entity/entities   {types}')
-    click.echo(f'\n{len(observations)} observation(s), tier: observed. '
-               f'Nothing here is a constraint.')
-
-
-@cli.command('serve-context')
-@click.argument('path', type=PACKAGE, default='.')
-@click.option('--port', default=0, help='the port to serve on; 0 picks a free one')
-def serve_context_command(path, port):
-    """Serve the package's local context over HTTP, for tools that read a context only from a URL.
-
-    SemForge itself does not need it. It serves until you stop it with Ctrl+C.
-
-    \b
-    Reads:   the package's local context
-    Writes:  nothing
-    Example: semforge serve-context demo --port 8099
-    See:     docs/concept.md: Contexts and offline work
-    """
-    from ..package.context import serve_local_context
-
-    try:
-        server = serve_local_context(path, port)
-    except PackageError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(2)
-    click.echo(f'serving {server.path}\n  at {server.url}\nCtrl-C to stop')
-    try:
-        while True:
-            __import__('time').sleep(3600)
-    except KeyboardInterrupt:
-        server.stop()
-        click.echo('stopped')
-
-
-@cli.command('retarget')
-@click.argument('path', type=PACKAGE_RW, default='.')
-@click.option('--to', type=click.Choice(['local', 'published']), required=True,
-              help='local: the context file in the package; published: the URL kms.yaml declares')
-def retarget_command(path, to):
-    """Point the model's entities at the package's local context file or at its published URL.
-
-    Rewrites the @context of every entity of the model. local: after bringing in a model written
-    elsewhere, so that the package's own context resolves it; published: before handing the model to
-    a system that fetches the URL.
-
-    \b
-    Reads:   the package
-    Writes:  the @context of every entity of the model
-    Example: semforge retarget demo --to local
-    See:     docs/concept.md: Contexts and offline work
-    """
-    from ..package.context import context_config, local_context_path, retarget_model
-
-    try:
-        package = load(path)
-    except PackageError as exc:
-        click.echo(f'package error: {exc}', err=True)
-        sys.exit(2)
-
-    config = context_config(path)
-    if to == 'published':
-        if not config.declared:
-            click.echo('kms.yaml declares no published context', err=True)
-            sys.exit(2)
-        value = config.published
-    else:
-        local = local_context_path(path, config)
-        if local is None:
-            click.echo('the package has no local context', err=True)
-            sys.exit(2)
-        value = os.path.relpath(local, path)
-
-    changed = sum(retarget_model(document, value)
-                  for document in package.files('model'))
-    click.echo(f'{changed} entity/entities now name {value}')
-
-
 @cli.command('prefixes')
 @click.argument('path', type=PACKAGE, default='.')
 @click.option('--fix', is_flag=True, help='rewrite the package\'s files to the agreed names')
 @click.option('--define', 'definitions', multiple=True, metavar='PREFIX=IRI',
               help='add a short name for a namespace to kms.yaml')
 def prefixes_command(path, fix, definitions):
-    """Check that every namespace has the same short name in all files of the package, and align them.
+    """Make every file of the package use the same prefix for each namespace.
 
-    The names the context declares count, with those kms.yaml adds under namespaces:. --fix rewrites
-    the files to these names, --define adds a name to kms.yaml. Use it after bringing in files that
-    name a namespace differently.
+    The prefixes come from the context and from namespaces: in kms.yaml. Without options, it reports
+    differences. --fix rewrites the files. --define adds a prefix to kms.yaml. Use it after you
+    copied files from elsewhere into the package.
 
     \b
     Reads:   the package
-    Writes:  with --fix the prefixes in its files; with --define kms.yaml
+    Writes:  with --fix its files; with --define kms.yaml
     Example: semforge prefixes demo --fix
     See:     docs/concept.md: Contexts and offline work
     """
@@ -1146,69 +936,17 @@ def prefixes_command(path, fix, definitions):
     sys.exit(1 if errors else 0)
 
 
-@cli.command('resolve')
-@click.argument('path', type=PACKAGE, default='.')
-@click.option('--out', type=click.Path(), default=None,
-              help='also write the knowledge assembled from the dependencies to this file')
-@click.option('--require-pinned', is_flag=True,
-              help='fail when a dependency is not pinned by its checksum')
-def resolve_command(path, out, require_pinned):
-    """Check that the dependencies kms.yaml declares are pinned, and assemble the knowledge from them.
-
-    Lists each dependency with its version, whether kms.yaml pins it by a checksum, and the checksum
-    it has. Use it to check that the package can be rebuilt from exactly these dependencies;
-    --require-pinned fails when one is not pinned.
-
-    \b
-    Reads:   the dependencies kms.yaml declares, and their files
-    Writes:  with --out the assembled knowledge
-    Example: semforge resolve demo --require-pinned
-    See:     docs/concept.md: Contexts and offline work
-    """
-    from ..package.registry import (assemble_knowledge,
-                                    dependencies_from_config, resolve)
-    from ruamel.yaml import YAML
-
-    from ..package.config import path_for
-    config_path = path_for(path)
-    if not os.path.exists(config_path):
-        click.echo(f'no kms.yaml in {path}; nothing to resolve', err=True)
-        sys.exit(2)
-    with open(config_path) as handle:
-        config = YAML().load(handle) or {}
-
-    try:
-        resolution = resolve(dependencies_from_config(config), path,
-                             allow_unpinned=not require_pinned)
-    except PackageError as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(2)
-
-    for dependency in resolution.dependencies:
-        pinned = 'pinned' if dependency.sha256 else 'UNPINNED'
-        click.echo(f'{dependency.name:<24} {dependency.version or "-":<10} '
-                   f'{pinned:<9} {resolution.hashes[dependency.name]}')
-    if resolution.unpinned:
-        click.echo(f'\n{len(resolution.unpinned)} dependency/dependencies have no '
-                   f'sha256. The package cannot be reproduced from its own '
-                   f'contents until they do.', err=True)
-    if out:
-        assemble_knowledge(resolution, out)
-        click.echo(f'\nassembled -> {out}')
-
-
 @cli.command('diff')
 @click.argument('before', type=PACKAGE)
 @click.argument('after', type=PACKAGE)
 @click.option('--impact/--no-impact', default=True,
               help='also run the examples under both versions (the default); --no-impact compares the files only')
 def diff_command(before, after, impact):
-    """Compare two versions of a package: changed constraints and rules, and changed example results.
+    """Show what changed between two versions of a package, and which example results changed.
 
-    Lists each change by kind, such as a constraint made weaker, a datatype changed or a rule
-    edited, and runs the examples under both versions to show which results changed. A changed
-    SPARQL query is reported without a guess about its effect; the examples show it. Use it to
-    review a change before you raise the version or publish.
+    It lists each changed constraint and rule, for example a maximum that was raised. It runs the
+    examples under both versions. A changed SPARQL query is listed without a guess about its effect.
+    Use it before you raise the version or publish.
 
     \b
     Reads:   two versions of a package, each a directory or an archive
@@ -1253,67 +991,13 @@ def diff_command(before, after, impact):
 
 
 @cli.command()
-@click.argument('path', type=PACKAGE, default='.')
-@click.argument('subject', required=False)
-def explain(path, subject):
-    """Show where a shape is declared and which examples make each of its constraints fire.
-
-    For the shape SUBJECT names: the file and line that declare it, and for each of its constraints
-    the examples it fires on and those it holds on, with a note where no example makes it fire. Use
-    it before you change or delete a shape whose purpose is not clear.
-
-    \b
-    Reads:   the package, its examples and their expectations
-    Writes:  nothing
-    Example: semforge explain demo MachineShape
-    See:     docs/concept.md: Model and examples
-    """
-    try:
-        package = load(path)
-        provenance = build_provenance(package)
-        expectations = load_expectations(path)
-        paired = _examples_and_reports(package, expectations)
-    except (PackageError, CapabilityError) as exc:
-        click.echo(str(exc), err=True)
-        sys.exit(2)
-
-    entries = {e.constraint: e for e in coverage(paired)}
-    matched = False
-    for origin in sorted(provenance.origins.values(), key=lambda o: o.subject):
-        name = origin.subject.rsplit('/', 1)[-1].rsplit('#', 1)[-1]
-        if subject and subject not in origin.subject:
-            continue
-        related = {ref: entry for ref, entry in entries.items()
-                   if ref.split('/')[0].endswith(name)}
-        if subject is None and not related:
-            continue
-        matched = True
-        click.echo(f'{origin.subject}')
-        click.echo(f'  origin    {origin.kind}  (tier: {origin.tier})')
-        click.echo(f'  declared  {origin.locator or "unknown"}')
-        for ref, entry in sorted(related.items()):
-            click.echo(f'  {ref.split("/", 1)[-1]}')
-            click.echo(f'      fires on     {entry.firing_examples or "-- nothing"}')
-            click.echo(f'      conforms on  {entry.conforming_examples or "-- nothing"}')
-            if not entry.has_firing:
-                click.echo('      NOTE no example proves this can fire; it may be '
-                           'unsatisfiable rather than satisfied')
-        click.echo('')
-    if not matched:
-        click.echo(f'nothing known about {subject!r}', err=True)
-        sys.exit(1)
-
-
-@cli.command()
 @click.argument('path', type=PACKAGE_RW, default='.')
 def accept(path):
-    """Record what each example produces beyond its assertions, so that later test runs compare with
-    it.
+    """Record the current residue of every example as the expected one.
 
-    Runs every example and writes its residue, the violations it was not written for, into its
-    expectations.yaml. Use it when `semforge test` reports a changed residue and you have checked
-    that the new result is right, for example after adding a constraint that now also fires on older
-    examples. Only the expectations files change.
+    Run it after `semforge test` reports a changed residue. Check first that the new violations are
+    right. For example, a new constraint may now also fire on an older example. Only the
+    expectations files change.
 
     \b
     Reads:   the package and its examples

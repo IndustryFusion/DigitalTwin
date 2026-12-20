@@ -51,7 +51,7 @@ what it reads and writes, and an example. `semforge <command> --help` prints
 the same. The words they use, such as residue, coverage or component, are
 explained in [The KMS package](concept.md). A command that reads a package takes a directory or a `.kms.zip`,
 and without one walks up from the current directory to the package it stands
-in (see `semforge where`).
+in; each says on stderr which package it found.
 
 The examples use the packages of the [getting-started guide](getting-started.md):
 `demo`, and `line`, which is built on it.

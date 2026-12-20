@@ -496,8 +496,11 @@ def _differences(package, full, compacted, model_name='model-instance.jsonld'):
     return differences, len(models)
 
 
-def compact(root, out, check_validation=True):
-    """Write the compacted form of the format 1 package at `root` into `out`. Returns Compacted."""
+def compact(root, out, check_validation=True, record_digest=None):
+    """Write the compacted form of the format 1 package at `root` into `out`. Returns Compacted.
+
+    `record_digest`: the digest compactedFrom records instead of the package's own, for a package
+    assembled from one with components (`semforge compact` records that one)."""
     import semforge
 
     from . import components as comp
@@ -507,8 +510,8 @@ def compact(root, out, check_validation=True):
     root = os.path.abspath(root)
     out = os.path.abspath(out)
     if comp.declares_components(root):
-        raise CompactionRefused('the package declares components: run `semforge assemble` and compact '
-                                'the assembled form')
+        raise CompactionRefused('the package declares components: assemble it and compact '
+                                'the assembled form (`semforge compact` does both)')
     report = check(root)
     if not report.ok:
         raise PackageError('the package does not verify:\n' +
@@ -543,7 +546,7 @@ def compact(root, out, check_validation=True):
             shutil.copyfile(os.path.join(root, *rel.split('/')), target)
         _write_knowledge(os.path.join(staging, *KNOWLEDGE_DOCUMENT.split('/')), selection.kept)
         _write_descriptor(os.path.join(root, report.descriptor), os.path.join(staging, 'kms.yaml'), {
-            'digest': report.digest,
+            'digest': record_digest or report.digest,
             'semforge': semforge.__version__,
             'knowledge': {'before': selection.before, 'after': selection.after},
         })
@@ -559,7 +562,8 @@ def compact(root, out, check_validation=True):
         raise
     final = check(out, parse=False)
     return Compacted(path=out, name=final.name, version=final.version, digest=final.digest,
-                     source_digest=report.digest, before=selection.before, after=selection.after,
+                     source_digest=record_digest or report.digest, before=selection.before,
+                     after=selection.after,
                      models=models, unreached=selection.unreached)
 
 

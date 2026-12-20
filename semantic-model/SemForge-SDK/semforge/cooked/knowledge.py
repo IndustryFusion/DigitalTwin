@@ -988,7 +988,7 @@ def add_entity_type(package, name, parent):
 
 def _own_namespace(package):
     """The namespace of the package's own entity types: its own root's, else
-    the `...Entities` namespace kms.yaml names (as `semforge init` writes it)."""
+    the `...Entities` namespace kms.yaml names (as `semforge new` writes it)."""
     from ..package.config import read as read_config
     from .choices import entity_roots
 

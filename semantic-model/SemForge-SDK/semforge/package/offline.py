@@ -94,7 +94,7 @@ def _pinned():
 PINNED = _pinned()
 
 # NGSI-LD vocabularies the SDK answers itself, the same way: url -> (file in
-# vocabularies/, its sha256). The official one `semforge init` pins by
+# vocabularies/, its sha256). The official one `semforge new` pins by
 # default, byte for byte as its URL serves it: IndustryFusion's
 # staging/ontology/v0.1/ngsild.ttl in github.com/IndustryFusion/contexts at
 # commit 79edb472, under Apache-2.0 (IndustryFusion/contexts#74); the URL's v0

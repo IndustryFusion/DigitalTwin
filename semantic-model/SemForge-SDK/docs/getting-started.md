@@ -238,26 +238,20 @@ semforge component list line
 semforge verify line
 ```
 
-Everything downstream reads one plain package, so `semforge assemble` writes
-the package with its components and overrides as one format 1 package:
-
-```bash
-semforge assemble line -o dist/line-0.1.0 --pack
-```
-
 ## 7. Compact before you deploy
 
 A package's knowledge usually holds far more than its validation reads: a
 generated OPC UA package carries the descriptions and node ids of every type
 of its companion specifications. `semforge compact` writes the package's
 **compacted form**, whose knowledge holds only what the shapes, rules and
-queries can read. It validates the main model and every example with both
-knowledges first and refuses on any difference, and it records the source
-under `compactedFrom` in `kms.yaml`:
+queries can read. A package with components, like `line`, is assembled first:
+its components and overrides become one plain package. `compact` validates the
+main model and every example with both knowledges and refuses on any
+difference. It records the source under `compactedFrom` in `kms.yaml`:
 
 ```bash
 mkdir -p deploy
-semforge compact dist/line-0.1.0 -o deploy/line-0.1.0 --pack
+semforge compact line -o deploy/line-0.1.0 --pack
 semforge verify deploy/line-0.1.0.kms.zip
 ```
 
