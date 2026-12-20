@@ -36,7 +36,7 @@ stage() {
     run ! grep -E 'build-essential|-dev\b|apt-get install' <<<"$(shipped "${GATEWAY}")"
     grep -q '^COPY --from=python /usr/local /usr/local' <<<"$(shipped "${GATEWAY}")"
     grep -q 'build-essential' <<<"$(stage "${GATEWAY}" python)"
-    grep -q 'pip3 install --no-cache-dir apache-flink==' <<<"$(stage "${GATEWAY}" python)"
+    grep -q 'pip3 install --no-cache-dir --require-hashes -r /tmp/requirements.txt' <<<"$(stage "${GATEWAY}" python)"
 }
 
 @test "the gateway's build fails when a compiler, linker or make is in the shipped image" {

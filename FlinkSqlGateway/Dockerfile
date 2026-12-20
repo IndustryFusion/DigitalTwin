@@ -42,6 +42,8 @@ RUN --mount=type=cache,id=maven-repo,target=/root/.m2/repository,sharing=locked 
 # liblzma).
 FROM flink AS python
 ARG PYTHON_VERSION=3.11.18
+# The Python packages, every one at its version and hash (requirements.in says how to lock them again)
+COPY requirements.txt check_python_lock.py /tmp/
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends build-essential libssl-dev zlib1g-dev libbz2-dev libffi-dev liblzma-dev && \
     wget -q --tries=5 --waitretry=10 --retry-connrefused --retry-on-http-error=429,500,502,503,504 \
@@ -54,7 +56,8 @@ RUN apt-get update -y && \
     ldconfig /usr/local/lib && \
     cd .. && rm -rf Python-${PYTHON_VERSION} Python-${PYTHON_VERSION}.tgz && \
     ln -s /usr/local/bin/python3 /usr/local/bin/python && \
-    pip3 install --no-cache-dir apache-flink==1.20.4 && \
+    pip3 install --no-cache-dir --require-hashes -r /tmp/requirements.txt && \
+    python /tmp/check_python_lock.py /tmp/requirements.txt && \
     python -c "import ssl, zlib, bz2, lzma, ctypes, pyflink"
 
 FROM flink
