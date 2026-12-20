@@ -36,7 +36,10 @@ USER agent
 
 RUN npm --force cache clean
 
-RUN npm install
+# exactly what package-lock.json pins, without the development dependencies (#1527)
+RUN npm ci --omit=dev
+# none of the development dependencies ships
+RUN node -e 'const d = Object.keys(require("./package.json").devDependencies || {}).filter((m) => require("fs").existsSync("node_modules/" + m)); if (d.length) { console.error("development dependencies in the image: " + d.join(" ")); process.exit(1) }'
 
 EXPOSE 1884
 EXPOSE 8000
