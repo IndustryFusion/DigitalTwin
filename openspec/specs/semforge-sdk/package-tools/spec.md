@@ -75,7 +75,7 @@ The SDK SHALL provide `semforge publish [PATH] [--output FILE]`. It SHALL pack t
 
 #### Scenario: Default threshold shown
 - **WHEN** a package does not declare `tests.coverage`
-- **THEN** `semforge where` and the editor's project view show the threshold as 80, marked as the default
+- **THEN** `semforge test --coverage` and the editor's project view show the threshold as 80, marked as the default
 
 ### Requirement: Raise the version
 The SDK SHALL provide `semforge version patch|minor|major [PATH]`, which raises the corresponding part of `version` in `kms.yaml`, resets the parts after it to 0, and changes nothing else in the file.
@@ -96,7 +96,7 @@ When an edit made through the SDK or the editor changes the content of a package
 - **THEN** no warning is shown
 
 ### Requirement: Commands accept an archive
-Every command that reads a package (`validate`, `test`, `check`, `export`, `where`, `diff`, `explain`, `observe`) SHALL also accept the path of an archive. The archive SHALL be verified before it is read, and the command SHALL give the same results as on the directory it was packed from. Commands that change a package SHALL refuse an archive and say that it is read-only.
+Every command that reads a package (`validate`, `test`, `check`, `diff`) SHALL also accept the path of an archive. The archive SHALL be verified before it is read, and the command SHALL give the same results as on the directory it was packed from. Commands that change a package SHALL refuse an archive and say that it is read-only.
 
 #### Scenario: Validate an archive
 - **WHEN** `semforge validate example-1.0.0.kms.zip` is run
@@ -114,15 +114,22 @@ The SDK SHALL keep loading packages that use names the contract does not allow (
 - **THEN** `semforge validate` works as before, and `semforge verify` fails naming `semforge.yaml` and the conforming name `kms.yaml`
 
 ### Requirement: New packages conform
-`semforge init` and `semforge new` SHALL create a package that passes `semforge verify`: a `kms.yaml` declaring `name`, `version: 0.1.0` and `format: 1`, the model-instance role named `model-instance.jsonld`, and a local NGSI-LD vocabulary copied into the package rather than referred to outside it. The package SHALL pass `semforge check` without errors and `semforge test` without findings about NGSI-LD terms, without network access.
+`semforge new` SHALL create a package that passes `semforge verify`: a `kms.yaml` declaring `name`, `version: 0.1.0` and `format: 1`, the model-instance role named `model-instance.jsonld`, its test cases in `tests/` (`model/tests/` for a grouped model), and a local NGSI-LD vocabulary copied into the package rather than referred to outside it. The package SHALL pass `semforge check` without errors and `semforge test` without findings about NGSI-LD terms, without network access.
 
 #### Scenario: Fresh package verifies
-- **WHEN** `semforge init` is run in an empty directory and then `semforge verify` on it
-- **THEN** verification succeeds
+- **WHEN** `semforge new demo` is run and then `semforge verify demo`
+- **THEN** verification succeeds, and the test cases are in `demo/model/tests/`
 
 #### Scenario: Fresh package passes its checks offline
 - **WHEN** `semforge new demo` is run on a machine without network access and without `SEMFORGE_NGSILD`, and then `semforge check demo` and `semforge test demo`
 - **THEN** `check` reports no error, `test` reports no NGSI-LD term as undeclared, and nothing is fetched
+
+### Requirement: New takes a name or an empty directory
+`semforge new` SHALL take a name, which becomes a new directory, or a directory, which SHALL be empty if it exists.
+
+#### Scenario: A directory that is not empty
+- **WHEN** `semforge new plant` is run where `plant/` holds a file
+- **THEN** nothing is written, and the report says that `plant` is not empty
 
 ### Requirement: A directory of packages lists each package once
 When the SDK or the editor looks for packages below a directory such as `semantic-model/kms`, it SHALL list each package once, identify a symbolic link to a package as that package, and mark the package that `default` links to as the default.
@@ -189,7 +196,7 @@ When the SDK or the editor looks for packages below a directory such as `semanti
 The SDK SHALL ship, byte for byte and checked by its hash on every read, the NGSI-LD core context that the packages it creates name, together with the copyright and licence under which ETSI publishes it, so that a package's tests need no network to resolve it.
 
 #### Scenario: A new package offline
-- **WHEN** a package created by `semforge init` is verified with `--tests` on a machine without network access
+- **WHEN** a package created by `semforge new` is verified with `--tests` on a machine without network access
 - **THEN** its context, which names the NGSI-LD core context, resolves, and the tests run
 
 #### Scenario: A changed copy
@@ -197,7 +204,7 @@ The SDK SHALL ship, byte for byte and checked by its hash on every read, the NGS
 - **THEN** the tests do not run, and the report names the copy
 
 ### Requirement: The SDK ships the official NGSI-LD vocabulary
-The SDK SHALL ship, byte for byte and checked by its hash on every read, the official NGSI-LD vocabulary, so that a package naming it needs no network to run its tests. The SDK SHALL also ship the repository's complete NGSI-LD vocabulary (`semantic-model/ontology/ngsild.ttl`), byte for byte, and `semforge init` and `semforge new` SHALL copy it into a new package as `vocabulary/ngsild.ttl` and declare it there, unless `SEMFORGE_NGSILD` names another one.
+The SDK SHALL ship, byte for byte and checked by its hash on every read, the official NGSI-LD vocabulary, so that a package naming it needs no network to run its tests. The SDK SHALL also ship the repository's complete NGSI-LD vocabulary (`semantic-model/ontology/ngsild.ttl`), byte for byte, and `semforge new` SHALL copy it into a new package as `vocabulary/ngsild.ttl` and declare it there, unless `SEMFORGE_NGSILD` names another one.
 
 #### Scenario: A package naming the official vocabulary
 - **WHEN** a package whose `ngsild:` names the official vocabulary URL with its `sha256` is verified with `--tests` on a machine without network access
@@ -210,3 +217,10 @@ The SDK SHALL ship, byte for byte and checked by its hash on every read, the off
 #### Scenario: The shipped copy stays the repository's
 - **WHEN** `semantic-model/ontology/ngsild.ttl` changes and the SDK's copy does not
 - **THEN** the SDK's tests fail, naming both files
+
+### Requirement: check reports the shapes the platform cannot compile
+`semforge check` SHALL report, as an error with the code of the target profile, every shape that shacl2flink's profile cannot express, with the file and line of the shape, and exit 1. Such a shape would never be validated on the platform.
+
+#### Scenario: A constraint outside the profile
+- **WHEN** `semforge check` is run on a package with a shape that shacl2flink's profile cannot express
+- **THEN** it lists that shape with the profile's code at its file and line, and exits 1

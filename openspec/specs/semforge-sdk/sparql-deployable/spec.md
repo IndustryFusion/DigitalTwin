@@ -53,29 +53,6 @@ The `not-deployable` mark SHALL be given only when the query has no other error.
 - **WHEN** the check raises an error for a query
 - **THEN** the query has no `not-deployable` mark and the editor's other diagnostics are given
 
-### Requirement: The package's queries that cannot be deployed are named
-The capability check SHALL report, for every SPARQL constraint and rule of the package that the check refuses, an error `SF-CAP-006` on its shape that names the shape, whether it is a constraint or a rule, its message and the reason. `semforge check` SHALL list each as `not-deployable` with the file and line of the query, or the shapes file when the check names no line, and exit 1. `semforge export` SHALL refuse a package with such an error.
-
-#### Scenario: In the Problems panel
-- **WHEN** a package has one SPARQL constraint with the message "broken one" whose query reads `$this ?attribute ?value`
-- **THEN** the capability check reports one `SF-CAP-006` that names its shape and "broken one"
-
-#### Scenario: A rule in the Problems panel
-- **WHEN** a package has one SPARQL rule whose `CONSTRUCT` reads `$this ?attribute ?value`
-- **THEN** the capability check reports one `SF-CAP-006` on its shape that calls it a rule
-
-#### Scenario: In the terminal
-- **WHEN** `semforge check` is run on that package
-- **THEN** it lists a `not-deployable` row at the line of the shapes file where the query starts, naming "broken one", and exits 1
-
-#### Scenario: Export
-- **WHEN** `semforge export` is run on that package
-- **THEN** it refuses, names the constraint, and writes nothing
-
-#### Scenario: Every query can be deployed
-- **WHEN** every SPARQL constraint and rule of a package can be compiled
-- **THEN** no `SF-CAP-006` and no `not-deployable` row is reported
-
 ### Requirement: Where the check is found
 SemForge SHALL use the shacl2flink checkout named by the environment variable `SEMFORGE_SHACL2FLINK`; when that is set to something that is not a directory, there SHALL be none. Otherwise it SHALL use the first `shacl2flink` checkout found in the directory of the package or one of its parents, and else in the directory of SemForge's own files or one of its parents.
 
@@ -112,3 +89,22 @@ The SPARQL editor SHALL NOT judge by a list of its own whether shacl2flink can c
 #### Scenario: The attribute instance read instead of its value
 - **WHEN** a query reads `$this ex:hasStrength ?a` and uses `?a` for nothing else
 - **THEN** the finding says that `?a` names the attribute instance and offers to read its value, without saying how shacl2flink reads it
+
+### Requirement: The package's queries that cannot be deployed are listed by check
+The capability check SHALL report, for every SPARQL constraint and rule of the package that the check refuses, an error `SF-CAP-006` on its shape that names the shape, whether it is a constraint or a rule, its message and the reason. `semforge check` SHALL list each once, as `not-deployable`, with the file and line of the query, or the shapes file when the check names no line, and exit 1.
+
+#### Scenario: In the Problems panel
+- **WHEN** a package has one SPARQL constraint with the message "broken one" whose query reads `$this ?attribute ?value`
+- **THEN** the capability check reports one `SF-CAP-006` that names its shape and "broken one"
+
+#### Scenario: A rule in the Problems panel
+- **WHEN** a package has one SPARQL rule whose `CONSTRUCT` reads `$this ?attribute ?value`
+- **THEN** the capability check reports one `SF-CAP-006` on its shape that calls it a rule
+
+#### Scenario: In the terminal
+- **WHEN** `semforge check` is run on that package
+- **THEN** it lists one `not-deployable` row at the line of the shapes file where the query starts, naming "broken one", and exits 1
+
+#### Scenario: Every query can be deployed
+- **WHEN** every SPARQL constraint and rule of a package can be compiled
+- **THEN** no `SF-CAP-006` and no `not-deployable` row is reported

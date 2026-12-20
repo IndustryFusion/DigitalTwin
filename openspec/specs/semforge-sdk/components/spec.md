@@ -102,7 +102,7 @@ When anything the check lists, other than the changes in the shapes, breaks, not
 - **THEN** the list shows `example 1.0.0`, its digest, `verified`, and the override with the value it replaces
 
 ### Requirement: Assemble
-`semforge assemble <package> -o <dir>` SHALL write the assembled form of a package with components; `--pack` SHALL pack it beside the directory as `<name>-<version>.kms.zip`; `--context inline|published` SHALL decide whether the entities carry the context or name the published one, by default as the package's `assemble.context` setting says, else published. A package without components SHALL be refused.
+`semforge assemble <package> -o <dir>` SHALL write the assembled form of a package; `--pack` SHALL pack it beside the directory as `<name>-<version>.kms.zip`; `--context inline|published` SHALL decide whether the entities carry the context or name the published one, by default as the package's `assemble.context` setting says, else published. A package without components SHALL be written again in the standard layout, its content unchanged. Its help SHALL say that authors do not need it.
 
 #### Scenario: Assembled and packed
 - **WHEN** `semforge assemble plant -o out/plant-0.1.0 --pack` is run
@@ -111,6 +111,10 @@ When anything the check lists, other than the changes in the shapes, breaks, not
 #### Scenario: Context by setting
 - **WHEN** `plant/kms.yaml` declares `assemble: {context: inline}` and `semforge assemble plant -o out` is run without `--context`
 - **THEN** every entity of `out/model-instance.jsonld` carries the context
+
+#### Scenario: Without components
+- **WHEN** `semforge assemble demo -o out` is run on a package without components
+- **THEN** `out` verifies, with the same knowledge, shapes and model as `demo`
 
 ### Requirement: Tests and coverage of a package with components
 A package's examples SHALL be run against the union of its components and its own content, and a context a component's model names SHALL resolve from the component. `semforge test --with-components` SHALL also run each component's examples against the package and report how they behave there, without failing the run. Coverage, and with it publishing, SHALL count the constraints of the package's own shapes only.

@@ -172,12 +172,11 @@ query, a closed shape (`sh:closed true`) or a SPARQL query that does not parse.
 - **THEN** nothing is written and the error names the shape
 
 ### Requirement: A package with components is compacted from its assembled form
-The command SHALL refuse a package that declares components, write nothing, and say to assemble it with `semforge
-assemble` and compact the assembled form.
+`semforge compact` SHALL assemble a package that declares components, with the context its `assemble` setting names or else the published one, and compact the assembled form. The compacted form SHALL record the package with its components, not the assembled form, as its source in `compactedFrom`. The package itself SHALL NOT be changed.
 
 #### Scenario: Package with components
-- **WHEN** the package declares components
-- **THEN** nothing is written and the error says to run `semforge assemble` and compact the assembled form
+- **WHEN** `semforge compact line -o deploy/line-0.1.0` is run on a package `line` that declares a component
+- **THEN** `deploy/line-0.1.0` verifies, and its `compactedFrom` names the digest of `line`
 
 ### Requirement: Compaction checks that validation is unchanged
 Before writing, the command SHALL validate the package's main model and every example of its suite with the source

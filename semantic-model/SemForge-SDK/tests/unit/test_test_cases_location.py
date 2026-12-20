@@ -89,3 +89,21 @@ def test_coverage_marks_the_default_threshold(tmp_path):
         handle.write('tests:\n  coverage: 70\n')
     shown = CliRunner().invoke(cli, ['test', str(root), '--coverage']).output
     assert 'threshold 70 % --' in shown and '(the default)' not in shown
+
+
+REMOVED = ('import', 'init', 'explain', 'resolve', 'observe', 'serve-context', 'retarget', 'where', 'export')
+
+
+def test_no_main_spec_names_a_removed_command():
+    """The specifications follow the 1.0 command line (#1575, task 2.4)."""
+    import re
+    specs = os.path.normpath(os.path.join(SDK, '..', '..', 'openspec', 'specs'))
+    found = []
+    for here, _, files in os.walk(specs):
+        for name in files:
+            if name.endswith('.md'):
+                with open(os.path.join(here, name), encoding='utf-8') as handle:
+                    text = handle.read()
+                found += [f'{os.path.relpath(os.path.join(here, name), specs)}: semforge {command}'
+                          for command in REMOVED if re.search(rf'semforge {re.escape(command)}\b', text)]
+    assert found == []

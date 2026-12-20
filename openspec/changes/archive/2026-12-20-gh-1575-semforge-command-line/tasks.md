@@ -12,5 +12,5 @@ Every task names its test. The getting-started guide, run as written by a unit t
 - [x] 2.1 `semforge test --coverage` marks the default threshold. Verified: a unit test on a package without `tests.coverage`.
 - [x] 2.2 `semforge check` reports a SPARQL query that cannot be deployed once. Verified: a unit test counts the rows.
 - [x] 2.3 `compact`, `assemble` and `new` behave as the deltas say. Verified: the existing tests of #1574, checked against every scenario.
-- [ ] 2.4 No main spec names a removed command after the sync. Verified: a check in the SemForge unit tests that reads `openspec/specs`. Goes with the archive, which syncs the main specs.
+- [x] 2.4 No main spec names a removed command after the sync. Verified: a check in the SemForge unit tests that reads `openspec/specs`.
 - [x] 2.5 The design documents describe the command line as it is. Verified by reading.
