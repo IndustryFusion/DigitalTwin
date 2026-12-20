@@ -18,7 +18,7 @@ SemForge's command line for 1.0 is smaller, as the maintainers decided on 2026-1
 
 - Renaming `examples/` in the existing packages (`kms/example`, the rule sets, the test corpora): their digests would change, and a published version would have to be raised.
 - Dropping `examples/`: after 1.0, with a warning first.
-- The word "example" in the other requirements of the contract: there it means a test case.
+- The word "example" in the requirements this change does not touch: there it means a test case. The requirements it touches say "test case".
 - The editor's views beyond their texts.
 
 ## Impact

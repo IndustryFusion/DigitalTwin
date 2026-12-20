@@ -10,11 +10,11 @@ A package MAY hold a suite of test cases in `tests/` at the root or in `model/te
 
 #### Scenario: Grouped layout
 - **WHEN** a package holds `model/model-instance.jsonld` and `model/tests/test_FilterShape/bad/without-cartridge.jsonld`
-- **THEN** the model-instance role holds only the entities of `model/model-instance.jsonld`, and the suite holds the case
+- **THEN** the model-instance role holds only the entities of `model/model-instance.jsonld`, and the suite holds the test case
 
 #### Scenario: A package of an earlier release
 - **WHEN** a package holds `examples/test_FilterShape/bad/without-cartridge.jsonld`
-- **THEN** the suite holds the case, and the package's digest is the one it had before
+- **THEN** the suite holds the test case, and the package's digest is the one it had before
 
 #### Scenario: Two suites
 - **WHEN** a package holds both `tests/` and `examples/`
