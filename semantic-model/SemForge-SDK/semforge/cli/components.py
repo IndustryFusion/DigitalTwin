@@ -43,7 +43,15 @@ def component_group():
 @click.option('--to', 'path', type=click.Path(file_okay=False), default='.',
               help='the package (created when the directory has no kms.yaml)')
 def component_add(archive, path):
-    """Vendor ARCHIVE (a .kms.zip, or a package directory) as a component."""
+    """Vendor ARCHIVE (a .kms.zip, or a package directory) as a component.
+
+    \b
+    Reads:   ARCHIVE, a .kms.zip or a package directory (packed on the way in)
+    Writes:  the archive under components/ and its entry in kms.yaml (a format 1 package becomes
+             format 2)
+    When:    to build a package on another one, such as a generated OPC UA package
+    Example: semforge component add dist/demo-0.2.0.kms.zip --to line
+    """
     from ..package.component_ops import add
 
     try:
@@ -59,7 +67,8 @@ def component_add(archive, path):
 @component_group.command('update')
 @click.argument('name')
 @click.argument('archive', type=click.Path(exists=True))
-@click.option('--in', 'path', type=PACKAGE_RW, default='.')
+@click.option('--in', 'path', type=PACKAGE_RW, default='.',
+              help='the package that has the component (default: the one here)')
 @click.option('--check', 'check_only', is_flag=True,
               help='only say what the new version would break here; write nothing')
 @click.option('--force', is_flag=True,
@@ -69,7 +78,14 @@ def component_add(archive, path):
 def component_update(name, archive, path, check_only, force, downgrade):
     """Replace component NAME by a newer patch or minor version (ARCHIVE: a
     .kms.zip or a package directory), checked first. Another major version is
-    a new model: `semforge component switch`."""
+    a new model: `semforge component switch`.
+
+    \b
+    Reads:   the package and ARCHIVE
+    Writes:  the vendored archive and its entry in kms.yaml; nothing with --check
+    When:    when a newer patch or minor version of a component is out
+    Example: semforge component update demo dist/demo-0.3.0.kms.zip --in line --check
+    """
     from ..package.component_ops import update
 
     try:
@@ -83,7 +99,8 @@ def component_update(name, archive, path, check_only, force, downgrade):
 @component_group.command('switch')
 @click.argument('name')
 @click.argument('archive', type=click.Path(exists=True))
-@click.option('--in', 'path', type=PACKAGE_RW, default='.')
+@click.option('--in', 'path', type=PACKAGE_RW, default='.',
+              help='the package that has the component (default: the one here)')
 @click.option('--check', 'check_only', is_flag=True,
               help='only say what the other major would break here; write nothing')
 @click.option('--force', is_flag=True,
@@ -91,7 +108,14 @@ def component_update(name, archive, path, check_only, force, downgrade):
 def component_switch(name, archive, path, check_only, force):
     """Switch component NAME to ANOTHER MAJOR version (a new model): the
     package's own layer is checked against it first, and one major of a model
-    is in a package at a time."""
+    is in a package at a time.
+
+    \b
+    Reads:   the package and ARCHIVE
+    Writes:  the vendored archive and its entry in kms.yaml; nothing with --check
+    When:    to move to another major version of the model a component holds
+    Example: semforge component switch demo dist/demo-1.0.0.kms.zip --in line --check
+    """
     from ..package.component_ops import switch
 
     try:
@@ -154,9 +178,17 @@ def _report_update(report, name, check_only):
 
 @component_group.command('remove')
 @click.argument('name')
-@click.option('--in', 'path', type=PACKAGE_RW, default='.')
+@click.option('--in', 'path', type=PACKAGE_RW, default='.',
+              help='the package that has the component (default: the one here)')
 def component_remove(name, path):
-    """Remove component NAME and its vendored archive."""
+    """Remove component NAME and its vendored archive.
+
+    \b
+    Reads:   kms.yaml
+    Writes:  removes the vendored archive and its entry in kms.yaml
+    When:    when the package no longer builds on that component
+    Example: semforge component remove demo --in line
+    """
     from ..package.component_ops import remove
 
     try:
@@ -169,7 +201,14 @@ def component_remove(name, path):
 @component_group.command('list')
 @click.argument('path', type=PACKAGE, default='.')
 def component_list(path):
-    """The components and overrides of a package."""
+    """The components and overrides of a package.
+
+    \b
+    Reads:   kms.yaml and the vendored components
+    Writes:  nothing
+    When:    to see what a package is built on and what its overrides replace
+    Example: semforge component list line
+    """
     from ..package import components as comp
 
     components, overrides, problems = comp.declared(path)
@@ -209,8 +248,9 @@ def component_list(path):
 @click.option('--remove', 'remove_', is_flag=True, help='drop the constraint')
 @click.option('--deactivate', is_flag=True,
               help='switch off the shape (or, with --path, that property)')
-@click.option('--reason', default='')
-@click.option('--in', 'path', type=PACKAGE_RW, default='.')
+@click.option('--reason', default='', help='why, recorded with the override in kms.yaml')
+@click.option('--in', 'path', type=PACKAGE_RW, default='.',
+              help='the package that has the component (default: the one here)')
 @click.option('--drop', type=int, default=None, help='remove override number N instead')
 def override_command(shape, attribute, constraint, value, remove_, deactivate, reason,
                      path, drop):
@@ -219,6 +259,12 @@ def override_command(shape, attribute, constraint, value, remove_, deactivate, r
     \b
       semforge override pumps:DriveMeasurementsTypeShape \\
           --path pumps:hasMotorTemperature --constraint sh:maxInclusive --value 120
+
+    \b
+    Reads:   kms.yaml and the shapes of the components
+    Writes:  the override in kms.yaml; --drop removes one
+    When:    when a component's constraint does not fit and the component must stay as it is
+    Example: semforge override demoShacl:MachineShape --deactivate --in line
     """
     from ..package.component_ops import add_override, remove_override
 
@@ -266,6 +312,13 @@ def assemble_command(path, out, and_pack, context, default_context):
     package uses; shacl2flink's `make build` does it itself for every package.
     A package without components is only laid out again: its entities are
     not changed.
+
+    \b
+    Reads:   the package, its components and the overrides in kms.yaml
+    Writes:  one format 1 package at -o; with --pack its .kms.zip beside it
+    When:    to hand a package with components to a tool that reads one plain package (shacl2flink's
+             make build assembles by itself)
+    Example: semforge assemble line -o dist/line-0.1.0 --pack
     """
     from ..package.assemble import assemble, context_setting
 

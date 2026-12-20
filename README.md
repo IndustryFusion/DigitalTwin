@@ -58,6 +58,16 @@ The Digital Twin allows to apply SHACL rules in real-time to NGSI-LD models. The
 
 The building and deployment of the platform is described [here](./helm/README.md)
 
+### Modelling with SemForge
+
+The knowledge, shapes and models the platform validates are written and tested
+as KMS packages with the SemForge SDK and its VS Code extension:
+
+- [Installing SemForge](semantic-model/SemForge-SDK/docs/installation.md)
+- [Getting started: build a KMS package](semantic-model/SemForge-SDK/docs/getting-started.md)
+- [From an OPC UA nodeset to a package](semantic-model/SemForge-SDK/docs/opcua-package.md)
+- [Command reference](semantic-model/SemForge-SDK/docs/commands.md)
+
 ## Architecture
 
 On high level, the data is streamed to the PDT through MQTT and mapped directly to Kafka. 
@@ -112,6 +122,7 @@ The detailed flow of data is shown below.
 * [E2E tests](test/README.md)
 * [Kafka Bridges](KafkaBridge/README.md)
 * [Helm Deployment](helm/README.md)
+* [SemForge SDK](semantic-model/SemForge-SDK/README.md)
 * [Contributing](CONTRIBUTING.md)
 
 

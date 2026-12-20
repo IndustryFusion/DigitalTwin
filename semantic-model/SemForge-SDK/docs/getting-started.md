@@ -3,7 +3,8 @@
 This guide builds a small KMS package end to end with the SemForge SDK: create
 it, extend it, test it, version and pack it, build a second package on top of
 it, and get it ready for the platform. Every command below is run by a test
-(`tests/unit/test_getting_started.py`), in this order, in an empty directory,
+(`tests/unit/test_getting_started.py`, and once more with SemForge installed
+by `uv tool install`), in this order, in an empty directory,
 so the guide cannot drift from the CLI.
 
 A **KMS package** (Knowledge, Model, Shapes) is the unit the platform deploys:
@@ -18,10 +19,11 @@ Beside them: `kms.yaml` (name, version, format, contexts, namespaces), the
 local JSON-LD context `context.jsonld`, and an **examples suite**, test cases
 that say which constraints a model must make fire and which it must satisfy.
 The format is the contract `contracts/kms-package` in
-[`openspec/specs`](../../openspec/specs/contracts/kms-package/spec.md).
+[`openspec/specs`](../../../openspec/specs/contracts/kms-package/spec.md).
 
-Install the SDK first (`make setup` in this directory, see the
-[README](README.md)), so that `semforge` is on your path.
+Install SemForge first, so that `semforge` is on your path:
+[installation.md](installation.md). Every command is described in the
+[command reference](commands.md).
 
 ## 1. Create a package
 
@@ -269,17 +271,17 @@ The compacted form keeps the source's name and version, so write it into
 another directory than the source's archive: `--pack` never replaces an
 archive that exists. A compacted form is deployed, not published; the source
 is what you test and publish. What compaction keeps, and when it refuses, is
-in [README.md, "Compaction"](README.md#compaction).
+in [README.md, "Compaction"](../README.md#compaction).
 
 ## 8. Reach the platform
 
 The archive, `deploy/line-0.1.0.kms.zip`, is what the platform deploys. The KMS
 deployer verifies it by its digest, builds the validation with shacl2flink and
 deploys it to Flink, and can import the main model into the context broker; see
-[its README](../../helm/charts/kms-deployer/README.md).
+[its README](../../../helm/charts/kms-deployer/README.md).
 
 With a checkout, cluster access and shacl2flink set up
-([README](../shacl2flink/README.md)), you can also deploy a package directory
+([README](../../shacl2flink/README.md)), you can also deploy a package directory
 from `semantic-model/shacl2flink`:
 
 <!-- not run: needs a cluster -->
@@ -289,8 +291,12 @@ make flink-deploy KMS=/path/to/deploy/line-0.1.0
 
 ## Where next
 
-- [README.md](README.md): every command, components and compaction in detail.
-- [`semantic-model/kms/README.md`](../kms/README.md): the packages in this
+- [From an OPC UA nodeset to a package](opcua-package.md): the second path,
+  a package generated from OPC UA companion specifications and a nodeset.
+- [The command reference](commands.md): every command, what it reads and
+  writes, and when you need it.
+- [README.md](../README.md): components and compaction in detail.
+- [`semantic-model/kms/README.md`](../../kms/README.md): the packages in this
   repository, and the generated OPC UA packages.
 - In VS Code, the SemForge extension (`vscode/`) shows the package's
   constraints, model and knowledge, and runs the examples as you edit.

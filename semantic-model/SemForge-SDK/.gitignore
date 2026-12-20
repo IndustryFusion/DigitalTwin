@@ -8,3 +8,4 @@ vscode/node_modules/
 vscode/*.vsix
 *.egg-info/
 vscode/.vscode-test/
+build/

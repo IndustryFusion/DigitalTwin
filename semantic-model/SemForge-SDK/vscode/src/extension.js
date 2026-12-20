@@ -60,6 +60,7 @@ const units = require('./units');
 const timestamps = require('./timestamps');
 const { showLocation } = require('./reveal');
 const validatingStatus = require('./validating');
+const interpreter = require('./interpreter');
 
 // Shared so the tree provider always talks to the CURRENT client: restarting
 // the server must not leave the view wired to a dead one.
@@ -73,57 +74,12 @@ let validating;
 let client;
 let lastResolved;
 
-/** Every directory from `start` up to the filesystem root. */
-function upwards(start) {
-  const out = [];
-  let here = start;
-  for (;;) {
-    out.push(here);
-    const parent = path.dirname(here);
-    if (parent === here) {
-      return out;
-    }
-    here = parent;
-  }
-}
-
-// Where an SDK venv sits relative to some ancestor directory.
-const VENV_PATHS = [
-  ['venv', 'bin', 'python'],
-  ['venv', 'Scripts', 'python.exe'],
-  ['SemForge-SDK', 'venv', 'bin', 'python'],
-  ['SemForge-SDK', 'venv', 'Scripts', 'python.exe'],
-  ['semantic-model', 'SemForge-SDK', 'venv', 'bin', 'python'],
-  ['semantic-model', 'SemForge-SDK', 'venv', 'Scripts', 'python.exe']
-];
-
-/**
- * Find a Python that has semforge importable.
- *
- * Searches UPWARD from the opened folder, which is the case that matters: open
- * `kms` and the SDK is a SIBLING, not a child. Looking only downwards meant
- * that opening the package you actually want to work on fell through to the
- * system python3, which has no semforge -- so the server exited and the view
- * showed nothing, with no way to tell that from "there is nothing here".
- */
+/** The interpreter for the server, after the setting semforge.pythonPath. */
 function resolvePython(startDir) {
   const configured = vscode.workspace
     .getConfiguration('semforge')
     .get('pythonPath');
-  if (configured) {
-    return { python: configured, source: 'semforge.pythonPath' };
-  }
-  if (startDir) {
-    for (const dir of upwards(startDir)) {
-      for (const relative of VENV_PATHS) {
-        const candidate = path.join(dir, ...relative);
-        if (fs.existsSync(candidate)) {
-          return { python: candidate, source: 'found next to the package' };
-        }
-      }
-    }
-  }
-  return { python: 'python3', source: 'PATH (no SDK venv found)' };
+  return interpreter.resolvePython(startDir, configured);
 }
 
 /**
@@ -201,13 +157,16 @@ function startClient(context) {
     vscode.window
       .showErrorMessage(
         `SemForge cannot start: ${python} (${resolved.source}) has no ` +
-          `\`semforge\` module. Run \`make setup\` in the SDK, or set ` +
+          '`semforge` module. Install SemForge (`uv tool install`), or set ' +
           '`semforge.pythonPath`.',
+        'How to install',
         'Run SemForge: Doctor',
         'Open Settings'
       )
       .then((choice) => {
-        if (choice === 'Run SemForge: Doctor') {
+        if (choice === 'How to install') {
+          vscode.env.openExternal(vscode.Uri.parse(interpreter.INSTALL_DOCS));
+        } else if (choice === 'Run SemForge: Doctor') {
           vscode.commands.executeCommand('semforge.doctor');
         } else if (choice === 'Open Settings') {
           vscode.commands.executeCommand(
@@ -479,10 +438,11 @@ function activate(context) {
       }
       channel.appendLine('');
       if (!importable) {
-        channel.appendLine('To fix:');
-        channel.appendLine(`  cd ${sdk || '<repo>/semantic-model/SemForge-SDK'}`);
-        channel.appendLine('  make setup');
+        channel.appendLine('To fix: install SemForge, so that `semforge` is on the PATH');
+        channel.appendLine(`  uv tool install ${sdk || '<repo>/semantic-model/SemForge-SDK'}`);
         channel.appendLine('  then: Developer: Reload Window');
+        channel.appendLine('or, for development, `make setup` in the SDK; or set semforge.pythonPath.');
+        channel.appendLine(`See ${interpreter.INSTALL_DOCS}`);
       } else {
         channel.appendLine('A package is any directory holding knowledge.ttl,');
         channel.appendLine('shacl.ttl and model-instance.jsonld. Open a file');

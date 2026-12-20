@@ -302,7 +302,7 @@ def test_the_extension_searches_upward_for_the_sdk():
     semforge -- so the server exited and the view showed nothing, with no way
     to tell that from "there is nothing here".
     """
-    source = open(os.path.join(_vscode_dir(), 'src', 'extension.js')).read()
+    source = open(os.path.join(_vscode_dir(), 'src', 'interpreter.js')).read()
     assert 'function upwards(' in source
     assert 'VENV_PATHS' in source
     assert "['SemForge-SDK', 'venv', 'bin', 'python']" in source

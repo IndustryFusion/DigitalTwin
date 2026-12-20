@@ -15,27 +15,36 @@ whole point of `architecture.md` §8.4.
 separately:**
 
 ```bash
-# 1. The language server (Python): the venv with semforge installed into it
-cd semantic-model/SemForge-SDK && make setup
+# 1. The language server: SemForge itself, installed once per machine
+uv tool install semantic-model/SemForge-SDK          # or: pipx install semantic-model/SemForge-SDK
 
 # 2. The extension (JavaScript): package it and install it into VS Code
-cd vscode
+cd semantic-model/SemForge-SDK/vscode
 npm install
 npx @vscode/vsce package                              # writes semforge-<version>.vsix
 code --install-extension semforge-*.vsix --force
 ```
 
-`make setup` alone installs no extension: without step 2 VS Code shows no
-SemForge icon and lists no SemForge extension. The extension finds the venv on
-its own — it searches upward from whatever folder you opened. Reload any open
-VS Code window after installing.
+Step 1 is described, with update and uninstall, in
+[Installing SemForge](../docs/installation.md); the
+[getting-started guide](../docs/getting-started.md) and the
+[command reference](../docs/commands.md) go on from there. Step 1 alone
+installs no extension: without step 2 VS Code shows no SemForge icon and lists
+no SemForge extension. Reload any open VS Code window after installing.
+
+The extension finds the language server on its own, the first of: the setting
+`semforge.pythonPath`; the SDK's venv (`make setup`, for developing SemForge),
+searched upward from whatever folder you opened; the `semforge` on your path
+(also `~/.local/bin` when VS Code was started from a menu), whose own Python it
+uses; `python3`. **SemForge: Doctor** says which one it took.
 
 On **WSL**, run both steps in the WSL shell, and read [On WSL](#on-wsl) below:
 VS Code needs Microsoft's WSL extension there, and in enterprise setups the
 install and the interpreter path have to be done explicitly.
 
-After pulling a newer version, repeat step 2 (and `make setup` if the Python
-side changed) and reload the window.
+After pulling a newer version, repeat step 2, install SemForge again
+(`uv tool install --reinstall semantic-model/SemForge-SDK`) and reload the
+window.
 
 **Then, every time:** open a folder in VS Code and click the SemForge icon in
 the activity bar. Nothing else. No flags, no launch configuration, no terminal.
@@ -248,15 +257,15 @@ command to fix it. Start there rather than in the output channel.
 
 That second-to-last line matters more than it looks. The extension and the
 server are shipped separately — the `.vsix` is JavaScript, the server runs from
-your venv — so a server older than the extension shows every new icon and
+your SemForge installation or the SDK's venv — so a server older than the extension shows every new icon and
 answers none of them: the click does nothing, with no error and nothing in the
 log. The doctor now says `This server is OLDER than the extension` and names the
 missing methods. The fix is **`SemForge: Restart Language Server`** or a window
 reload.
 
-The usual answer is that `make setup` has not been run, or was run before
-`semforge` became installable — in which case run it again and reload the
-window.
+The usual answer is that SemForge is not installed, or the installation is
+older than the extension: install it again
+([installation](../docs/installation.md)) and reload the window.
 
 ### What counts as a package
 
@@ -810,12 +819,11 @@ menu and on the page. *Trees: Detail* `full` brings the buttons back.
 ### 1. The SDK
 
 ```bash
-cd semantic-model/SemForge-SDK
-make setup          # creates venv/ and installs pinned dependencies
-make test           # optional: 142 tests should pass
+uv tool install semantic-model/SemForge-SDK   # or pipx; see ../docs/installation.md
 ```
 
-The extension finds `venv/bin/python` on its own. If you keep your interpreter
+The extension finds the `semforge` on your path on its own, and the SDK's venv
+(`make setup`) first when you develop SemForge. If you keep your interpreter
 elsewhere, set `semforge.pythonPath` in VS Code settings.
 
 ### 2. The extension
@@ -2457,9 +2465,9 @@ log. The usual causes:
 
 | Symptom | Cause |
 |---|---|
-| Problems panel empty, no SemForge output channel | the server exited at startup. Almost always `semforge` is not installed into the interpreter: run `make setup` again — it now does `pip install -e .`, which earlier versions did not |
+| Problems panel empty, no SemForge output channel | the server exited at startup. Almost always `semforge` is not installed into the interpreter: install it ([installation](../docs/installation.md)), or run `make setup` again for the SDK's venv |
 | F5 offers a debugger list | the open folder is not `vscode/`; use method A |
-| Output says `No module named semforge` | same as the first row: `cd semantic-model/SemForge-SDK && make setup` |
+| Output says `No module named semforge` | same as the first row: `uv tool install semantic-model/SemForge-SDK`, or `make setup` in the SDK |
 | Problems empty but the output channel exists | the file is not inside a package: its directory needs `knowledge.ttl`, `shacl.ttl` and `model-instance.jsonld` alongside it |
 | Nothing after editing | analysis runs on open and on **save**, not on keystroke |
 
@@ -2510,7 +2518,7 @@ in `shacl.ttl` is meaningless without the ontology and the examples.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `semforge.pythonPath` | `""` | Interpreter with `semforge` importable. Empty means look for `venv/bin/python`, then `python3`. |
+| `semforge.pythonPath` | `""` | Interpreter with `semforge` importable. Empty means look for the SDK's `venv/bin/python` upwards from the opened folder, then the `semforge` on the path (its own Python), then `python3`. |
 | `semforge.trace.server` | `off` | LSP message tracing, for debugging the extension itself. |
 
 ---

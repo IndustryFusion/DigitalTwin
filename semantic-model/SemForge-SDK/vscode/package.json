@@ -54,7 +54,7 @@
         "semforge.pythonPath": {
           "type": "string",
           "default": "",
-          "description": "Python interpreter with semforge installed. Defaults to ./venv/bin/python inside the SemForge-SDK folder, then to 'python3'."
+          "description": "Python interpreter with semforge installed. Empty: the SemForge-SDK's venv found upwards from the opened folder, then the Python of the semforge on the PATH (uv tool install, pipx), then 'python3'."
         },
         "semforge.trace.server": {
           "type": "string",

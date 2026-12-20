@@ -127,7 +127,14 @@ def cli():
 @click.option('--shacl2flink', type=click.Path(), default=None,
               help='path to the shacl2flink checkout (for --cross-check)')
 def validate(path, no_strict, cross_check, shacl2flink):
-    """Validate a package's model (model-instance.jsonld) against its shapes; `semforge test` runs the examples."""
+    """Validate a package's model (model-instance.jsonld) against its shapes; `semforge test` runs the examples.
+
+    \b
+    Reads:   the package and its model (model-instance.jsonld)
+    Writes:  nothing
+    When:    to check the model of the machines against the shapes; test runs the examples
+    Example: semforge validate demo
+    """
     try:
         package = load(path)
         report = validate_package(package, strict=not no_strict)
@@ -199,7 +206,7 @@ def cross_check_sqlite(package, report, shacl2flink_dir):
 @click.argument('path', type=PACKAGE, default='.')
 @click.option('-o', '--out', 'out_dir', required=True, type=click.Path(),
               help='directory to write the KMS triple into')
-@click.option('--target', type=click.Choice(['kms']), default='kms')
+@click.option('--target', type=click.Choice(['kms']), default='kms', help='the target format; kms is the only one')
 @click.option('--mode', type=click.Choice([m.value for m in EmissionMode]),
               default=EmissionMode.COMPILE.value,
               help='compile keeps the observation stream; broker collapses to the latest')
@@ -212,6 +219,14 @@ def export_command(path, out_dir, target, mode, profile_name, no_check):
     The capability check runs FIRST, so a shape the target cannot express is a
     diagnostic with a file and a line rather than a stack trace from the
     compiler -- and nothing is written until the package passes.
+
+    \b
+    Reads:   the package
+    Writes:  knowledge, shapes and model for the platform into -o; nothing when a shape cannot be
+             compiled
+    When:    to hand the three files to a tool that reads no packages; the platform itself takes the
+             package or its archive
+    Example: semforge export demo -o out/demo --mode broker
     """
     try:
         package = load(path)
@@ -302,6 +317,12 @@ def new_command(ctx, name, parent, namespace, layout):
 
     The classical gesture: `semforge new plant-line` makes ./plant-line. To
     scaffold a directory you already have, use `semforge init`.
+
+    \b
+    Reads:   nothing
+    Writes:  the directory NAME (in kebab case) with the same scaffold as init
+    When:    to start a new package
+    Example: semforge new demo --namespace https://example.org/demo/
     """
     import re
 
@@ -334,6 +355,13 @@ def init_command(path, name, namespace, published, layout):
     Not three empty files: a package that loads, validates clean, and has an
     example on each side of one constraint -- which is the shape every later
     addition copies.
+
+    \b
+    Reads:   nothing
+    Writes:  kms.yaml, knowledge, shapes, model, context, the NGSI-LD vocabulary and two examples
+             into PATH; refuses a directory that holds artifacts
+    When:    to make a package of a directory you already have
+    Example: semforge init plant --namespace https://example.org/plant/
     """
     from ..package.scaffold import create_package
 
@@ -381,6 +409,13 @@ def check_command(path, strict):
     declared attribute nothing uses, a SPARQL expression that shacl2flink
     cannot compile (where a shacl2flink checkout is found). Exits 1 when anything is an error (with
     --strict, a warning), so a broken link cannot be merged unnoticed.
+
+    \b
+    Reads:   the package; a shacl2flink checkout beside it, when there is one
+    Writes:  nothing
+    When:    after editing knowledge, shapes or examples, and in CI (exit 1 on an error, with
+             --strict also on a warning)
+    Example: semforge check demo --strict
     """
     from ..expect.vocabulary import undeclared_attributes
     from ..sanity import sanity
@@ -436,6 +471,12 @@ def pack_command(path, output, store):
 
     The package must satisfy the KMS package contract; files under it that are
     not members are listed and left out, so nothing is shipped by accident.
+
+    \b
+    Reads:   the package
+    Writes:  the .kms.zip at --output, with SHA256SUMS inside
+    When:    to hand a package on, or to deploy a draft; publish records a version
+    Example: semforge pack demo -o dist/demo-0.2.0.kms.zip
     """
     try:
         packed = pack_archive(path, output=output, compress=not store)
@@ -467,6 +508,13 @@ def compact_command(path, out, and_pack):
     the main model and every example are validated with both knowledges; any
     difference refuses. The source package is not changed; the compacted form
     records it in compactedFrom and is not published itself.
+
+    \b
+    Reads:   the package, its main model and its examples
+    Writes:  the compacted form at -o, with --pack its .kms.zip; the source is not changed
+    When:    when you package for deployment, after the source is tested; deploy the compacted form,
+             publish the source
+    Example: semforge compact dist/line-0.1.0 -o deploy/line-0.1.0 --pack
     """
     from ..package.archive import default_name
     from ..package.compaction import compact
@@ -513,7 +561,7 @@ def compact_command(path, out, and_pack):
               help='let the tests fetch remote JSON-LD contexts and NGSI-LD '
                    'vocabularies the package and the SDK do not hold')
 @click.option('--format', 'fmt', type=click.Choice(['text', 'json']),
-              default='text')
+              default='text', help='json: name, version, digest and problems, for a script')
 def verify_command(target, with_tests, record, against, allow_network, fmt):
     """Verify a package directory or archive against the KMS package contract.
 
@@ -534,6 +582,13 @@ def verify_command(target, with_tests, record, against, allow_network, fmt):
     fails, named, and opens no connection, with --allow-network too.
     No cache is read or written: the package is judged by its files.
     Nothing beyond the network is sandboxed.
+
+    \b
+    Reads:   a package directory or archive; with --against the release record at a git ref
+    Writes:  nothing
+    When:    before you hand a package or an archive on, and in CI; with --tests the examples run
+             too
+    Example: semforge verify dist/demo-0.2.0.kms.zip
     """
     import shutil
     import tempfile
@@ -629,6 +684,13 @@ def publish_command(path, output, allow_network):
     recorded otherwise. The version is then immutable. The tests run offline
     as with `verify --tests`, unless --allow-network.
     No cache is read or written: the package is judged by its files.
+
+    \b
+    Reads:   the package, its examples and .kms/releases.yaml
+    Writes:  the .kms.zip at --output and its entry in .kms/releases.yaml; nothing when a test or
+             the coverage falls short
+    When:    when a version is ready for others; it is immutable afterwards
+    Example: semforge publish demo
     """
     from ..package.releases import PublishRefused, publish
 
@@ -658,7 +720,15 @@ def publish_command(path, output, allow_network):
 @click.argument('part', type=click.Choice(['patch', 'minor', 'major']))
 @click.argument('path', type=PACKAGE_RW, default='.')
 def version_command(part, path):
-    """Raise the package's version: patch, minor or major."""
+    """Raise the package's version: patch, minor or major.
+
+    \b
+    Reads:   kms.yaml
+    Writes:  the new version into kms.yaml
+    When:    after a change: patch for a fix, minor for an addition, major for a change that breaks
+             models
+    Example: semforge version minor demo
+    """
     from ..package.releases import raise_version
 
     try:
@@ -672,12 +742,19 @@ def version_command(part, path):
 @cli.command('packages')
 @click.argument('directory', type=click.Path(exists=True, file_okay=False), default='.')
 @click.option('--format', 'fmt', type=click.Choice(['text', 'json', 'paths']),
-              default='text')
+              default='text', help='json for a script; paths: one package directory per line')
 def packages_command(directory, fmt):
     """The packages in a directory of packages, such as semantic-model/kms.
 
     Each once; the one `default` links to is marked. `--format paths` prints
     one directory per line, for scripts.
+
+    \b
+    Reads:   DIRECTORY
+    Writes:  nothing
+    When:    to find the packages of a directory such as semantic-model/kms; --format paths for
+             scripts
+    Example: semforge packages . --format paths
     """
     from ..package.discover import packages_below
 
@@ -704,6 +781,12 @@ def where_command(path):
     `git rev-parse --show-toplevel` for semantic packages. Every other command
     resolves the same way, so this is how you check what they will read before
     one of them writes something.
+
+    \b
+    Reads:   the directory and its parents
+    Writes:  nothing
+    When:    to see which package a command will read before you run one that writes
+    Example: semforge where
     """
     if is_archive(path):
         path = PACKAGE.convert(path, None, click.get_current_context())
@@ -764,7 +847,14 @@ def where_command(path):
 @click.option('--with-components', is_flag=True,
               help='also run the components\' examples on this package (report-only)')
 def test(path, want_coverage, fail_on, with_components):
-    """Run a package's examples against its declared expectations."""
+    """Run a package's examples against its declared expectations.
+
+    \b
+    Reads:   the package, its examples and their expectations.yaml
+    Writes:  nothing
+    When:    after every change; with --coverage before you publish
+    Example: semforge test demo --coverage
+    """
     try:
         package = load(path)
         expectations = load_expectations(path)
@@ -899,7 +989,8 @@ def _coverage_summary(path, package, expectations, paired, entries, passed):
 @click.argument('source', type=click.Path(exists=True))
 @click.option('--as', 'kind', type=click.Choice(['jsonschema', 'ontology']),
               required=True)
-@click.option('--into', 'path', type=PACKAGE_RW, default='.')
+@click.option('--into', 'path', type=PACKAGE_RW, default='.',
+              help='the package whose .semforge/ gets the proposals (default: the one here)')
 @click.option('--namespace', required=True,
               help='namespace for the proposed classes and shapes')
 def import_command(source, kind, path, namespace):
@@ -908,6 +999,12 @@ def import_command(source, kind, path, namespace):
     Nothing is added to the package. Importer output lands in .semforge/, which
     validation does not read, because an imported artifact is evidence -- it
     does not become a validation requirement until somebody says so.
+
+    \b
+    Reads:   SOURCE, an ontology or a JSON Schema
+    Writes:  proposed shapes in .semforge/ of the package, which validation does not read
+    When:    when you start from an ontology or a schema you already have
+    Example: semforge import plant.ttl --as ontology --into demo --namespace https://example.org/plant/
     """
     proposal = (import_json_schema(source, namespace) if kind == 'jsonschema'
                 else import_ontology(source, namespace))
@@ -927,6 +1024,12 @@ def observe_command(path):
     Repeated observation is not a requirement. Four examples that all carry a
     serial number are four examples; whether it is required is a decision, and
     this is the evidence for making it.
+
+    \b
+    Reads:   the examples of the package
+    Writes:  nothing
+    When:    before deciding which constraints a set of examples suggests
+    Example: semforge observe demo
     """
     try:
         package = load(path)
@@ -951,6 +1054,12 @@ def serve_context_command(path, port):
 
     Loading inside the SDK does not need this -- it substitutes the local
     content in memory. It is for tools that insist on an http url.
+
+    \b
+    Reads:   the local context of the package
+    Writes:  nothing; it serves the context on --port until Ctrl+C
+    When:    when a tool insists on fetching the context over http
+    Example: semforge serve-context demo --port 8099
     """
     from ..package.context import serve_local_context
 
@@ -976,6 +1085,13 @@ def retarget_command(path, to):
 
     Importing a model written elsewhere is the `local` case: until it names
     something this package can resolve, it is not part of the package.
+
+    \b
+    Reads:   the package
+    Writes:  the @context of every entity of the model
+    When:    after importing a model written elsewhere (local), or before handing the model out
+             (published)
+    Example: semforge retarget demo --to local
     """
     from ..package.context import context_config, local_context_path, retarget_model
 
@@ -1014,6 +1130,12 @@ def prefixes_command(path, fix, definitions):
     The context is the source of truth: it is the artifact all three already
     share. kms.yaml `namespaces:` adds what the context does not declare
     and overrides it where the package has a reason to.
+
+    \b
+    Reads:   the package
+    Writes:  with --fix the prefixes in its files; with --define kms.yaml
+    When:    after bringing in files that name a namespace differently
+    Example: semforge prefixes demo --fix
     """
     if (fix or definitions) and path in ARCHIVE_TREES:
         click.echo('a packed package is read-only; run this on its directory',
@@ -1062,7 +1184,14 @@ def prefixes_command(path, fix, definitions):
 @click.option('--require-pinned', is_flag=True,
               help='fail if any dependency declares no sha256')
 def resolve_command(path, out, require_pinned):
-    """Resolve declared dependencies and assemble knowledge reproducibly."""
+    """Resolve declared dependencies and assemble knowledge reproducibly.
+
+    \b
+    Reads:   the dependencies kms.yaml declares, and their files
+    Writes:  with --out the assembled knowledge
+    When:    to check that a package can be reproduced from its pinned dependencies
+    Example: semforge resolve demo --require-pinned
+    """
     from ..package.registry import (assemble_knowledge,
                                     dependencies_from_config, resolve)
     from ruamel.yaml import YAML
@@ -1107,6 +1236,12 @@ def diff_command(before, after, impact):
     changed, a rule body edited -- and then what those did to the examples. A
     changed SPARQL body is reported as impact-unknown rather than guessed at;
     the example run is what settles it.
+
+    \b
+    Reads:   two versions of a package, each a directory or an archive
+    Writes:  nothing
+    When:    to review a change before you raise the version or publish
+    Example: semforge diff dist/demo-0.1.0.kms.zip demo --impact
     """
     try:
         old = load(before)
@@ -1153,6 +1288,12 @@ def explain(path, subject):
     Provenance answers the first half; coverage answers the second. Together
     they are what "why does this constraint exist" actually needs -- a
     declaration site, and the examples standing behind it.
+
+    \b
+    Reads:   the package, its examples and their expectations
+    Writes:  nothing
+    When:    before you change or delete a shape whose purpose is not clear
+    Example: semforge explain demo MachineShape
     """
     try:
         package = load(path)
@@ -1193,7 +1334,15 @@ def explain(path, subject):
 @cli.command()
 @click.argument('path', type=PACKAGE_RW, default='.')
 def accept(path):
-    """Record the current residue of every example as expected."""
+    """Record the current residue of every example as expected.
+
+    \b
+    Reads:   the package, its examples and their expectations.yaml
+    Writes:  the residue of each example into its expectations.yaml
+    When:    after checking that the residue a test run reports is the one you expect; later runs
+             compare with it
+    Example: semforge accept demo
+    """
     try:
         package = load(path)
         expectations = load_expectations(path)

@@ -8,19 +8,44 @@ together as one versioned unit.
 - [`architecture.md`](./architecture.md) — how it is built
 - [`implementation-plan.md`](./implementation-plan.md) — how it gets built, in what order
 
+## Documentation
+
+- [Installing SemForge](docs/installation.md): once per machine, with
+  `uv tool install` or `pipx install`; also update, uninstall, VS Code, and the
+  venv for developing SemForge itself.
+- [Getting started](docs/getting-started.md): a package end to end, from
+  `semforge new` to a compacted `.kms.zip`.
+- [From an OPC UA nodeset to a package](docs/opcua-package.md): a package
+  generated from OPC UA companion specifications, every Make target explained.
+- [Command reference](docs/commands.md): every command, what it reads and
+  writes, when you need it, with an example; generated from the CLI's help.
+
+Every command in the guides and on the installation page is run by a test.
+[docs/README.md](docs/README.md) lists the pages.
+
 ## Quick start
 
-New to packages? [getting-started.md](./getting-started.md) builds one end to
-end, from `semforge new` to a compacted `.kms.zip` (every command in it is run
-by a test).
+```bash
+uv tool install semantic-model/SemForge-SDK   # from the root of a checkout
+semforge new demo --namespace https://example.org/demo/
+semforge test demo
+```
+
+## Developing SemForge
 
 ```bash
 make setup                          # venv, pinned dependencies, editable install
 make test                           # pytest, 80% coverage gate
 make test-e2e                       # the VS Code extension in a real VS Code
 make lint                           # flake8
-venv/bin/python -m semforge validate tests/corpus/kms
+make docs                           # docs/commands.md from the CLI's help
+venv/bin/semforge validate tests/corpus/kms
 ```
+
+The command reference is the CLI's own help: each command's help ends in the
+fields `Reads:`, `Writes:`, `When:` and `Example:`, and
+`tests/unit/test_command_reference.py` fails when `docs/commands.md` differs
+from the CLI. After changing a command, run `make docs`.
 
 Some unit tests run the scripts of the editor's pages (the entity graph, the
 violation list, the attribute panel) in headless Chromium. They use the browser
@@ -48,31 +73,16 @@ On the real KMS: 248 constraints evaluated, 3 violations — all
 three known and documented — and the compiled SQL agrees with pyshacl.
 
 ```bash
-venv/bin/python -m semforge validate tests/corpus/kms
-venv/bin/python -m semforge test tests/corpus/kms --coverage
-venv/bin/python -m semforge explain tests/corpus/kms StateOnFilterShape
-venv/bin/python -m semforge accept tests/corpus/kms
-venv/bin/python -m semforge export tests/corpus/kms -o /tmp/kms --mode broker
-venv/bin/python -m semforge validate tests/corpus/kms --cross-check sqlite   # [--shacl2flink <path>]
-venv/bin/python -m semforge check tests/corpus/kms [--strict]   # links that point at nothing
-venv/bin/python -m semforge where                 # which package applies here
-venv/bin/python -m semforge packages ../kms                # the packages there, the default marked
-venv/bin/python -m semforge verify ../kms/default          # the KMS package contract; prints the digest
-venv/bin/python -m semforge pack ../kms/default -o /tmp/example-1.0.0.kms.zip   # with SHA256SUMS
-venv/bin/python -m semforge validate /tmp/example-1.0.0.kms.zip   # any reading command takes an archive
-venv/bin/python -m semforge verify --tests ../kms/default  # and the examples, with their coverage, offline
-venv/bin/python -m semforge publish <package>              # tested offline, packed, recorded; then immutable
-                                                           # (both: --allow-network to fetch other remote contexts)
-venv/bin/python -m semforge verify --against origin/main <package>  # the release record only appends to the one there
-venv/bin/python -m semforge version patch|minor|major <package>
-venv/bin/python -m semforge diff <before> <after>
-venv/bin/python -m semforge observe tests/corpus/kms
-venv/bin/python -m semforge import schema.json --as jsonschema --namespace https://x/v1
-venv/bin/python -m semforge resolve <package> --require-pinned
-venv/bin/python -m semforge prefixes <package> [--fix]
-venv/bin/python -m semforge retarget <package> --to local|published
-venv/bin/python -m semforge serve-context <package>
+semforge validate tests/corpus/kms
+semforge test tests/corpus/kms --coverage
+semforge explain tests/corpus/kms StateOnFilterShape
+semforge verify --tests ../kms/default     # the package contract and the examples, offline
+semforge pack ../kms/default -o /tmp/example-1.0.0.kms.zip
+semforge validate /tmp/example-1.0.0.kms.zip   # any reading command takes an archive
 ```
+
+All of them, with what each reads and writes, are in the
+[command reference](docs/commands.md).
 
 Every command that reads a package **walks up** to find it, the way `cargo`,
 `npm` and `git` do: stand anywhere inside a package and the command means that
@@ -215,9 +225,12 @@ same alerts.
 ## VS Code
 
 `vscode/` holds the extension. See [vscode/README.md](./vscode/README.md) for
-setup — in short, `make setup` here installs the language server only; the
-extension is installed separately, from `vscode/`:
+setup — in short, SemForge itself is the language server
+([installation](docs/installation.md)), and the extension is installed
+separately, from `vscode/`:
 `npm install && npx @vscode/vsce package && code --install-extension semforge-*.vsix`.
+It uses the `semforge` on your path, or the SDK's venv when you open a folder
+of this repository.
 
 It shows validation and capability errors on the shape that causes them, and
 flags constraints no example ever makes fire — the signal a passing test run

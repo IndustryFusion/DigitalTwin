@@ -14,55 +14,30 @@
 
 """The getting-started guide runs as written (#1330).
 
-Every `bash` block of getting-started.md is run, line by line and in order, in
-one empty directory; a block after `<!-- file: path -->` is written to that
-path, after `<!-- append: path -->` appended to it. A command exits 0 unless
-its line ends in `# exits N`. Any other block must say why it is not run
-(`<!-- not run: reason -->`), so a command cannot hide in the guide untested.
+docs/getting-started.md, run by guides.run: every command in it, in order, in
+one empty directory, with `semforge` on the path. test_installation.py runs it
+once more with SemForge installed by `uv tool install`.
 """
 
 import os
-import re
 import stat
-import subprocess
 import sys
 
 import pytest
 
+import guides
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-GUIDE = os.path.normpath(os.path.join(HERE, '..', '..', 'getting-started.md'))
-FENCE = re.compile(r'(?:<!-- (file|append|not run): ?([^>]*?) -->\n)?```(\w*)\n(.*?)```', re.S)
-EXITS = re.compile(r'\s+# exits (\d+)\s*$')
-
-
-def steps():
-    """[(kind, target, language, text)] of the guide, in order."""
-    with open(GUIDE, encoding='utf-8') as handle:
-        text = handle.read()
-    return [(m.group(1) or '', m.group(2) or '', m.group(3), m.group(4)) for m in FENCE.finditer(text)]
-
-
-def commands(block):
-    """(command, expected exit code) for every command line of a bash block."""
-    for line in block.splitlines():
-        if not line.strip() or line.lstrip().startswith('#'):
-            continue
-        expected = EXITS.search(line)
-        yield (EXITS.sub('', line) if expected else line), int(expected.group(1)) if expected else 0
+GUIDE = os.path.normpath(os.path.join(HERE, '..', '..', 'docs', 'getting-started.md'))
 
 
 def test_every_block_is_run_or_says_why_not():
-    for kind, target, language, _ in steps():
-        if language == 'bash':
-            assert not kind, f'a bash block marked "{kind}: {target}"'
-        else:
-            assert kind in ('file', 'append', 'not run'), \
-                f'a {language or "plain"} block neither written nor marked <!-- not run: reason -->'
-            assert target.strip(), f'a {kind} marker without a target or a reason'
+    assert guides.unmarked(guides.read(GUIDE)) == []
 
 
 def test_the_guide_has_the_steps_the_issue_asks_for():
-    run = ' '.join(c for kind, _, language, block in steps() if language == 'bash' for c, _ in commands(block))
+    run = ' '.join(c for kind, _, language, block in guides.steps(guides.read(GUIDE)) if language == 'bash'
+                   for c, _ in guides.commands(block))
     for command in ('semforge new', 'semforge validate', 'semforge import', 'semforge check', 'semforge test',
                     'semforge verify', 'semforge version', 'semforge pack', 'semforge publish',
                     'semforge component add', 'semforge override', 'semforge assemble', 'semforge compact'):
@@ -70,12 +45,13 @@ def test_the_guide_has_the_steps_the_issue_asks_for():
 
 
 def test_every_link_leads_to_a_file():
-    with open(GUIDE, encoding='utf-8') as handle:
-        links = re.findall(r'\]\(([^)]+)\)', handle.read())
-    local = [link.split('#')[0] for link in links if not link.startswith('http')]
-    assert local
-    missing = [link for link in local if not os.path.exists(os.path.join(os.path.dirname(GUIDE), link))]
-    assert missing == []
+    assert guides.broken_links(GUIDE) == []
+
+
+def check_results(work):
+    """What the guide leaves behind."""
+    assert (work / 'dist' / 'demo-0.2.0.kms.zip').is_file()
+    assert (work / 'deploy' / 'line-0.1.0.kms.zip').is_file()
 
 
 @pytest.fixture
@@ -97,23 +73,5 @@ def shell(tmp_path):
 
 def test_the_guide_runs_as_written(shell):
     work, environment = shell
-    ran = 0
-    for kind, target, language, block in steps():
-        if kind in ('file', 'append'):
-            path = work / target.strip()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with open(path, 'a' if kind == 'append' else 'w', encoding='utf-8') as handle:
-                handle.write(block)
-            continue
-        if language != 'bash':
-            continue
-        for command, expected in commands(block):
-            result = subprocess.run(['bash', '-c', command], cwd=work, env=environment,
-                                    capture_output=True, text=True, timeout=600)
-            assert result.returncode == expected, \
-                f'`{command}` exited {result.returncode}, the guide says {expected}:\n' \
-                f'{result.stdout[-2000:]}\n{result.stderr[-2000:]}'
-            ran += 1
-    assert ran >= 20
-    assert (work / 'dist' / 'demo-0.2.0.kms.zip').is_file()
-    assert (work / 'deploy' / 'line-0.1.0.kms.zip').is_file()
+    assert guides.run(guides.read(GUIDE), work, environment) >= 20
+    check_results(work)

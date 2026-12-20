@@ -32,6 +32,12 @@ venv:
 test:
 	$(PYTHON) -m pytest --cov semforge --cov-fail-under=80
 
+# The command reference, docs/commands.md, from the CLI's own help (#1564). A
+# unit test fails when it differs from the CLI: after changing a command's help
+# or options, run this and commit the file.
+docs:
+	$(PYTHON) -m semforge.cli.reference > docs/commands.md
+
 # The extension in a real VS Code, on a throwaway copy of the kms corpus.
 # Downloads VS Code once into vscode/.vscode-test; needs a display (a desktop,
 # WSLg, or xvfb-run make test-e2e).
@@ -64,4 +70,4 @@ kms-check:
 clean:
 	rm -rf venv .pytest_cache .coverage
 
-.PHONY: setup test test-e2e lint clean kms-check
+.PHONY: setup test test-e2e lint clean kms-check docs

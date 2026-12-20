@@ -227,6 +227,9 @@ jobs:
     # they skip locally; here a missing browser fails them instead.
     env:
       SEMFORGE_REQUIRE_CHROME: "1"
+      # The installation test (#1564) installs SemForge with the venv's uv:
+      # without uv it fails here instead of being skipped.
+      SEMFORGE_REQUIRE_UV: "1"
     steps:
     - uses: actions/checkout@v4
     # The NGSI-LD core contexts come from the repository, never from
@@ -629,6 +632,17 @@ jobs:
         # The scenarios of owl2kms.py that assemble rule sets need the SDK,
         # which the opcua-tools job does not install.
         SEMFORGE="$PWD/../SemForge-SDK/venv/bin/semforge" python3 -m pytest -q -p no:cacheprovider tests/test_rulesets.py
+    # The guide from an OPC UA nodeset to a package (#1564), every command of
+    # docs/opcua-package.md as written, with the tools set up above: python3 is
+    # this environment's, `semforge` the SDK's. Its downloads are retried like
+    # the generation's.
+    - name: Run the OPC UA guide as written
+      run: |
+        source $CONDA/bin/activate
+        conda activate py310
+        cd semantic-model/SemForge-SDK
+        SEMFORGE_OPCUA_GUIDE=1 bash ../../.github/scripts/retry-downloads.sh 3 300 \
+          venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_opcua_guide.py
     - name: Install sqlite3 with the PCRE extension
       run: bash .github/scripts/install-sqlite-pcre.sh
     # The generated EURange pump package through shacl2flink and SQLite: the
