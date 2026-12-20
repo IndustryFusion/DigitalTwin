@@ -1,5 +1,5 @@
 {
-  "comment": "Packages of the images that no SBOM and no registry names a license for (#1527). Each entry names where its license was read and the versions it holds for; a version outside them stops a release. Reviewed like code. \"exceptions\" are packages whose missing source doesn't stop a release, each with its reason; empty today.",
+  "comment": "Packages of the images that no SBOM and no registry names a license for (#1527). Each entry names where its license was read and the versions it holds for; a version outside them stops a release. Reviewed like code. \"exceptions\" are packages whose missing source doesn't stop a release, each with its reason; empty today. \"bundles\" are parts a package carries under licenses of their own, which no SBOM names (a Fortran runtime in a wheel, an API whose classes a jar holds); each is listed as a package of its own.",
   "entries": [
     {
       "type": "maven",
@@ -276,5 +276,55 @@
       "evidence": "https://github.com/helm/helm/blob/v3.20.2/LICENSE"
     }
   ],
-  "exceptions": []
+  "exceptions": [],
+  "bundles": [
+    {
+      "type": "pypi",
+      "name": "numpy",
+      "versions": "1\\.24\\.4",
+      "parts": [
+        {
+          "name": "libgfortran",
+          "version": "8.3.1",
+          "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; its LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
+          "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
+        },
+        {
+          "name": "libquadmath",
+          "version": "8.3.1",
+          "license": "LGPL-2.1-or-later",
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; its LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
+          "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
+        },
+        {
+          "name": "openblas",
+          "version": "0.3.21",
+          "license": "BSD-3-Clause",
+          "evidence": "https://github.com/OpenMathLib/OpenBLAS/blob/v0.3.21/LICENSE"
+        }
+      ]
+    },
+    {
+      "type": "maven",
+      "name": "org\\.apache\\.flink/flink-dist",
+      "versions": "1\\.20\\.4",
+      "parts": [
+        {
+          "name": "javax.activation:javax.activation-api",
+          "version": "1.2.0",
+          "license": "CDDL-1.1",
+          "evidence": "https://github.com/apache/flink/blob/release-1.20.4/flink-dist/src/main/resources/META-INF/NOTICE",
+          "source": "https://repo1.maven.org/maven2/javax/activation/javax.activation-api/1.2.0/javax.activation-api-1.2.0-sources.jar"
+        },
+        {
+          "name": "javax.xml.bind:jaxb-api",
+          "version": "2.3.1",
+          "license": "CDDL-1.1",
+          "evidence": "https://github.com/apache/flink/blob/release-1.20.4/flink-dist/src/main/resources/META-INF/NOTICE",
+          "source": "https://repo1.maven.org/maven2/javax/xml/bind/jaxb-api/2.3.1/jaxb-api-2.3.1-sources.jar"
+        }
+      ]
+    }
+  ]
 }

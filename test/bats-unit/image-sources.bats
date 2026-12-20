@@ -61,6 +61,11 @@ PY
 {"entries": [
   {"type": "maven", "name": "named-by-module/.*", "versions": "1\\.0", "license": "Apache-2.0", "evidence": "https://example.org/LICENSE"},
   {"type": "maven", "name": "jrt-fs/jrt-fs", "versions": "21\\..*", "license": "GPL-2.0-only WITH Classpath-exception-2.0", "evidence": "https://example.org/gplv2+ce", "covered_by": "jdk:.*"}
+], "bundles": [
+  {"type": "pypi", "name": "wheel-with-runtime", "versions": "1\\.0", "parts": [
+    {"name": "libruntime", "version": "8.3.1", "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+     "evidence": "https://example.org/wheel/LICENSE.txt", "source": "https://example.org/gcc-8.3.1.src.rpm"},
+    {"name": "libpermissive", "version": "0.3", "license": "BSD-3-Clause", "evidence": "https://example.org/LICENSE"}]}
 ], "exceptions": [
   {"type": "maven", "name": "org.example/nosource-excepted", "versions": "1\\.0", "reason": "reviewed: the reason"}
 ]}
@@ -208,5 +213,31 @@ for entry in table['entries']:
     assert 'source' in entry or 'covered_by' in entry or not re.search(r'GPL|EPL|MPL|CDDL', entry['license']), entry
 for entry in table['exceptions']:
     assert entry['reason'].strip(), entry
+for entry in table['bundles']:
+    re.compile(entry['name']); assert not re.fullmatch(entry['versions'], '999.999.999'), entry
+    for part in entry['parts']:
+        assert part['evidence'].startswith('https://') and part['license'] and part['version'], part
+        assert part.get('source') or not re.search(r'GPL|EPL|MPL|CDDL', part['license']), part
 PY
+}
+
+
+@test "a part a package bundles is a package of its own, with its source" {
+    hub '{"wheel-with-runtime": ["BSD-3-Clause"]}'
+    sbom a.json 'pkg:pypi/wheel-with-runtime@1.0|'
+    sbom b.json 'pkg:pypi/wheel-with-runtime@1.0|'
+    run -0 list --sbom app=a.json --sbom other=b.json --release
+    [ "$(jq -r '.packages[]|select(.key=="libruntime")|"\(.type) \(.version) \(.decision)"' list.json)" = "bundled 8.3.1 needs source" ]
+    [ "$(jq -r '.packages[]|select(.key=="libruntime")|.sources[0].url' list.json)" = "https://example.org/gcc-8.3.1.src.rpm" ]
+    [ "$(jq -r '.packages[]|select(.key=="libruntime")|.bundled_in|join(",")' list.json)" = "pypi wheel-with-runtime 1.0" ]
+    [ "$(jq -r '.packages[]|select(.key=="libruntime")|.images|join(",")' list.json)" = "app,other" ]
+    [ "$(jq -r '.packages[]|select(.key=="libpermissive")|.decision' list.json)" = "no source needed" ]
+}
+
+@test "a package in a version the bundles entry does not hold for stops a release" {
+    hub '{"wheel-with-runtime": ["BSD-3-Clause"]}'
+    sbom a.json 'pkg:pypi/wheel-with-runtime@2.0|'
+    run -1 list --sbom app=a.json --release
+    [[ "${output}" == *"wheel-with-runtime 2.0 (app): version outside the bundles entry wheel-with-runtime"* ]]
+    [ "$(jq -r '[.packages[]|select(.type=="bundled")]|length' list.json)" = 0 ]
 }

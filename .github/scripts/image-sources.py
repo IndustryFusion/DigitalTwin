@@ -332,6 +332,37 @@ def covered(items):
             item['problem'] = f'not covered in {", ".join(missing)}: no package matching {item["covered_by"]} with its source'
 
 
+def bundled(items, bundles):
+    """The parts a package bundles under licenses of their own, as packages of their own.
+
+    A wheel can carry a Fortran runtime, a jar the classes of an API: no SBOM names them, but they ship.
+    Each entry of the table's "bundles" names the package and the versions it holds for, and each part
+    its version, license, evidence and source. A package in a version outside the entry is a problem."""
+    parts = {}
+    for item in list(items):
+        name = item['key'] if isinstance(item['key'], str) else item['key'][1]
+        for entry in bundles:
+            if entry['type'] != item['type'] or not re.fullmatch(entry['name'], name):
+                continue
+            if not re.fullmatch(entry['versions'], item['version']):
+                item['problem'] = f'version outside the bundles entry {entry["name"]} ({entry["versions"]})'
+                continue
+            for part in entry['parts']:
+                found = parts.get((part['name'], part['version']))
+                if found is None:
+                    found = parts[(part['name'], part['version'])] = {
+                        'type': 'bundled', 'key': part['name'], 'version': part['version'], 'images': [],
+                        'licenses': [part['license']], 'from': f'table: {part["evidence"]}',
+                        'bundled_in': [], 'sources': ([{'name': part['source'].rsplit('/', 1)[-1],
+                                                        'url': part['source']}] if part.get('source') else [])}
+                    found['decision'] = decide(found['licenses'])
+                    items.append(found)
+                host = f'{item["type"]} {name} {item["version"]}'
+                if host not in found['bundled_in']:
+                    found['bundled_in'].append(host)
+                found['images'] += [image for image in item['images'] if image not in found['images']]
+
+
 def excepted(items, exceptions):
     """A reviewed exception in the table, with its reason, turns a problem into a note"""
     for item in items:
@@ -374,6 +405,7 @@ def main():
             if item.get('from', '').startswith(('deps.dev', 'declared')) and isinstance(item['key'], str):
                 earlier[(item['type'], item['key'], item['version'])] = item['licenses']
     items = build_list([s.split('=', 1) for s in args.sbom], table, earlier)
+    bundled(items, reviewed.get('bundles', []))
     covered(items)
     excepted(items, reviewed.get('exceptions', []))
     bad = problems(items)
