@@ -28,7 +28,9 @@ parts:
 | [Shapes](#g-shapes) | the conditions: each [shape](#g-shape) holds the [constraints](#g-constraint) for one entity type, and some shapes hold [rules](#g-rule) that derive values | Turtle (SHACL) | `shacl.ttl`, or the files of `shacl/` |
 
 A part is either one file or one directory of files, never both; the files of a
-directory are read together as one. Turtle and JSON-LD are two ways to write
+directory are read together as one. `semforge add` puts an ontology, SHACL
+shapes or entities you already have into a part as a file of their own, and
+turns a part's one file into a directory first. Turtle and JSON-LD are two ways to write
 the same kind of data, RDF; the next section shows what that means.
 
 Beside the three parts a package holds:

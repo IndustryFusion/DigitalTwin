@@ -33,6 +33,11 @@ semforge new demo --namespace https://example.org/demo/
 semforge test demo
 ```
 
+An ontology, SHACL shapes or NGSI-LD entities you already have join a package
+with `semforge add <file> --as knowledge|shacl|model`: each part of a package is
+one file or one directory of files, and `add` turns the one file into a
+directory when it has to.
+
 ## Developing SemForge
 
 ```bash

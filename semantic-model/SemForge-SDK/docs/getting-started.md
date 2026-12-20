@@ -125,15 +125,7 @@ and declare what it must show: the maximum fires on the machine.
 ## 3. Bring in what you already have
 
 An ontology, a set of rules or entities you already have join a package as
-files. A role is one file or one directory of files, and a package has either,
-never both, so first turn the one file into a directory:
-
-```bash
-mkdir demo/knowledge
-mv demo/knowledge.ttl demo/knowledge/demo.ttl
-```
-
-Say this is the ontology you have:
+files of their own, with `semforge add`. Say this is the ontology you have:
 
 <!-- file: plant.ttl -->
 ```turtle
@@ -152,13 +144,20 @@ plant:hasForce a owl:DatatypeProperty ;
 ```
 
 ```bash
-cp plant.ttl demo/knowledge/plant.ttl
-semforge check demo
+semforge add plant.ttl --as knowledge --to demo
 ```
 
+A role is one file or one directory of files, so `add` turns
+`demo/knowledge.ttl` into the directory `demo/knowledge/`, keeps the old file in
+it as `knowledge.ttl`, and puts `plant.ttl` beside it. It lists what the file
+declares (`plant:Press`, `plant:hasForce`), the errors `semforge check` finds
+and the violations of the model that are new. A file it cannot add, because the
+name is taken, it is not Turtle or the package does not load with it, changes
+nothing. `--dry-run` shows the same report and writes nothing.
+
 A press is now a machine, so everything `MachineShape` asks of a machine it
-asks of a press as well. Existing SHACL goes the same way into `shacl/`, and
-further NGSI-LD entities into `model/model-instance/`.
+asks of a press as well. Existing SHACL goes the same way, with `--as shacl`,
+and further NGSI-LD entities with `--as model`.
 
 An ontology says what exists, not what must hold: the constraints for the new
 attribute `plant:hasForce` are written as shapes, as in step 2.

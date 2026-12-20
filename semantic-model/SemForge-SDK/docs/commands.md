@@ -16,6 +16,7 @@ The examples use the packages of the [getting-started guide](getting-started.md)
 | Command | What it does |
 |---|---|
 | [`semforge accept`](#semforge-accept) | Record the current residue of every test case as the expected one. |
+| [`semforge add`](#semforge-add) | Put an ontology, SHACL shapes or NGSI-LD entities you have into the package. |
 | [`semforge assemble`](#semforge-assemble) | Write one plain package with the components applied (a tool command: not needed by authors). |
 | [`semforge check`](#semforge-check) | Find broken references between the package's files, and shapes the platform cannot run. |
 | [`semforge compact`](#semforge-compact) | Write the form of a package you deploy: the same validation, a smaller knowledge. |
@@ -57,6 +58,31 @@ Usage: `semforge accept [OPTIONS] [PATH]`
 
 | Option | |
 |---|---|
+| `--help` | Show this message and exit. |
+
+## semforge add
+
+Put an ontology, SHACL shapes or NGSI-LD entities you have into the package.
+
+The file is added as a file of its own. When the role is one file, that file becomes a directory first, the old file kept in it under its name. It refuses and changes nothing if the role has a file of that name, if the file is not the role's format, or if the package does not load with it. Then it lists what the file declares, the errors `semforge check` finds, and the violations of the model that are new. It exits 0 when the file was added, 1 when `check` finds an error, and 2 when it refused.
+
+| | |
+|---|---|
+| Reads | the file and the package |
+| Writes | the file into the role; a role file becomes a directory |
+| See | [What a package is](concept.md#what-a-package-is) |
+
+```bash
+semforge add plant.ttl --as knowledge --to demo
+```
+
+Usage: `semforge add [OPTIONS] FILE`
+
+| Option | |
+|---|---|
+| `--as [knowledge\|shacl\|model]` | the role the file joins: knowledge (Turtle), shacl (Turtle) or model (JSON-LD entities)  [required] |
+| `--to PATH` | the package (default: the one the current directory is in) |
+| `--dry-run` | report what it would add and change nothing |
 | `--help` | Show this message and exit. |
 
 ## semforge assemble

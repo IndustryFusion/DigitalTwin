@@ -38,7 +38,7 @@ def test_every_block_is_run_or_says_why_not():
 def test_the_guide_has_the_steps_the_issue_asks_for():
     run = ' '.join(c for kind, _, language, block in guides.steps(guides.read(GUIDE)) if language == 'bash'
                    for c, _ in guides.commands(block))
-    for command in ('semforge new', 'semforge validate', 'semforge check', 'semforge test',
+    for command in ('semforge new', 'semforge add', 'semforge validate', 'semforge check', 'semforge test',
                     'semforge verify', 'semforge version', 'semforge pack', 'semforge publish',
                     'semforge component add', 'semforge override', 'semforge compact'):
         assert command in run, f'the guide runs no `{command}`'

@@ -18,5 +18,6 @@
 
 from .main import cli
 from . import components  # noqa: F401,E402 -- registers its commands
+from . import add  # noqa: F401,E402 -- registers `semforge add`
 
 __all__ = ['cli']

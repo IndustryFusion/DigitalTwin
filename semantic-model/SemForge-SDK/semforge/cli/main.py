@@ -327,16 +327,32 @@ def check_command(path, strict):
     Example: semforge check demo --strict
     See:     docs/concept.md: Model and test cases; Deployment
     """
-    from ..expect.vocabulary import undeclared_attributes
-    from ..sanity import sanity
-    from ..target.deploy import describe, problems as not_deployable
-    from ..validate.normalise import local as local_name
-
     try:
         package = load(path)
     except (PackageError, CapabilityError) as exc:
         click.echo(f'error: {exc}', err=True)
         sys.exit(2)
+
+    rows = check_rows(package)
+    for file, line, severity, code, message in rows:
+        click.echo(f'{os.path.relpath(file, package.path)}:{line}  '
+                   f'{severity:<11} {code:<18} {message}')
+
+    errors = sum(1 for r in rows if r[2] == 'error')
+    warnings = sum(1 for r in rows if r[2] == 'warning')
+    others = len(rows) - errors - warnings
+    click.echo(f'\n{errors} error(s), {warnings} warning(s), {others} note(s)'
+               + ('' if rows else ' -- every reference resolves'))
+    if errors or (strict and warnings):
+        sys.exit(1)
+
+
+def check_rows(package):
+    """What `semforge check` finds: (file, line, severity, code, message), sorted."""
+    from ..expect.vocabulary import undeclared_attributes
+    from ..sanity import sanity
+    from ..target.deploy import describe, problems as not_deployable
+    from ..validate.normalise import local as local_name
 
     rows = [(f.file, f.line, f.severity, f.code, f.message)
             for f in sanity(package)]
@@ -362,17 +378,7 @@ def check_command(path, strict):
 
     order = {'error': 0, 'warning': 1}
     rows.sort(key=lambda r: (r[0], r[1], order.get(r[2], 2)))
-    for file, line, severity, code, message in rows:
-        click.echo(f'{os.path.relpath(file, package.path)}:{line}  '
-                   f'{severity:<11} {code:<18} {message}')
-
-    errors = sum(1 for r in rows if r[2] == 'error')
-    warnings = sum(1 for r in rows if r[2] == 'warning')
-    others = len(rows) - errors - warnings
-    click.echo(f'\n{errors} error(s), {warnings} warning(s), {others} note(s)'
-               + ('' if rows else ' -- every reference resolves'))
-    if errors or (strict and warnings):
-        sys.exit(1)
+    return rows
 
 
 def _problems(problems):
