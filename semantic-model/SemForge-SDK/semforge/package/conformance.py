@@ -68,7 +68,9 @@ ALIASES = {
     'model/main': 'model/model-instance/',
     'model/instance': 'model/model-instance/',
 }
-EXAMPLES = ('examples', 'model/examples')
+# The suite of test cases; examples/ is the name of earlier packages (openspec
+# gh-1575-semforge-command-line).
+EXAMPLES = ('tests', 'model/tests', 'examples', 'model/examples')
 DOCUMENTATION = ('README.md', 'LICENSE')
 
 
@@ -476,10 +478,10 @@ def check(root, parse=True):
         report.roles[role] = [_rel(root, d) for d in documents]
         members.update(report.roles[role])
 
-    # The examples suite.
+    # The suite of test cases.
     suites = [e for e in EXAMPLES if os.path.isdir(os.path.join(root, *e.split('/')))]
     if len(suites) > 1:
-        report.fail(', '.join(suites), 'two examples suites; keep one')
+        report.fail(', '.join(suite + '/' for suite in suites), 'two suites of test cases; keep one')
     for suite in suites[:1]:
         for here, dirs, files in os.walk(os.path.join(root, *suite.split('/'))):
             dirs[:] = sorted(d for d in dirs if not d.startswith('.'))
@@ -488,8 +490,8 @@ def check(root, parse=True):
                 # vanish from the package without a word.
                 if os.path.islink(os.path.join(here, d)):
                     report.fail(_rel(root, os.path.join(here, d)),
-                                'is a symbolic link; the examples suite must '
-                                'hold its cases itself')
+                                'is a symbolic link; the suite of test cases must '
+                                'hold its test cases itself')
             members.update(_rel(root, os.path.join(here, f))
                            for f in files if not f.startswith('.'))
 

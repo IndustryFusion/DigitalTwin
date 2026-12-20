@@ -54,7 +54,7 @@ function suiteName(text) {
 async function askSuiteName(existing) {
   const name = await vscode.window.showInputBox({
     title: 'New suite',
-    prompt: 'A folder under examples/ — e.g. "pump-limits" becomes test_pump-limits. ' +
+    prompt: 'A folder under tests/ — e.g. "pump-limits" becomes test_pump-limits. ' +
       'Its first test case is asked next.',
     validateInput: (text) => {
       const suite = suiteName(text);
@@ -86,7 +86,7 @@ async function pickSuite(options, preset) {
   const picked = await require('./picks').pickWithActions([
     { label: '$(new-folder) New suite…', named: true,
       description: fresh.length ? 'any name' : 'any name — every shape has a suite already' },
-    options.undeclared.length ? { label: '$(file-add) Declare a file under examples/ that nothing runs',
+    options.undeclared.length ? { label: '$(file-add) Declare a file under tests/ that nothing runs',
       description: `${options.undeclared.length} file(s)`, declare: true } : null
   ], items, { title: 'New test case: in which suite?' });
   return picked && picked.named ? askSuiteName(existing) : picked;

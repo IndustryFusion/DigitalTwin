@@ -205,7 +205,7 @@ def _model_documents(path):
     raise PackageError(
         f'{umbrella} holds no instance documents. It should contain '
         f'main.jsonld (or main/, or model-instance.jsonld, or .jsonld files) '
-        f'beside examples/.')
+        f'beside tests/.')
 
 
 def _documents_for(path, role, names):
@@ -302,7 +302,7 @@ def load(path, reuse=None):
         if not found:
             folders = list(FOLDERS.get(role, ([], ()))[0])
             if role == 'model':
-                folders.append('model (holding the instance beside examples/)')
+                folders.append('model (holding the instance beside tests/)')
             missing.append(
                 f'{role} (looked for {", ".join(names)}, or a directory named '
                 f'{" or ".join(folders)})')

@@ -111,7 +111,7 @@ def test_a_package_with_no_cases_says_what_that_costs(tmp_path):
     bare = tmp_path / 'bare'
     bare.mkdir()
     create_package(str(bare), name='bare', namespace='https://example.org/b/')
-    shutil.rmtree(os.path.join(str(bare), 'model', 'examples'))
+    shutil.rmtree(os.path.join(str(bare), 'model', 'tests'))
     rows = _by_label(str(bare))
     assert rows['test cases'].value == '0'
     assert rows['test cases'].severity == 'warning'

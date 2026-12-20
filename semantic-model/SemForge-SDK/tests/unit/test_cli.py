@@ -16,6 +16,7 @@
 
 """The CLI. Exit codes are the CI contract: 0 clean, 1 violations, 2 bad package."""
 
+import pytest
 from click.testing import CliRunner
 
 from semforge.cli import cli
@@ -56,16 +57,34 @@ def test_missing_path_is_rejected_by_the_parser():
 def test_test_command_runs_and_reports_coverage(corpus_path):
     result = CliRunner().invoke(cli, ['test', corpus_path, '--coverage'])
     assert 'Coverage' in result.output
-    assert 'no-firing-example' in result.output
+    assert '[no-firing-test-case]' in result.output
 
 
 def test_test_command_fail_on_turns_coverage_into_a_failure(corpus_path):
     clean = CliRunner().invoke(cli, ['test', corpus_path])
     gated = CliRunner().invoke(cli, [
-        'test', corpus_path, '--coverage', '--fail-on', 'no-firing-example'])
+        'test', corpus_path, '--coverage', '--fail-on', 'no-firing-test-case'])
     assert gated.exit_code == 1
-    assert 'no-firing-example' in gated.output
+    assert 'constraint(s) are no-firing-test-case' in gated.output
     assert clean.exit_code in (0, 1)
+
+
+@pytest.mark.parametrize('old, new', [('no-firing-example', 'no-firing-test-case'),
+                                      ('no-conforming-example', 'no-conforming-test-case')])
+def test_fail_on_still_takes_the_old_names(corpus_path, old, new):
+    """The statuses are named after test cases (#1564); the names of earlier releases still work."""
+    by_old = CliRunner().invoke(cli, ['test', corpus_path, '--fail-on', old])
+    by_new = CliRunner().invoke(cli, ['test', corpus_path, '--fail-on', new])
+    assert by_old.exit_code == by_new.exit_code
+    assert by_old.output == by_new.output
+
+
+def test_fail_on_shows_only_the_new_names():
+    shown = CliRunner().invoke(cli, ['test', '--help']).output
+    assert '[no-conforming-test-case|no-firing-test-case]' in shown
+    assert 'example]' not in shown
+    wrong = CliRunner().invoke(cli, ['test', '--fail-on', 'no-such-status'])
+    assert wrong.exit_code == 2 and 'no-firing-test-case' in wrong.output
 
 
 def test_validate_reports_how_many_constraints_were_evaluated(corpus_path):
@@ -85,12 +104,12 @@ def test_accept_writes_the_residue(tmp_path, corpus_path):
     result = CliRunner().invoke(cli, ['accept', str(package)])
     assert result.exit_code == 0
     # Nothing declared anything yet, so it lands where a reader will look.
-    written = (package / 'examples' / 'expectations.yaml').read_text()
+    written = (package / 'tests' / 'expectations.yaml').read_text()
     assert 'sha256:' in written
 
     # Second accept is a no-op: nothing changed, so nothing to accept.
     again = CliRunner().invoke(cli, ['accept', str(package)])
-    assert 'accepted residue for 0 example(s)' in again.output
+    assert 'accepted residue for 0 test case(s)' in again.output
 
 
 def test_test_says_nothing_about_ids_reused_across_files(corpus_path):

@@ -35,23 +35,28 @@ from ..errors import PackageError
 # adding a test to different shapes collide over it. Declaring a case next to
 # itself makes a suite something you can add, move or delete on its own.
 EXPECTATIONS = 'expectations.yaml'
-EXAMPLES = 'examples'
+# The suite of test cases: tests/ from 1.0 on; examples/, the name of earlier packages, stays
+# readable (openspec gh-1575-semforge-command-line). A package holds one of them.
+SUITES = ('tests', 'examples')
 
 
 def examples_root(package_path):
-    """Where the cases live.
+    """Where the test cases live.
 
-    `model/examples/` if the package groups its data under `model/`, else
-    `examples/` beside the artifacts. Both are the same thing said twice: the
+    `model/tests/` if the package groups its data under `model/`, else `tests/`
+    beside the artifacts; `model/examples/` and `examples/` for a package of an
+    earlier release. Both are the same thing said twice: the
     suite and the scratchpad are two kinds of data about the same model, so they
     belong at the same level -- under `model/` when a package says so, and at
     the root for the layout the kms already has.
     """
-    for candidate in (os.path.join(package_path, 'model', EXAMPLES),
-                      os.path.join(package_path, EXAMPLES)):
-        if os.path.isdir(candidate):
-            return candidate
-    return os.path.join(package_path, EXAMPLES)
+    for name in SUITES:
+        for candidate in (os.path.join(package_path, 'model', name),
+                          os.path.join(package_path, name)):
+            if os.path.isdir(candidate):
+                return candidate
+    grouped = os.path.join(package_path, 'model')
+    return os.path.join(grouped if os.path.isdir(grouped) else package_path, SUITES[0])
 
 
 def _yaml():

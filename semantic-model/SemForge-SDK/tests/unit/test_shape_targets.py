@@ -243,7 +243,7 @@ def test_a_conditional_shape_applies_before_any_data_reaches_it(tmp_path):
     machine = next(str(c) for c in package.knowledge.subjects() if str(c).endswith('/Machine'))
     # No data anywhere: neither the model nor a case has a Machine.
     import shutil
-    shutil.rmtree(f'{root}/model/examples')
+    shutil.rmtree(f'{root}/model/tests')
     with open(f'{root}/model/model-instance.jsonld', 'w') as handle:
         handle.write('[]')
     page = build_type_page(load(root), machine)

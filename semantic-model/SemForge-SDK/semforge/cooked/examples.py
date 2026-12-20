@@ -372,7 +372,7 @@ def build_suite(package, expectations=None, verdicts=None):
     cases = ExampleNode(
         kind='group', label='Tests',
         detail=_suite_summary(roots) if roots
-        else 'no cases yet — add one under examples/')
+        else 'no test cases yet — add one under tests/')
     cases.children = roots
     cases.severity = 'violation' if any(n.severity for n in roots) else ''
 

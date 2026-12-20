@@ -83,7 +83,7 @@ def _find_case(package, case):
                 or example.path == case:
             return example
     raise PackageError(f'{case} is not a declared test case. Cases are declared '
-                       f'in an expectations.yaml under examples/.')
+                       f'in an expectations.yaml under tests/.')
 
 
 def page_of_file(package, path):

@@ -78,7 +78,7 @@ def test_coverage_of_one_shape_names_where_it_is_declared(corpus_path):
 def test_coverage_of_one_shape_says_when_no_example_makes_it_fire(corpus_path):
     """The H6 warning, surfaced where an author will actually read it."""
     result = CliRunner().invoke(cli, ['test', corpus_path, '--shape', 'StateOnFilterShape'])
-    assert 'fires on  no example' in result.output
+    assert 'fires on  no test case' in result.output
 
 
 def test_coverage_of_an_unknown_shape_says_so(corpus_path):

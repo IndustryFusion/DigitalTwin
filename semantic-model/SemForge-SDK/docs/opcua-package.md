@@ -12,7 +12,7 @@ that SemForge verifies, compacts and packs like any other.
 The example is the pump of the OPC UA for Pumps specification. Every command
 below is run by a test (`tests/unit/test_opcua_guide.py`, in the `Build`
 workflow's job `opcua-kms-packages`), in this order, in `semantic-model/opcua`.
-The [getting-started guide](getting-started.md) explains packages, examples and
+The [getting-started guide](getting-started.md) explains packages, test cases and
 components; this one assumes them.
 
 ## What you need
@@ -83,7 +83,7 @@ semforge validate ../kms/opcua-pumps
 ```
 
 `verify` checks the package against the format, `validate` the pump against
-the shapes. The package has no examples: it is a draft, `semforge publish`
+the shapes. The package has no test cases: it is a draft, `semforge publish`
 refuses it, and its tests are written in a package built on it (step 6).
 `semantic-model/kms` ignores `opcua-*`: generated packages are never
 committed.
@@ -128,7 +128,7 @@ instance nodeset, the namespaces, the instance type, and
 
 ## 6. Your rules on top
 
-The generated package is a base. Your own constraints, rules and examples go
+The generated package is a base. Your own constraints, rules and test cases go
 into a package built on it, with the generated one as a **component**: when the
 nodeset changes, the base is generated again and replaced, and your package
 stays as it is. Here the plant switches the rule `EURange` off for its pump and
@@ -201,7 +201,7 @@ Their variables:
 | `kms-packages` | builds the package and its compacted form for all three examples, and `kms-eurange-package` |
 | `kms-eurange-package` | builds `opcua-pumps-eurange` (step 5) and its compacted form |
 | `kms-packages-check` | verifies every generated package and compacted form, validates the pump and the simple example, and checks the pump's units and rule sets |
-| `rulesets-check` | checks the rule sets in `rulesets/` (form, catalogue, examples, coverage, version) and packs them to `../kms/rulesets` |
+| `rulesets-check` | checks the rule sets in `rulesets/` (form, catalogue, test cases, coverage, version) and packs them to `../kms/rulesets` |
 | `test` | the tools' own tests |
 | `lint` | flake8 |
 

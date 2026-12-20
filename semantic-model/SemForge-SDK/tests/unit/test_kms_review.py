@@ -70,16 +70,16 @@ def test_a_linked_role_directory_is_refused(pkg, tmp_path):
 
 
 def test_a_linked_examples_suite_is_refused(pkg, tmp_path):
-    shutil.move(os.path.join(pkg, 'examples'), tmp_path / 'elsewhere')
-    os.symlink(str(tmp_path / 'elsewhere'), os.path.join(pkg, 'examples'))
-    assert any('symbolic link examples' in m for m in _messages(check(pkg)))
+    shutil.move(os.path.join(pkg, 'tests'), tmp_path / 'elsewhere')
+    os.symlink(str(tmp_path / 'elsewhere'), os.path.join(pkg, 'tests'))
+    assert any('symbolic link tests' in m for m in _messages(check(pkg)))
 
 
 def test_a_linked_directory_inside_the_suite_is_refused(pkg, tmp_path):
-    suite = os.path.join(pkg, 'examples', 'test_MachineShape')
+    suite = os.path.join(pkg, 'tests', 'test_MachineShape')
     shutil.move(os.path.join(suite, 'bad'), tmp_path / 'bad')
     os.symlink(str(tmp_path / 'bad'), os.path.join(suite, 'bad'))
-    assert any(m.startswith('examples/test_MachineShape/bad: is a symbolic link')
+    assert any(m.startswith('tests/test_MachineShape/bad: is a symbolic link')
                for m in _messages(check(pkg)))
 
 
@@ -93,7 +93,7 @@ def test_a_linked_member_file_is_refused(pkg, tmp_path):
 # --- 2: example paths that leave the package -------------------------------------
 
 def _expectations(pkg):
-    return os.path.join(pkg, 'examples', 'test_MachineShape', 'good', 'expectations.yaml')
+    return os.path.join(pkg, 'tests', 'test_MachineShape', 'good', 'expectations.yaml')
 
 
 def test_an_absolute_example_path_is_refused(pkg, tmp_path):

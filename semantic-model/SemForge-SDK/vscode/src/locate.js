@@ -68,7 +68,7 @@ function roleFile(directory, name) {
       continue;
     }
     // Any document inside will do: the server resolves the package from any
-    // file in it. `model/` may group the instance beside examples/, so look one
+    // file in it. `model/` may group the instance beside tests/, so look one
     // level down as well -- otherwise a grouped package looks like no package.
     const found = documentIn(candidate) ||
       documentIn(path.join(candidate, 'main')) ||
@@ -109,7 +109,7 @@ function firstArtifact(directory) {
 // package nested inside another one is ordinary (a scaffolded test project
 // beside the model), but `kms/shacl/` is not a second package.
 const SKIP = new Set(['node_modules', 'venv', '__pycache__', 'target', 'dist',
-                      'out', 'build', 'examples', 'shacl', 'shapes',
+                      'out', 'build', 'tests', 'examples', 'shacl', 'shapes',
                       'knowledge', 'model', 'main', 'model-instance']);
 
 /** The package a `default` link in this directory points to, or undefined

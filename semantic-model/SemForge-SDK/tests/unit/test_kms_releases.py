@@ -85,7 +85,7 @@ def test_satisfied_but_never_fired(fresh):
 
 def test_fired_but_not_asserted_is_not_covered(fresh):
     """A violation nobody declared proves nothing about the constraint."""
-    path = os.path.join(fresh, 'examples', 'test_MachineShape', 'bad', 'expectations.yaml')
+    path = os.path.join(fresh, 'tests', 'test_MachineShape', 'bad', 'expectations.yaml')
     with open(path, encoding='utf-8') as handle:
         text = handle.read()
     with open(path, 'w', encoding='utf-8') as handle:
@@ -122,7 +122,7 @@ def test_publishing_an_undertested_package(fresh, tmp_path):
 
 
 def test_failing_example(publishable, tmp_path):
-    path = os.path.join(publishable, 'examples', 'test_MachineShape', 'good',
+    path = os.path.join(publishable, 'tests', 'test_MachineShape', 'good',
                         'running.jsonld')
     with open(path, encoding='utf-8') as handle:
         doc = json.load(handle)
@@ -275,7 +275,7 @@ def test_default_threshold_shown(fresh):
 # --- what CI runs: `semforge verify --tests` on every package (make kms-check) ---
 
 def test_ci_broken_example(publishable):
-    path = os.path.join(publishable, 'examples', 'test_MachineShape', 'good',
+    path = os.path.join(publishable, 'tests', 'test_MachineShape', 'good',
                         'running.jsonld')
     with open(path, encoding='utf-8') as handle:
         doc = json.load(handle)

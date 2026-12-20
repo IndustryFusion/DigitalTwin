@@ -63,7 +63,7 @@ network.
   other remote vocabulary is fetched only with `--allow-network`; a vocabulary
   that does not load fails the tests, naming its source. A package that names
   none is tested with the official one; `SEMFORGE_NGSILD` is ignored.
-- Examples and their includes are read only from inside the package.
+- Test cases and their includes are read only from inside the package.
 - No cache is read or written, neither the package's `.semforge/cache/` nor the
   user's: the package is judged by its files.
 - `--allow-network` allows those two fetches and nothing else.
@@ -83,7 +83,7 @@ semforge verify semantic-model/kms/default    # the contract, and the package di
 
 The `Build` workflow verifies and tests every package here: a package that
 fails verification, including a published version whose content has changed,
-fails the build, and so does an example that does not meet its expectations.
+fails the build, and so does a test case that does not meet its expectations.
 Coverage below a package's threshold fails the build only for a published
 version.
 

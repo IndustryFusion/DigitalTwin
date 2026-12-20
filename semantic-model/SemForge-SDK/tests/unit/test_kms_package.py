@@ -157,7 +157,7 @@ def test_grouped_layout_keeps_examples_out_of_the_model(pkg):
 def test_two_examples_suites(pkg):
     _write(pkg, 'examples/a.jsonld', '[]')
     _write(pkg, 'model/examples/b.jsonld', '[]')
-    assert any('two examples suites' in m for m in _messages(check(pkg)))
+    assert any('two suites of test cases' in m for m in _messages(check(pkg)))
 
 
 def test_vocabulary_outside_the_package(pkg):

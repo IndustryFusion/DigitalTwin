@@ -15,7 +15,7 @@ The examples use the packages of the [getting-started guide](getting-started.md)
 
 | Command | What it does |
 |---|---|
-| [`semforge accept`](#semforge-accept) | Record the current residue of every example as the expected one. |
+| [`semforge accept`](#semforge-accept) | Record the current residue of every test case as the expected one. |
 | [`semforge assemble`](#semforge-assemble) | Write one plain package with the components applied (a tool command: not needed by authors). |
 | [`semforge check`](#semforge-check) | Find broken references between the package's files, and shapes the platform cannot run. |
 | [`semforge compact`](#semforge-compact) | Write the form of a package you deploy: the same validation, a smaller knowledge. |
@@ -25,29 +25,29 @@ The examples use the packages of the [getting-started guide](getting-started.md)
 | [`semforge component remove`](#semforge-component-remove) | Remove a component from the package. |
 | [`semforge component switch`](#semforge-component-switch) | Move a component to another major version. |
 | [`semforge component update`](#semforge-component-update) | Update a component to a newer patch or minor version. |
-| [`semforge diff`](#semforge-diff) | Show what changed between two versions of a package, and which example results changed. |
+| [`semforge diff`](#semforge-diff) | Show what changed between two versions of a package, and which test case results changed. |
 | [`semforge new`](#semforge-new) | Create a package that validates from the start. |
 | [`semforge override`](#semforge-override) | Change a constraint of a component without editing the component. |
 | [`semforge pack`](#semforge-pack) | Write the package's archive, <name>-<version>.kms.zip. |
 | [`semforge packages`](#semforge-packages) | List the packages in a directory such as semantic-model/kms (a tool command: not needed by authors). |
 | [`semforge prefixes`](#semforge-prefixes) | Make every file of the package use the same prefix for each namespace. |
 | [`semforge publish`](#semforge-publish) | Release the current version: test it, pack it and record it. It cannot change afterwards. |
-| [`semforge test`](#semforge-test) | Run the package's examples and compare each with its expectations. |
+| [`semforge test`](#semforge-test) | Run the package's test cases and compare each with its expectations. |
 | [`semforge validate`](#semforge-validate) | Check the package's model against its shapes and list every violation. |
 | [`semforge verify`](#semforge-verify) | Check that a package or an archive follows the package rules, and print its digest. |
 | [`semforge version`](#semforge-version) | Raise the package's version. |
 
 ## semforge accept
 
-Record the current residue of every example as the expected one.
+Record the current residue of every test case as the expected one.
 
-Run it after `semforge test` reports a changed residue. Check first that the new violations are right. For example, a new constraint may now also fire on an older example. Only the expectations files change.
+Run it after `semforge test` reports a changed residue. Check first that the new violations are right. For example, a new constraint may now also fire on an older test case. Only the expectations files change.
 
 | | |
 |---|---|
-| Reads | the package and its examples |
-| Writes | the residue of each example into its expectations.yaml |
-| See | [Model and examples](concept.md#model-and-examples) |
+| Reads | the package and its test cases |
+| Writes | the residue of each test case into its expectations.yaml |
+| See | [Model and test cases](concept.md#model-and-test-cases) |
 
 ```bash
 semforge accept demo
@@ -89,13 +89,13 @@ Usage: `semforge assemble [OPTIONS] [PATH]`
 
 Find broken references between the package's files, and shapes the platform cannot run.
 
-It reports a shape path to an attribute the knowledge does not declare. It reports an attribute in the model or an example that no knowledge declares. It reports an expectation for a constraint that no longer exists. It reports a shape that shacl2flink cannot compile: the platform would never validate it. It exits 1 on an error, and with --strict also on a warning. Run it after editing and in CI.
+It reports a shape path to an attribute the knowledge does not declare. It reports an attribute in the model or a test case that no knowledge declares. It reports an expectation for a constraint that no longer exists. It reports a shape that shacl2flink cannot compile: the platform would never validate it. It exits 1 on an error, and with --strict also on a warning. Run it after editing and in CI.
 
 | | |
 |---|---|
 | Reads | the package; a shacl2flink checkout beside it, if there is one |
 | Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples), [Deployment](concept.md#deployment) |
+| See | [Model and test cases](concept.md#model-and-test-cases), [Deployment](concept.md#deployment) |
 
 ```bash
 semforge check demo --strict
@@ -112,11 +112,11 @@ Usage: `semforge check [OPTIONS] [PATH]`
 
 Write the form of a package you deploy: the same validation, a smaller knowledge.
 
-The knowledge keeps only what the shapes and rules read. Before writing, compact validates the model and every example with both knowledges. It refuses on any difference. A package with components is assembled first. The package itself is not changed. Deploy the compacted form; publish the package.
+The knowledge keeps only what the shapes and rules read. Before writing, compact validates the model and every test case with both knowledges. It refuses on any difference. A package with components is assembled first. The package itself is not changed. Deploy the compacted form; publish the package.
 
 | | |
 |---|---|
-| Reads | the package, its components, its model and its examples |
+| Reads | the package, its components, its model and its test cases |
 | Writes | the compacted form at -o; with --pack also its archive |
 | See | [Compaction](concept.md#compaction) |
 
@@ -263,15 +263,15 @@ Usage: `semforge component update [OPTIONS] NAME ARCHIVE`
 
 ## semforge diff
 
-Show what changed between two versions of a package, and which example results changed.
+Show what changed between two versions of a package, and which test case results changed.
 
-It lists each changed constraint and rule, for example a maximum that was raised. It runs the examples under both versions. A changed SPARQL query is listed without a guess about its effect. Use it before you raise the version or publish.
+It lists each changed constraint and rule, for example a maximum that was raised. It runs the test cases under both versions. A changed SPARQL query is listed without a guess about its effect. Use it before you raise the version or publish.
 
 | | |
 |---|---|
 | Reads | two versions of a package, each a directory or an archive |
 | Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples), [Versions, archives and publishing](concept.md#versions-archives-and-publishing) |
+| See | [Model and test cases](concept.md#model-and-test-cases), [Versions, archives and publishing](concept.md#versions-archives-and-publishing) |
 
 ```bash
 semforge diff dist/demo-0.1.0.kms.zip demo
@@ -281,19 +281,19 @@ Usage: `semforge diff [OPTIONS] BEFORE AFTER`
 
 | Option | |
 |---|---|
-| `--impact / --no-impact` | also run the examples under both versions (the default); --no-impact compares the files only |
+| `--impact / --no-impact` | also run the test cases under both versions (the default); --no-impact compares the files only |
 | `--help` | Show this message and exit. |
 
 ## semforge new
 
 Create a package that validates from the start.
 
-NAME is a name or a directory. A name such as "Plant Line" becomes the directory plant-line. A directory is used as it is. If it exists, it must be empty. The package has one entity type, one shape, a model with one machine, and two examples. One example makes the shape's constraint fire, the other holds.
+NAME is a name or a directory. A name such as "Plant Line" becomes the directory plant-line. A directory is used as it is. If it exists, it must be empty. The package has one entity type, one shape, a model with one machine, and two test cases. One test case makes the shape's constraint fire, the other holds.
 
 | | |
 |---|---|
 | Reads | nothing |
-| Writes | kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two examples |
+| Writes | kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two test cases |
 | See | [What a package is](concept.md#what-a-package-is) |
 
 ```bash
@@ -308,7 +308,7 @@ Usage: `semforge new [OPTIONS] NAME`
 | `--name TEXT` | the package name (default: NAME, or the directory's name) |
 | `--namespace TEXT` | the base IRI of the package's names, e.g. https://example.org/plant/ |
 | `--published TEXT` | the URL the context will be published at (default: <namespace>context.jsonld) |
-| `--layout [grouped\|flat]` | grouped: model and examples under model/; flat: at the root  [default: grouped] |
+| `--layout [grouped\|flat]` | grouped: model and test cases under model/; flat: at the root  [default: grouped] |
 | `--help` | Show this message and exit. |
 
 ## semforge override
@@ -421,11 +421,11 @@ Usage: `semforge prefixes [OPTIONS] [PATH]`
 
 Release the current version: test it, pack it and record it. It cannot change afterwards.
 
-Every example must meet its expectations. Coverage must reach the threshold: tests.coverage in kms.yaml, 80 % by default. Otherwise nothing is written. The tests run offline. A compacted form cannot be published; publish its package.
+Every test case must meet its expectations. Coverage must reach the threshold: tests.coverage in kms.yaml, 80 % by default. Otherwise nothing is written. The tests run offline. A compacted form cannot be published; publish its package.
 
 | | |
 |---|---|
-| Reads | the package, its examples and .kms/releases.yaml |
+| Reads | the package, its test cases and .kms/releases.yaml |
 | Writes | the archive at --output and the version's entry in .kms/releases.yaml |
 | See | [Versions, archives and publishing](concept.md#versions-archives-and-publishing) |
 
@@ -443,15 +443,15 @@ Usage: `semforge publish [OPTIONS] [PATH]`
 
 ## semforge test
 
-Run the package's examples and compare each with its expectations.
+Run the package's test cases and compare each with its expectations.
 
-Every example is validated against all constraints. An example fails if it does not show what its expectations.yaml says. It also fails if its residue changed. --coverage lists which constraints an example makes fire. --shape shows this for one shape, with the file and line that declare it. Run it after every change.
+Every test case is validated against all constraints. A test case fails if it does not show what its expectations.yaml says. It also fails if its residue changed. --coverage lists which constraints a test case makes fire. --shape shows this for one shape, with the file and line that declare it. Run it after every change.
 
 | | |
 |---|---|
-| Reads | the package, its examples and their expectations.yaml |
+| Reads | the package, its test cases and their expectations.yaml |
 | Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples) |
+| See | [Model and test cases](concept.md#model-and-test-cases) |
 
 ```bash
 semforge test demo --coverage
@@ -461,23 +461,23 @@ Usage: `semforge test [OPTIONS] [PATH]`
 
 | Option | |
 |---|---|
-| `--coverage` | also list, for every constraint, whether an example makes it fire and whether one satisfies it |
-| `--fail-on [no-firing-example\|no-conforming-example]` | fail when a constraint has this status: no example makes it fire, or none satisfies it |
+| `--coverage` | also list, for every constraint, whether a test case makes it fire and whether one satisfies it |
+| `--fail-on [no-conforming-test-case\|no-firing-test-case]` | fail when a constraint has this status: no test case makes it fire, or none satisfies it |
 | `--shape SHAPE` | the coverage of the shapes whose name contains SHAPE, with the file and line that declare each (implies --coverage) |
-| `--with-components` | also run the components' examples on this package; reported, never failing |
+| `--with-components` | also run the components' test cases on this package; reported, never failing |
 | `--help` | Show this message and exit. |
 
 ## semforge validate
 
 Check the package's model against its shapes and list every violation.
 
-The rules run first. Each violation names its severity, the entity, the attribute and the constraint. It exits 1 if there is a violation. The examples are run by `semforge test`.
+The rules run first. Each violation names its severity, the entity, the attribute and the constraint. It exits 1 if there is a violation. The test cases are run by `semforge test`.
 
 | | |
 |---|---|
 | Reads | the package and its model |
 | Writes | nothing |
-| See | [Model and examples](concept.md#model-and-examples), [Rules](concept.md#rules) |
+| See | [Model and test cases](concept.md#model-and-test-cases), [Rules](concept.md#rules) |
 
 ```bash
 semforge validate demo
@@ -496,7 +496,7 @@ Usage: `semforge validate [OPTIONS] [PATH]`
 
 Check that a package or an archive follows the package rules, and print its digest.
 
-For an archive, it checks every file against SHA256SUMS. For a directory, it also checks that a published version is unchanged. --tests also runs the examples, offline. --against checks that the release record only grew since a git ref. It exits 0 if everything holds, 2 otherwise. Run it before you hand a package on, and in CI.
+For an archive, it checks every file against SHA256SUMS. For a directory, it also checks that a published version is unchanged. --tests also runs the test cases, offline. --against checks that the release record only grew since a git ref. It exits 0 if everything holds, 2 otherwise. Run it before you hand a package on, and in CI.
 
 | | |
 |---|---|
@@ -512,7 +512,7 @@ Usage: `semforge verify [OPTIONS] TARGET`
 
 | Option | |
 |---|---|
-| `--tests` | also run the examples, offline, and measure coverage |
+| `--tests` | also run the test cases, offline, and measure coverage |
 | `--record FILE` | the release record (.kms/releases.yaml) to compare an archive's test results with |
 | `--against GIT-REF` | also fail when the release record removes or changes an entry it has at this git ref (a directory in git only) |
 | `--allow-network` | let the tests fetch remote JSON-LD contexts and NGSI-LD vocabularies the package and the SDK do not hold |

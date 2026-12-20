@@ -393,7 +393,7 @@ def test_an_empty_model_group_says_what_to_put_there(tmp_path, corpus):
     with pytest.raises(PackageError) as raised:
         load(target)
     assert 'model-instance.jsonld' in str(raised.value)
-    assert 'beside examples/' in str(raised.value)
+    assert 'beside tests/' in str(raised.value)
 
 
 def test_examples_are_never_read_as_instance_documents(grouped):

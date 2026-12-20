@@ -271,7 +271,7 @@ def fresh(tmp_path):
 
 
 def assert_hot(root, resource='urn:fresh:machine:1'):
-    path = os.path.join(root, 'examples', 'test_MachineShape', 'bad', 'expectations.yaml')
+    path = os.path.join(root, 'tests', 'test_MachineShape', 'bad', 'expectations.yaml')
     with open(path, encoding='utf-8') as handle:
         text = handle.read()
     with open(path, 'w', encoding='utf-8') as handle:
@@ -322,7 +322,7 @@ def test_check_knows_the_custom_component(fresh):
     result = CliRunner().invoke(cli, ['check', fresh])
     assert 'HotComponent' not in result.output, result.output
     assert 'hotAbove' not in result.output, result.output
-    with open(os.path.join(fresh, 'examples', 'test_MachineShape', 'bad', 'expectations.yaml'),
+    with open(os.path.join(fresh, 'tests', 'test_MachineShape', 'bad', 'expectations.yaml'),
               'a', encoding='utf-8') as handle:
         handle.write('      - constraint: freshShacl:MachineShape/NoSuchComponent\n'
                      '        resource: urn:fresh:machine:1\n')

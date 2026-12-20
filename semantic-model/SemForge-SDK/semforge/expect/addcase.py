@@ -229,7 +229,7 @@ def add_test_case(package, suite, expect, start, source='', name='', description
     else:
         suite = str(suite or '').strip().strip('/')
         if not suite or '..' in suite.split('/'):
-            raise PackageError('a case needs a suite: a folder under examples/')
+            raise PackageError('a test case needs a suite: a folder under tests/')
         if not re.fullmatch(r'[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*', suite):
             raise PackageError(f'{suite!r} is not a folder name: letters, digits, '
                                '"_", "-" and "." only')

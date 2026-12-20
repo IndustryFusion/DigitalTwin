@@ -41,9 +41,9 @@ Beside the three parts a package holds:
 - The [NGSI-LD vocabulary](#g-ngsi-ld-vocabulary), `vocabulary/ngsild.ttl`: the
   terms NGSI-LD itself defines, such as `hasValue` and `observedAt`, kept in
   the package so that it needs no network.
-- The tests, in `examples/` or `model/examples/`: small sets of entities, each
+- The tests, in `tests/` or `model/tests/`: small sets of entities, each
   with what the shapes must say about it (see
-  [Model and examples](#model-and-examples)).
+  [Model and test cases](#model-and-test-cases)).
 
 `semforge new` writes a package with all of this that already validates and
 has two tests, one on each side of one constraint. The [layout](#g-layout)
@@ -103,7 +103,7 @@ dataset (`datasetId`) is validated, the one without a time counting as now:
 the platform does the same. How the data is reduced like this before the
 shapes see it is the package's [data view](#g-data-view).
 
-## Model and examples
+## Model and test cases
 
 The [model](#g-model) describes the plant as it is, and it is expected to
 comply with the [shapes](#g-shapes). `semforge validate` checks it and reports
@@ -111,10 +111,10 @@ every [violation](#g-violation): an entity, the attribute, and the constraint
 it breaks, with its [severity](#g-severity). The model is also the place to try
 something: change a value and watch what the shapes say.
 
-Whether the shapes themselves are right is what the tests show. A test is
-called an [example](#g-example): a small set of entities in a directory, with
-an `expectations.yaml` that says what the shapes must say about it. Its
-[expectations](#g-expectations) are:
+Whether the shapes themselves are right is what the
+[test cases](#g-test-case) show. A test case is a small set of entities in a
+directory, with an `expectations.yaml` that says what the shapes must say about
+it. Its [expectations](#g-expectations) are:
 
 - `expect: valid` or `expect: invalid`: whether the shapes must accept it;
 - `asserts`: the constraints that must fire on it, each named by shape, path
@@ -122,20 +122,20 @@ an `expectations.yaml` that says what the shapes must say about it. Its
   `demoShacl:MachineShape/hasPressure/MaxInclusiveConstraintComponent`, and the
   entity it fires on.
 
-`semforge test` runs every example against all constraints of the package and
-compares the result with its expectations; an example that does not show what
-it declares fails the run. Everything an example produces beyond its
+`semforge test` runs every test case against all constraints of the package and
+compares the result with its expectations; a test case that does not show what
+it declares fails the run. Everything a test case produces beyond its
 assertions is its [residue](#g-residue): violations it was not written for.
 The residue is recorded in `expectations.yaml`. When it changes, for example
-because a new constraint also fires on an old example, the example fails until
+because a new constraint also fires on an old test case, the test case fails until
 you have checked the new result and recorded it with `semforge accept`, so no
 change passes unnoticed.
 
 [Coverage](#g-coverage) is the share of the package's constraints that some
-example makes fire as it asserts. A constraint that no example makes fire
+test case makes fire as it asserts. A constraint that no test case makes fire
 cannot be told apart from one that is always satisfied, so coverage counts
 only constraints seen firing. `semforge test --coverage` lists the status of
-every constraint; `--shape` shows one shape with the examples that fire it.
+every constraint; `--shape` shows one shape with the test cases that fire it.
 
 `semforge check` looks for what is broken between the files: a shape whose
 path names an attribute the knowledge does not declare, an expectation for a
@@ -185,7 +185,7 @@ command that reads a package also reads its archive, after checking every file
 against `SHA256SUMS`.
 
 A version is a [draft](#g-draft) until it is [published](#g-publish).
-`semforge publish` tests it: every example must meet its expectations, and
+`semforge publish` tests it: every test case must meet its expectations, and
 coverage must reach the package's [threshold](#g-threshold), 80 % unless
 `kms.yaml` sets another. Then it packs the version and adds it to the
 [release record](#g-release-record) `.kms/releases.yaml`: the version, its
@@ -222,7 +222,7 @@ package generated from OPC UA, for example, carries every description and node
 id of its machine description. Compacting writes the package's
 [compacted form](#g-compacted-form), whose knowledge keeps only what the
 shapes and rules can read. Before writing, `semforge compact` validates the
-model and every example with the full and with the compacted knowledge and
+model and every test case with the full and with the compacted knowledge and
 refuses on any difference. The compacted form is what you deploy; the package
 itself is what you test and publish. The
 [README's "Compaction"](../README.md#compaction) lists what is kept.
@@ -256,19 +256,18 @@ help uses it in exactly this sense. The page above links each one to its row.
 | <a id="g-component"></a>component | A package another package is built on, kept inside it as its archive and read-only. See [Components](#components). | `line` has the component `demo-0.2.0.kms.zip`. |
 | <a id="g-constraint"></a>constraint | One condition of a shape on one attribute or value. | the maximum of 120 on `hasTemperature` |
 | <a id="g-context"></a>context | The JSON-LD file that maps the short names in the model to full IRIs. | `context.jsonld` maps `demoEntities:` to `https://example.org/demo/entities/` |
-| <a id="g-coverage"></a>coverage | The share of constraints that some example makes fire as it asserts. See [Model and examples](#model-and-examples). | 6 of 8 constraints fire in an example: 75 % |
+| <a id="g-coverage"></a>coverage | The share of constraints that some test case makes fire as it asserts. See [Model and test cases](#model-and-test-cases). | 6 of 8 constraints fire in a test case: 75 % |
 | <a id="g-data-view"></a>data view | How NGSI-LD data is reduced before the shapes see it. See [How NGSI-LD data meets SHACL](#how-ngsi-ld-data-meets-shacl). | only the latest of three temperature readings is validated |
 | <a id="g-digest"></a>digest | `sha256:` and the checksum of `SHA256SUMS`. It identifies a package's content: one changed byte changes it. | `sha256:6705…2b85` |
 | <a id="g-draft"></a>draft | A version that is not published yet. It may still change. | `0.2.0` after `semforge version minor`, before `semforge publish` |
 | <a id="g-entity"></a>entity | One thing in the model, in NGSI-LD: a machine, a filter. | `urn:demo:machine:1` |
 | <a id="g-entity-type"></a>entity type | The class of an entity, declared in the knowledge. | `demoEntities:Machine` |
-| <a id="g-iri"></a>IRI | A full name on the web for a thing or a property; RDF uses them as identifiers. | `https://example.org/demo/entities/Machine` |
-| <a id="g-example"></a>example | A test case: a few entities in a directory with an `expectations.yaml`. See [Model and examples](#model-and-examples). | `model/examples/test_MachineShape/bad/too-hot.jsonld` |
-| <a id="g-expectations"></a>expectations | What an example declares: valid or invalid, and the constraints that must fire. | `expect: invalid`, asserting the maximum on `hasTemperature` |
+| <a id="g-expectations"></a>expectations | What a test case declares: valid or invalid, and the constraints that must fire. | `expect: invalid`, asserting the maximum on `hasTemperature` |
 | <a id="g-format"></a>format | The version of the package rules a package follows. 1: a plain package. 2: a package with components. | `format: 2` in `kms.yaml` |
+| <a id="g-iri"></a>IRI | A full name on the web for a thing or a property; RDF uses them as identifiers. | `https://example.org/demo/entities/Machine` |
 | <a id="g-knowledge"></a>knowledge | The ontology part of a package: entity types, attributes, vocabularies. See [What a package is](#what-a-package-is). | `knowledge.ttl` |
 | <a id="g-kms-yaml"></a>kms.yaml | The package's descriptor: name, version, format, contexts, namespaces, components. | `name: demo`, `version: 0.1.0` |
-| <a id="g-layout"></a>layout | Where model and examples go: grouped under `model/`, or flat at the root. | `semforge new demo --layout flat` |
+| <a id="g-layout"></a>layout | Where model and test cases go: grouped under `model/`, or flat at the root. | `semforge new demo --layout flat` |
 | <a id="g-local-context"></a>local context | The context file inside the package. Every command reads it while you work. See [Contexts and offline work](#contexts-and-offline-work). | `context.jsonld` |
 | <a id="g-model"></a>model | The entities of the plant, in NGSI-LD. It never fails a test run. | `model/model-instance.jsonld` with one machine |
 | <a id="g-namespace"></a>namespace | The common start of a group of IRIs. | `https://example.org/demo/shapes/` |
@@ -280,8 +279,8 @@ help uses it in exactly this sense. The page above links each one to its row.
 | <a id="g-prefix"></a>prefix | The short name of a namespace. | `demoShacl:` for `https://example.org/demo/shapes/` |
 | <a id="g-publish"></a>publish | Test, pack and record a version. It cannot change afterwards. See [Versions, archives and publishing](#versions-archives-and-publishing). | `semforge publish demo` |
 | <a id="g-published-context"></a>published context | The URL of the context, which the platform fetches. See [Contexts and offline work](#contexts-and-offline-work). | `https://example.org/demo/context.jsonld` |
-| <a id="g-release-record"></a>release record | `.kms/releases.yaml`: each published version with its digest, date and test results. | `0.2.0: sha256:…, 2026-12-20, 12 of 12 examples, 83 %` |
-| <a id="g-residue"></a>residue | The violations an example produces beyond what it asserts. A change fails the example until you accept it. See [Model and examples](#model-and-examples). | a new minimum that also fires on `too-hot.jsonld` |
+| <a id="g-release-record"></a>release record | `.kms/releases.yaml`: each published version with its digest, date and test results. | `0.2.0: sha256:…, 2026-12-20, 12 of 12 test cases, 83 %` |
+| <a id="g-residue"></a>residue | The violations a test case produces beyond what it asserts. A change fails the test case until you accept it. See [Model and test cases](#model-and-test-cases). | a new minimum that also fires on `too-hot.jsonld` |
 | <a id="g-rule"></a>rule | A SHACL rule that derives values. See [Rules](#rules). | a waste class that escalates |
 | <a id="g-severity"></a>severity | How serious a violation is: violation, warning or info. | `sh:Warning` on a missing serial number |
 | <a id="g-shacl"></a>SHACL | The W3C language the shapes are written in. | `sh:maxInclusive 120` |
@@ -290,5 +289,6 @@ help uses it in exactly this sense. The page above links each one to its row.
 | <a id="g-shapes"></a>shapes | The SHACL part of a package. | `shacl.ttl` |
 | <a id="g-sparql"></a>SPARQL | The RDF query language; constraints and rules may be written in it. | `SELECT $this WHERE { … }` |
 | <a id="g-sha256sums"></a>SHA256SUMS | The file in an archive that lists the checksum of every other file. | `3f9a…  knowledge.ttl` per line |
+| <a id="g-test-case"></a>test case | A test of the shapes: a few entities in a directory under `tests/`, with an `expectations.yaml` that says what the shapes must say about them. See [Model and test cases](#model-and-test-cases). | `model/tests/test_MachineShape/bad/too-hot.jsonld` must violate the maximum on `hasTemperature` |
 | <a id="g-threshold"></a>threshold | The coverage a version needs to be published: `tests.coverage` in `kms.yaml`, 80 % by default. | `tests: {coverage: 70}` |
 | <a id="g-violation"></a>violation | A constraint an entity breaks. | `urn:demo:machine:1` has a temperature of 130 |

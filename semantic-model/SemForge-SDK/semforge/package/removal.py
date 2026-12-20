@@ -50,7 +50,7 @@ KNOWN = {
 }
 KNOWN_DIRS = {
     'knowledge', 'shacl', 'shapes', 'model', 'main', 'model-instance',
-    'examples', '.semforge',
+    'tests', 'examples', '.semforge',
 }
 
 

@@ -134,13 +134,13 @@ def validate(path, no_strict, cross_check, shacl2flink):
     """Check the package's model against its shapes and list every violation.
 
     The rules run first. Each violation names its severity, the entity, the attribute and the
-    constraint. It exits 1 if there is a violation. The examples are run by `semforge test`.
+    constraint. It exits 1 if there is a violation. The test cases are run by `semforge test`.
 
     \b
     Reads:   the package and its model
     Writes:  nothing
     Example: semforge validate demo
-    See:     docs/concept.md: Model and examples; Rules
+    See:     docs/concept.md: Model and test cases; Rules
     """
     try:
         package = load(path)
@@ -245,18 +245,18 @@ def _examples_and_reports(package, expectations):
               help='the URL the context will be published at (default: <namespace>context.jsonld)')
 @click.option('--layout', type=click.Choice(['grouped', 'flat']),
               default='grouped', show_default=True,
-              help='grouped: model and examples under model/; flat: at the root')
+              help='grouped: model and test cases under model/; flat: at the root')
 def new_command(name, parent, package_name, namespace, published, layout):
     """Create a package that validates from the start.
 
     NAME is a name or a directory. A name such as "Plant Line" becomes the directory plant-line. A
     directory is used as it is. If it exists, it must be empty. The package has one entity type, one
-    shape, a model with one machine, and two examples. One example makes the shape's constraint
+    shape, a model with one machine, and two test cases. One test case makes the shape's constraint
     fire, the other holds.
 
     \b
     Reads:   nothing
-    Writes:  kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two examples
+    Writes:  kms.yaml, knowledge, shapes, model, context, NGSI-LD vocabulary and two test cases
     Example: semforge new demo --namespace https://example.org/demo/
     See:     docs/concept.md: What a package is
     """
@@ -303,7 +303,7 @@ def new_command(name, parent, package_name, namespace, published, layout):
                f'{len(report.violations)} violation(s)')
     click.echo('\nNext:')
     click.echo(f'  semforge test {path}             the declared cases')
-    click.echo(f'  semforge test {path} --coverage  what no example makes fire')
+    click.echo(f'  semforge test {path} --coverage  what no test case makes fire')
     click.echo('  open the folder in VS Code for the Constraints, Model and '
                'Knowledge views')
 
@@ -316,7 +316,7 @@ def check_command(path, strict):
     """Find broken references between the package's files, and shapes the platform cannot run.
 
     It reports a shape path to an attribute the knowledge does not declare. It reports an attribute
-    in the model or an example that no knowledge declares. It reports an expectation for a
+    in the model or a test case that no knowledge declares. It reports an expectation for a
     constraint that no longer exists. It reports a shape that shacl2flink cannot compile: the
     platform would never validate it. It exits 1 on an error, and with --strict also on a warning.
     Run it after editing and in CI.
@@ -325,7 +325,7 @@ def check_command(path, strict):
     Reads:   the package; a shacl2flink checkout beside it, if there is one
     Writes:  nothing
     Example: semforge check demo --strict
-    See:     docs/concept.md: Model and examples; Deployment
+    See:     docs/concept.md: Model and test cases; Deployment
     """
     from ..expect.vocabulary import undeclared_attributes
     from ..sanity import sanity
@@ -348,6 +348,8 @@ def check_command(path, strict):
     # What shacl2flink's profile cannot express is never validated on the platform; the former
     # `semforge export` refused it.
     for diagnostic in check_package(package, builtin_profile('shacl2flink')):
+        if diagnostic.code == 'SF-CAP-006':
+            continue                       # a SPARQL query: listed above as not-deployable
         file, _, line = diagnostic.locator.rpartition(':')
         if not line.isdigit():
             file, line = diagnostic.locator, '1'
@@ -420,12 +422,12 @@ def compact_command(path, out, and_pack):
     """Write the form of a package you deploy: the same validation, a smaller knowledge.
 
     The knowledge keeps only what the shapes and rules read. Before writing, compact validates the
-    model and every example with both knowledges. It refuses on any difference. A package with
+    model and every test case with both knowledges. It refuses on any difference. A package with
     components is assembled first. The package itself is not changed. Deploy the compacted form;
     publish the package.
 
     \b
-    Reads:   the package, its components, its model and its examples
+    Reads:   the package, its components, its model and its test cases
     Writes:  the compacted form at -o; with --pack also its archive
     Example: semforge compact line -o deploy/line-0.1.0 --pack
     See:     docs/concept.md: Compaction
@@ -489,7 +491,7 @@ def _compact_assembled(path, out):
 @cli.command('verify')
 @click.argument('target', type=click.Path(exists=True))
 @click.option('--tests', 'with_tests', is_flag=True,
-              help='also run the examples, offline, and measure coverage')
+              help='also run the test cases, offline, and measure coverage')
 @click.option('--record', type=click.Path(exists=True, dir_okay=False), default=None,
               help='the release record (.kms/releases.yaml) to compare an archive\'s test results with')
 @click.option('--against', metavar='GIT-REF', default=None,
@@ -504,7 +506,7 @@ def verify_command(target, with_tests, record, against, allow_network, fmt):
     """Check that a package or an archive follows the package rules, and print its digest.
 
     For an archive, it checks every file against SHA256SUMS. For a directory, it also checks that a
-    published version is unchanged. --tests also runs the examples, offline. --against checks that
+    published version is unchanged. --tests also runs the test cases, offline. --against checks that
     the release record only grew since a git ref. It exits 0 if everything holds, 2 otherwise. Run
     it before you hand a package on, and in CI.
 
@@ -603,12 +605,12 @@ def verify_command(target, with_tests, record, against, allow_network, fmt):
 def publish_command(path, output, allow_network):
     """Release the current version: test it, pack it and record it. It cannot change afterwards.
 
-    Every example must meet its expectations. Coverage must reach the threshold: tests.coverage in
+    Every test case must meet its expectations. Coverage must reach the threshold: tests.coverage in
     kms.yaml, 80 % by default. Otherwise nothing is written. The tests run offline. A compacted form
     cannot be published; publish its package.
 
     \b
-    Reads:   the package, its examples and .kms/releases.yaml
+    Reads:   the package, its test cases and .kms/releases.yaml
     Writes:  the archive at --output and the version's entry in .kms/releases.yaml
     Example: semforge publish demo
     See:     docs/concept.md: Versions, archives and publishing
@@ -694,31 +696,46 @@ def packages_command(directory, fmt):
         click.echo(f'no packages in {directory}', err=True)
 
 
+# The coverage statuses on the command line (#1564); the editor keeps the internal names.
+SHOWN = {'no-firing-example': 'no-firing-test-case', 'no-conforming-example': 'no-conforming-test-case'}
+
+
+class StatusChoice(click.Choice):
+    """The statuses by their names, the names of earlier releases still accepted."""
+
+    ALIASES = {old: new for old, new in SHOWN.items()}
+
+    def convert(self, value, param, ctx):
+        return super().convert(self.ALIASES.get(value, value), param, ctx)
+
+
+STATUS = StatusChoice(sorted(SHOWN.values()))
+
+
 @cli.command()
 @click.argument('path', type=PACKAGE, default='.')
 @click.option('--coverage', 'want_coverage', is_flag=True,
-              help='also list, for every constraint, whether an example makes it fire and whether one satisfies it')
-@click.option('--fail-on', type=click.Choice(['no-firing-example',
-                                              'no-conforming-example']),
-              help='fail when a constraint has this status: no example makes it fire, or none satisfies it')
+              help='also list, for every constraint, whether a test case makes it fire and whether one satisfies it')
+@click.option('--fail-on', type=STATUS,
+              help='fail when a constraint has this status: no test case makes it fire, or none satisfies it')
 @click.option('--shape', metavar='SHAPE',
               help='the coverage of the shapes whose name contains SHAPE, with the file and line that '
                    'declare each (implies --coverage)')
 @click.option('--with-components', is_flag=True,
-              help="also run the components' examples on this package; reported, never failing")
+              help="also run the components' test cases on this package; reported, never failing")
 def test(path, want_coverage, fail_on, shape, with_components):
-    """Run the package's examples and compare each with its expectations.
+    """Run the package's test cases and compare each with its expectations.
 
-    Every example is validated against all constraints. An example fails if it does not show what
+    Every test case is validated against all constraints. A test case fails if it does not show what
     its expectations.yaml says. It also fails if its residue changed. --coverage lists which
-    constraints an example makes fire. --shape shows this for one shape, with the file and line that
+    constraints a test case makes fire. --shape shows this for one shape, with the file and line that
     declare it. Run it after every change.
 
     \b
-    Reads:   the package, its examples and their expectations.yaml
+    Reads:   the package, its test cases and their expectations.yaml
     Writes:  nothing
     Example: semforge test demo --coverage
-    See:     docs/concept.md: Model and examples
+    See:     docs/concept.md: Model and test cases
     """
     try:
         package = load(path)
@@ -794,9 +811,9 @@ def test(path, want_coverage, fail_on, shape, with_components):
         for entry in ([] if shape else entries):
             marker = {'two-sided': '  ok  ', 'no-firing-example': '  !!  ',
                       'no-conforming-example': '  ..  '}[entry.status]
-            click.echo(f'{marker}{entry.constraint}  [{entry.status}]')
+            click.echo(f'{marker}{entry.constraint}  [{SHOWN.get(entry.status, entry.status)}]')
         if fail_on:
-            offenders = [e for e in entries if e.status == fail_on]
+            offenders = [e for e in entries if SHOWN.get(e.status) == fail_on]
             if offenders:
                 click.echo(f'\n{len(offenders)} constraint(s) are {fail_on}', err=True)
                 failed += len(offenders)
@@ -840,9 +857,9 @@ def _shape_coverage(package, shape, entries):
         click.echo(f'{origin.subject}')
         click.echo(f'  declared  {origin.locator or "unknown"}')
         for entry in sorted(related, key=lambda e: e.constraint):
-            click.echo(f'  {entry.constraint.split("/", 1)[-1]}  [{entry.status}]')
-            click.echo(f'      fires on  {", ".join(entry.firing_examples) or "no example"}')
-            click.echo(f'      holds on  {", ".join(entry.conforming_examples) or "no example"}')
+            click.echo(f'  {entry.constraint.split("/", 1)[-1]}  [{SHOWN.get(entry.status, entry.status)}]')
+            click.echo(f'      fires on  {", ".join(entry.firing_examples) or "no test case"}')
+            click.echo(f'      holds on  {", ".join(entry.conforming_examples) or "no test case"}')
         click.echo('')
     return matched
 
@@ -872,10 +889,20 @@ def _coverage_summary(path, package, expectations, paired, entries, passed):
     unevaluated = len(constraints - evaluated)
     click.echo(f'\ncoverage {percent:g} % of {len(constraints)} constraints: '
                f'{fire(len(covered))} as asserted, {fire(len(unasserted))} without '
-               f'an example asserting it, {unevaluated} '
-               f'{"is" if unevaluated == 1 else "are"} evaluated by no example')
-    click.echo(f'threshold {threshold:g} % -- '
+               f'a test case asserting it, {unevaluated} '
+               f'{"is" if unevaluated == 1 else "are"} evaluated by no test case')
+    click.echo(f'threshold {threshold:g} %{_default_mark(path)} -- '
                f'{"publishable" if publishable else "not publishable"}')
+
+
+def _default_mark(path):
+    """' (the default)' when the package declares no tests.coverage."""
+    from ..package.config import settings
+    try:
+        row = {s.key: s for s in settings(path)}.get('tests.coverage')
+    except (PackageError, OSError):
+        return ''
+    return ' (the default)' if row is not None and not row.value else ''
 
 
 @cli.command('prefixes')
@@ -940,19 +967,19 @@ def prefixes_command(path, fix, definitions):
 @click.argument('before', type=PACKAGE)
 @click.argument('after', type=PACKAGE)
 @click.option('--impact/--no-impact', default=True,
-              help='also run the examples under both versions (the default); --no-impact compares the files only')
+              help='also run the test cases under both versions (the default); --no-impact compares the files only')
 def diff_command(before, after, impact):
-    """Show what changed between two versions of a package, and which example results changed.
+    """Show what changed between two versions of a package, and which test case results changed.
 
     It lists each changed constraint and rule, for example a maximum that was raised. It runs the
-    examples under both versions. A changed SPARQL query is listed without a guess about its effect.
+    test cases under both versions. A changed SPARQL query is listed without a guess about its effect.
     Use it before you raise the version or publish.
 
     \b
     Reads:   two versions of a package, each a directory or an archive
     Writes:  nothing
     Example: semforge diff dist/demo-0.1.0.kms.zip demo
-    See:     docs/concept.md: Model and examples; Versions, archives and publishing
+    See:     docs/concept.md: Model and test cases; Versions, archives and publishing
     """
     try:
         old = load(before)
@@ -980,30 +1007,30 @@ def diff_command(before, after, impact):
         changes=changes)
     lines = format_regression(report)
     if lines:
-        click.echo('\nAffected examples')
+        click.echo('\nAffected test cases')
         for line in lines:
             click.echo(line)
         # A weakening that changes behaviour is the case worth stopping for.
         weakened = [c for c in changes if c.direction.value == 'weakened']
         sys.exit(1 if weakened else 0)
-    click.echo('\nno example changed behaviour')
+    click.echo('\nno test case changed behaviour')
     sys.exit(0)
 
 
 @cli.command()
 @click.argument('path', type=PACKAGE_RW, default='.')
 def accept(path):
-    """Record the current residue of every example as the expected one.
+    """Record the current residue of every test case as the expected one.
 
     Run it after `semforge test` reports a changed residue. Check first that the new violations are
-    right. For example, a new constraint may now also fire on an older example. Only the
+    right. For example, a new constraint may now also fire on an older test case. Only the
     expectations files change.
 
     \b
-    Reads:   the package and its examples
-    Writes:  the residue of each example into its expectations.yaml
+    Reads:   the package and its test cases
+    Writes:  the residue of each test case into its expectations.yaml
     Example: semforge accept demo
-    See:     docs/concept.md: Model and examples
+    See:     docs/concept.md: Model and test cases
     """
     try:
         package = load(path)
@@ -1023,4 +1050,4 @@ def accept(path):
     if not expectations.examples:
         expectations.examples = [example for example, _ in paired]
     save_expectations(expectations)
-    click.echo(f'accepted residue for {changed} example(s) -> {expectations.path}')
+    click.echo(f'accepted residue for {changed} test case(s) -> {expectations.path}')

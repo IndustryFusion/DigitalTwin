@@ -1,6 +1,6 @@
 # SemForge SDK
 
-Offline authoring and validation of semantic packages: NGSI-LD examples, OWL
+Offline authoring and validation of semantic packages: NGSI-LD models and test cases, OWL
 ontology, SHACL constraints and SHACL-SPARQL rules, developed and tested
 together as one versioned unit.
 
@@ -77,8 +77,8 @@ three known and documented — and the compiled SQL agrees with pyshacl.
 ```bash
 semforge validate tests/corpus/kms
 semforge test tests/corpus/kms --coverage
-semforge test tests/corpus/kms --shape StateOnFilterShape   # one shape: where declared, which examples fire it
-semforge verify --tests ../kms/default     # the package contract and the examples, offline
+semforge test tests/corpus/kms --shape StateOnFilterShape   # one shape: where declared, which test cases fire it
+semforge verify --tests ../kms/default     # the package contract and the test cases, offline
 semforge pack ../kms/default -o /tmp/example-1.0.0.kms.zip
 semforge validate /tmp/example-1.0.0.kms.zip   # any reading command takes an archive
 ```
@@ -92,7 +92,7 @@ package. Each one says which one it resolved, on stderr, so a report stays a
 report:
 
 ```
-$ cd kms/examples/test_FilterShape && semforge validate
+$ cd kms/tests/test_FilterShape && semforge validate
 package: /home/you/kms  (knowledge, shapes and model beside each other)
 ...
 ```
@@ -118,7 +118,7 @@ semforge override shacl:DriveMeasurementsTypeShape --path pumps:hasMotorTemperat
     --constraint sh:minCount --value 1 --in plant            # replace a component constraint
 semforge override … --remove | --deactivate                  # drop it, or switch off a shape
 semforge component list plant                                # components, overrides, what they replace
-semforge test --with-components plant                        # + the components' examples, report-only
+semforge test --with-components plant                        # + the components' test cases, report-only
 semforge component update opcua-pumps opcua-pumps-0.2.0.kms.zip --in plant [--check]
 #  -> a newer patch or minor version, checked first (see below)
 semforge component switch opcua-pumps opcua-pumps-1.0.0.kms.zip --in plant   # another major
@@ -127,7 +127,7 @@ semforge assemble plant -o plant-0.1.0 --pack [--context inline]  # one plain pa
 make -C ../shacl2flink build KMS=$PWD/plant                  # assembles it itself (context inline)
 ```
 
-- Everything of a component is included — knowledge, shapes, model, examples —
+- Everything of a component is included — knowledge, shapes, model, test cases —
   and none of it is written. It is extracted, verified, to
   `.semforge/components/`, read-only; an edit there is refused, naming the
   component.
@@ -204,9 +204,9 @@ many such blank nodes it kept, since shacl2flink labels the rdf table's blank
 nodes canonically, which is slow for many alike ones.
 
 Before it writes anything, `compact` validates the main model and every
-example with the full and the compacted knowledge, and refuses on any
+test case with the full and the compacted knowledge, and refuses on any
 difference. The compacted form keeps the shapes, model, context, vocabulary and
-examples byte for byte, writes the knowledge as one sorted document
+test cases byte for byte, writes the knowledge as one sorted document
 (`knowledge/knowledge.ttl`, canonical blank-node labels: the same package
 gives the same digest), and records its source in `kms.yaml`:
 
@@ -234,7 +234,7 @@ It uses the `semforge` on your path, or the SDK's venv when you open a folder
 of this repository.
 
 It shows validation and capability errors on the shape that causes them, and
-flags constraints no example ever makes fire — the signal a passing test run
+flags constraints no test case ever makes fire — the signal a passing test run
 cannot give you, because a constraint that cannot fire looks exactly like one
 that is satisfied.
 
@@ -254,10 +254,10 @@ follows immediately. [vscode/README.md](./vscode/README.md) describes it.
 | NGSI-LD instances: `datasetId`, `observedAt` series, `unitCode` | implemented | only the latest observation per `datasetId` is validated, an unstamped one counting as now — the platform's rule |
 | Export | implemented | `compile` keeps every observation; `broker` keeps the one validated per `datasetId` and **refuses** a tie (two unstamped, or the same time) rather than guessing. The `sh:nodeKind sh:BlankNode` it adds to attribute shapes is listed shape by shape, and pinned to change no verdict (`test_export_contract.py`) |
 | Target profile (shacl2flink) | implemented, copied | a hand-kept copy of the compiler's facts; `test_profile_drift.py` reads shacl2flink's source and fails when they drift. A descriptor shacl2flink publishes is planned |
-| `--cross-check sqlite` | **approximate** | runs the package's **model** (`model-instance.jsonld`, not `examples/`) through shacl2flink's SQLite build and compares (resource, attribute, component) with counts against pyshacl's verdict on the same model. Two constraints of one component on one attribute share a key, so a disagreement between them can hide. Reported as *expected*, each with its reason, and never as a disagreement: what the compiler is known not to compile (units, `sh:node`'s inlining, types outside the profile); a string without a type that the compiled SQL judges by its text (`"80.0"` satisfies `xsd:double`, `"80"` and `"0"` satisfy `xsd:integer`, also inside an `sh:or`; #958) where SHACL rejects every string; and a failing `sh:or` of datatypes, which the compiled SQL names `DatatypeConstraintComponent` and pyshacl `OrConstraintComponent` — one expected difference, not a missed and an extra one. The same divergences are listed for the compiler's own fixtures in `shacl2flink/tests/pyshacl-compare/expected-divergences.txt`. shacl2flink is found beside a package inside this repository; for any other package pass `--shacl2flink <path>`. A courtesy check: its findings are bug reports for the compiler, never reasons to hold up a package whose pyshacl verdict is clean. It needs `requirements-crosscheck.txt` and the `sqlite3` CLI with its PCRE extension |
+| `--cross-check sqlite` | **approximate** | runs the package's **model** (`model-instance.jsonld`, not `tests/`) through shacl2flink's SQLite build and compares (resource, attribute, component) with counts against pyshacl's verdict on the same model. Two constraints of one component on one attribute share a key, so a disagreement between them can hide. Reported as *expected*, each with its reason, and never as a disagreement: what the compiler is known not to compile (units, `sh:node`'s inlining, types outside the profile); a string without a type that the compiled SQL judges by its text (`"80.0"` satisfies `xsd:double`, `"80"` and `"0"` satisfy `xsd:integer`, also inside an `sh:or`; #958) where SHACL rejects every string; and a failing `sh:or` of datatypes, which the compiled SQL names `DatatypeConstraintComponent` and pyshacl `OrConstraintComponent` — one expected difference, not a missed and an extra one. The same divergences are listed for the compiler's own fixtures in `shacl2flink/tests/pyshacl-compare/expected-divergences.txt`. shacl2flink is found beside a package inside this repository; for any other package pass `--shacl2flink <path>`. A courtesy check: its findings are bug reports for the compiler, never reasons to hold up a package whose pyshacl verdict is clean. It needs `requirements-crosscheck.txt` and the `sqlite3` CLI with its PCRE extension |
 | Constraint identity | implemented | SHACL's own addressing: the **shape's IRI**, the **path**, the **constraint type** — `MachineShape-3f9a1c2e/hasTemperature/MinCount…`. The shape's IRI is the identity, so every shape the editor names carries a random part (`-3f9a1c2e`) that marks it as an identifier, not a description; Rename… changes the name and keeps it. The path is all of it: an attribute's own sh:minCount and its value's are `hasTemperature/…` and `hasTemperature.hasValue/…`, its unit's `hasTemperature.unitCode/…`. Not yet carried into shacl2flink's alerts, which name a constraint by type and path only (the shacl2flink alignment) |
-| Proposed constraints from examples | **planned** | the `proposed` tier exists and is enforced; no importer populates it |
-| Typed literals (doubles) | implemented | every value SemForge writes for an attribute whose one value is an `xsd:double` (`xsd:float`, `xsd:decimal`) -- generated valid and break cases, a new package's examples, a value set or added on a page -- is declared: `{"@value": 80.0, "@type": "http://www.w3.org/2001/XMLSchema#double"}`. JSON-LD 1.1 makes a plain whole number an integer, `80.0` included, which the shape rejects. The attribute's shape decides, not the number's notation; an `sh:or` of a double and an integer stays plain, an `sh:or` between a value and a list (as the OPC UA tools write) does not. Contract `contracts/typed-literals` (#961) |
+| Proposed constraints from test cases | **planned** | the `proposed` tier exists and is enforced; no importer populates it |
+| Typed literals (doubles) | implemented | every value SemForge writes for an attribute whose one value is an `xsd:double` (`xsd:float`, `xsd:decimal`) -- generated valid and break cases, a new package's test cases, a value set or added on a page -- is declared: `{"@value": 80.0, "@type": "http://www.w3.org/2001/XMLSchema#double"}`. JSON-LD 1.1 makes a plain whole number an integer, `80.0` included, which the shape rejects. The attribute's shape decides, not the number's notation; an `sh:or` of a double and an integer stays plain, an `sh:or` between a value and a list (as the OPC UA tools write) does not. Contract `contracts/typed-literals` (#961) |
 
 ## Scope
 

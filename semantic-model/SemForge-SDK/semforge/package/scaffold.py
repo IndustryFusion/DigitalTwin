@@ -326,10 +326,10 @@ def create_package(path, name=None, namespace=None, published=None,
     # still loads, but a new package conforms (gh-939-kms-package).
     if layout == 'grouped':
         instance = os.path.join(path, 'model', 'model-instance.jsonld')
-        examples = os.path.join(path, 'model', 'examples')
+        examples = os.path.join(path, 'model', 'tests')
     else:
         instance = os.path.join(path, 'model-instance.jsonld')
-        examples = os.path.join(path, 'examples')
+        examples = os.path.join(path, 'tests')
 
     written = [
         _write(os.path.join(path, 'kms.yaml'),
@@ -371,9 +371,9 @@ def create_package(path, name=None, namespace=None, published=None,
         'examples:\n'
         '  - path: too-hot.jsonld\n'
         '    description: >-\n'
-        '      180 against a maximum of 120. A constraint with no example that\n'
+        '      180 against a maximum of 120. A constraint with no test case that\n'
         '      makes it FIRE is indistinguishable from one that is satisfied,\n'
-        '      so every constraint deserves a case like this one.\n'
+        '      so every constraint deserves a test case like this one.\n'
         '    expect: invalid\n'
         '    asserts:\n'
         f'      - constraint: {shapes[0]}:MachineShape/hasTemperature/'
@@ -382,11 +382,11 @@ def create_package(path, name=None, namespace=None, published=None,
 
     grouped_tree = (
         'model/\n'
-        '├── model-instance.jsonld   the scratchpad: try a violation here\n'
-        '└── examples/               the suite: each case says what it is for')
+        '├── model-instance.jsonld   the model of the plant: try a violation here\n'
+        '└── tests/                  the test cases: each says what the shapes must say')
     flat_tree = (
-        'model-instance.jsonld   the scratchpad: try a violation here\n'
-        'examples/               the suite: each case says what it is for')
+        'model-instance.jsonld   the model of the plant: try a violation here\n'
+        'tests/                  the test cases: each says what the shapes must say')
     layout_tree = grouped_tree if layout == 'grouped' else flat_tree
     written.append(_write(os.path.join(path, 'README.md'), f'''# {name}
 
@@ -399,9 +399,9 @@ shacl.ttl            the constraints, in the NGSI-LD two-layer encoding
 ```
 
 ```bash
-semforge validate .        # what the shapes say about the scratchpad
-semforge test .            # the declared cases, with their expectations
-semforge test . --coverage # which constraints no example makes fire
+semforge validate .        # what the shapes say about the model
+semforge test .            # the test cases, with their expectations
+semforge test . --coverage # which constraints no test case makes fire
 ```
 
 Any of `knowledge.ttl`, `shacl.ttl` and the model instance may be a directory of

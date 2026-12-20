@@ -1,5 +1,14 @@
 # SemForge Manifest
 
+> **The command line of 1.0** is smaller than the one designed here; the
+> [command reference](docs/commands.md) is what SemForge does.
+> `init` became `semforge new`, `explain` became `semforge test --shape`, and
+> the check that `export` made before writing is part of `semforge check`;
+> `import`, `resolve`, `observe`, `serve-context`, `retarget`, `where` and
+> `export` were removed (#1564). A package's test cases live in `tests/`;
+> `examples/` is still read. Passages below that say otherwise record the
+> design as it was.
+
 ## 1. Purpose
 
 This project provides an SDK and development platform for creating, refining, validating, testing, and evolving semantic data models built around:

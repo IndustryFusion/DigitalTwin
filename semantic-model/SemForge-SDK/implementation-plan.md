@@ -1,5 +1,14 @@
 # SemForge Implementation Plan
 
+> **The command line of 1.0** is smaller than the one designed here; the
+> [command reference](docs/commands.md) is what SemForge does.
+> `init` became `semforge new`, `explain` became `semforge test --shape`, and
+> the check that `export` made before writing is part of `semforge check`;
+> `import`, `resolve`, `observe`, `serve-context`, `retarget`, `where` and
+> `export` were removed (#1564). A package's test cases live in `tests/`;
+> `examples/` is still read. Passages below that say otherwise record the
+> design as it was.
+
 Third document of three. [`manifest.md`](./manifest.md) says what SemForge must
 be; [`architecture.md`](./architecture.md) says how it is built;
 this says how it gets built, in what order, and what "done" means at each step.

@@ -17,8 +17,8 @@ A **KMS package** (Knowledge, Model, Shapes) is the unit the platform deploys;
 | model-instance | the NGSI-LD entities of the machine park | `model-instance.jsonld`, `model-instance/*.jsonld`, or the same under `model/` |
 
 Beside them: `kms.yaml` (name, version, format, contexts, namespaces), the
-local JSON-LD context `context.jsonld`, and an **examples suite**, test cases
-that say which constraints a model must make fire and which it must satisfy.
+local JSON-LD context `context.jsonld`, and the **test cases** in `tests/`,
+which say which constraints a model must make fire and which it must satisfy.
 The format is the contract `contracts/kms-package` in
 [`openspec/specs`](../../../openspec/specs/contracts/kms-package/spec.md).
 
@@ -44,10 +44,10 @@ package, commented throughout:
 - `vocabulary/ngsild.ttl`: the NGSI-LD terms (`hasValue`, `observedAt`, …), a
   copy inside the package, so it needs no network;
 - `model/model-instance.jsonld`: one machine;
-- `model/examples/`: a good case and a bad one, each with its
+- `model/tests/`: a good case and a bad one, each with its
   `expectations.yaml`.
 
-Run the model and the examples:
+Run the model and the test cases:
 
 ```bash
 semforge validate demo
@@ -55,7 +55,7 @@ semforge test demo
 ```
 
 `validate` checks the model, `model/model-instance.jsonld`. `test` runs the
-examples and compares each with what its `expectations.yaml` declares:
+test cases and compares each with what its `expectations.yaml` declares:
 `too-hot.jsonld` must violate the temperature's maximum, and `running.jsonld`
 must conform.
 
@@ -91,10 +91,10 @@ demoShacl:MachineShape sh:property [ sh:path demoEntities:hasPressure ;
                 sh:maxInclusive 10.0 ] ] .
 ```
 
-A constraint no example makes fire cannot be told apart from one that is
+A constraint no test case makes fire cannot be told apart from one that is
 always satisfied, so add a case that breaks it:
 
-<!-- file: demo/model/examples/test_MachineShape/bad/too-much-pressure.jsonld -->
+<!-- file: demo/model/tests/test_MachineShape/bad/too-much-pressure.jsonld -->
 ```json
 [
   {
@@ -112,7 +112,7 @@ always satisfied, so add a case that breaks it:
 
 and declare what it must show: the maximum fires on the machine.
 
-<!-- append: demo/model/examples/test_MachineShape/bad/expectations.yaml -->
+<!-- append: demo/model/tests/test_MachineShape/bad/expectations.yaml -->
 ```yaml
   - path: too-much-pressure.jsonld
     description: 12.5 bar against a maximum of 10.
@@ -174,14 +174,14 @@ semforge test demo --coverage
 - `check` finds references that point at nothing: a path the knowledge does not
   declare, a class no one defines, a term a SPARQL query reads but nothing
   writes.
-- `test` runs every example against its expectations; a case that does not
+- `test` runs every test case against its expectations; a case that does not
   show what it declares fails the run.
-- `--coverage` lists, for every constraint, whether some example makes it fire
-  and some example satisfies it. Coverage is the share of constraints that
-  fire as an example asserts.
+- `--coverage` lists, for every constraint, whether some test case makes it fire
+  and some test case satisfies it. Coverage is the share of constraints that
+  fire as a test case asserts.
 
 `semforge verify` checks the package against the format, and with `--tests`
-runs the examples as well, offline:
+runs the test cases as well, offline:
 
 ```bash
 semforge verify demo --tests
@@ -202,7 +202,7 @@ semforge verify dist/demo-0.2.0.kms.zip
 
 `semforge publish` tests, packs and records a version in `.kms/releases.yaml`,
 and from then on that version is immutable. It publishes only a **tested**
-version: every example meets its expectations, and coverage reaches the
+version: every test case meets its expectations, and coverage reaches the
 package's threshold (`tests.coverage` in `kms.yaml`, 80 % by default). The
 demo is far from it, so publishing is refused, and nothing is written:
 
@@ -210,7 +210,7 @@ demo is far from it, so publishing is refused, and nothing is written:
 semforge publish demo  # exits 2
 ```
 
-Raise coverage with examples, one that fires and one that holds for each
+Raise coverage with test cases, one that fires and one that holds for each
 constraint, until `semforge test demo --coverage` reaches the threshold; then
 `semforge publish demo` writes `demo-0.2.0.kms.zip` and records it. A draft
 can be packed, verified, built and deployed at any time, but only published
@@ -246,7 +246,7 @@ of its companion specifications. `semforge compact` writes the package's
 **compacted form**, whose knowledge holds only what the shapes, rules and
 queries can read. A package with components, like `line`, is assembled first:
 its components and overrides become one plain package. `compact` validates the
-main model and every example with both knowledges and refuses on any
+main model and every test case with both knowledges and refuses on any
 difference. It records the source under `compactedFrom` in `kms.yaml`:
 
 ```bash
@@ -287,4 +287,4 @@ make flink-deploy KMS=/path/to/deploy/line-0.1.0
 - [`semantic-model/kms/README.md`](../../kms/README.md): the packages in this
   repository, and the generated OPC UA packages.
 - In VS Code, the SemForge extension (`vscode/`) shows the package's
-  constraints, model and knowledge, and runs the examples as you edit.
+  constraints, model and knowledge, and runs the test cases as you edit.

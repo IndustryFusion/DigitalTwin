@@ -65,7 +65,7 @@ On the command line: `semforge new "Plant Line"` creates `./plant-line`;
 `semforge new <path>` scaffolds a directory you already have, if it is empty. An empty view also shows the buttons directly. It writes a package
 that already works —
 knowledge with one entity type and one vocabulary, shapes in the NGSI-LD
-two-layer encoding, a scratchpad instance, and an example on *each side* of one
+two-layer encoding, a scratchpad instance, and a test case on *each side* of one
 constraint so the suite proves the constraint can fire as well as be satisfied.
 It refuses to write into a directory that already holds artifacts.
 
@@ -199,7 +199,7 @@ left for the rows (and for what is wrong: no server, no package, an error).
 | View | Column | Shows | From | A click opens |
 |---|---|---|---|---|
 | **Package** | SemForge | the package itself: health, name, contents; its settings folded | `semforge.yaml` | the package page, the row marked |
-| **Entities & Test Cases** | SemForge | the Main model's entities, then the test suites and their cases | the model and `examples/` | the Main page or the case page, the entity marked |
+| **Entities & Test Cases** | SemForge | the Main model's entities, then the test suites and their cases | the model and `tests/` | the Main page or the case page, the entity marked |
 | **Constraints by Type** | Details | every entity type, inherited ones included, with what its shapes require of each attribute | the shapes, read per type | the type page, the attribute marked |
 | **SHACL Shapes as Written** | Details | the shapes as written, one row per named shape and rule | the shapes files | the shape page |
 | **Knowledge (Ontology)** | Details | entity types, attributes, value lists (vocabularies), units | the knowledge files | the type or vocabulary page |
@@ -280,7 +280,7 @@ suite at the same level:
 ```text
 model/
 ├── model-instance.jsonld   (or model-instance/, or bare *.jsonld)
-└── examples/
+└── tests/
 ```
 
 The trees look identical either way.
@@ -745,12 +745,12 @@ Open `shacl.ttl` in a package and the shapes are annotated in place.
 **Warnings** — *fires*: this shape currently raises violations, listing which
 constraint on which entity.
 
-**Information** — *unexercised*: no example makes these constraints fire.
+**Information** — *unexercised*: no test case makes these constraints fire.
 
 That last one is the one worth having an editor for. A constraint whose
 condition can never match produces exactly what a satisfied constraint
 produces, so a green test run cannot tell "correct" from "dead". The only
-available signal is that no example has ever made it fire. A real instance of
+available signal is that no test case has ever made it fire. A real instance of
 this sat in the KMS for months: `StateOnFilterShape` asked for
 `?pc a Plasmacutter` where the instances are typed `Cutter`, and every test
 stayed green.
@@ -765,7 +765,7 @@ graph.
 
 **Find all references** (`Shift+F12`) goes the other way, from any term to every
 place that names it: the `sh:path` that constrains it, the SPARQL body that
-reads it, the ontology, and every example case that carries it -- as a key, as a
+reads it, the ontology, and every test case that carries it -- as a key, as a
 type, or as an IRI value like `{"@id": "base:state_OFF"}`. It works from a
 `.ttl` or a `.jsonld`, and matches on the expanded IRI rather than the text: a
 term is expanded the way the file it sits in would expand it (a Turtle file by
@@ -879,8 +879,8 @@ This is the main thing. On the shipped KMS it should hold **11 entries**:
 
 ```
 ⚠  3 violation(s) here: MinCountConstraintComponent(hasXXXWorkpiece) on urn:filter:2 …   [160]
-ⓘ  7 constraint(s) here have no example that makes them fire (hasCartridge/MaxCount…)    [14]
-ⓘ  20 constraint(s) here have no example that makes them fire (hasFilter/ClassCons…)     [46]
+ⓘ  7 constraint(s) here have no test case that makes them fire (hasCartridge/MaxCount…)    [14]
+ⓘ  20 constraint(s) here have no test case that makes them fire (hasFilter/ClassCons…)     [46]
 …
 ```
 
@@ -1102,14 +1102,14 @@ property shapes (1)
    shacl.ttl:296  iffBaseShacl:WorkpieceShape: the property shape on the entity
 entities carrying it (4)
    model-instance.jsonld:252  urn:workpiece:1 carries it
-   examples/subobjects/workpiece-steel.jsonld:15  urn:workpiece:1 carries it
+   tests/subobjects/workpiece-steel.jsonld:15  urn:workpiece:1 carries it
    …
                                        [ Delete with 5 dependent(s) ]
 ```
 
 One yes removes the declaration, every `sh:property` group whose path is the
 attribute (nested ones too, with whatever is nested inside them), the key in
-the model and every example, and each expectation assert naming one of those
+the model and every test case, and each expectation assert naming one of those
 constraints — computed and verified first, then written all at once, or not at
 all. A case left expecting a violation it no longer asserts is called out.
 
@@ -1137,7 +1137,7 @@ one page that puts side by side what `test`, `validate`, `check` and
 
 - **figures**: test cases passing, violations in the model, constraints
   evaluated (the same count `semforge validate` prints), constraints no
-  example makes fire, broken references, and the cache;
+  test case makes fire, broken references, and the cache;
 - **needs attention**: one list, errors first — a failing case, a reference
   that points at nothing, an undeclared attribute in a case — then warnings,
   where what is broken (a violation in the model) comes before what is merely
@@ -1168,7 +1168,7 @@ right-click a suite or the **Tests** group, the status bar menu) asks:
 
 **New suite… — a new test-case folder.** Right-click **Tests** in the
 Entities & Test Cases view → **New suite…** (or pick it at the bottom of the suite list
-above). A suite is a folder under `examples/` named `test_…`; type `pump
+above). A suite is a folder under `tests/` named `test_…`; type `pump
 limits` and it becomes `test_pump-limits` — letters, digits, `_`, `-` and `.`,
 `test_` added when missing. A folder only exists with something in it, so the
 suite's first case is asked for right away (conform or violate, where it
@@ -1178,9 +1178,9 @@ starts, its name), and the folder appears with `good/` or `bad/` and its
 It is written, declared in that folder's `expectations.yaml`, run once, and
 its case page opens. A bad case is declared without asserts: what fires shows
 on the case page, where **Assert it** turns each firing into a claim; while
-nothing fires the message says so. A `.jsonld` already under `examples/` that
+nothing fires the message says so. A `.jsonld` already under `tests/` that
 no expectations file declares — a file nobody runs — is offered too
-(**Declare a file under examples/ that nothing runs**) and is declared where
+(**Declare a file under tests/ that nothing runs**) and is declared where
 it is.
 
 **Clone… — a case's twin.** The usual way to a bad case is the same scene
@@ -1228,7 +1228,7 @@ should prove:
   what could go wrong, so it works alike for `sh:in`, `sh:or` or a SPARQL rule.
 
 Then a name (suggested: `pressure-invalid`). The case lands in
-`examples/test_<Shape>/good|bad/`, declared `expect: valid` or `expect:
+`tests/test_<Shape>/good|bad/`, declared `expect: valid` or `expect:
 invalid`. Its scene
 is a valid case with an entity of the type (includes written into the file),
 else the model's entity, else a new entity with every required attribute
@@ -1667,7 +1667,7 @@ warning* — the kms's own `base:severityWarning` read as a word), how well the 
 it (*tested both ways*, *fires in 1*, *never fired*), the cases under
 **Tested by**, and **the query**, folded, with its prefixes. A shape that
 fires in no case gets **+ New case**: it asks *Should conform* or *Should
-fail*, then a name, and writes `examples/test_<Shape>/good/` or
+fail*, then a name, and writes `tests/test_<Shape>/good/` or
 `bad/<name>.jsonld` **empty**. Its entities are yours to paste from Main
 (**Copy entity** / **Copy with subtree**, then **Paste**): exactly the scene
 the case is about. A case that should fail is declared `expect: invalid`
@@ -2095,11 +2095,11 @@ the kms uses that name), and it may be a directory of documents like any other
 role.
 
 The tree shows two different things, and they are not interchangeable. The
-cases under `examples/` are the **suite**: each says what it is for and
+cases under `tests/` are the **suite**: each says what it is for and
 `semforge test` passes or fails on it. `model-instance` is the **scratchpad** —
 where you try a violation to see what a constraint does. It carries no
 expectation and cannot fail a run, and each of its documents gets its own root
-marked *a scratchpad, not a declared example*.
+marked *a scratchpad, not a declared test case*.
 
 ```
 🧪 cutter-processing-with-filter-on.jsonld   good · valid · ok · 3 include(s)
@@ -2107,11 +2107,11 @@ marked *a scratchpad, not a declared example*.
    └── 🔗 filter-on.jsonld                   included — edit it where it is declared
 🧪 cutter-processing-with-filter-off.jsonld  bad · invalid · ok · 3 include(s)
    └── urn:plasmacutter:1                    Plasmacutter · 1 violation(s)   ⛔
-🧪 model-instance.jsonld                     the model as shipped — not a declared example
+🧪 model-instance.jsonld                     the model as shipped — not a declared test case
 ```
 
-A **bad** example that violates is `ok` — violating is its pass condition. One
-that stops violating is the failure, which is the regression a negative example
+A **bad** test case that violates is `ok` — violating is its pass condition. One
+that stops violating is the failure, which is the regression a negative test case
 exists to catch.
 
 Entities arriving through `include` are editable where they appear, and the
@@ -2292,7 +2292,7 @@ as a Relationship would be a different attribute, not a new observation of the
 same one. A `datasetId` of `@none` is not written out: that *is* the default
 instance, and stating it would mean something else.
 
-**Building NGSI-LD, legally.** Right-click an example for **Add Entity**, or an
+**Building NGSI-LD, legally.** Right-click a test case for **Add Entity**, or an
 entity for **Add Attribute**. An attribute is not free-form JSON — its `type`
 decides which key carries the payload:
 
@@ -2398,7 +2398,7 @@ a `minCount` violation is about an attribute that is *not there*, so there is no
 attribute node to hang it on.
 
 **The Knowledge view** — the third tree, and the third ingredient. Shapes say
-what must hold, examples are what holds; neither says what the model *is*.
+what must hold, test cases are what holds; neither says what the model *is*.
 
 ```
 📚 Entity types                        9 type(s) under Entity
@@ -2427,14 +2427,14 @@ nothing reports today:
 | `FilterShape + 2 more` | which shapes judge instances of this class. The ⚖ icon opens the shape |
 | `checked by an inherited shape` | no shape of its own, but `sh:targetClass` reaches subclasses — `CutterShape` judges a `Plasmacutter` |
 | ⚠ `no shape` | nothing targets this type or anything above it, so nothing about it is ever checked |
-| `7 instance(s)` | how many examples instantiate it, counted across every suite — not only `model-instance.jsonld`. **Clicking one opens it and shows it in the Model tree** |
-| `used in 7 place(s)` | an example gives this term as a value. Expand for which entity, attribute and file — **clicking one opens that file at that attribute and shows the entity in the Model tree** |
+| `7 instance(s)` | how many test cases instantiate it, counted across every suite — not only `model-instance.jsonld`. **Clicking one opens it and shows it in the Model tree** |
+| `used in 7 place(s)` | a test case gives this term as a value. Expand for which entity, attribute and file — **clicking one opens that file at that attribute and shows the entity in the Model tree** |
 | ⚠ `unused` | no case gives this value, so nothing exercises the constraint that allows it |
 | ⚠ `no members` | a shape uses this class as `sh:class` and it has no individuals: no value can ever satisfy it |
 
 The flags are narrow on purpose. `unused` is shown only for a vocabulary some
 shape actually draws values from — a `Binding` or a `ChemicalElement` is not
-something an NGSI-LD example is meant to mention, and colouring those would
+something an NGSI-LD test case is meant to mention, and colouring those would
 turn the tree yellow and bury the real gap. `no members` is likewise only for a
 vocabulary class: an entity class under `sh:class` is the *range of a
 relationship*, and its instances live in the data rather than in
@@ -2446,7 +2446,7 @@ Selecting a class or a member moves `knowledge.ttl` to its declaration.
 Selecting a row that names an entity — an **instance** ("this class is
 instantiated here") or a **usage** ("this term is given as a value there") —
 does both halves of showing it: the `.jsonld` opens at the entity, or at the
-attribute that gives the term, and the entity's row is revealed in the Examples
+attribute that gives the term, and the entity's row is revealed in the Test cases
 tree, where its verdicts and its other attributes are. The same entity id appears in a good
 case and a bad one, so each file gets its own row rather than one row guessing
 which you meant.
@@ -2484,7 +2484,7 @@ by the same rule, in the same code (`semforge.package.discover`), so the editor
 and CI cannot disagree about which package a file belongs to.
 
 Analysis runs on open and on save, over the whole package, because a constraint
-in `shacl.ttl` is meaningless without the ontology and the examples.
+in `shacl.ttl` is meaningless without the ontology and the test cases.
 
 ---
 
@@ -2502,7 +2502,7 @@ in `shacl.ttl` is meaningless without the ontology and the examples.
 | `SemForge: Define a namespace prefix` | the ➕ on the Package view's namespaces row |
 | `SemForge: Remove this namespace prefix` | the 🗑 on a name; refused while anything uses it |
 | `SemForge: Doctor` | what it sees: folder, interpreter, active package, every other package in the window, whether `semforge` imports |
-| `SemForge: Go to the SHACL rule for this attribute` | the ⚖ icon on an example attribute; creates an empty `sh:property` when none exists |
+| `SemForge: Go to the SHACL rule for this attribute` | the ⚖ icon on a test case attribute; creates an empty `sh:property` when none exists |
 | `SemForge: Go to the shape for this class` | the ⚖ icon on a knowledge class |
 | `SemForge: Add an entity` | the + on a case or file; the type is picked from the knowledge, never typed |
 | `SemForge: Add an attribute` | the + on an entity; the attribute is picked from the knowledge, filtered by `rdfs:domain` |
@@ -2532,12 +2532,12 @@ in `shacl.ttl` is meaningless without the ontology and the examples.
   partial: those are the constraints that honestly fit one name and one scalar
   value. Connectives and SPARQL bodies are shown and locked.
 - **Adding constraints is half-wired.** You can change and remove what a shape
-  declares, and the ⚖ icon on an example attribute will create an *empty*
+  declares, and the ⚖ icon on a test case attribute will create an *empty*
   `sh:property` for an unconstrained attribute — but filling it in is still a
   `.ttl` edit. There is no "add a parameter" command yet.
 - **The Knowledge view is read-only.** It shows the ontology and the joins; a
   new class or member is a `knowledge.ttl` edit.
-- **`instance(s)` and `used in` count the examples, not the world.** They say
+- **`instance(s)` and `used in` count the test cases, not the world.** They say
   what the suite exercises. A term no case uses may still be perfectly valid —
   that is why those rows are flagged as warnings and only where a shape draws
   from them.

@@ -250,7 +250,7 @@ def test_the_result_goes_by_the_changed_descriptor(pkg):
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(text)
     example = next(e for e in load_expectations(pkg).examples if '/good/' in e.path)
-    files = [os.path.join(d, n) for d, _, names in os.walk(os.path.join(pkg, 'examples'))
+    files = [os.path.join(d, n) for d, _, names in os.walk(os.path.join(pkg, 'tests'))
              for n in names if n == os.path.basename(example.path)]
     with open(files[0], encoding='utf-8') as handle:
         document = json.load(handle)

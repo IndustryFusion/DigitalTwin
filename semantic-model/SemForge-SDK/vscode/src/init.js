@@ -91,10 +91,10 @@ async function askAbout(defaultName) {
   const layout = await vscode.window.showQuickPick(
     [
       { label: 'model/ groups the data (recommended)',
-        description: 'model/model-instance.jsonld + model/examples/',
+        description: 'model/model-instance.jsonld + model/tests/',
         value: 'grouped' },
       { label: 'flat',
-        description: 'model-instance.jsonld + examples/ beside the artifacts',
+        description: 'model-instance.jsonld + tests/ beside the artifacts',
         value: 'flat' }
     ],
     { title: 'Layout' }
@@ -120,7 +120,7 @@ async function scaffold(clientHolder, directory, answers) {
   vscode.window.showInformationMessage(
     `SemForge: ${result.files.length} files in ${directory}. ` +
       `${result.constraints} constraint(s) evaluated, ` +
-      `${result.violations} violation(s). The bad example under examples/ is ` +
+      `${result.violations} violation(s). The bad test case under tests/ is ` +
       'there to prove one of them can fire.'
   );
   return result;

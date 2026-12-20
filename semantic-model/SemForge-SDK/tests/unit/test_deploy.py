@@ -253,7 +253,9 @@ def test_two_target_classes_in_the_editor(kms, monkeypatch):
 def test_check_reports_what_cannot_be_deployed(broken):
     """The check `semforge export` made before it wrote anything is part of `semforge check` (#1564)."""
     done = CliRunner().invoke(cli, ['check', broken])
-    assert done.exit_code == 1 and 'SF-CAP-006' in done.output and 'broken one' in done.output
+    assert done.exit_code == 1 and 'broken one' in done.output
+    # once: as not-deployable, not a second time with the profile's code
+    assert done.output.count('broken one') == 1 and 'not-deployable' in done.output
 
 
 def test_the_named_checkout_is_used(monkeypatch):

@@ -568,7 +568,7 @@ def test_the_shipped_vocabulary_gives_the_networked_result(fresh):
 @pytest.mark.parametrize('written', ['../outside.jsonld', 'ABSOLUTE'])
 def test_examples_outside_the_package_are_refused(fresh, tmp_path, written):
     outside = tmp_path / 'outside.jsonld'
-    good = os.path.join(fresh, 'examples', 'test_MachineShape', 'good')
+    good = os.path.join(fresh, 'tests', 'test_MachineShape', 'good')
     with open(os.path.join(good, 'running.jsonld'), encoding='utf-8') as handle:
         outside.write_text(handle.read(), encoding='utf-8')
     relative = str(outside) if written == 'ABSOLUTE' else \

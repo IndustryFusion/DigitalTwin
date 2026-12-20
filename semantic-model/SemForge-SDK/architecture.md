@@ -1,5 +1,14 @@
 # SemForge Architecture
 
+> **The command line of 1.0** is smaller than the one designed here; the
+> [command reference](docs/commands.md) is what SemForge does.
+> `init` became `semforge new`, `explain` became `semforge test --shape`, and
+> the check that `export` made before writing is part of `semforge check`;
+> `import`, `resolve`, `observe`, `serve-context`, `retarget`, `where` and
+> `export` were removed (#1564). A package's test cases live in `tests/`;
+> `examples/` is still read. Passages below that say otherwise record the
+> design as it was.
+
 Companion to [`manifest.md`](./manifest.md). The manifest states *what* SemForge
 must be and *why*. This document states *how* it is built: the components, the
 central data structure, the interfaces between them, and the invariants that
@@ -1134,7 +1143,8 @@ the package resolver.
 ### 12.1 CLI
 
 ```bash
-semforge where | init | inspect | derive | validate | test | explain | diff | export
+semforge new | validate | test | check | accept | diff | version | pack | verify | publish | compact | component | override | prefixes
+# tool commands: assemble, packages
 ```
 
 The CLI is a thin argument-parsing shell over Core. CI uses the same binary; the

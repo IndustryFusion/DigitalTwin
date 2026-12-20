@@ -109,8 +109,8 @@ def test_every_section_the_help_names_is_in_the_concept_page():
 # The technical words the help may use; each has a row in the glossary of docs/concept.md
 # with its meaning and an example (#1564, the term audit).
 TERMS = ('archive', 'assemble', 'attribute', 'checksum', 'compacted form', 'component', 'constraint',
-         'context', 'coverage', 'data view', 'digest', 'draft', 'entity', 'entity type', 'example',
-         'expectations', 'format', 'IRI', 'knowledge', 'kms.yaml', 'layout', 'local context', 'model',
+         'context', 'coverage', 'data view', 'digest', 'draft', 'entity', 'entity type',
+         'expectations', 'test case', 'format', 'IRI', 'knowledge', 'kms.yaml', 'layout', 'local context', 'model',
          'namespace', 'NGSI-LD', 'NGSI-LD vocabulary', 'OPC UA', 'override', 'pinned', 'prefix', 'publish',
          'published context', 'release record', 'residue', 'rule', 'severity', 'shape', 'shapes', 'SHACL',
          'shacl2flink', 'SHA256SUMS', 'SPARQL', 'threshold', 'violation')
@@ -163,8 +163,8 @@ def test_the_help_uses_only_jargon_the_glossary_explains():
 def test_the_help_prints_the_fields_as_written():
     result = subprocess.run([sys.executable, '-m', 'semforge', 'test', '--help'],
                             capture_output=True, text=True, check=True)
-    assert '\n  Reads:   the package, its examples' in result.stdout
-    assert '\n  See:     docs/concept.md: Model and examples\n' in result.stdout
+    assert '\n  Reads:   the package, its test cases' in result.stdout
+    assert '\n  See:     docs/concept.md: Model and test cases\n' in result.stdout
     assert '\n  Example: semforge test demo --coverage\n' in result.stdout
 
 

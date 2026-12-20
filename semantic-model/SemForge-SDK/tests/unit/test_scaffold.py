@@ -150,7 +150,7 @@ def test_the_flat_layout_is_available(tmp_path):
     package = load(str(target))
     assert os.path.relpath(package.sources['model'], package.path) == \
         'model-instance.jsonld'
-    assert os.path.isdir(os.path.join(package.path, 'examples'))
+    assert os.path.isdir(os.path.join(package.path, 'tests'))
     assert validate_package(package, strict=False).violations == []
 
 

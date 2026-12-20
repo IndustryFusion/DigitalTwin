@@ -182,7 +182,7 @@ def _report_update(report, name, check_only):
         click.echo(f'\npackage version  {report.version[0]} -> {report.version[1]} '
                    f'(the old one is published)')
     if report.regressions:
-        click.echo(f'\n{len(report.regressions)} example(s) that passed before and fail now')
+        click.echo(f'\n{len(report.regressions)} test case(s) that passed before and fail now')
         for line in report.regressions:
             click.echo(f'  !!  {line}')
     click.echo(f'\nreplaced: {name} {report.new_version}')
@@ -391,13 +391,13 @@ def report_component_examples(package):
     try:
         runs = component_examples(package)
     except (PackageError, CapabilityError) as exc:
-        click.echo(f'\ncomponents\' examples could not run: {exc}')
+        click.echo(f'\ncomponents\' test cases could not run: {exc}')
         return
     if not runs:
-        click.echo('\ncomponents: no examples')
+        click.echo('\ncomponents: no test cases')
         return
     known = known_constraints(package)
-    click.echo('\nComponents\' examples on this package (report-only)')
+    click.echo('\nComponents\' test cases on this package (report-only)')
     failed = 0
     for component, example, report in runs:
         outcome = next(iter(run_tests([(example, report)], known)))
@@ -408,9 +408,9 @@ def report_component_examples(package):
         click.echo(f'..    {component.name}: {example.path}')
         for failure in outcome.failures:
             click.echo(f'        {failure}')
-    click.echo(f'{failed} of {len(runs)} component example(s) behave differently '
+    click.echo(f'{failed} of {len(runs)} component test case(s) behave differently '
                f'here -- reported, not failed' if failed else
-               f'all {len(runs)} component example(s) behave as in their component')
+               f'all {len(runs)} component test case(s) behave as in their component')
 
 
 __all__ = ['component_group', 'override_command', 'assemble_command',

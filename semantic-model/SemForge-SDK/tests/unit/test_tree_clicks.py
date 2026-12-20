@@ -1347,7 +1347,7 @@ def test_the_tests_group_carries_new_suite():
 def test_an_undeclared_file_can_be_declared(tmp_path):
     seen = _drive(tmp_path, {
         'command': 'semforge.newTestCase',
-        'picks': ['$(file-add) Declare a file under examples/ that nothing runs',
+        'picks': ['$(file-add) Declare a file under tests/ that nothing runs',
                   'test_MachineShape/good/by-hand.jsonld', '$(pass) Should conform'],
         'replies': {'semforge/testCaseOptions': CASE_OPTIONS,
                     'semforge/addTestCase': MADE_CASE}})

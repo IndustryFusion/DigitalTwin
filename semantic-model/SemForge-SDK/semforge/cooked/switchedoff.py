@@ -357,7 +357,7 @@ def maybe(root):
     """Whether any file of the package may switch something off: a cheap
     look at the text before a package is loaded for the mark."""
     for directory, dirs, names in os.walk(root, followlinks=True):
-        dirs[:] = [d for d in dirs if d not in ('node_modules', '.git', 'examples')]
+        dirs[:] = [d for d in dirs if d not in ('node_modules', '.git', 'tests', 'examples')]
         for name in names:
             if not name.endswith(('.ttl', '.yaml', '.yml')):
                 continue

@@ -60,7 +60,7 @@ semforge test hello
 ```
 
 `semforge new` writes a package that already works into `hello/`, and
-`semforge test` runs its two examples. The [getting-started
+`semforge test` runs its two test cases. The [getting-started
 guide](getting-started.md) goes on from here, and the [command
 reference](commands.md) describes every command.
 
