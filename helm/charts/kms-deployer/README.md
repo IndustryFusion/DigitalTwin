@@ -49,6 +49,19 @@ from the helmfile environment.
 | `kmsDeployer.ttlSecondsAfterFinished` | 86400 | how long an ended Job is kept |
 | `kmsDeployer.packageSizeLimit` | 1Gi | the size of the Job's package directory |
 
+## The contexts of a model import
+
+Before a model import (or its dry run) reads or writes anything, the broker is
+asked to load each context the entities will carry: the package's published
+context (`context.published` in `kms.yaml`), or the entities' own when none is
+published. The NGSI-LD core context is skipped. The broker loads it through a
+read that names it, with its own network: outside the cluster, and inside it only
+through the ingress' external URLs (see `helm/charts/scorpio/README.md`,
+"Egress"). A context it can't load refuses the import as `rejected` at step
+`import`, and nothing is written. The message names the URL and why, as the
+deployer finds it when it loads the URL itself. Each URL has 30 s
+(`CONTEXT_TIMEOUT`).
+
 ## The build key
 
 A prepared build (`TARGET=package ACTION=verify` with `PREPARED_URL`) is used by

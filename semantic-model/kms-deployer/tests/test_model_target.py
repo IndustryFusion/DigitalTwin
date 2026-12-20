@@ -18,7 +18,7 @@
 
 import pytest
 
-from kms_deployer.model_target import NoModel, import_model
+from kms_deployer.model_target import ContextUnavailable, NoModel, context_urls, import_model
 from conftest import FakeBroker, entity, prop
 
 STATE = 'https://example.org/ex/hasState'
@@ -102,3 +102,58 @@ def test_a_package_without_a_model(broker):
     with pytest.raises(NoModel, match='no main model'):
         import_model([], broker, log=Log())
     assert broker.calls == []
+
+
+# ── The contexts are loaded before anything is written (gh-1568) ──────────────
+
+HTML = 'https://example.org/site/context.jsonld'
+GOOD = 'https://example.org/good/context.jsonld'
+CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
+
+
+def with_context(context, *ids):
+    return [dict(e, **{'@context': context}) for e in model(*ids)]
+
+
+@pytest.mark.parametrize('dry_run', [True, False])
+def test_a_published_context_that_cannot_be_loaded_refuses_the_import(dry_run):
+    broker = FakeBroker(contexts={HTML: 'not JSON: HTTP 200 with text/html'})
+
+    with pytest.raises(ContextUnavailable) as raised:
+        import_model(with_context(HTML, 'urn:a', 'urn:b'), broker, dry_run=dry_run, log=Log(), published=HTML)
+
+    message = str(raised.value)
+    assert HTML in message and 'not JSON: HTTP 200 with text/html' in message
+    assert "the package's published context (context.published in kms.yaml)" in message
+    assert 'nothing has been written' in message
+    assert broker.entities == {}
+    assert broker.calls == [('context', HTML)], 'refused before the existence read and the upsert'
+
+
+def test_a_context_the_entities_name_is_called_theirs():
+    broker = FakeBroker(contexts={HTML: 'HTTP 404 (text/html)'})
+
+    with pytest.raises(ContextUnavailable, match="the model's entities name it"):
+        import_model(with_context([CORE, HTML], 'urn:a'), broker, log=Log())
+
+
+def test_a_context_that_loads_changes_nothing(broker):
+    counts = import_model(with_context(GOOD, 'urn:a'), broker, dry_run=True, log=Log(), published=GOOD)
+
+    assert counts == {'entities': 1, 'create': 1, 'update': 0}
+    assert broker.calls[0] == ('context', GOOD)
+
+
+def test_each_context_is_loaded_once_and_the_core_context_not_at_all(broker):
+    mixed = with_context([CORE, GOOD, {'ex': 'https://example.org/'}], 'urn:c')
+    entities = with_context(GOOD, 'urn:a', 'urn:b') + mixed
+
+    import_model(entities, broker, log=Log())
+
+    assert [c for c in broker.calls if c[0] == 'context'] == [('context', GOOD)]
+
+
+def test_context_urls_keep_their_order():
+    entities = with_context([GOOD, HTML], 'urn:a') + with_context(HTML, 'urn:b') + [entity('urn:c', **{STATE: prop(1)})]
+
+    assert context_urls(entities) == [GOOD, HTML]

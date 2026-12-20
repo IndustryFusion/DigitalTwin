@@ -17,8 +17,10 @@
 # The model target of the KMS deployer Job on a platform (openspec
 # gh-1328-kms-deployer, kms-deployer/model-import): the dry-run counts, the
 # import as an idempotent upsert of the most recent instance per attribute,
-# an entity a device wrote keeping its other attributes, and no deployment
-# state. The tests build on each other in file order.
+# an entity a device wrote keeping its other attributes, no deployment
+# state, and a model whose context can't be loaded refused before anything is
+# written (gh-1568-kms-context-check). The tests build on each other in file
+# order.
 
 # shellcheck disable=SC2030,SC2031  # per-test env is intentionally test-local
 
@@ -31,6 +33,15 @@ E2E_KMS=${E2E_KMS:-${SHACL2FLINK}/tests/e2e-kms}
 # also written by "a device" before the import, the last has its state at
 # three times.
 MODEL="${BATS_FILE_TMPDIR:-/tmp}/kms-deployer-model.jsonld"
+# A model of one entity whose context answers 404: the broker could not load it.
+UNLOADABLE_MODEL="${BATS_FILE_TMPDIR:-/tmp}/kms-deployer-unloadable.jsonld"
+UNLOADABLE_ID=urn:kms-deployer-test:unloadable
+UNLOADABLE_CONTEXT=${UNLOADABLE_CONTEXT:-https://industryfusion.github.io/contexts/kms-deployer-test/no-such-context.jsonld}
+# A valid context served by a Service in the platform's namespace: the deployer
+# reaches it, the broker's egress policy does not (helm/charts/scorpio README "Egress").
+INCLUSTER=kms-deployer-test-context
+INCLUSTER_CONTEXT=http://${INCLUSTER}.${NAMESPACE}.svc.cluster.local:8000/context.jsonld
+SERVER_IMAGE=${SERVER_IMAGE:-python:3.12-alpine}
 KEYCLOAK_URL=${KEYCLOAK_URL:-http://keycloak.local/auth/realms}
 NGSILD_URL=${NGSILD_URL:-http://ngsild.local}
 TYPES=https://industry-fusion.com/types/v0.9
@@ -62,9 +73,9 @@ delete_model_entities() {
     done
 }
 
-run_model() {  # run_model <log>
-    local log=$1 rc=0
-    SHACL_FILE="${E2E_KMS}/shacl.ttl" KNOWLEDGE_FILE="${E2E_KMS}/knowledge.ttl" MODEL_FILE="${MODEL}" \
+run_model() {  # run_model <log> [model file]
+    local log=$1 model=${2:-${MODEL}} rc=0
+    SHACL_FILE="${E2E_KMS}/shacl.ttl" KNOWLEDGE_FILE="${E2E_KMS}/knowledge.ttl" MODEL_FILE="${model}" \
         NAMESPACE="${NAMESPACE}" REQUESTED_BY=bats "${SHACL2FLINK}/kms_deployer_run.sh" model import > "${log}" 2>&1 || rc=$?
     # as comments: the Job's own bats lines would break this suite's TAP stream
     tail -20 "${log}" | sed 's/^/# /' >&3
@@ -121,10 +132,39 @@ setup_file() {
     [ -z "$(kube get configmap kms-model-deployment --ignore-not-found -o name)" ]
 }
 
+@test "a model whose context can't be loaded: dry run and import are refused, nothing is written" {
+    jq -n --arg id "${UNLOADABLE_ID}" --arg c "${UNLOADABLE_CONTEXT}" --arg t "${TYPES}" '[{
+        "@context": $c, id: $id, type: "\($t)/kmsDeployerTest",
+        "\($t)/state": {type: "Property", value: "ON"}}]' > "${UNLOADABLE_MODEL}"
+    for dry in true false; do
+        DRY_RUN=${dry} run -3 run_model "${BATS_FILE_TMPDIR}/unloadable-${dry}.log" "${UNLOADABLE_MODEL}"
+        jq -e --arg c "${UNLOADABLE_CONTEXT}" '.outcome == "rejected" and .step == "import"
+            and (.message | contains($c)) and (.message | contains("cannot be loaded")) and (.message | contains("HTTP 404"))
+            and (.message | contains("nothing has been written"))' "${BATS_FILE_TMPDIR}/result.json"
+        [ -z "$(entity "${UNLOADABLE_ID}")" ]
+    done
+}
+
+@test "a context inside the cluster is out of the broker's reach: refused, though the deployer loads it" {
+    kube run "${INCLUSTER}" --image="${SERVER_IMAGE}" --restart=Never --port=8000 --command -- sh -c \
+        'mkdir -p /srv && echo "{\"@context\": {\"ex\": \"https://example.org/\"}}" > /srv/context.jsonld && cd /srv && exec python3 -m http.server 8000' >/dev/null
+    kube expose pod "${INCLUSTER}" --port=8000 >/dev/null
+    kube wait --for=condition=Ready "pod/${INCLUSTER}" --timeout=180s >/dev/null
+    jq -n --arg id "${UNLOADABLE_ID}" --arg c "${INCLUSTER_CONTEXT}" --arg t "${TYPES}" '[{
+        "@context": $c, id: $id, type: "\($t)/kmsDeployerTest",
+        "\($t)/state": {type: "Property", value: "ON"}}]' > "${UNLOADABLE_MODEL}"
+    run -3 run_model "${BATS_FILE_TMPDIR}/incluster.log" "${UNLOADABLE_MODEL}"
+    jq -e --arg c "${INCLUSTER_CONTEXT}" '.outcome == "rejected" and .step == "import" and (.message | contains($c))
+        and (.message | contains("though the deployer can"))' "${BATS_FILE_TMPDIR}/result.json"
+    [ -z "$(entity "${UNLOADABLE_ID}")" ]
+}
+
 @test "the model takes no deploy or undeploy" {
     run -2 env NAMESPACE="${NAMESPACE}" "${SHACL2FLINK}/kms_deployer_run.sh" model undeploy
 }
 
 teardown_file() {
     delete_model_entities
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(token)" "${NGSILD_URL}/ngsi-ld/v1/entities/${UNLOADABLE_ID}" || true
+    kube delete pod,service "${INCLUSTER}" --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }

@@ -73,6 +73,11 @@ def _merge(into, other):
             into[key] = value
 
 
+def published_context(root):
+    """The package's published context, or None when it declares none."""
+    return context_config(root).published or None
+
+
 def read_model(root):
     """The entities the model target deploys from the package at `root`.
 

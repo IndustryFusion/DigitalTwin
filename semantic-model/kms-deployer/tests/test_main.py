@@ -279,6 +279,23 @@ def test_a_tie_in_the_model_is_rejected(world, tmp_path):
     assert world.deps.broker.entities == {}
 
 
+@pytest.mark.parametrize('dry', ['true', 'false'])
+def test_a_published_context_the_broker_cannot_load_rejects_the_import(world, tmp_path, dry):
+    """gh-1568: the dry run finds what the import would fail on, and neither writes."""
+    published = 'https://example.org/unpublished/context.jsonld'
+    root = write_package(str(tmp_path / 'ctx'), [entity('urn:a', **{STATE: prop(1)})], name='ctx', published=published)
+    packed = pack(root, str(tmp_path / 'ctx.kms.zip'))
+    shutil.copy(packed.path, os.path.join(world.incoming, 'package.kms.zip'))
+    open(os.path.join(world.incoming, '.complete'), 'w').close()
+    world.deps.broker.contexts[published] = 'not JSON: HTTP 200 with text/html'
+
+    assert main.run(dict(world.env, DRY_RUN=dry, **MODEL), world.deps) == 3
+    result = world.result()
+    assert (result['outcome'], result['step'], result['dryRun']) == ('rejected', 'import', dry == 'true')
+    assert published in result['message'] and 'context.published in kms.yaml' in result['message']
+    assert world.deps.broker.entities == {}
+
+
 def test_validation_undeploy_dry_run_reports_what_is_deployed(world):
     world.deps.configmaps.put('shacl-validation-fingerprint', {
         'fingerprint': 'f', 'job': 'j', 'package.name': 'p', 'package.version': '1.0.0',

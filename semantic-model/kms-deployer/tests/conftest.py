@@ -84,9 +84,14 @@ class FakeBroker:
     """The NGSI-LD operations the model import uses, in memory: an existence
     read and the batch upsert with options=update. `entities` maps id -> entity."""
 
-    def __init__(self, entities=None):
+    def __init__(self, entities=None, contexts=None):
         self.entities = {e['id']: json.loads(json.dumps(e)) for e in (entities or [])}
+        self.contexts = dict(contexts or {})   # url -> why it can't be loaded; others load
         self.calls = []
+
+    def context_problem(self, url):
+        self.calls.append(('context', url))
+        return self.contexts.get(url)
 
     def existing(self, ids):
         self.calls.append(('existing', sorted(ids)))

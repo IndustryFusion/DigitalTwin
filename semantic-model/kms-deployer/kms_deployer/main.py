@@ -49,8 +49,8 @@ from datetime import datetime, timezone
 
 from . import prepared, source
 from .lease import Busy, Lease
-from .model import ModelRejected, read_model
-from .model_target import NoModel, import_model
+from .model import ModelRejected, published_context, read_model
+from .model_target import ContextUnavailable, NoModel, import_model
 from .result import Result, write
 
 ACTIONS = {'validation': ('deploy', 'undeploy'), 'model': ('import',),
@@ -260,7 +260,7 @@ def run(env, deps):
                     _validation(env, deps, result, action, dry, tree, package, work, prepared_dir)
                 else:
                     result.model = import_model(read_model(tree), deps.broker, dry_run=dry,
-                                                log=deps.log)
+                                                log=deps.log, published=published_context(tree))
         check_lease()
         result.outcome = 'succeeded'
     except source.Invalid as exc:
@@ -268,7 +268,7 @@ def run(env, deps):
     except Busy as exc:
         result.fail(current[0], exc, 'busy')
         result.lease = {'holder': exc.holder, 'since': exc.since}
-    except (source.Rejected, ModelRejected) as exc:
+    except (source.Rejected, ModelRejected, ContextUnavailable) as exc:
         result.fail(current[0], exc, 'rejected')
         if result.target == 'package':
             result.prepare_message = 'a rejected package is not prepared'
@@ -440,7 +440,8 @@ class _LazyBroker:
             from .broker import Broker
             self.client = Broker(self.env['NGSILD_URL'], self.env['KEYCLOAK_TOKEN_URL'],
                                  self.env.get('KEYCLOAK_CLIENT_ID', 'kms-deployer'),
-                                 self.env['KEYCLOAK_CLIENT_SECRET'])
+                                 self.env['KEYCLOAK_CLIENT_SECRET'],
+                                 context_timeout=float(self.env.get('CONTEXT_TIMEOUT', '30')))
         return getattr(self.client, name)
 
 

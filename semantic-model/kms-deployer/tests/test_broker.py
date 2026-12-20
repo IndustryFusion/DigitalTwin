@@ -18,6 +18,7 @@
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -32,6 +33,11 @@ class Stand:
         self.requests = []
         self.refuse = set()          # ids a batch refuses
         self.token_requests = []
+        self.links = []              # the Link headers of context checks
+        self.files = {}              # path -> (status, content type, body bytes): served as they are
+        self.unloadable = set()      # context URLs the broker answers LdContextNotAvailable for
+        self.probe_delay = 0         # seconds the broker takes to answer a context check
+        self.probe_status = None     # another status the broker answers a context check with
 
 
 def handler_for(stand):
@@ -52,7 +58,29 @@ def handler_for(stand):
             return self.rfile.read(length)
 
         def do_GET(self):
+            if self.path in stand.files:
+                status, kind, data = stand.files[self.path]
+                stand.requests.append(('FILE', self.path, self.headers.get('Accept')))
+                self.send_response(status)
+                self.send_header('Content-Type', kind)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             stand.requests.append(('GET', self.path, self.headers.get('Authorization')))
+            link = self.headers.get('Link')
+            if urlparse(self.path).path == '/ngsi-ld/v1/entities' and link:
+                stand.links.append(link)
+                time.sleep(stand.probe_delay)
+                url = link.split('>', 1)[0].lstrip('<')
+                if stand.probe_status:
+                    self._send(stand.probe_status, {'type': 'https://uri.etsi.org/ngsi-ld/errors/InternalError'})
+                elif url in stand.unloadable:
+                    self._send(503, {'type': 'https://uri.etsi.org/ngsi-ld/errors/LdContextNotAvailable',
+                                     'detail': 'status code: 500'})
+                else:
+                    self._send(200, [])
+                return
             eid = unquote(urlparse(self.path).path.rsplit('/', 1)[1])
             if eid in stand.entities:
                 self._send(200, stand.entities[eid])
@@ -155,3 +183,80 @@ def test_an_unexpected_status_raises(stand):
                     client_id='c', client_secret='s')
     with pytest.raises(BrokerError):
         broker.upsert_update([{'id': 'urn:a'}])
+
+
+# ── Having the broker load a context (gh-1568) ─────────────────────────────────
+
+def test_a_context_the_broker_loads(stand):
+    url = 'https://example.org/good/context.jsonld'
+
+    assert client(stand).context_problem(url) is None
+    assert stand.links == [f'<{url}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"']
+    probe = [r for r in stand.requests if r[0] == 'GET'][-1]
+    assert probe[1].startswith('/ngsi-ld/v1/entities?type=') and probe[2] == 'Bearer T', 'a read, with the token'
+    assert not [r for r in stand.requests if r[0] == 'POST'], 'nothing is written'
+
+
+@pytest.mark.parametrize('status, kind, body, reason', [
+    (200, 'text/html; charset=utf-8', b'<!DOCTYPE html><title>404</title>', 'not JSON: HTTP 200 with text/html'),
+    (404, 'text/html', b'<html>no</html>', 'HTTP 404 (text/html)'),
+    (200, 'application/json', b'{"name": "not a context"}', 'JSON without an "@context" (application/json)'),
+    (200, 'application/json', b'["@context"]', 'JSON without an "@context" (application/json)'),
+])
+def test_a_context_the_broker_cannot_load_is_explained_by_the_deployers_own_load(stand, status, kind, body, reason):
+    url = f'{stand.url}/context.jsonld'
+    stand.files['/context.jsonld'] = (status, kind, body)
+    stand.unloadable.add(url)
+
+    assert client(stand).context_problem(url) == f'the broker cannot load it; from the deployer it is {reason}'
+
+
+def test_a_context_only_the_deployer_reaches_is_named_out_of_the_brokers_reach(stand):
+    """The broker's network decides, not the deployer's: an address inside the cluster."""
+    url = f'{stand.url}/context.jsonld'
+    stand.files['/context.jsonld'] = (200, 'application/ld+json', b'{"@context": {}}')
+    stand.unloadable.add(url)
+
+    problem = client(stand).context_problem(url)
+    assert problem.startswith('the broker cannot load it, though the deployer can')
+    assert "the ingress' external URLs" in problem
+
+
+def test_an_unreachable_context_is_said_so(stand):
+    url = 'http://127.0.0.1:9/context.jsonld'
+    stand.unloadable.add(url)
+
+    expected = 'the broker cannot load it; from the deployer it is not reachable (ConnectionError)'
+    assert client(stand).context_problem(url) == expected
+
+
+def test_a_slow_broker_is_bounded_and_named(stand):
+    stand.probe_delay = 1.5
+    broker = Broker(stand.url, token_url=f'{stand.url}/token', client_id='c', client_secret='s', context_timeout=0.5)
+
+    assert broker.context_problem('https://example.org/c.jsonld') == 'the broker did not answer within 0.5 s'
+
+
+def test_a_slow_context_is_bounded_and_named(stand):
+    url = f'{stand.url}/slow.jsonld'
+    stand.unloadable.add(url)
+    broker = Broker(stand.url, token_url=f'{stand.url}/token', client_id='c', client_secret='s', context_timeout=0.5)
+    stand.files['/slow.jsonld'] = (200, 'application/ld+json', b'{"@context": {}}')
+    original = stand.files['/slow.jsonld']
+
+    class Slow(dict):
+        def __contains__(self, key):
+            if key == '/slow.jsonld':
+                time.sleep(1.5)
+            return dict.__contains__(self, key)
+    stand.files = Slow({'/slow.jsonld': original})
+
+    expected = 'the broker cannot load it; from the deployer it is not reachable within 0.5 s'
+    assert broker.context_problem(url) == expected
+
+
+def test_another_broker_error_is_a_broker_error(stand):
+    stand.probe_status = 500
+
+    with pytest.raises(BrokerError, match='checking the context https://example.org/c.jsonld: 500'):
+        client(stand).context_problem('https://example.org/c.jsonld')
