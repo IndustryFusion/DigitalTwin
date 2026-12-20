@@ -5,7 +5,7 @@ What every container image published from this repository carries, so that anybo
 ## ADDED Requirements
 
 ### Requirement: License files and labels in every image
-Every published image SHALL have a directory `/licenses` with `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md` and a text that says where the source code is. It SHALL have the labels `org.opencontainers.image.` `licenses`, `source`, `revision`, `version`, `base.name` and `base.digest`.
+Every published image SHALL have a directory `/licenses` with `LICENSE`, `NOTICE`, `THIRD-PARTY-LICENSES.md` and a text that names the image's source image, `digitaltwin-sources` with the image's tag, and how to get a package's source from it. It SHALL have the labels `org.opencontainers.image.` `licenses`, `source`, `revision`, `version`, `base.name` and `base.digest`.
 
 #### Scenario: Looking into an image
 - **WHEN** somebody lists `/licenses` and the labels of a published image
@@ -41,7 +41,7 @@ The nightly and the release workflow SHALL publish the image that passed the tes
 - **THEN** nothing is published
 
 ### Requirement: Source code of what asks for it
-For every package of an image, of its base system or of an application, whose license is of the GPL, LGPL, AGPL, MPL, EPL or CDDL family, or is unknown after a look-up where the package is published, the source image of the same release SHALL hold the source of exactly that version. It SHALL have a list of every package with its images, license, version and file. A missing source SHALL stop the release and be named, unless a reviewed exception gives the reason.
+For every package of an image, of its base system or of an application, whose license is of the GPL, LGPL, AGPL, MPL, EPL or CDDL family, or is unknown after a look-up where the package is published, the source image of the same nightly or release SHALL hold the source of exactly that version. It SHALL have a list of every package with its images, license, version and file. A missing source SHALL stop the nightly or the release and be named, unless a reviewed exception gives the reason.
 
 #### Scenario: A package under the GPL
 - **WHEN** a release's image contains a package under the GPL
@@ -51,30 +51,42 @@ For every package of an image, of its base system or of an application, whose li
 - **WHEN** a jar in a release's image is under the LGPL, also one that the base image brought along
 - **THEN** the source image holds the source of exactly its version
 
+#### Scenario: A part that a package bundles
+- **WHEN** a package bundles a part under a license of its own, such as a Fortran runtime in a Python wheel or an API whose classes a jar holds
+- **THEN** the part counts as a package of its own, with its license, and the source image holds the source of exactly its version
+
 #### Scenario: A package without a known license
 - **WHEN** neither the SBOM nor the place where it is published names a license for a package
 - **THEN** its source is collected as if the license asked for it
 
 #### Scenario: A source that can't be found
 - **WHEN** no distributor has the exact version
-- **THEN** the job fails and names the package, its version and the images, and the release's images are not published
+- **THEN** the job fails and names the package, its version and the images, and the images of that nightly or release are not published
 
-### Requirement: Sources of a release are kept
-The source image of a release SHALL be available at least as long as the images of that release.
+### Requirement: Sources are kept as long as their images
+The source image of a release SHALL be available at least as long as the images of that release. The source image of a nightly SHALL be available as long as the nightly's images, and SHALL be deleted with them.
 
 #### Scenario: An older release
 - **WHEN** somebody takes an image of an older release that is still offered
 - **THEN** the source image it names is there, too
 
-### Requirement: Nightly images say where the sources are
-Nightly images SHALL be offered for 30 days only: once a week, older ones SHALL be deleted, and the run SHALL list them. A nightly SHALL publish the same list, with each source package's exact version and its distributor's address, but not the files. Its images SHALL say in `/licenses` that they are test builds, where the list is, and that releases come with the source code.
+#### Scenario: A nightly older than 30 days
+- **WHEN** the weekly job deletes the images of a nightly older than 30 days
+- **THEN** it deletes that nightly's source image too, and lists it
+
+### Requirement: Nightlies have their own source image
+Nightly images SHALL be offered for 30 days only: once a week, older ones SHALL be deleted, and the run SHALL list them. A nightly SHALL publish its source image `digitaltwin-sources:nightly-<date>`, built in the same run as its images, after the run is green. Its images SHALL say in `/licenses` that they are test builds and name that source image.
 
 #### Scenario: Somebody uses a nightly
 - **WHEN** somebody reads `/licenses` in an image of a nightly
-- **THEN** they find the list for that nightly, and each entry leads to the source package at its distributor
+- **THEN** they find the name of the nightly's source image and how to get a package's source from it, and the source image holds that source
+
+#### Scenario: A nightly whose tests fail
+- **WHEN** the tests of a nightly fail
+- **THEN** neither its images nor its source image are published
 
 ### Requirement: Check after publishing
-After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the license texts, the labels, the SBOM, the provenance, and, for a release, that the source image is complete, for a nightly the list. A missing part SHALL fail the run and be named.
+After every nightly and release a job SHALL read each published image from Docker Hub without credentials and check the files, the license texts, the labels, the SBOM, the provenance, and that the source image of that nightly or release is complete. A missing part SHALL fail the run and be named.
 
 #### Scenario: An image without an SBOM
 - **WHEN** a published image has no SBOM

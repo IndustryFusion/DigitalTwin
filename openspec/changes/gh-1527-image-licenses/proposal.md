@@ -9,7 +9,7 @@ Each published image says itself what is in it, under which licenses, how it was
 1. **Files and labels**: every image has `/licenses` and the standard labels.
 2. **Smaller base images**: `-slim` where possible, and current releases of the others.
 3. **SBOM and provenance attached to the image**: written by BuildKit while it builds. The image that was tested is published by digest, with both.
-4. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
+4. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per nightly and per release (`digitaltwin-sources:nightly-<date>`, `digitaltwin-sources:<version>`), pushed only after the images' run is green. A nightly's source image is deleted with its images.
 5. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
 6. **The Docker Hub pages**: each image's page says what it is, its license, where the source code is, which tags are supported and where to get help. This comes after point 4, whose source image the pages name.
 
