@@ -36,11 +36,17 @@ KAFKA_BOOTSTRAP=my-cluster-kafka-bootstrap:9092
 # kafka_tail: the last records of a topic, also after retention
 load "../lib/kafka"
 load "../lib/kubefwd"
+# start_sampler, stop_sampler: the backlog and memory lines during the load
+load "sampler"
 ENTITY_TOPIC=iff.ngsild.entities
 ATTRIBUTES_TOPIC=iff.ngsild.attributes
 BULK_ALERTS_TOPIC=iff.alerts.bulk
 STATEMENTSET=shacl-validation
 KUBECTL_LIMIT=${KUBECTL_LIMIT:-60}
+KAFKA_POD=my-cluster-nodes-0
+# a publish that the broker does not take ends after this many seconds; the load's
+# own publish gets its duration on top (#1299)
+PUBLISH_LIMIT=${PUBLISH_LIMIT:-120}
 
 RATE=${RATE:-400}
 DURATION=${DURATION:-120}
@@ -62,6 +68,15 @@ export BATS_TEST_TIMEOUT=${BATS_TEST_TIMEOUT:-1200}
 setup_file() {
     export THROUGHPUT_RUN_ID="${RUN_ID}"
     kubefwd_kafka_start
+}
+
+setup() {
+    export SAMPLER_PIDFILE="${BATS_FILE_TMPDIR}/sampler.pid" SAMPLER_TAG=throughput-load
+}
+
+# a failed test must not leave the sampler running: bats would wait for it (#1299)
+teardown() {
+    stop_sampler
 }
 
 teardown_file() {
@@ -132,8 +147,22 @@ marker_alerted() {
         | awk -F';' -v r="${MARKER}" 'index($0,r) && index($0,"XoneConstraintComponent") && $2!="" {f=1} END {exit !f}'
 }
 
-publish() {  # publish <topic>: the records on stdin
-    kafkacat -P -t "$1" -b "${KAFKA_BOOTSTRAP}"
+publish() {  # publish <topic> [seconds]: the records on stdin, within PUBLISH_LIMIT (or the seconds given)
+    timeout "${2:-${PUBLISH_LIMIT}}" kafkacat -P -t "$1" -b "${KAFKA_BOOTSTRAP}"
+}
+
+# memory: the broker's memory and restarts and the runner's memory, so that a stall
+# shows whether either ran short (#1299)
+memory() {
+    local broker restarts runner
+    broker=$(timeout 20 kubectl -n "${NAMESPACE}" top pod "${KAFKA_POD}" --no-headers 2>/dev/null | awk '{print $3}')
+    restarts=$(k get pod "${KAFKA_POD}" -o jsonpath='{.status.containerStatuses[0].restartCount}' 2>/dev/null)
+    runner=$(free -m 2>/dev/null | awk '/^Mem:/ {print $3 "/" $2 "Mi"}')
+    echo "broker ${broker:-?} (restarts ${restarts:-?}), runner ${runner:-?}"
+}
+
+sample() {  # sample <job>: one line of the sampler
+    echo "backlog $(backlog "$1" 2>/dev/null || echo '?'); $(memory)"
 }
 
 marker_property() {  # marker_property <value>: the marker's hasE2ERange
@@ -142,7 +171,7 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
 }
 
 @test "the validation reads ${RATE} attribute records/s for ${DURATION}s and catches up within ${DRAIN_TIMEOUT}s" {
-    local job sampler waited=0 left peak sent_from sent_to alerts_from deadline
+    local job waited=0 left peak sent_from sent_to alerts_from deadline
     job=$(job_id)
     [ -n "${job}" ]
     # The entities (the load gives them their values) and the marker with a valid value.
@@ -153,17 +182,14 @@ marker_property() {  # marker_property <value>: the marker's hasE2ERange
     sent_from=$(last_offset)
     progress "job ${job}; ${COUNT} entities; ${RATE}/s for ${DURATION}s from offset ${sent_from}; backlog before: $(backlog "${job}")"
 
-    # The backlog every 15 s while the load runs, for the log.
-    (
-        while sleep 15; do
-            progress "backlog $(backlog "${job}" 2>/dev/null || echo '?')"
-        done
-    ) &
-    sampler=$!
+    # The backlog and the memory every 15 s while the load runs, for the log; it
+    # ends by itself, and teardown ends it if the test fails.
+    progress "before the load: $(memory)"
+    start_sampler $(( ${DURATION%.*} + PUBLISH_LIMIT )) 15 sample "${job}"
     python3 "${INJECT}" attributes --prefix "${PREFIX}" --count "${COUNT}" --attribute "${RANGE_PROP}" \
-        --rate "${RATE}" --duration "${DURATION}" 2>"${BATS_FILE_TMPDIR}/inject.err" | publish "${ATTRIBUTES_TOPIC}"
-    pkill -P "${sampler}" 2>/dev/null || true
-    kill "${sampler}" 2>/dev/null || true
+        --rate "${RATE}" --duration "${DURATION}" 2>"${BATS_FILE_TMPDIR}/inject.err" \
+        | publish "${ATTRIBUTES_TOPIC}" $(( ${DURATION%.*} + PUBLISH_LIMIT ))
+    stop_sampler
     sent_to=$(last_offset)
     progress "$(cat "${BATS_FILE_TMPDIR}/inject.err"); the topic now ends at ${sent_to}"
     # every record arrived
