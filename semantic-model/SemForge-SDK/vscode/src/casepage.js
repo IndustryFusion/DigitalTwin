@@ -1486,6 +1486,10 @@ class CasePages {
         this.flushRefresh();
       }
     }, delay);
+    // It must not keep the extension host -- or a test that drives the page -- alive on its own.
+    if (this.verdictsTimer.unref) {
+      this.verdictsTimer.unref();
+    }
   }
 
   /** A line in the SemForge output: where a jump went, for when it went wrong. */
