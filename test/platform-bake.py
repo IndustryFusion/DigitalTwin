@@ -68,6 +68,40 @@ def base_of(dockerfile, args=None):
     return last
 
 
+def bases_of(dockerfile, args=None):
+    """Every image from outside the Dockerfile that a stage starts from or copies files from, in order.
+
+    All of them are pinned by digest: what a build stage makes and the last stage copies (a jar, the Python
+    under /usr/local) ships in the image too, so its base is part of what the image holds."""
+    values, stages, found = {}, set(), []
+    text = re.sub(r'\\\n', ' ', open(dockerfile, encoding='utf-8').read())
+
+    def outside(name):
+        merged = {**values, **(args or {})}
+        name = re.sub(r'\$\{?(\w+)\}?', lambda m: merged.get(m[1], m[0]), name)
+        if '$' in name:
+            sys.exit(f'error: a base of {dockerfile} is not resolved: {name}')
+        if name.lower() not in stages and name.lower() != 'scratch' and not name.isdigit() and name not in found:
+            found.append(name)
+        return name
+
+    started = False
+    for line in text.splitlines():
+        arg = re.match(r'\s*ARG\s+(\w+)=(\S+)', line, re.I)
+        if arg and not started:
+            values[arg[1]] = arg[2].strip('"\'')
+        start = re.match(r'\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?', line, re.I)
+        if start:
+            started = True
+            outside(start[1])
+            if start[2]:
+                stages.add(start[2].lower())
+        copy = re.match(r'\s*(?:COPY|ADD)\s+(?:--\S+\s+)*?--from=(\S+)', line, re.I)
+        if copy:
+            outside(copy[1])
+    return found
+
+
 def digest_of(image):
     answer = run('docker', 'buildx', 'imagetools', 'inspect', image, '--format', '{{json .Manifest}}')
     digest = json.loads(answer).get('digest', '')
@@ -92,8 +126,10 @@ def licenses(directory, name, checkout):
 
 def targets(name, context, dockerfile, args, checkout, source, license, prefix, tag, version, directory, attest, output):
     base = base_of(dockerfile, args)
-    digest = digest_of(base)
-    app = {'context': context, 'dockerfile': dockerfile, 'args': args, 'contexts': {base: f'docker-image://{base}@{digest}'}}
+    pinned = {image: digest_of(image) for image in bases_of(dockerfile, args)}
+    digest = pinned[base]
+    app = {'context': context, 'dockerfile': dockerfile, 'args': args,
+           'contexts': {image: f'docker-image://{image}@{pinned[image]}' for image in pinned}}
     final = {
         'context': licenses(directory, name, checkout),
         'dockerfile': os.path.join(ROOT, 'images', 'Dockerfile'),

@@ -41,6 +41,7 @@ case "$1 $2" in
         root="$(pwd)"
         jq -n --arg r "${root}" '{services: {
             "kafka-bridge": {image: "ibn40/kafka-bridge:v9", build: {context: ($r + "/KafkaBridge"), dockerfile: "Dockerfile"}},
+            "flink-sql-gateway": {image: "ibn40/flink-sql-gateway:v9", build: {context: ($r + "/FlinkSqlGateway"), dockerfile: "Dockerfile"}},
             fuseki: {image: "ibn40/fuseki:v9", build: {context: ($r + "/Fuseki"), dockerfile: "Dockerfile", args: {JAVA_IMAGE: "temurin:21-jre"}}}}}' ;;
     "buildx imagetools") echo '{"digest": "sha256:'"$(printf '%s' "$5" | sha256sum | cut -c1-12)"'"}' ;;
     "buildx inspect") [ -n "${BUILDER_EXISTS:-}" ] || [ -n "${CREATED:-}" ] || [ -f "${CALLS}.created" ] ;;
@@ -56,7 +57,7 @@ bake() { python3 "${ROOT}/test/platform-bake.py" --licenses "${W}/licenses" "$@"
     run -0 bake
     echo "${output}"
     json="$(sed -n '/^{/,$p' <<< "${output}")"
-    [ "$(jq -r '.group.default.targets|join(" ")' <<< "${json}")" = "fuseki kafka-bridge" ]
+    [ "$(jq -r '.group.default.targets|join(" ")' <<< "${json}")" = "flink-sql-gateway fuseki kafka-bridge" ]
     [ "$(jq -r '.target["kafka-bridge"].contexts.app' <<< "${json}")" = "target:kafka-bridge-app" ]
     [ "$(jq -r '.target["kafka-bridge"].tags[0]' <<< "${json}")" = "localhost:12345/ibn40/kafka-bridge:v9" ]
     [ "$(jq -r '.target["kafka-bridge"].args.LICENSES' <<< "${json}")" = "Apache-2.0" ]
@@ -74,6 +75,48 @@ bake() { python3 "${ROOT}/test/platform-bake.py" --licenses "${W}/licenses" "$@"
     [ "${base}" = "$(awk '$1 == "FROM" { b = $2 } END { print b }' "${ROOT}/KafkaBridge/Dockerfile")" ]
     [ "$(jq -r --arg b "${base}" '.target["kafka-bridge-app"].contexts[$b]' <<< "${json}")" = "docker-image://${base}@${digest}" ]
     [ "$(jq -r '.target.fuseki.args.BASE_NAME' <<< "${json}")" = "temurin:21-jre" ]
+}
+
+@test "every image a stage starts from or copies from is found, stages and scratch left out" {
+    cat > "${W}/Dockerfile" <<'DOCKERFILE'
+ARG BASE=flink:1.20.4
+FROM python:3.11 AS lint
+FROM ${BASE} AS flink
+FROM flink AS python
+FROM eclipse-temurin:11-jdk AS jar
+COPY --from=flink /opt/flink/lib /lib
+FROM scratch AS empty
+FROM flink
+COPY --from=python /usr/local /usr/local
+COPY --from=jar /a.jar /opt/a.jar
+COPY --from=ghcr.io/example/tool:1 /tool /usr/bin/tool
+DOCKERFILE
+    run -0 python3 -c 'import importlib.util, sys
+script, dockerfile = sys.argv[1:3]
+spec = importlib.util.spec_from_file_location("pb", script); m = importlib.util.module_from_spec(spec); sys.argv = ["x"]; spec.loader.exec_module(m)
+print(" ".join(m.bases_of(dockerfile)))' "${ROOT}/test/platform-bake.py" "${W}/Dockerfile"
+    [ "${output}" = "python:3.11 flink:1.20.4 eclipse-temurin:11-jdk ghcr.io/example/tool:1" ]
+}
+
+@test "every base of every stage is pinned by its digest, in the images of this repository" {
+    run -0 python3 -c 'import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("pb", sys.argv[1]); m = importlib.util.module_from_spec(spec); sys.argv = ["x"]; spec.loader.exec_module(m)
+root = os.path.dirname(os.path.dirname(os.path.abspath(spec.origin)))
+for d in sorted(os.listdir(root)):
+    f = os.path.join(root, d, "Dockerfile")
+    if os.path.isfile(f):
+        bases = m.bases_of(f)
+        assert m.base_of(f) in bases, f
+        print(d, len(bases))' "${ROOT}/test/platform-bake.py"
+    [[ "${output}" == *"FlinkSqlGateway 4"* ]]
+    run -0 bake
+    json="$(sed -n '/^{/,$p' <<< "${output}")"
+    # kafka-bridge: both stages start from the same image, pinned once
+    [ "$(jq -r '.target["kafka-bridge-app"].contexts | length' <<< "${json}")" -eq 1 ]
+    # the gateway: the Python, the linters and the jar of its build stages ship too, so all four bases are pinned
+    [ "$(jq -r '.target["flink-sql-gateway-app"].contexts | keys | join(" ")' <<< "${json}")" = \
+        "eclipse-temurin:11-jdk flink:1.20.4 node:24 python:3.11" ]
+    jq -e '.target["kafka-bridge-app"].contexts | to_entries | all(.value | test("^docker-image://.+@sha256:[0-9a-f]+$"))' <<< "${json}" > /dev/null
 }
 
 @test "Scorpio's image has its own license, commit and address" {
