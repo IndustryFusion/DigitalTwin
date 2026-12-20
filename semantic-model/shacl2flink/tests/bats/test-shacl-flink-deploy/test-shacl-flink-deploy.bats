@@ -43,8 +43,9 @@
 #    doesn't restart the job.
 # 5. A re-snapshot of the unchanged knowledge and entities (Kafka Connect
 #    restarted, no deploy) changes nothing downstream: the job reads every
-#    re-sent knowledge row and keeps running, writes no constraint trigger,
-#    and no SHACL alert is sent again (#1152).
+#    re-sent knowledge row and keeps running, and every verdict and SHACL
+#    alert ends as it was; a verdict withdrawn and set again on the way is no
+#    change (#1152, #1591).
 # 6. Identical attribute values sent again many times, as the data service
 #    does on every read (mqtt-bridge writes them byte for byte), leave every
 #    verdict and SHACL alert as it was, for a count, a value constraint and an
@@ -648,12 +649,13 @@ assert_closed() {  # assert_closed <resource> <event>
     [ "$(job_of)" = "${job}" ]
 }
 
-@test "a re-snapshot of the unchanged knowledge changes no constraint trigger and no alert" {
+@test "a re-snapshot of the unchanged knowledge changes no verdict and no alert" {
     local job restarted rdf_rows rdf_before waited=0
     job=$(job_of)
     [ -n "${job}" ]
     # What the validation has settled on after the deploys before.
     wait_quiet "${BATS_FILE_TMPDIR}/quiet.before"
+    settled_verdicts "${BATS_FILE_TMPDIR}/quiet.verdicts.before"
     progress "settled: $(head -1 "${BATS_FILE_TMPDIR}/quiet.before") trigger records, $(( $(wc -l < "${BATS_FILE_TMPDIR}/quiet.before") - 1 )) open SHACL alerts"
     # The tests before leave open alerts (the three-cartridge machine's count
     # among them): without one, the comparison below would prove nothing.
@@ -681,12 +683,17 @@ assert_closed() {  # assert_closed <resource> <event>
         waited=$(( waited + POLL ))
     done
     progress "the job ${job} read the re-sent knowledge and entities"
-    # Nothing changed downstream: no trigger written, no alert sent again,
-    # and the job kept running.
-    sleep "${QUIET}"
-    { records_of "${TRIGGER_TOPIC}"; shacl_alerts; } > "${BATS_FILE_TMPDIR}/quiet.after"
-    diff "${BATS_FILE_TMPDIR}/quiet.before" "${BATS_FILE_TMPDIR}/quiet.after" \
-        || { progress "the re-snapshot changed the trigger topic or the SHACL alerts"; false; }
+    # Nothing changed downstream: every verdict and alert ends in the state and
+    # with the text it had, in the same job. A verdict withdrawn and set again
+    # on the way is no change (openspec shacl2flink/validation-state, "The last
+    # record of a verdict counts"): the re-sent rows pass the joins again, and
+    # a mini-batch may end between the two records of such a pair (#1591).
+    wait_quiet "${BATS_FILE_TMPDIR}/quiet.after"
+    settled_verdicts "${BATS_FILE_TMPDIR}/quiet.verdicts.after"
+    progress "$(( $(head -1 "${BATS_FILE_TMPDIR}/quiet.after") - $(head -1 "${BATS_FILE_TMPDIR}/quiet.before") )) further trigger records"
+    same_verdicts "${BATS_FILE_TMPDIR}/quiet.verdicts.before" "${BATS_FILE_TMPDIR}/quiet.verdicts.after" >&3 \
+        || { progress "the re-snapshot changed a verdict or an alert; the new trigger records:"
+             new_verdict_records "$(head -1 "${BATS_FILE_TMPDIR}/quiet.before")"; false; }
     [ "$(job_of)" = "${job}" ]
     [ "$(flink_get "/jobs/${job}" | jq -r '.state')" = "RUNNING" ]
 }
