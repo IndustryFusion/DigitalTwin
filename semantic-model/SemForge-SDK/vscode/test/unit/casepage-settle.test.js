@@ -144,3 +144,51 @@ test('the page says when it has loaded, with the number of its draw', () => {
 test('the limit is about a second', () => {
   assert.ok(SETTLE_LIMIT_MS > 0 && SETTLE_LIMIT_MS <= 1000);
 });
+
+
+// The run's end is announced once. A page whose answer came after that notice
+// still said "evaluating…" and waited for good (nightly 50605506479): it asks
+// again by itself until the verdicts are in.
+function waiting(state, visible = true) {
+  const made = page(state);
+  made.panel = { visible };
+  made.refreshes = 0;
+  made.refresh = () => { made.refreshes += 1; };
+  return made;
+}
+
+test('a page left evaluating asks again by itself', async () => {
+  const made = waiting('evaluating');
+  made.recheckVerdicts(30);
+  await later(80);
+  assert.strictEqual(made.refreshes, 1);
+});
+
+test('a page with its verdicts in does not ask again', async () => {
+  for (const state of ['ready', 'failed']) {
+    const made = waiting(state);
+    made.recheckVerdicts(30);
+    await later(80);
+    assert.strictEqual(made.refreshes, 0, state);
+  }
+});
+
+test('a hidden page, or one with a refresh pending, does not ask twice', async () => {
+  const hidden = waiting('evaluating', false);
+  hidden.recheckVerdicts(30);
+  const pending = waiting('pending');
+  pending.refreshPending = true;
+  pending.busy = 1;
+  pending.recheckVerdicts(30);
+  await later(80);
+  assert.strictEqual(hidden.refreshes, 0);
+  assert.strictEqual(pending.refreshes, 0);
+});
+
+test('verdicts that arrive in time cancel the second ask', async () => {
+  const made = waiting('evaluating');
+  made.recheckVerdicts(60);
+  made.page.verdicts = { state: 'ready' };
+  await later(100);
+  assert.strictEqual(made.refreshes, 0);
+});

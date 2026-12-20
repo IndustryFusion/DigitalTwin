@@ -1353,6 +1353,9 @@ ${BUSY_SCRIPT}
 const MODEL = '@model';
 // The longest a click on a page waits for the page to settle (#1197).
 const SETTLE_LIMIT_MS = 1000;
+// A page showing verdicts that are not in yet asks again after this long, in case the run's end was
+// announced before the page's answer was drawn: then no later notice would come.
+const VERDICTS_RECHECK_MS = 2000;
 // What a page tells the extension about itself, not something a person does.
 const NOTICES = new Set(['editing', 'landed', 'idle', 'loaded']);
 
@@ -1459,9 +1462,30 @@ class CasePages {
         attribute: this.current.attribute, only: this.current.only,
         reveal: this.current.reveal, asked: this.current.asked,
         hideComponents: readonly.state.hidden });
+    this.recheckVerdicts();
     if (this.current.focus && !this.panel.webview.html.includes('id="focus"')) {
       this.trace(`no card on the page is ${this.current.focus}`);
     }
+  }
+
+  /**
+   * A page that shows "evaluating…" asks again after a while. The end of the run is announced once
+   * (`semforge/verdicts`); when that notice arrived before this page's answer was drawn, nothing else
+   * would ask, and the page would say "evaluating…" for good (the e2e failure of nightly
+   * 50605506479). Each redraw arms it anew, so it asks until the verdicts are in.
+   */
+  recheckVerdicts(delay = VERDICTS_RECHECK_MS) {
+    clearTimeout(this.verdictsTimer);
+    const open = () => this.page && this.page.verdicts && !['ready', 'failed'].includes(this.page.verdicts.state);
+    if (!open()) {
+      return;
+    }
+    this.verdictsTimer = setTimeout(() => {
+      if (open() && this.panel && this.panel.visible && !this.refreshPending) {
+        this.refreshPending = true;
+        this.flushRefresh();
+      }
+    }, delay);
   }
 
   /** A line in the SemForge output: where a jump went, for when it went wrong. */
@@ -2089,4 +2113,5 @@ function register(context, clientHolder, session) {
   return pages;
 }
 
-module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage, SETTLE_LIMIT_MS, sameRowShown };
+module.exports = { register, renderCasePage, CasePages, EntityPages, entityOnPage, SETTLE_LIMIT_MS, VERDICTS_RECHECK_MS,
+  sameRowShown };
