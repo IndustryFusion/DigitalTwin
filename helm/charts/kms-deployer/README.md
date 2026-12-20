@@ -62,6 +62,13 @@ through the ingress' external URLs (see `helm/charts/scorpio/README.md`,
 deployer finds it when it loads the URL itself. Each URL has 30 s
 (`CONTEXT_TIMEOUT`).
 
+The broker caches the contexts it loaded, without expiry. A context fixed after a
+refusal for a missing `@context`, or changed at the same URL after the broker
+loaded it, is seen only after its cached copy is deleted
+(`DELETE /ngsi-ld/v1/jsonldContexts/{id}`, the id being the URL, encoded) or the
+broker restarts. A context that failed to load (no answer, a status other than
+200, not JSON) is not cached: the next import loads it again.
+
 ## The build key
 
 A prepared build (`TARGET=package ACTION=verify` with `PREPARED_URL`) is used by

@@ -32,6 +32,18 @@ Alternatives considered:
 - *Check only the published context*: the entities' own contexts reach the broker in the same way when a package declares none, so all of them are checked.
 - *Check at `verify`*: `verify` runs for every target and before the package is read as a model; the model import is where the contexts are known.
 
+### The broker's cache, when a context is fixed after a refusal
+
+The broker keeps the contexts it loaded in a cache (`context`, in its context server's `ContextCache`). Read from its source, with the platform's settings, which set no expiry:
+
+| What the broker got | Cached? | After the context is fixed |
+|---|---|---|
+| no answer, a status other than 200, a body that is not JSON | no: a failed load is not cached | the next import's check loads it again and passes |
+| JSON without `@context` | yes, as unusable | the broker keeps refusing it until its cached copy is deleted (`DELETE /ngsi-ld/v1/jsonldContexts/{id}`) or it restarts |
+| a context it loaded | yes, with that content | a changed content at the same URL is not seen until the same |
+
+The scheduled `atcontext.cache.duration` (5 min) only resets the cache's hit counters; it does not expire entries. The check asks the broker, so it refuses exactly as long as the broker would: it never passes a context the broker would still refuse. The chart README names the way out for the second and third row.
+
 ### The core context
 
 URLs under `https://uri.etsi.org/ngsi-ld/` are skipped: the broker has the core context built in.
