@@ -4,28 +4,43 @@
 
 ## Decisions
 
-### Load the contexts in the deployer, before the existence read
+### The broker loads the contexts, by a read that names them
 
-The deployer loads each distinct context URL once, with its own HTTP session (`Broker.session`, its timeout and the proxy settings of its environment), before it asks the broker anything. A failure raises before any read or write, so a dry run and an import fail at the same point and nothing is written.
+Whether a context can be used is decided where it is used: by the broker. Before the existence read the model import sends, for each distinct context URL, a read of entities of a type no entity has (`GET /ngsi-ld/v1/entities?type=…&limit=1`) with the context in a `Link` header. The broker resolves that context as it does for a write: 200 when it loaded it, 503 `LdContextNotAvailable` when it could not. The read changes nothing. Measured on the platform: an HTML page served with 200, a URL that answers 404 and a Service inside the cluster are each answered 503, a published context 200.
+
+This gives the check the broker's reach, not the deployer's:
+
+| The broker reaches (`scorpio-all-in-one-runner-egress`, helm/charts/scorpio/README.md "Egress") | The deployer's Job reaches |
+|---|---|
+| addresses outside the cluster (IPv4), through its own proxy settings | everything its namespace allows; it has no egress policy |
+| inside the cluster only the ingress, Keycloak, its data stores and the notification targets: a context inside the cluster only by the ingress' external URL | pods and Services directly |
+| contexts it has cached | nothing cached |
+
+An installation without internet access serves its contexts where the broker reaches them (#1435); the check follows whatever the broker's network allows, so it needs no setting of its own.
+
+### The reason: the deployer's own load
+
+The broker's answer says only that it could not load the context. To say why, the deployer then loads the URL itself, with its own session: no answer, a status other than 200, not JSON, JSON without an `@context`. When the deployer can load it and the broker could not, the reason is that the broker's network does not reach the address. This load only explains; it never decides.
+
+### Bounded time
+
+Both the broker's read and the deployer's load have `CONTEXT_TIMEOUT` (30 s) per URL. A timeout refuses the import and names the time. The broker loads contexts with its own timeout; ours bounds the wait for its answer.
 
 Alternatives considered:
-- *Ask the broker to validate*: NGSI-LD has no validation-only operation; a write with a probe entity would leave traces and need cleaning up.
-- *Check only the published context*: the entities' own contexts reach the broker in the same way when a package declares none, so all of them are loaded.
+- *Load the contexts in the deployer only*: its reach differs from the broker's in both directions (table above), so it would accept a Service inside the cluster the broker can't reach, and refuse a context only the broker's proxy reaches.
+- *A write with a probe entity*: leaves traces and needs cleaning up; the read does the same without either.
+- *Check only the published context*: the entities' own contexts reach the broker in the same way when a package declares none, so all of them are checked.
 - *Check at `verify`*: `verify` runs for every target and before the package is read as a model; the model import is where the contexts are known.
-
-### What counts as usable
-
-A context is usable when its URL answers 200 with a JSON object that holds `@context`. The content type is reported but not required: contexts are often served as `text/plain` or `application/json`, which the broker accepts. Redirects are followed, as the broker follows them.
 
 ### The core context
 
-URLs under `https://uri.etsi.org/ngsi-ld/` are skipped: the broker has the core context built in, and the build's tests block that host.
+URLs under `https://uri.etsi.org/ngsi-ld/` are skipped: the broker has the core context built in.
 
 ### The refusal
 
-`ContextUnavailable` is reported like a rejected model (`outcome: rejected`, step `import`, exit code 3). Its message names the URL, the reason (`not reachable (<error>)`, `HTTP <status> (<type>)`, `not JSON: HTTP 200 with <type>`, `JSON without an "@context" (<type>)`), whose context it is, and that nothing has been written.
+`ContextUnavailable` is reported like a rejected model (`outcome: rejected`, step `import`, exit code 3). Its message names the URL, whose context it is, the reason, and that nothing has been written. Any other error of the broker's read is a broker error, as for the existence read.
 
 ## Risks
 
-- A deployer without internet access fails where the broker could still load the context through its own proxy. Both run in the platform's namespace with the same egress; a deployment that differs sets the deployer's proxy variables.
-- One more request per distinct context per import: negligible against one read per entity.
+- One more read per distinct context per import, and on a refusal one load by the deployer: negligible against one read per entity.
+- The probe type must never be used by an entity: it is an IRI of the deployer's own.

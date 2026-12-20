@@ -6,9 +6,9 @@ The model import sends every entity with the package's published context as its 
 
 ## What Changes
 
-- Before it reads which entities exist, the model import loads every context URL its entities will carry, as the broker will, and refuses when one can't be used: no answer, a status other than 200, a body that is not JSON, or JSON without an `@context`.
+- Before it reads which entities exist, the model import has the broker load every context URL its entities will carry, by a read that names the context (nothing is written), and refuses when the broker can't load one or doesn't answer within a bounded time. The broker's own network decides: its egress policy, its proxy and its cache.
 - The dry run does the same, so it fails where the import would.
-- The refusal names the URL and the reason, says whether it is the package's published context (`context.published` in `kms.yaml`) or a context the entities name, and that nothing has been written. The result's outcome is `rejected`, at step `import`.
+- The refusal names the URL, says whether it is the package's published context (`context.published` in `kms.yaml`) or a context the entities name, and gives the reason as the deployer finds it when it loads the URL itself: no answer, a status other than 200, not JSON, JSON without an `@context`, a timeout, or that it loads for the deployer and the broker's network doesn't reach it. It says that nothing has been written. The result's outcome is `rejected`, at step `import`.
 - The NGSI-LD core context is the broker's own and is not loaded.
 
 ## Out of Scope
@@ -19,6 +19,6 @@ The model import sends every entity with the package's published context as its 
 
 ## Impact
 
-- `semantic-model/kms-deployer`: the broker client gets a context load; the model import checks the contexts first; the Job maps the refusal to `rejected`.
+- `semantic-model/kms-deployer`: the broker client gets the context check and a load of its own for the reason, each bounded by `CONTEXT_TIMEOUT` (30 s); the model import checks the contexts first; the Job maps the refusal to `rejected`.
 - The end-to-end test of the model target on the platform gets a model whose context can't be loaded.
-- No contract between components changes. The deployer's container needs to reach the context URLs, as the broker does.
+- No contract between components changes. One more read per distinct context; the broker caches the contexts it loaded.
