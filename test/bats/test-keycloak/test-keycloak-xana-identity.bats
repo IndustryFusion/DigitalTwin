@@ -466,13 +466,9 @@ teardown_file() {
 }
 
 @test "the issuer follows the ingress' scheme, and no forged host gets into it" {
-    issuer() {  # issuer <header>...: the issuer Keycloak names, asked past the ingress, which sets the headers itself
-        local args=()
-        for h in "$@"; do args+=(-H "${h}"); done
-        kubectl -n "${NAMESPACE}" run "issuer-${RANDOM}" --rm -i --restart=Never --quiet --image=curlimages/curl:8.11.1 -- \
-            -s "${args[@]}" "http://keycloak-service:8080/auth/realms/${REALM}/.well-known/openid-configuration" | jq -r .issuer
-    }
-    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: http' 'X-Forwarded-Port: 80')" = "http://keycloak.local/auth/realms/${REALM}" ]
-    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443')" = "https://keycloak.local/auth/realms/${REALM}" ]
-    [ "$(issuer 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443' 'X-Forwarded-Host: evil.example')" = "https://keycloak.local/auth/realms/${REALM}" ]
+    # issuer.bash: each probe asks Keycloak past the ingress, which sets these headers itself
+    load issuer
+    expect_issuer "http://keycloak.local/auth/realms/${REALM}" 'Host: keycloak.local' 'X-Forwarded-Proto: http' 'X-Forwarded-Port: 80'
+    expect_issuer "https://keycloak.local/auth/realms/${REALM}" 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443'
+    expect_issuer "https://keycloak.local/auth/realms/${REALM}" 'Host: keycloak.local' 'X-Forwarded-Proto: https' 'X-Forwarded-Port: 443' 'X-Forwarded-Host: evil.example'
 }
