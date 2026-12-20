@@ -26,6 +26,7 @@ import lib.sparql_ladder as ladder
 import lib.sparql_ladder_sql as ladder_sql
 import lib.sparql_coverage as sparql_coverage
 import lib.horizon as horizon
+import lib.list_elements as list_elements
 import lib.query_check as query_check
 import lib.sparql_nodes as sparql_nodes
 import lib.fast_yaml as fast_yaml
@@ -107,6 +108,8 @@ accessible: {e}", file=sys.stderr)
     # change it.
     shapes = rdflib.Graph()
     shapes.parse(shaclfile)
+    # sh:class on list elements is not checked yet (#1453): said, not passed silently (#1210)
+    list_elements.warn(shapes)
     # read while the graph holds the shapes as they are written, and said with the errors below
     uncompiled = [(one, query_check.left_out(one, utils.shape_key(shapes, one.shape), [shaclfile]))
                   for one in sparql_nodes.left_out(shapes, knowledge)]

@@ -82,6 +82,13 @@ sh:class
     ] .
 ```
 
+On the elements of a list (a member shape under `ngsi-ld:hasValueList`, as the
+OPC UA generator writes for every enumeration or array variable) `sh:class` is
+**not checked yet**; the element `sh:datatype` is. The build compiles the rest of
+such a shape and prints one warning per shape and attribute, in `make build` and
+in the deployer's log: `WARNING: sh:class on the elements of a list attribute is
+not checked, see #1453: shape …, attribute … (class …)`. The check itself is #1453.
+
 </td>
 <td style="font-size: 50px;color: green;">&#10003;</td>
 </tr>
