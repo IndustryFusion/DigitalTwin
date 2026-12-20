@@ -108,6 +108,80 @@ refused() {
     [ "$(cat new.md)" = untouched ]
 }
 
+# anchors: GitHub's anchors of the headings of the markdown on stdin, in order
+anchors() {
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import third_party_licenses as t; print("\n".join(a for _, a in t.headings(sys.stdin.read())))' "${ROOT}/.github/scripts"
+}
+
+# dangling <file>: the links of the file to an anchor that no heading has
+dangling() {
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import third_party_licenses as t
+text = open(sys.argv[2], encoding="utf-8").read()
+names = {a for _, a in t.headings(text)}
+print("\n".join(l for l in t.links(text) if l not in names))' "${ROOT}/.github/scripts" "$1"
+}
+
+@test "a heading's anchor is GitHub's: ' : ' leaves two dashes, @scope/name, dots and marks go" {
+    run -0 anchors <<'EOF'
+### [Flink : Annotations (1.20.4)](https://flink.apache.org/)
+### [@babel/runtime (7.29.2)](https://babel.dev/)
+### [Jackson datatype: JSR310 (2.18.2)](https://example.org/)
+### snake_case _emph_ `code` and *star*
+### Notice File(s)
+## Python packages a Dockerfile installs ##
+EOF
+    [ "${output}" = "flink--annotations-1204
+babelruntime-7292
+jackson-datatype-jsr310-2182
+snake_case-emph-code-and-star
+notice-files
+python-packages-a-dockerfile-installs" ]
+}
+
+@test "a repeated heading gets -1, -2 appended, and an anchor taken already is not given twice" {
+    run -0 anchors <<'EOF'
+### Package Info
+### Package Info
+### Package Info-1
+### Package Info
+EOF
+    [ "${output}" = "package-info
+package-info-1
+package-info-1-1
+package-info-2" ]
+}
+
+@test "a heading inside a code block is no heading" {
+    run -0 anchors <<'EOF'
+## Licenses
+```
+## Licenses
+```
+    ## indented
+## Licenses
+EOF
+    [ "${output}" = "licenses
+licenses-1" ]
+}
+
+@test "every link of the generated table leads to its component's heading, also for repeated names" {
+    report 12/17/26 1111111 "Flink : Annotations (1.20.4)|Apache-2.0" "@org/pkg-b (2.0)|ISC" \
+        "Declared Licenses (1.0)|MIT" "pkg.dots (1.2.3)|MIT" > report.md
+    build report.md
+    grep -qxF '**[Flink : Annotations (1.20.4)](#flink--annotations-1204)**|Apache-2.0|-' new.md
+    grep -qxF '**[@org/pkg-b (2.0)](#orgpkg-b-20)**|ISC|-' new.md
+    # the component's heading comes after two "#### Declared Licenses"
+    grep -qxF '**[Declared Licenses (1.0)](#declared-licenses-10)**|MIT|-' new.md
+    grep -qxF '**[pkg.dots (1.2.3)](#pkgdots-123)**|MIT|-' new.md
+    run -0 dangling new.md
+    [ -z "${output}" ]
+}
+
+@test "a table row whose component has no heading writes no file" {
+    report 12/17/26 1111111 "pkg-a (1.0)|MIT" | sed 's/^### \[pkg-a (1.0)\]/### [pkg-a (1.1)]/' > report.md
+    refused 'has no heading'
+}
+
 @test "an empty report writes no file" {
     : > report.md
     refused 'no single section'
@@ -134,6 +208,9 @@ refused() {
     rows="$(grep -cE '^\*\*\[.+\]\(#[^)]*\)\*\*\|' "${FILE}")"
     [ "${rows}" -gt 100 ]
     [ "${rows}" -eq "$(grep -c '^### \[' "${FILE}")" ]
+    # every link of the file leads to one of its headings (#1589)
+    run -0 dangling "${FILE}"
+    [ -z "${output}" ]
 }
 
 @test "nothing refers to the old names of the license files" {

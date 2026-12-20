@@ -513,34 +513,34 @@ Package|Licenses|Concluded Licenses
 **[flake8 (5.0.4)](#flake8-504)**|MIT|-
 **[flake8 (7.1.1)](#flake8-711)**|MIT|-
 **[flake8 (7.3.0)](#flake8-730)**|MIT|-
-**[Flink : Annotations (1.20.4)](#flink-annotations-1204)**|Apache-2.0|-
-**[Flink : Clients (1.20.4)](#flink-clients-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : Connectors : Base (1.20.4)](#flink-connectors-base-1204)**|Apache-2.0|-
-**[Flink : Connectors : Datagen (1.20.4)](#flink-connectors-datagen-1204)**|Apache-2.0|-
-**[Flink : Connectors : File Sink Common (1.20.4)](#flink-connectors-file-sink-common-1204)**|Apache-2.0|-
-**[Flink : Connectors : Kafka (3.3.0-1.20)](#flink-connectors-kafka-330-120)**|Apache-2.0, MIT, BSD-2-Clause|-
-**[Flink : Core (1.20.4)](#flink-core-1204)**|Apache-2.0|-
-**[Flink : Core API (1.20.4)](#flink-core-api-1204)**|Apache-2.0|-
-**[Flink : DataStream : API (1.20.4)](#flink-datastream-api-1204)**|Apache-2.0|-
-**[Flink : DataStream : Impl (1.20.4)](#flink-datastream-impl-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : FileSystems : Hadoop FS (1.20.4)](#flink-filesystems-hadoop-fs-1204)**|Apache-2.0, SAX-PD, LGPL-2.1-only, CDDL-1.1, BSD-3-Clause|-
-**[Flink : Formats : Json (1.20.4)](#flink-formats-json-1204)**|Apache-2.0|-
-**[Flink : Java (1.20.4)](#flink-java-1204)**|Apache-2.0|-
-**[Flink : Libraries : CEP (1.20.4)](#flink-libraries-cep-1204)**|Apache-2.0|-
-**[Flink : Metrics : Core (1.20.4)](#flink-metrics-core-1204)**|Apache-2.0|-
-**[Flink : Optimizer (1.20.4)](#flink-optimizer-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : Queryable state : Client Java (1.20.4)](#flink-queryable-state-client-java-1204)**|Apache-2.0|-
-**[Flink : RPC : Akka-Loader (1.20.4)](#flink-rpc-akka-loader-1204)**|Apache-2.0|-
-**[Flink : RPC : Core (1.20.4)](#flink-rpc-core-1204)**|Apache-2.0|-
-**[Flink : Runtime (1.20.4)](#flink-runtime-1204)**|Apache-2.0, SAX-PD, MPL-1.1, LGPL-2.1-only, CDDL-1.1, BSD-3-Clause|-
-**[Flink : Scala (1.20.4)](#flink-scala-1204)**|Apache-2.0, BSD-3-Clause|-
-**[Flink : Streaming Java (1.20.4)](#flink-streaming-java-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : Table : API bridge base (1.20.4)](#flink-table-api-bridge-base-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : Table : API Java (1.20.4)](#flink-table-api-java-1204)**|Apache-2.0|-
-**[Flink : Table : API Java bridge (1.20.4)](#flink-table-api-java-bridge-1204)**|Apache-2.0, MPL-1.1|-
-**[Flink : Table : Common (1.20.4)](#flink-table-common-1204)**|Apache-2.0|-
-**[Flink : Table : Planner (1.20.4)](#flink-table-planner-1204)**|Apache-2.0, MPL-1.1, MIT, BSD-3-Clause, EPL-2.0|-
-**[Flink : Table : Runtime (1.20.4)](#flink-table-runtime-1204)**|Apache-2.0, MPL-1.1, BSD-3-Clause|-
+**[Flink : Annotations (1.20.4)](#flink--annotations-1204)**|Apache-2.0|-
+**[Flink : Clients (1.20.4)](#flink--clients-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : Connectors : Base (1.20.4)](#flink--connectors--base-1204)**|Apache-2.0|-
+**[Flink : Connectors : Datagen (1.20.4)](#flink--connectors--datagen-1204)**|Apache-2.0|-
+**[Flink : Connectors : File Sink Common (1.20.4)](#flink--connectors--file-sink-common-1204)**|Apache-2.0|-
+**[Flink : Connectors : Kafka (3.3.0-1.20)](#flink--connectors--kafka-330-120)**|Apache-2.0, MIT, BSD-2-Clause|-
+**[Flink : Core (1.20.4)](#flink--core-1204)**|Apache-2.0|-
+**[Flink : Core API (1.20.4)](#flink--core-api-1204)**|Apache-2.0|-
+**[Flink : DataStream : API (1.20.4)](#flink--datastream--api-1204)**|Apache-2.0|-
+**[Flink : DataStream : Impl (1.20.4)](#flink--datastream--impl-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : FileSystems : Hadoop FS (1.20.4)](#flink--filesystems--hadoop-fs-1204)**|Apache-2.0, SAX-PD, LGPL-2.1-only, CDDL-1.1, BSD-3-Clause|-
+**[Flink : Formats : Json (1.20.4)](#flink--formats--json-1204)**|Apache-2.0|-
+**[Flink : Java (1.20.4)](#flink--java-1204)**|Apache-2.0|-
+**[Flink : Libraries : CEP (1.20.4)](#flink--libraries--cep-1204)**|Apache-2.0|-
+**[Flink : Metrics : Core (1.20.4)](#flink--metrics--core-1204)**|Apache-2.0|-
+**[Flink : Optimizer (1.20.4)](#flink--optimizer-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : Queryable state : Client Java (1.20.4)](#flink--queryable-state--client-java-1204)**|Apache-2.0|-
+**[Flink : RPC : Akka-Loader (1.20.4)](#flink--rpc--akka-loader-1204)**|Apache-2.0|-
+**[Flink : RPC : Core (1.20.4)](#flink--rpc--core-1204)**|Apache-2.0|-
+**[Flink : Runtime (1.20.4)](#flink--runtime-1204)**|Apache-2.0, SAX-PD, MPL-1.1, LGPL-2.1-only, CDDL-1.1, BSD-3-Clause|-
+**[Flink : Scala (1.20.4)](#flink--scala-1204)**|Apache-2.0, BSD-3-Clause|-
+**[Flink : Streaming Java (1.20.4)](#flink--streaming-java-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : Table : API bridge base (1.20.4)](#flink--table--api-bridge-base-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : Table : API Java (1.20.4)](#flink--table--api-java-1204)**|Apache-2.0|-
+**[Flink : Table : API Java bridge (1.20.4)](#flink--table--api-java-bridge-1204)**|Apache-2.0, MPL-1.1|-
+**[Flink : Table : Common (1.20.4)](#flink--table--common-1204)**|Apache-2.0|-
+**[Flink : Table : Planner (1.20.4)](#flink--table--planner-1204)**|Apache-2.0, MPL-1.1, MIT, BSD-3-Clause, EPL-2.0|-
+**[Flink : Table : Runtime (1.20.4)](#flink--table--runtime-1204)**|Apache-2.0, MPL-1.1, BSD-3-Clause|-
 **[flink-shaded-asm-9 (9.5-17.0)](#flink-shaded-asm-9-95-170)**|Apache-2.0, BSD-3-Clause|-
 **[flink-shaded-guava-33 (31.1-jre-17.0)](#flink-shaded-guava-33-311-jre-170)**|Apache-2.0, MIT|-
 **[flink-shaded-jackson-2 (2.14.2-17.0)](#flink-shaded-jackson-2-2142-170)**|Apache-2.0|-
@@ -814,8 +814,8 @@ Package|Licenses|Concluded Licenses
 **[stream-to-string (1.2.1)](#stream-to-string-121)**|MIT|-
 **[streamify-array (1.0.1)](#streamify-array-101)**|MIT|-
 **[streamify-string (1.0.1)](#streamify-string-101)**|MIT|-
-**[string_decoder (1.1.1)](#stringdecoder-111)**|MIT|-
-**[string_decoder (1.3.0)](#stringdecoder-130)**|MIT|-
+**[string_decoder (1.1.1)](#string_decoder-111)**|MIT|-
+**[string_decoder (1.3.0)](#string_decoder-130)**|MIT|-
 **[string-width (4.2.3)](#string-width-423)**|MIT|-
 **[strip-ansi (6.0.1)](#strip-ansi-601)**|MIT|-
 **[strip-json-comments (2.0.1)](#strip-json-comments-201)**|MIT|-

@@ -24,6 +24,9 @@ the repository: its name and address are arguments.
   compare  exit 0 when two files say the same, 1 when they differ in more than
            the date and the revision; prints what differs, as markdown
 
+The table's links lead to the headings by GitHub's rule for heading anchors,
+not by the report's (#1589).
+
 Every error exits 2 and writes nothing. Python's standard library only.
 """
 import argparse
@@ -38,6 +41,9 @@ FIRST_PARTY = '\n## First Party Licenses\n'
 STAMP = re.compile(r'^Generated from the FOSSA report of .*$', re.M)
 ROW = re.compile(r'^\*\*\[(.+)\]\(#[^)]*\)\*\*\|(.*?)\|.*$', re.M)
 COMPONENT = re.compile(r'^### \[', re.M)
+FENCE = re.compile(r'^ {0,3}(```|~~~)')
+HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$')
+LINK = re.compile(r'\]\(#([^)\s]*)\)')
 
 
 class ReportError(Exception):
@@ -47,6 +53,69 @@ class ReportError(Exception):
 def components(text):
     """The table of a report or of the file: {'name (version)': licences}"""
     return dict(ROW.findall(text))
+
+
+def slug(heading):
+    """GitHub's anchor of a heading's text: the text as it shows (links,
+    emphasis and code marks gone), lower case, every character that is no
+    letter, digit, '_', '-' or space removed, and each space a '-'."""
+    text = re.sub(r'!?\[([^\]]*)\]\([^)]*\)', r'\1', heading)
+    text = re.sub(r'<[^>]+>', '', text)
+    text = re.sub(r'[`*]|(?<!\w)_|_(?!\w)', '', text)
+    return re.sub(r'[^\w\- ]', '', text.lower()).replace(' ', '-')
+
+
+def headings(text):
+    """[(heading text, anchor)] in their order, outside code; a repeated anchor
+    gets -1, -2, ... appended as GitHub does"""
+    found, used, fenced = [], {}, None
+    for line in text.split('\n'):
+        fence = FENCE.match(line)
+        if fence:
+            if fenced is None:
+                fenced = fence[1]
+            elif fence[1] == fenced:
+                fenced = None
+            continue
+        match = None if fenced else HEADING.match(line)
+        if not match:
+            continue
+        base = anchor = slug(match[2])
+        while anchor in used:
+            used[base] += 1
+            anchor = f'{base}-{used[base]}'
+        used[anchor] = 0
+        found.append((match[2], anchor))
+    return found
+
+
+def links(text):
+    """The anchors that the links of the text outside code lead to"""
+    found, fenced = [], None
+    for line in text.split('\n'):
+        fence = FENCE.match(line)
+        if fence:
+            fenced = fence[1] if fenced is None else (None if fence[1] == fenced else fenced)
+            continue
+        if not fenced and not line.startswith(('    ', '\t')):
+            found += LINK.findall(line)
+    return found
+
+
+def with_anchors(text):
+    """The table's links rewritten to the anchors of their component headings"""
+    targets = {}
+    for heading, anchor in headings(text):
+        name = re.match(r'^\[(.+)\]\([^)]*\)$', heading)
+        if name:
+            targets.setdefault(name[1], []).append(anchor)
+
+    def row(match):
+        anchors = targets.get(match[2])
+        if not anchors:
+            raise ReportError(f'the table names "{match[2]}", which has no heading')
+        return f'{match[1]}#{anchors.pop(0)}{match[3]}'
+    return re.sub(r'^(\*\*\[(.+)\]\()#[^)]*(\)\*\*\|)', row, text, flags=re.M)
 
 
 def check(report):
@@ -86,7 +155,7 @@ def build(report, current, name, url):
     month, day, year, revision = stamp.groups()
     body = without_addresses(report[report.index(FIRST_PARTY):]).strip()
     body = '\n'.join(line.rstrip() for line in body.split('\n'))
-    return (f'# Third-party licenses of {name}\n\n'
+    return with_anchors(f'# Third-party licenses of {name}\n\n'
             f'The third-party software that [{name}]({url}) uses or distributes, with its copyright notices and '
             'license texts.\n\n'
             f'Generated from the FOSSA report of 20{year}-{month}-{day}, revision {revision}. '
