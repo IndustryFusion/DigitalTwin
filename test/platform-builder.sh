@@ -22,6 +22,8 @@
 set -euo pipefail
 
 name=${PLATFORM_BUILDER:-iff-platform}
+# The version in the log: the bake needs one that knows --allow.
+echo "platform-builder: $(docker buildx version)" >&2
 if ! docker buildx inspect "${name}" > /dev/null 2>&1; then
     options=(--driver-opt network=host)
     for var in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do

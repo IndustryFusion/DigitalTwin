@@ -101,7 +101,10 @@ bake() { python3 "${ROOT}/test/platform-bake.py" --licenses "${W}/licenses" "$@"
 
 @test "the builder is created once, with the host's network and proxy" {
     HTTPS_PROXY=http://proxy:3128 run -0 bash "${ROOT}/test/platform-builder.sh"
-    [ "${output}" = iff-platform ]
+    # the name on stdout, the buildx version in the log (stderr)
+    [ "${lines[-1]}" = iff-platform ]
+    [[ "${output}" == *"platform-builder: "* ]]
+    grep -q "^docker buildx version" "${CALLS}"
     grep -q "^docker buildx create --name iff-platform --driver docker-container --driver-opt network=host --driver-opt env.HTTPS_PROXY=http://proxy:3128" "${CALLS}"
     run -0 bash "${ROOT}/test/platform-builder.sh"
     [ "$(grep -c '^docker buildx create' "${CALLS}")" -eq 1 ]
