@@ -67,8 +67,13 @@ jobs:
   sbom:
     needs: push-release-images
     uses: ./.github/workflows/sbom.yaml
+    # actions: read for the newest nightly's source list
+    permissions:
+      contents: read
+      actions: read
     with:
       images: ${{ needs.push-release-images.outputs.images }}
+      release: true
 
   # The only job that may write: it adds files to the tag's release. It
   # creates, publishes and changes no release. If the tag has none yet, create

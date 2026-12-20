@@ -2,7 +2,7 @@ Issue: #1527
 
 ## Why
 
-Nobody can tell from our published images what is in them, under which licenses, how they were built, or where the source code of the GPL parts of their base systems is. The images carry no license file and no label, and the SBOMs are only on GitHub. Part of the license obligations of 1.0 (#1399, #1421).
+Each published image says itself what is in it, under which licenses, how it was built, and where the source code of what asks for it is: license files and labels in the image, an SBOM and the provenance attached to it, and the exact sources of a release next to its images. Part of the license obligations of 1.0, the first official release of the platform (#1399, #1421).
 
 ## What Changes
 
@@ -11,7 +11,7 @@ Nobody can tell from our published images what is in them, under which licenses,
 3. **SBOM and provenance attached to the image**: written by BuildKit while it builds. The image that was tested is published by digest, with both.
 4. **Source code**: the exact source of every package whose license asks for it, of the base systems and of the applications, in one shared source image per release. A nightly gets the list of these packages with the distributors' addresses, not the files.
 5. **A check after publishing**: it reads the images as a stranger would and fails when a part is missing.
-6. **The Docker Hub pages**: each image's page says what it is, its license, where the source code is, which tags are supported and where to get help. Today all nine pages are empty. This comes after point 4, whose source image the pages name.
+6. **The Docker Hub pages**: each image's page says what it is, its license, where the source code is, which tags are supported and where to get help. This comes after point 4, whose source image the pages name.
 
 Each point is a Pull Request of its own, in this order. The images are not signed: the maintainers decided so on 2026-12-18.
 

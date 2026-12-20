@@ -59,7 +59,7 @@ These are lists and file headers; no complete set of files was downloaded yet.
 - **Does k3d run an image with attestations?** The K8s e2e on the Pull Request of point 3 answers it, before anything is published.
 - **Three Red Hat packages** (cups, java-21-openjdk, shadow-utils) were found nowhere at their exact version. They come from bases on RHEL 9.4 and 9.5. Point 2 updates the bases; what is left then is listed again.
 
-- **Images that are published already.** On 2026-12-17 the nine repositories had 5,429 tags on Docker Hub: 5,324 of nightlies, 87 of releases, 18 others, the oldest of February 2022. None has an SBOM, a label or a source. The maintainers decide:
+- **Images that are published already.** On 2026-12-17 the nine repositories had 5,429 tags on Docker Hub: 5,324 of nightlies, 87 of releases, 18 others, the oldest of February 2022. The maintainers decide:
   1. Delete the nightlies older than 30 days, and keep the releases that are still supported, with their sources collected afterwards. An installation that uses an old nightly can't pull it any more.
   2. Delete the old releases as well. The least to look after, but an installation of an old release can't be repeated.
   3. Collect the sources of everything. Whether the distributors still have everything since 2022 is not checked, and it is the most work for images nobody should use.

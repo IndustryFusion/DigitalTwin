@@ -32,7 +32,7 @@ for image in "${images[@]}"; do
     name="${image##*/}"
     files+=("${sboms}/${name%%:*}.spdx.json")
 done
-files+=("${root}/THIRD-PARTY-LICENSES.md" "${root}/NOTICE")
+files+=("${sboms}/image-sources.json" "${root}/THIRD-PARTY-LICENSES.md" "${root}/NOTICE")
 
 missing=0
 for file in "${files[@]}"; do

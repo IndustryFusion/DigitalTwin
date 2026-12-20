@@ -117,7 +117,7 @@ PY
     run -0 rights "${WORKFLOWS}/license-scan.yaml"
     [ "${output}" = "$(printf 'fossa reads key\nthird-party-file reads -\npropose contents,pull-requests -\nsbom reads -')" ]
     run -0 rights "${WORKFLOWS}/sbom.yaml"
-    [ "${output}" = "$(printf 'repository reads -\nimage reads -')" ]
+    [ "${output}" = "$(printf 'repository reads -\nimage reads -\nsources reads -')" ]
     run -0 rights "${WORKFLOWS}/nightly.yaml"
     [ "$(grep -v ' reads -$' <<< "${output}")" = "call-license-scan contents,pull-requests key" ]
 }

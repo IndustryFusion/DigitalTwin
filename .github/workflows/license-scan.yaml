@@ -219,5 +219,9 @@ jobs:
     name: Licenses
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.update && inputs.ref == '' }}
     uses: ./.github/workflows/sbom.yaml
+    # its source list reads artifacts
+    permissions:
+      contents: read
+      actions: read
     with:
       images: ${{ inputs.images }}

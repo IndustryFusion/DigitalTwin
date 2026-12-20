@@ -52,11 +52,12 @@ STUB
     chmod +x bin/gh
     export PATH="${PWD}/bin:${PATH}"
     for name in repo kafka-bridge keycloak; do echo '{}' > "sboms/${name}.spdx.json"; done
+    echo '{}' > sboms/image-sources.json
 }
 
-ALL="$(printf '%s\n' NOTICE THIRD-PARTY-LICENSES.md kafka-bridge.spdx.json keycloak.spdx.json repo.spdx.json)"
+ALL="$(printf '%s\n' NOTICE THIRD-PARTY-LICENSES.md image-sources.json kafka-bridge.spdx.json keycloak.spdx.json repo.spdx.json)"
 
-@test "a release gets the SBOM of the repository and of each image, and the license files" {
+@test "a release gets the SBOM of the repository and of each image, the source list and the license files" {
     run -0 bash "${SCRIPT}" v1.0.0 sboms "${IMAGES}"
     [ "$(LC_ALL=C sort "${ASSETS}")" = "${ALL}" ]
 }
@@ -93,6 +94,13 @@ ALL="$(printf '%s\n' NOTICE THIRD-PARTY-LICENSES.md kafka-bridge.spdx.json keycl
     [ ! -s "${CALLS}" ]
 }
 
+@test "a release without its source list: nothing is added" {
+    rm sboms/image-sources.json
+    run -1 bash "${SCRIPT}" v1.0.0 sboms "${IMAGES}"
+    [[ "${output}" == *"image-sources.json is missing or empty"* ]]
+    [ ! -s "${CALLS}" ]
+}
+
 @test "no list of images is an error, not a release without SBOMs" {
     run ! bash "${SCRIPT}" v1.0.0 sboms ""
     [ ! -s "${CALLS}" ]
@@ -104,7 +112,9 @@ import sys, yaml
 flow = yaml.safe_load(open(sys.argv[1]))
 jobs = flow['jobs']
 assert flow['permissions'] == {'contents': 'read'}
-assert {n: j['permissions'] for n, j in jobs.items() if 'permissions' in j} == {'release-files': {'contents': 'write'}}
+assert {n: j['permissions'] for n, j in jobs.items() if 'permissions' in j} == {
+    'release-files': {'contents': 'write'}, 'sbom': {'contents': 'read', 'actions': 'read'}}
+assert jobs['sbom']['with']['release'] is True
 assert 'sbom' in jobs['release-files']['needs']
 assert jobs['sbom']['with']['images'] == '${{ needs.push-release-images.outputs.images }}'
 assert 'images=' in jobs['push-release-images']['steps'][-1]['run']

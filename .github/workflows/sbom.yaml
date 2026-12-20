@@ -15,8 +15,11 @@
 #
 # Software bills of materials (SPDX as JSON): one of the repository, from
 # GitHub's dependency graph, and one of every named image, which syft reads
-# from the registry. Each is an artifact "sbom-<name>". The nightly calls it
-# with the images it pushed, license-scan.yaml by hand. It only reads.
+# from the registry. Each is an artifact "sbom-<name>". From the images' SBOMs
+# the artifact "sbom-image-sources" lists which packages need their source and
+# where it is (.github/scripts/image-sources.py). The nightly calls it with the
+# images it pushed, the release with its images and release: true,
+# license-scan.yaml by hand. It only reads.
 name: SBOM
 
 on:
@@ -27,6 +30,11 @@ on:
         type: string
         required: false
         default: ''
+      release:
+        description: A release takes the licenses from the newest nightly's list and fails on every problem of the list
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -100,3 +108,64 @@ jobs:
       - name: Say what failed
         if: failure()
         run: echo "::error title=Licenses, not a test::The SBOM of an image failed. The tests of this run are not affected."
+
+  # Which packages of the images need their source (GPL and the like, or no
+  # known license) and the exact source at its distributor. deps.dev gets only
+  # names and versions. A release reads the licenses from the newest nightly's
+  # list, so that it doesn't depend on deps.dev, and keeps its own list.
+  sources:
+    name: Source list of the images
+    needs: image
+    if: ${{ !cancelled() && inputs.images != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sbom-*
+          path: ${{ runner.temp }}/sboms
+          merge-multiple: true
+      - name: Licenses of the newest nightly
+        if: ${{ inputs.release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=sbom-image-sources&per_page=20" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].id // empty')"
+          if [ -z "$id" ]; then
+            echo "::warning::No list of a nightly; deps.dev is asked for every package"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$RUNNER_TEMP/before.zip"
+          unzip -p "$RUNNER_TEMP/before.zip" image-sources.json > "$RUNNER_TEMP/before.json"
+          echo "licenses from artifact ${id}"
+      - name: The list
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          args=()
+          for file in "$RUNNER_TEMP"/sboms/*.spdx.json; do
+            name="$(basename "$file" .spdx.json)"
+            [ "$name" = "${GITHUB_REPOSITORY#*/}" ] || args+=(--sbom "${name}=${file}")
+          done
+          [ ! -s "$RUNNER_TEMP/before.json" ] || args+=(--licenses-from "$RUNNER_TEMP/before.json")
+          [ "$RELEASE" != true ] || args+=(--release)
+          mkdir -p "$RUNNER_TEMP/list"
+          python3 .github/scripts/image-sources.py list "${args[@]}" --out "$RUNNER_TEMP/list/image-sources.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: sbom-image-sources
+          path: ${{ runner.temp }}/list/image-sources.json
+          if-no-files-found: error
+      - name: Say what failed
+        if: failure()
+        run: echo "::error title=Licenses, not a test::The source list failed; the log names each package. The tests of this run are not affected."

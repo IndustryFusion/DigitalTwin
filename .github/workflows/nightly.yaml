@@ -79,5 +79,9 @@ jobs:
     needs: push-images
     if: ${{ !cancelled() }}
     uses: IndustryFusion/DigitalTwin/.github/workflows/sbom.yaml@main
+    # sbom.yaml's source list reads artifacts
+    permissions:
+      contents: read
+      actions: read
     with:
       images: ${{ needs.push-images.outputs.images }}

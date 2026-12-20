@@ -1,0 +1,280 @@
+{
+  "comment": "Packages of the images that no SBOM and no registry names a license for (#1527). Each entry names where its license was read and the versions it holds for; a version outside them stops a release. Reviewed like code. \"exceptions\" are packages whose missing source doesn't stop a release, each with its reason; empty today.",
+  "entries": [
+    {
+      "type": "maven",
+      "name": "(connect-[a-z-]+|kafka-group-coordinator-api|kafka-server|kafka-transaction-coordinator|trogdor)/.*",
+      "versions": "3\\.9\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apache/kafka/blob/3.9.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "cruise-control(-core|-metrics-reporter)?/.*",
+      "versions": "2\\.5\\.141",
+      "license": "BSD-2-Clause",
+      "evidence": "https://github.com/linkedin/cruise-control/blob/2.5.141/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "io\\.strimzi/(kafka-agent|mirror-maker-agent|tracing-agent)",
+      "versions": "0\\.45\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/strimzi/strimzi-kafka-operator/blob/0.45.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "opa-authorizer/.*",
+      "versions": "1\\.5\\.1",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/anderseknert/opa-kafka-plugin/blob/v1.5.1/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "(common|io\\.opentelemetry\\.[a-z_.]+)/opentelemetry-(?!instrumentation|apache|jdbc|kafka|micrometer|runtime).*",
+      "versions": "1\\.(32|34|40|44|62)\\.[0-9]+(-alpha)?",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/open-telemetry/opentelemetry-java/blob/v1.62.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "io\\.opentelemetry\\.[a-z_.0-9]+/opentelemetry-(instrumentation|apache|jdbc|kafka|micrometer|runtime).*",
+      "versions": "([0-9.]+-)?(1\\.32\\.0|2\\.10\\.0|2\\.28\\.1)(-alpha)?",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/open-telemetry/opentelemetry-java-instrumentation/blob/v2.28.1/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "(grpc-context|io\\.grpc\\.[a-z.]+)/grpc-.*",
+      "versions": "1\\.(60\\.1|61\\.0|81\\.0)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/grpc/grpc-java/blob/v1.81.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.scala-lang\\.scala-(library|reflect)/scala-(library|reflect)",
+      "versions": "2\\.13\\.(10|13|14)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/scala/scala/blob/v2.13.14/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "junit-(jupiter-api|jupiter-engine|jupiter-params)/.*",
+      "versions": "5\\.8\\.2",
+      "license": "EPL-2.0",
+      "evidence": "https://github.com/junit-team/junit5/blob/r5.8.2/LICENSE.md",
+      "source": "https://repo1.maven.org/maven2/org/junit/jupiter/{artifact}/{version}/{artifact}-{version}-sources.jar"
+    },
+    {
+      "type": "maven",
+      "name": "junit-(platform-commons|platform-engine)/.*",
+      "versions": "1\\.8\\.2",
+      "license": "EPL-2.0",
+      "evidence": "https://github.com/junit-team/junit5/blob/r5.8.2/LICENSE.md",
+      "source": "https://repo1.maven.org/maven2/org/junit/platform/{artifact}/{version}/{artifact}-{version}-sources.jar"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.apiguardian\\.api/apiguardian-api",
+      "versions": "1\\.1\\.2",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apiguardian-team/apiguardian/blob/r1.1.2/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "com\\.github\\.spotbugs\\.annotations/spotbugs-annotations",
+      "versions": "4\\.7\\.2",
+      "license": "LGPL-2.1-only",
+      "evidence": "https://github.com/spotbugs/spotbugs/blob/4.7.2/LICENSE",
+      "source": "https://repo1.maven.org/maven2/com/github/spotbugs/spotbugs-annotations/{version}/spotbugs-annotations-{version}-sources.jar"
+    },
+    {
+      "type": "maven",
+      "name": "com\\.sun/activation",
+      "versions": "1\\.1\\.1",
+      "license": "CDDL-1.0",
+      "evidence": "https://repo1.maven.org/maven2/javax/activation/activation/1.1.1/activation-1.1.1.pom",
+      "source": "https://repo1.maven.org/maven2/javax/activation/activation/{version}/activation-{version}-sources.jar"
+    },
+    {
+      "type": "maven",
+      "name": "json-path/json-path",
+      "versions": "2\\.9\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/json-path/JsonPath/blob/json-path-2.9.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "pcollections/pcollections",
+      "versions": "4\\.0\\.1",
+      "license": "MIT",
+      "evidence": "https://github.com/hrldcpr/pcollections/blob/v4.0.1/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "rocksdbjni/rocksdbjni",
+      "versions": "7\\.9\\.2",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/facebook/rocksdb/blob/v7.9.2/LICENSE.Apache"
+    },
+    {
+      "type": "maven",
+      "name": "eu\\.neclab\\.ngsildbroker/.*",
+      "versions": "6\\.0\\.2-SNAPSHOT",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/IndustryFusion/ScorpioBroker/blob/2e99ae379ea9ed8d551048d2a37e66c1bed05eb9/LICENSE",
+      "source": "https://github.com/IndustryFusion/ScorpioBroker/archive/2e99ae379ea9ed8d551048d2a37e66c1bed05eb9.tar.gz"
+    },
+    {
+      "type": "maven",
+      "name": "io\\.quarkus\\.bootstrap\\.runner\\.QuarkusEntryPoint/quarkus-run",
+      "versions": "(26\\.8\\.3|6\\.0\\.2-SNAPSHOT)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/quarkusio/quarkus/blob/main/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.industryfusion/CoreServices",
+      "versions": "1\\.0-SNAPSHOT",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/IndustryFusion/DigitalTwin/blob/main/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.apache\\.flink/.*",
+      "versions": "1\\.20\\.4",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apache/flink/blob/release-1.20.4/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "flink-shaded-netty-tcnative-dynamic/.*",
+      "versions": "2\\.0\\.59\\.Final-17\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apache/flink-shaded/blob/release-17.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "py4j0/py4j0",
+      "versions": "10\\.9\\.7",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/py4j/py4j/blob/0.10.9.7/LICENSE.txt"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.apache\\.jena\\.fuseki\\.main\\.cmds\\.FusekiServerCmd/fuseki-server",
+      "versions": "6\\.1\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apache/jena/blob/jena-6.1.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "com\\.sun\\.jna/jna",
+      "versions": "5\\.8\\.0",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/java-native-access/jna/blob/5.8.0/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "nashorn-core/nashorn-core",
+      "versions": "15\\.4",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "evidence": "https://github.com/openjdk/nashorn/blob/release-15.4/LICENSE",
+      "source": "https://repo1.maven.org/maven2/org/openjdk/nashorn/nashorn-core/{version}/nashorn-core-{version}-sources.jar"
+    },
+    {
+      "type": "maven",
+      "name": "(nativeimage|word)/(nativeimage|word)",
+      "versions": "25\\.0\\.4\\.1",
+      "license": "UPL-1.0",
+      "evidence": "https://repo1.maven.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1.pom"
+    },
+    {
+      "type": "maven",
+      "name": "io\\.reactivex\\.rxjava3\\.rxjava/rxjava",
+      "versions": "3\\.1\\.12",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/ReactiveX/RxJava/blob/v3.1.12/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "picocli/picocli",
+      "versions": "4\\.7\\.7",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/remkop/picocli/blob/v4.7.7/LICENSE"
+    },
+    {
+      "type": "maven",
+      "name": "rdf-urdna/rdf-urdna",
+      "versions": "1\\.1",
+      "license": "Apache-2.0",
+      "evidence": "https://repo1.maven.org/maven2/io/setl/rdf-urdna/1.1/rdf-urdna-1.1.pom"
+    },
+    {
+      "type": "maven",
+      "name": "twitter4j-core/twitter4j-core",
+      "versions": "4\\.1\\.2",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/Twitter4J/Twitter4J/blob/main/LICENSE.txt"
+    },
+    {
+      "type": "maven",
+      "name": "webauthn4j-(core|util)/webauthn4j-(core|util)",
+      "versions": "0\\.30\\.3\\.RELEASE",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/webauthn4j/webauthn4j/blob/0.30.3.RELEASE/LICENSE.txt"
+    },
+    {
+      "type": "maven",
+      "name": "jrt-fs/jrt-fs",
+      "versions": "(11|17|21)\\.[0-9.]+",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "evidence": "https://openjdk.org/legal/gplv2+ce.html",
+      "covered_by": "(jdk:.*|rpm:.*java-[0-9]+-openjdk.*|deb:openjdk-[0-9]+)"
+    },
+    {
+      "type": "maven",
+      "name": "libintl/libintl",
+      "versions": "0\\.21",
+      "license": "LGPL-2.1-or-later",
+      "evidence": "https://sources.debian.org/data/main/g/gettext/0.21-12/debian/copyright",
+      "covered_by": "deb:gettext"
+    },
+    {
+      "type": "golang",
+      "name": "github\\.com/helmfile/helmfile",
+      "versions": "v0\\.0\\.0-20221215035018-7410316cf98a",
+      "license": "MIT",
+      "evidence": "https://github.com/helmfile/helmfile/blob/7410316cf98a/LICENSE"
+    },
+    {
+      "type": "golang",
+      "name": "github\\.com/mikefarah/yq/v4",
+      "versions": "v0\\.0\\.0-20240805053857-bbdd97482f2d",
+      "license": "MIT",
+      "evidence": "https://github.com/mikefarah/yq/blob/bbdd97482f2d/LICENSE"
+    },
+    {
+      "type": "golang",
+      "name": "github\\.com/pbnjay/strptime",
+      "versions": "v0\\.0\\.0-20140226051138-5c05b0d668c9",
+      "license": "MIT",
+      "evidence": "https://github.com/pbnjay/strptime/blob/5c05b0d668c919165e2c16298c96a3f2ab4564b3/README.md"
+    },
+    {
+      "type": "golang",
+      "name": "go\\.mozilla\\.org/gopgagent",
+      "versions": "v0\\.0\\.0-20170926210634-4d7ea76ff71a",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/mozilla-services/gopgagent/blob/4d7ea76ff71aec34ae0b4e39ecee5c43f6815189/gpgagent.go"
+    },
+    {
+      "type": "golang",
+      "name": "helm\\.sh/helm",
+      "versions": "3\\.20\\.2",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/helm/helm/blob/v3.20.2/LICENSE"
+    }
+  ],
+  "exceptions": []
+}
