@@ -16,8 +16,10 @@
 
 docs/commands.md is rendered from the commands' help (semforge.cli.reference);
 it fails here when it differs, so a changed option or help text cannot leave
-the reference behind. Every command says what it reads and writes, when it is
-needed, and gives an example that uses only its own options.
+the reference behind. Every command says what it does and when to use it,
+what it reads and writes, gives an example that uses only its own options, and
+names the sections of docs/concept.md that explain its words; every option is
+described.
 """
 
 import os
@@ -29,10 +31,11 @@ import click
 import pytest
 
 from semforge.cli.main import cli
-from semforge.cli.reference import FIELDS, anchor, commands, parse, render
+from semforge.cli.reference import FIELDS, anchor, commands, parse, render, sections, slug
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REFERENCE = os.path.normpath(os.path.join(HERE, '..', '..', 'docs', 'commands.md'))
+CONCEPT = os.path.normpath(os.path.join(HERE, '..', '..', 'docs', 'concept.md'))
 
 
 def test_the_reference_is_the_cli():
@@ -59,6 +62,7 @@ def test_every_command_says_what_it_reads_writes_when_and_how(path, command):
     assert summary
     assert sorted(fields) == sorted(FIELDS), f'semforge {" ".join(path)}: {sorted(fields)}'
     assert all(len(text) > 5 for text in fields.values())
+    assert len(parse(command.help or '')[1]) >= 1, f'semforge {" ".join(path)} has no description'
     words = shlex.split(fields['Example'])
     assert words[:1 + len(path)] == ['semforge', *path], fields['Example']
     options = {name for option in command.params if isinstance(option, click.Option)
@@ -84,18 +88,44 @@ def test_groups_name_their_commands():
             assert command.help, name
 
 
+def test_every_option_is_described():
+    for path, command in commands(groups=True):
+        for option in command.params:
+            if isinstance(option, click.Option) and not option.hidden:
+                assert (option.help or '').strip(), f'semforge {" ".join(path)} {option.opts[0]}'
+
+
+def test_every_section_the_help_names_is_in_the_concept_page():
+    with open(CONCEPT, encoding='utf-8') as handle:
+        headings = {slug(line[3:].strip()) for line in handle if line.startswith('## ')}
+    for path, command in commands(groups=True):
+        see = parse(command.help or '')[2].get('See', '')
+        for section in sections(see):
+            assert slug(section) in headings, f'semforge {" ".join(path)}: no section "{section}" in concept.md'
+
+
+def test_the_help_uses_no_word_the_concept_page_does_not_explain():
+    for path, command in commands(groups=True):
+        text = (command.help or '').lower()
+        for word in ('cooked', 'proposal', 'evidence', 'kms triple', 'tier'):
+            assert word not in text, f'semforge {" ".join(path)} says "{word}"'
+
+
 def test_the_help_prints_the_fields_as_written():
     result = subprocess.run([sys.executable, '-m', 'semforge', 'test', '--help'],
                             capture_output=True, text=True, check=True)
     assert '\n  Reads:   the package, its examples' in result.stdout
+    assert '\n  See:     docs/concept.md: Model and examples\n' in result.stdout
     assert '\n  Example: semforge test demo --coverage\n' in result.stdout
 
 
 def test_a_field_may_go_on_over_further_lines():
     _, body, fields = parse('Do it.\n\n    Text.\n\n    \b\n    Reads:   a\n             b\n'
-                            '    Writes:  c\n    When:    d\n    Example: semforge x\n    ')
+                            '    Writes:  c\n    Example: semforge x\n    See:     docs/concept.md: A; B\n    ')
     assert body == ['Text.']
-    assert fields == {'Reads': 'a b', 'Writes': 'c', 'When': 'd', 'Example': 'semforge x'}
+    assert fields == {'Reads': 'a b', 'Writes': 'c', 'Example': 'semforge x', 'See': 'docs/concept.md: A; B'}
+    assert sections(fields['See']) == ['A', 'B']
+    assert slug('Versions, archives and publishing') == 'versions-archives-and-publishing'
 
 
 def test_a_block_that_is_not_the_fields_is_code():

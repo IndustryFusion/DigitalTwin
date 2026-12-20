@@ -13,6 +13,8 @@ together as one versioned unit.
 - [Installing SemForge](docs/installation.md): once per machine, with
   `uv tool install` or `pipx install`; also update, uninstall, VS Code, and the
   venv for developing SemForge itself.
+- [The KMS package](docs/concept.md): what a package is and what happens to
+  it on its way to the platform, with a glossary of the words the commands use.
 - [Getting started](docs/getting-started.md): a package end to end, from
   `semforge new` to a compacted `.kms.zip`.
 - [From an OPC UA nodeset to a package](docs/opcua-package.md): a package

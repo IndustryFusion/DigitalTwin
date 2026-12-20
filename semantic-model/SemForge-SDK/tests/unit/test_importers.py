@@ -16,7 +16,6 @@
 
 """M7: importers, tiers, and reproducible dependency resolution."""
 
-import json
 import os
 import shutil
 
@@ -25,9 +24,9 @@ from click.testing import CliRunner
 
 from semforge.cli import cli
 from semforge.errors import PackageError
-from semforge.importers import (accept_proposal, import_json_schema,
-                                import_ontology, load_proposal,
-                                observe_examples, save_proposal)
+from semforge.importers import (accept_proposal, import_ontology,
+                                load_proposal, observe_examples,
+                                save_proposal)
 from semforge.package import (Dependency, assemble_knowledge, digest,
                               dependencies_from_config, load, resolve)
 from semforge.provenance import Tier
@@ -35,17 +34,16 @@ from semforge.validate import validate_package
 
 
 @pytest.fixture
-def schema(tmp_path):
-    path = tmp_path / 'pump.json'
-    path.write_text(json.dumps({
-        'title': 'Pump',
-        'description': 'A pump',
-        'required': ['serial'],
-        'properties': {
-            'serial': {'type': 'string', 'minLength': 3},
-            'pressure': {'type': 'number', 'minimum': 0, 'maximum': 10},
-            'parts': {'type': 'array'},
-        }}))
+def ontology(tmp_path):
+    """An ontology the corpus does not have: its proposals are recognisable."""
+    path = tmp_path / 'pump.ttl'
+    path.write_text('''@prefix pump: <https://example.org/pump/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+pump:Pump a owl:Class ; rdfs:label "Pump" .
+pump:hasPressure a owl:DatatypeProperty ; rdfs:domain pump:Pump .
+''')
     return str(path)
 
 
@@ -61,8 +59,8 @@ def workspace(tmp_path, corpus):
 
 # --- the tier invariant ------------------------------------------------------
 
-def test_an_importer_emits_only_proposed(schema):
-    proposal = import_json_schema(schema, 'https://example.org/v1')
+def test_an_importer_emits_only_proposed(ontology):
+    proposal = import_ontology(ontology, 'https://example.org/v1')
     assert len(proposal) > 0
     assert {o.tier for o in proposal.provenance.origins.values()} == \
         {Tier.PROPOSED.value}
@@ -74,10 +72,10 @@ def test_observation_is_the_weakest_tier(corpus):
         {Tier.OBSERVED.value}
 
 
-def test_no_importer_reaches_the_shapes_file(workspace, schema):
+def test_no_importer_reaches_the_shapes_file(workspace, ontology):
     """M7 acceptance: importer output never becomes a constraint by itself.
 
-    An OPC UA nodeset or a JSON Schema is evidence, however authoritative it
+    An OPC UA nodeset or an ontology is evidence, however authoritative it
     feels. A generator writing straight into shacl.ttl is how a model acquires
     constraints nobody chose.
     """
@@ -85,7 +83,7 @@ def test_no_importer_reaches_the_shapes_file(workspace, schema):
     before = open(package.sources['shapes']).read()
     before_report = validate_package(package)
 
-    save_proposal(import_json_schema(schema, 'https://example.org/v1'), workspace)
+    save_proposal(import_ontology(ontology, 'https://example.org/v1'), workspace)
 
     after = open(package.sources['shapes']).read()
     assert after == before, 'the importer modified shacl.ttl'
@@ -95,15 +93,15 @@ def test_no_importer_reaches_the_shapes_file(workspace, schema):
         'proposed semantics changed the validation result'
 
 
-def test_proposals_live_where_validation_does_not_look(workspace, schema):
-    save_proposal(import_json_schema(schema, 'https://example.org/v1'), workspace)
+def test_proposals_live_where_validation_does_not_look(workspace, ontology):
+    save_proposal(import_ontology(ontology, 'https://example.org/v1'), workspace)
     assert os.path.exists(os.path.join(workspace, '.semforge', 'derived.ttl'))
     reloaded = load(workspace)
     assert not any('Pump' in str(s) for s in reloaded.shapes.subjects())
 
 
-def test_a_proposal_round_trips(workspace, schema):
-    original = import_json_schema(schema, 'https://example.org/v1')
+def test_a_proposal_round_trips(workspace, ontology):
+    original = import_ontology(ontology, 'https://example.org/v1')
     save_proposal(original, workspace)
     reloaded = load_proposal(workspace)
     assert len(reloaded.graph) == len(original.graph)
@@ -126,36 +124,6 @@ def test_accepting_a_proposal_is_an_explicit_edit(workspace):
 
 
 # --- what the importers actually produce -------------------------------------
-
-def test_json_schema_becomes_the_two_layer_ngsild_shape(schema):
-    from rdflib.namespace import SH
-    proposal = import_json_schema(schema, 'https://example.org/v1')
-    outer = list(proposal.graph.objects(None, SH.property))
-    assert outer
-    # cardinality on the attribute, datatype on its value
-    assert any(proposal.graph.value(o, SH.nodeKind) == SH.BlankNode for o in outer)
-    inner = [i for o in outer for i in proposal.graph.objects(o, SH.property)]
-    assert any(str(proposal.graph.value(i, SH.path)).endswith('hasValue')
-               for i in inner)
-
-
-def test_required_becomes_mincount_and_optional_does_not(schema):
-    from rdflib import Literal
-    from rdflib.namespace import SH
-    proposal = import_json_schema(schema, 'https://example.org/v1')
-    counts = {}
-    for outer in proposal.graph.objects(None, SH.property):
-        path = str(proposal.graph.value(outer, SH.path)).rsplit('/', 1)[-1]
-        counts[path] = proposal.graph.value(outer, SH.minCount)
-    assert counts['serial'] == Literal(1)
-    assert counts['pressure'] == Literal(0)
-
-
-def test_an_untranslatable_keyword_is_noted_not_skipped(schema):
-    """A silently skipped keyword is a constraint the author thinks they have."""
-    proposal = import_json_schema(schema, 'https://example.org/v1')
-    assert any('parts' in note and 'array' in note for note in proposal.notes)
-
 
 def test_ontology_import_does_not_infer_requiredness(corpus, tmp_path):
     """rdfs:domain says a property EXISTS on a class -- an open-world statement.
@@ -243,13 +211,13 @@ def test_dependencies_need_a_name_and_a_source():
 
 # --- CLI ---------------------------------------------------------------------
 
-def test_import_command_says_nothing_was_added(workspace, schema):
-    result = CliRunner().invoke(cli, [
-        'import', schema, '--as', 'jsonschema', '--into', workspace,
-        '--namespace', 'https://example.org/v1'])
-    assert result.exit_code == 0
-    assert 'proposed' in result.output
-    assert 'not in shacl.ttl' in result.output
+def test_there_is_no_import_command():
+    """`semforge import` left the 1.0 command line (#1564): its proposals had
+    no way to be accepted. The ontology importer stays for its reviewed
+    successor (#1567)."""
+    assert 'import' not in cli.commands
+    result = CliRunner().invoke(cli, ['import', '--help'])
+    assert result.exit_code != 0
 
 
 def test_observe_command_concludes_nothing(workspace):

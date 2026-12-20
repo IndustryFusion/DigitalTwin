@@ -7,7 +7,8 @@ it, and get it ready for the platform. Every command below is run by a test
 by `uv tool install`), in this order, in an empty directory,
 so the guide cannot drift from the CLI.
 
-A **KMS package** (Knowledge, Model, Shapes) is the unit the platform deploys:
+A **KMS package** (Knowledge, Model, Shapes) is the unit the platform deploys;
+[The KMS package](concept.md) explains it as a whole, with a glossary. In short:
 
 | Role | What it holds | File, or directory of files |
 |---|---|---|
@@ -159,15 +160,8 @@ A press is now a machine, so everything `MachineShape` asks of a machine it
 asks of a press as well. Existing SHACL goes the same way into `shacl/`, and
 further NGSI-LD entities into `model/model-instance/`.
 
-An ontology says what exists, not what must hold. `semforge import` reads one
-(or a JSON Schema, with `--as jsonschema`) and proposes shapes for it:
-
-```bash
-semforge import plant.ttl --as ontology --into demo --namespace https://example.org/plant/
-```
-
-The proposals are written to `demo/.semforge/derived.ttl`, which validation does
-not read. Copy the ones you want into the package's shapes.
+An ontology says what exists, not what must hold: the constraints for the new
+attribute `plant:hasForce` are written as shapes, as in step 2.
 
 ## 4. Check and test
 

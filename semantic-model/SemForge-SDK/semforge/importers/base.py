@@ -17,8 +17,8 @@
 """The importer contract (architecture.md section 10).
 
 **An importer emits at the `proposed` tier and never at `declared`.** That is
-"import and add, not import and infer" made mechanical: an OPC UA nodeset or a
-JSON Schema is evidence, however authoritative it feels, and evidence does not
+"import and add, not import and infer" made mechanical: an OPC UA nodeset or an
+ontology is evidence, however authoritative it feels, and evidence does not
 become a validation requirement because a generator was confident.
 
 So importer output goes to `.semforge/derived.ttl` and is not loaded by

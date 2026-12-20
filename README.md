@@ -64,6 +64,7 @@ The knowledge, shapes and models the platform validates are written and tested
 as KMS packages with the SemForge SDK and its VS Code extension:
 
 - [Installing SemForge](semantic-model/SemForge-SDK/docs/installation.md)
+- [The KMS package: concept and glossary](semantic-model/SemForge-SDK/docs/concept.md)
 - [Getting started: build a KMS package](semantic-model/SemForge-SDK/docs/getting-started.md)
 - [From an OPC UA nodeset to a package](semantic-model/SemForge-SDK/docs/opcua-package.md)
 - [Command reference](semantic-model/SemForge-SDK/docs/commands.md)
