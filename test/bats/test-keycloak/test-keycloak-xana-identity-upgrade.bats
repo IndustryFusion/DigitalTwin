@@ -73,10 +73,20 @@ admin_token() {
         | jq -r .access_token
 }
 
-api() {  # api <method> <path> [body]: prints the answer; fails on an HTTP error
-    local args=(-sf -X "$1" -H "Authorization: Bearer ${TOKEN}")
+api() {  # api <method> <path> [body]: prints the answer; fails on an HTTP error, naming the call
+    local args=(-s -X "$1" -H "Authorization: Bearer ${TOKEN}" -w '\n%{http_code}') out code
     [ $# -lt 3 ] || args+=(-H "Content-Type: application/json" -d "$3")
-    curl "${args[@]}" "${KEYCLOAK_URL}/admin/realms/${REALM}$2"
+    out=$(curl "${args[@]}" "${KEYCLOAK_URL}/admin/realms/${REALM}$2") || true
+    code=${out##*$'\n'}
+    if ! [[ "${code}" =~ ^[23][0-9][0-9]$ ]]; then
+        echo "api: $1 $2: HTTP ${code:-none}" >&2
+        return 22
+    fi
+    printf '%s' "${out%$'\n'*}"
+}
+
+api_status() {  # api_status <method> <path>: prints the HTTP status only
+    curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer ${TOKEN}" "${KEYCLOAK_URL}/admin/realms/${REALM}$2"
 }
 
 client_uuid() {
@@ -209,6 +219,12 @@ account_defaults() {
         api DELETE "/clients/${console}/protocol-mappers/models/${s}"
     done
     for a in ${ACCOUNT_ACTIONS}; do
+        # A realm that began with an earlier Keycloak may lack an action (one imported by
+        # v0.10 has no CONFIGURE_RECOVERY_AUTHN_CODES): registered as the Job registers one
+        # it wants, so that every action exists and starts enabled, and the Job turns each off.
+        if [ "$(api_status GET "/authentication/required-actions/${a}")" = 404 ]; then
+            api POST /authentication/register-required-action "{\"providerId\":\"${a}\",\"name\":\"${a}\"}" > /dev/null
+        fi
         api PUT "/authentication/required-actions/${a}" "$(api GET "/authentication/required-actions/${a}" | jq -c '.enabled = true')"
     done
 }
@@ -370,7 +386,10 @@ setup_file() {
     # whether realm_user was a Tenant-Admin before, which teardown_file restores
     api GET "/users/$(realm_user_id)/role-mappings/realm" | jq -r 'map(.name) | index("Tenant-Admin") != null' \
         > "${BATS_FILE_TMPDIR}/realm-user-tenant-admin"
-    # what the Job adds, removed from the running realm
+    # what the Job adds, removed from the running realm; teardown_file runs the Job again
+    # if setup_file stops before the Job's first run, so the files after this one find the
+    # realm as the Job leaves it
+    touch "${BATS_FILE_TMPDIR}/stripped"
     for c in xana xana-user-admin "$(secret_value keycloak-client-secret-xana-operator CLIENT_ID)"; do
         uuid=$(client_uuid "${c}")
         [ -z "${uuid}" ] || api DELETE "/clients/${uuid}"
@@ -499,6 +518,13 @@ setup_file() {
 
 teardown_file() {
     TOKEN=$(admin_token)
+    # a setup that stopped after stripping the realm and before the Job's first run: the Job
+    # puts back what it adds
+    if [ -e "${BATS_FILE_TMPDIR}/stripped" ] && [ ! -s "${BATS_FILE_TMPDIR}/log-first" ]; then
+        echo "# setup_file stopped before the Job ran: running it to restore the realm" >&3
+        run_hook_job "${BATS_FILE_TMPDIR}/log-restore" || true
+        TOKEN=$(admin_token)
+    fi
     # a failed setup must not leave the service accounts with extra roles or disabled
     if [ -e "${BATS_FILE_TMPDIR}/extras-given" ] && [ ! -s "${BATS_FILE_TMPDIR}/log-sixth" ]; then
         set_enabled "$(sa_id xana)" true || true
