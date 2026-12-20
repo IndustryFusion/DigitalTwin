@@ -23,6 +23,7 @@ described.
 """
 
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -125,7 +126,19 @@ def glossary():
         text = handle.read().split('## Glossary', 1)[1]
     rows = [line.split(' | ') for line in text.splitlines() if line.startswith('| ') and not line.startswith('| Term')
             and not line.startswith('|---')]
-    return {row[0][2:].strip(): (row[1].strip(), row[2].rstrip(' |').strip()) for row in rows}
+    return {re.sub(r'<[^>]+>', '', row[0][2:]).strip(): (row[1].strip(), row[2].rstrip(' |').strip())
+            for row in rows}
+
+
+def test_the_page_links_every_glossary_term_to_its_row():
+    """Each glossary row has an anchor, the page links every one, and every link has its row."""
+    with open(CONCEPT, encoding='utf-8') as handle:
+        body, glossary_text = handle.read().split('## Glossary', 1)
+    anchors = set(re.findall(r'id="(g-[a-z0-9-]+)"', glossary_text))
+    links = set(re.findall(r'\]\(#(g-[a-z0-9-]+)\)', body))
+    assert len(anchors) == len(glossary())
+    assert links - anchors == set(), 'links without a glossary row'
+    assert anchors - links == set(), 'glossary terms the page never links'
 
 
 def test_every_term_has_a_meaning_and_an_example_in_the_glossary():
