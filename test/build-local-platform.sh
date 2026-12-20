@@ -49,8 +49,11 @@ trap 'rm -rf "$licenses" "$bakefile"' EXIT
 DOCKER_TAG="$DOCKER_TAG" LOCAL_REGISTRY="localhost:${LOCAL_REGISTRY##*:}" python3 ./platform-bake.py --licenses "$licenses" --scorpio ../../ScorpioBroker \
     > "$bakefile" || fail "the bake file of the images could not be written"
 echo Build the images and push them to the local registry
-# buildx reads a context outside the working directory only when allowed: the repository, Scorpio's checkout
-# and the license files.
-docker buildx bake --builder "$builder" -f "$bakefile" \
-    --allow "fs.read=$(cd .. && pwd)" --allow "fs.read=$(cd ../../ScorpioBroker && pwd)" --allow "fs.read=$licenses" \
+# A newer buildx reads a context outside the working directory only when allowed: the repository, Scorpio's
+# checkout and the license files. An older one (the private runner has 0.10) knows no --allow and reads them.
+allow=()
+if docker buildx bake --help 2> /dev/null | grep -q -- '--allow'; then
+    allow=(--allow "fs.read=$(cd .. && pwd)" --allow "fs.read=$(cd ../../ScorpioBroker && pwd)" --allow "fs.read=$licenses")
+fi
+docker buildx bake --builder "$builder" -f "$bakefile" ${allow[@]+"${allow[@]}"} \
     || fail "the build of the images failed (the failing image is named above)"

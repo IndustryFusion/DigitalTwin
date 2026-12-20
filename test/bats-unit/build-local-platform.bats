@@ -53,7 +53,11 @@ BAKE
 echo "docker \$*" >> "${LOG}"
 case "\$1 \$2" in
     "run "*) [ -z "\${MVN_FAIL:-}" ] || exit 1 ;;
-    "buildx bake") [ -z "\${BAKE_FAIL:-}" ] || { echo "target keycloak: failed to solve" >&2; exit 1; } ;;
+    "buildx bake")
+        case " \$* " in
+            *" --help "*) [ -n "\${OLD_BUILDX:-}" ] && echo "Usage: docker buildx bake [OPTIONS]" || echo "      --allow stringArray" ; exit 0 ;;
+        esac
+        [ -z "\${BAKE_FAIL:-}" ] || { echo "target keycloak: failed to solve" >&2; exit 1; } ;;
 esac
 DOCKER
     cat > "${BIN}/git" <<GIT
@@ -94,6 +98,14 @@ build() {
     [[ "${bake}" == *"--allow fs.read=${W}/ScorpioBroker "* ]]
     [ "$(grep -o -- '--allow fs.read=' <<< "${bake}" | wc -l)" -eq 3 ]
     [[ "${bake}" != *"ENTITLEMENTS"* ]]
+}
+
+@test "an older buildx, which knows no --allow, bakes without it" {
+    OLD_BUILDX=1 build
+    [ "$status" -eq 0 ]
+    bake="$(grep "^docker buildx bake --builder" "${LOG}")"
+    [[ "${bake}" == "docker buildx bake --builder iff-platform -f "* ]]
+    [[ "${bake}" != *"--allow"* ]]
 }
 
 @test "nothing is tagged or pushed from the local docker store" {
