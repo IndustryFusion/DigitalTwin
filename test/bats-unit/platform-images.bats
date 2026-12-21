@@ -140,6 +140,21 @@ jar('quarkus-run.jar', {'META-INF/MANIFEST.MF': 'Manifest-Version: 1.0\n'})
 PY
 }
 
+@test "an image gets the license files of what its packages carry, others don't" {
+    run -0 bake
+    [ -s "${W}/licenses/flink-sql-gateway/licenses/BUNDLED-AND-DUAL-LICENSES.md" ]
+    cmp "${ROOT}/images/licenses/flink-sql-gateway/libquadmath-COPYING.LIB" "${W}/licenses/flink-sql-gateway/licenses/libquadmath-COPYING.LIB"
+    [ ! -e "${W}/licenses/kafka-bridge/licenses/BUNDLED-AND-DUAL-LICENSES.md" ]
+}
+
+@test "every directory of images/licenses belongs to an image of docker-compose.yml" {
+    for dir in "${ROOT}"/images/licenses/*/; do
+        name="$(basename "${dir}")"
+        grep -qE "^  ${name}:" "${ROOT}/docker-compose.yml" || { echo "images/licenses/${name}: no such image"; false; }
+        [ -s "${dir}/BUNDLED-AND-DUAL-LICENSES.md" ]
+    done
+}
+
 @test "Scorpio's image has its own license, commit and address" {
     mkdir -p "${W}/scorpio/AllInOneRunner"
     scorpio_jars

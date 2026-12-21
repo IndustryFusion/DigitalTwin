@@ -124,6 +124,10 @@ def licenses(directory, name, checkout, context=None, source=SCORPIO_SOURCE, lic
         for file in ('LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.md'):
             shutil.copy(os.path.join(ROOT, file), target)
         shutil.copy(os.path.join(ROOT, 'images', 'README.md'), target)
+        # What packages of this image carry inside them, and the side of a dual license we take
+        own = os.path.join(ROOT, 'images', 'licenses', name)
+        for file in sorted(os.listdir(own)) if os.path.isdir(own) else []:
+            shutil.copy(os.path.join(own, file), target)
     else:
         shutil.copy(os.path.join(checkout, 'LICENSE'), target)
         shutil.copy(os.path.join(ROOT, 'images', 'README-other-project.md'), os.path.join(target, 'README.md'))
