@@ -47,6 +47,10 @@ For every package of an image, of its base system or of an application, whose li
 - **WHEN** a release's image contains a package under the GPL
 - **THEN** the source image holds its source files, and their checksums match those of the distributor
 
+#### Scenario: Somebody with nothing but Docker
+- **WHEN** somebody pulls the source image with Docker and copies a package's directory out of it
+- **THEN** they have its source files, at the paths and with the checksums that the image's list names
+
 #### Scenario: A library of an application
 - **WHEN** a jar in a release's image is under the LGPL, also one that the base image brought along
 - **THEN** the source image holds the source of exactly its version

@@ -21,7 +21,7 @@ Every script comes with unit tests that fail without it. The end-to-end test of 
 ## 4. Source code
 
 - [ ] 4.1 The script for Debian, Ubuntu, Red Hat, Alpine, Maven, Go, Python and npm, with the look-up of licenses, the list, the table of renamed jars and the exceptions. Verified: unit tests with recorded answers; a run over all nine images.
-- [ ] 4.2 The source image of every nightly and every release, built in the run of its images and pushed only after the run is green. Verified: a package's files are fetched from it and compared with the distributor's checksums.
+- [ ] 4.2 The source image of every nightly and every release, built in the run of its images and pushed only after the run is green. Its script is `.github/scripts/source-image.py`; the nightly and the release run it before they push the images. Verified: a package's files are copied out of it with Docker and compared with the distributor's checksums.
 
 ## 5. Check and documentation
 
