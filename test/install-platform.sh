@@ -16,6 +16,8 @@
 set -e
 
 . ../helm/env.sh
+# shellcheck source=install-diagnostics.bash
+. "$(dirname "$0")/install-diagnostics.bash"
 
 usage="Usage: $(basename "$0") [-t label] [-c command] [-e environment] [-olsv] <command>\n-t:\
     Define label to apply\n-o:\
@@ -147,8 +149,12 @@ apply_labels(){
       echo Executing helmfile command: ./helmfile  $(set_helm_params) -l $labels $command
     fi
     if [ ! "$command" = "destroy" ]; then
-      ( cd ../helm && \
-          ./helmfile  $(set_helm_params) -l $labels $command)
+      # A failed apply or sync says why before the script stops (#1604).
+      if ! ( cd ../helm && \
+          ./helmfile  $(set_helm_params) -l $labels $command); then
+        helm_failure_diagnostics "${NAMESPACE}"
+        return 1
+      fi
     else 
       if [ "$command" = "destroy" ]; then
       echo "( cd ../helm && ./helmfile -l $labels $command )"
