@@ -15,7 +15,7 @@
 #
 
 # The tags of our nine Docker Hub repositories that go (#1527): nightlies older
-# than 30 days, and releases pushed before 2025 that nothing supported needs.
+# than 30 days, and the releases before v0.9.
 # By hand, the first run lists them, as the artifact docker-hub-tags; a person
 # looks at the list. Only then a second run deletes what that list marks go,
 # and nothing else:

@@ -9,7 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  # Before anything is built or pushed: the tag names the version that this
+  # commit installs (.env, the charts), and its release notes are there.
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tag is this commit's version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 .github/scripts/release_version.py check "$TAG"
+
   push-release-images:
+    needs: version
     runs-on: ubuntu-22.04
     outputs:
       images: ${{ steps.push.outputs.images }}

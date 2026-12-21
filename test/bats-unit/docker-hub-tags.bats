@@ -117,13 +117,20 @@ teardown() { [ -z "${HUB_PID:-}" ] || kill "${HUB_PID}" 2> /dev/null || true; }
 
 delete() { python3 "${TOOL}" delete --today 2026-12-18 --list listing.tsv; }
 
-@test "v0.9 and v0.10 with a suffix stay, v0.91 is no v0.9" {
-    printf 'v0.9\nv0.10\nv0.91\n' > releases
-    jq '."kafka-bridge" = [{"results": [{"name": "v0.10-latest"}, {"name": "v0.9-debezium"}, {"name": "v0.91"}]}]' pages.json > p && mv p pages.json
+@test "releases from v0.9 on stay, with a suffix too, and older ones go" {
+    printf 'v0.8.1\nv0.9\nv0.10\nv1.0.0-rc1\nv1.0.0\nv1.1.0\nv0.7.1\n' > releases
+    jq '."kafka-bridge" = [{"results": [{"name": "v0.10-latest"}, {"name": "v0.9-debezium"}, {"name": "v0.8.1"}, {"name": "v0.7.1-x"},
+                                        {"name": "v1.0.0-rc1"}, {"name": "v1.0.0"}, {"name": "v1.1.0"}]}]
+        | ."digitaltwin-sources" = [{"results": [{"name": "v1.0.0-rc1"}, {"name": "v1.0.0"}, {"name": "v1.1.0"}]}]' pages.json > p && mv p pages.json
     run -0 list
-    [[ "${output}" == *$'v0.10-latest\tkeep'* ]]
-    [[ "${output}" == *$'v0.9-debezium\tkeep'* ]]
-    [[ "${output}" == *$'v0.91\tgo\trelease v0.91,'* ]]
+    for tag in v0.10-latest v0.9-debezium v1.0.0-rc1 v1.0.0 v1.1.0; do
+        [[ "${output}" == *$'kafka-bridge\t'"${tag}"$'\tkeep'* ]] || { echo "${tag}"; false; }
+    done
+    for tag in v1.0.0-rc1 v1.0.0 v1.1.0; do
+        [[ "${output}" == *$'digitaltwin-sources\t'"${tag}"$'\tkeep'* ]] || { echo "${tag}"; false; }
+    done
+    [[ "${output}" == *$'v0.8.1\tgo\trelease v0.8.1,'* ]]
+    [[ "${output}" == *$'v0.7.1-x\tgo\trelease v0.7.1,'* ]]
 }
 
 @test "the deletion takes the tags the list marks go, and nothing else" {

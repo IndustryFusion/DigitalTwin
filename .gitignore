@@ -2,4 +2,7 @@
 # The project manual (docs/build.sh): its output and XANA's checkout
 /site/
 /xana
+
+# Python build artifacts: never part of the repository (test/bats-unit/tracked-files.bats)
 __pycache__/
+*.py[cod]

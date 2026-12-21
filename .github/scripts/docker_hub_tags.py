@@ -22,9 +22,9 @@ source images, that go (#1527).
 
 
 Kept are the nightlies (nightly-YYYY-MM-DD) of the last 30 days, the releases
-in KEEP_RELEASES, also with a suffix (v0.10-latest), and `latest`; this was
-decided in the maintainers' meeting of 2026-12-18. Every other nightly and
-release goes. A release is a tag of this git repository (vX...), or one with a
+from OLDEST_RELEASE on, candidates (v1.0.0-rc1) and tags with a suffix
+(v0.10-latest) included, and `latest`; the maintainers decided it on
+2026-12-18. Every other nightly and release goes. A release is a tag of this git repository (vX...), or one with a
 suffix; RELEASES, a file with one per line, lists them, else git ls-remote of
 the repository. Every other tag is marked other: it goes too, but only
 `delete --others` deletes it. Every other tag stays, with its reason. Prints
@@ -54,8 +54,8 @@ REPOSITORIES = ('flink-sql-gateway', 'flink-services-operator', 'debezium-postgr
 # exists from the first source image on
 SOURCES = REPOSITORIES[-1]
 NIGHTLY_DAYS = 30
-# the releases that stay, with their suffixes
-KEEP_RELEASES = ('v0.9', 'v0.10')
+# this release and every later one stays, with its suffixes
+OLDEST_RELEASE = (0, 9)
 SOURCE = 'https://github.com/IndustryFusion/DigitalTwin'
 
 
@@ -96,9 +96,11 @@ def judge(tag, pushed, today, known):
         return ('go', f'nightly, {age} days old') if age > NIGHTLY_DAYS else ('keep', f'nightly, {age} days old')
     if tag == 'latest':
         return 'keep', f'latest, pushed {(pushed or "?")[:10]}'
-    release = next((r for r in known if tag == r or tag.startswith(r + '-')), None)
+    release = next((r for r in sorted(known) if tag == r or tag.startswith(r + '-')), None)
     if release:
-        kept = release in KEEP_RELEASES
+        number = re.match(r'v(\d+)\.(\d+)', release)
+        # a release whose number can't be read stays: a person looks at it
+        kept = number is None or (int(number[1]), int(number[2])) >= OLDEST_RELEASE
         return ('keep' if kept else 'go'), f'release {release}{" (kept)" if kept else ""}, pushed {(pushed or "?")[:10]}'
     return 'other', f'neither a nightly nor a release of this repository, pushed {(pushed or "?")[:10]}'
 
