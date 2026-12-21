@@ -18,7 +18,8 @@
 """The source image of a nightly or a release (#1527, point 4), collect mode.
 
   source-image.py --list <list.json> --to <registry>/<repository>:<tag>
-                  [--earlier <tag>|newest-nightly] [--groups 88] [--plain-http]
+                  [--earlier <tag>|newest-nightly] [--state <file>]
+                  [--groups 88] [--plain-http]
 
 Takes the list of image-sources.py, gets every source file it names, compares
 it with the distributor's checksum and pushes one image with:
@@ -30,6 +31,10 @@ Docker refuses an image of more than about 127 layers, so the packages are
 spread over a fixed number of groups, by a hash of their name, a layer each.
 A group whose files are those of the image tagged --earlier is taken over: its
 files are neither downloaded nor uploaded again.
+
+--state names a file that keeps what was pushed: a run after a failed one
+goes on from there. A distributor gets few requests at a time, is waited for
+as long as it asks (Retry-After), and is given up after ten files it failed.
 
 The tag is written last. A problem in the list, a file that can't be had or
 one with another checksum ends the run with an error that names it, and no tag.
@@ -49,6 +54,7 @@ import re
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -61,6 +67,10 @@ LAYER = 'application/vnd.oci.image.layer.v1.tar'
 GROUP = 'org.industry-fusion.sources.group'
 MAVEN = os.environ.get('MAVEN_CENTRAL', 'https://repo1.maven.org/maven2')
 WAIT = float(os.environ.get('RETRY_WAIT', '2'))
+LONGEST_WAIT = 120
+# requests at a time; snapshot.debian.org and Launchpad serve most of the files and limit the rate
+AT_A_TIME = {'snapshot.debian.org': 2, 'launchpad.net': 2}
+GIVEN_UP = 10
 NETWORK = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException)
 
 
@@ -73,19 +83,52 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class Host:
+    """A distributor: how many requests it gets at a time, how many files it failed"""
+    known, lock = {}, threading.Lock()
+
+    def __init__(self, name):
+        self.free, self.failed = threading.Semaphore(AT_A_TIME.get(name, 4)), 0
+
+    @classmethod
+    def of(cls, url):
+        name = urllib.parse.urlsplit(url).hostname
+        with cls.lock:
+            if name not in cls.known:
+                cls.known[name] = cls(name)
+            return cls.known[name]
+
+
+def asked(url, action):
+    """retried(), within what the distributor of this URL gets at a time"""
+    host = Host.of(url)
+    with host.free:
+        if host.failed >= GIVEN_UP:
+            raise Failed(f'{url}: given up, its server failed {host.failed} files')
+        try:
+            return retried(url, action)
+        except Failed:
+            host.failed += 1
+            raise
+
+
 def retried(what, action):
     """action() again after a network error, 429 or 5xx"""
     error = None
-    for attempt in range(5):
+    for attempt in range(7):
+        wait = WAIT * 2 ** attempt
         try:
             return action()
         except urllib.error.HTTPError as caught:
             if caught.code < 500 and caught.code != 429:
                 raise Failed(f'{what}: HTTP {caught.code}') from caught
             error = caught
+            asks = (caught.headers or {}).get('Retry-After') or ''
+            wait = max(wait, int(asks)) if asks.isdigit() else wait
         except NETWORK as caught:
             error = caught
-        time.sleep(WAIT * 2 ** attempt)
+        if attempt < 6:
+            time.sleep(min(wait, LONGEST_WAIT))
     raise Failed(f'{what}: {error}')
 
 
@@ -193,7 +236,7 @@ def text(url):
             if error.code in (404, 410):
                 return None
             raise
-    return retried(url, once)
+    return asked(url, once)
 
 
 def download(source, target):
@@ -212,7 +255,7 @@ def download(source, target):
             if expected and int(expected) != size:
                 raise ConnectionError(f'{size} of {expected} bytes')
         return {name: value.hexdigest() for name, value in sums.items()}
-    return retried(source['url'], once)
+    return asked(source['url'], once)
 
 
 def published(source):
@@ -331,11 +374,30 @@ def layers_before(registry, tag):
     return known, {file['path']: file for package in index['packages'] for file in package['files']}
 
 
+class State:
+    """The groups pushed so far: {fingerprint: {layer, files}}, in a file when one is named"""
+
+    def __init__(self, path):
+        self.path, self.groups, self.lock = path, {}, threading.Lock()
+        if path and os.path.exists(path):
+            with open(path, encoding='utf-8') as content:
+                self.groups = json.load(content)
+
+    def keep(self, mark, layer, files):
+        with self.lock:
+            self.groups[mark] = {'layer': layer, 'files': [{k: f[k] for k in ('path', 'sha256', 'checked')} for f, _ in files]}
+            if self.path:
+                with open(self.path + '.new', 'w', encoding='utf-8') as out:
+                    json.dump(self.groups, out)
+                os.replace(self.path + '.new', self.path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--list', required=True, help='what image-sources.py list wrote')
     parser.add_argument('--to', required=True, help='<registry>/<repository>:<tag>')
     parser.add_argument('--earlier', help='a tag there whose unchanged groups are taken over, or newest-nightly')
+    parser.add_argument('--state', help='a file that keeps what was pushed, for a run after a failed one')
     parser.add_argument('--groups', type=int, default=88)
     parser.add_argument('--plain-http', action='store_true')
     args = parser.parse_args()
@@ -350,7 +412,11 @@ def main():
     index, groups = plan(listed['packages'], args.groups)
     earlier = registry.newest_nightly() if args.earlier == 'newest-nightly' else args.earlier
     known, files_before = layers_before(registry, earlier)
-    taken = 0
+    state = State(args.state)
+    for mark, group in state.groups.items():
+        known.setdefault(mark, group['layer'])
+        files_before.update({f['path']: f for f in group['files'] if f['path'] not in files_before})
+    taken, begun = 0, time.monotonic()
 
     def layer(number, work):
         files = groups[number]
@@ -363,10 +429,13 @@ def main():
         path, digest, size = build(files, work)
         registry.push(lambda: open(path, 'rb'), digest, size)
         os.remove(path)
-        return {'mediaType': LAYER, 'digest': digest, 'size': size, 'annotations': {GROUP: mark}}, False
+        made = {'mediaType': LAYER, 'digest': digest, 'size': size, 'annotations': {GROUP: mark}}
+        state.keep(mark, made, files)
+        print(f'{time.monotonic() - begun:6.0f} s  group {number}: {len(files)} files, {size >> 20} MiB', file=sys.stderr, flush=True)
+        return made, False
 
     layers, bad = [], []
-    with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(4) as pool:
+    with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(8) as pool:
         running = [pool.submit(layer, number, work) for number in sorted(groups)]
         for future in running:
             try:

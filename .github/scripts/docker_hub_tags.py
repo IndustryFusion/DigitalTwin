@@ -14,7 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-"""Lists the tags of our nine Docker Hub repositories that go (#1527).
+"""Lists the tags of our nine Docker Hub repositories, and of the one with their
+source images, that go (#1527).
 
   docker_hub_tags.py list [--today YYYY-MM-DD] [--from <file of recorded pages>]
   docker_hub_tags.py delete --list <the file list wrote> [--nightlies-only | --others]
@@ -47,7 +48,11 @@ import urllib.request
 NAMESPACE = 'ibn40'
 HUB = os.environ.get('DOCKER_HUB_API', 'https://hub.docker.com')
 REPOSITORIES = ('flink-sql-gateway', 'flink-services-operator', 'debezium-postgresql-connector', 'kafka-bridge',
-                'keycloak', 'flink-operator', 'fuseki', 'kms-deployer', 'scorpio-all-in-one-runner')
+                'keycloak', 'flink-operator', 'fuseki', 'kms-deployer', 'scorpio-all-in-one-runner',
+                # last: an image's sources are there as long as the image
+                'digitaltwin-sources')
+# exists from the first source image on
+SOURCES = REPOSITORIES[-1]
 NIGHTLY_DAYS = 30
 # the releases that stay, with their suffixes
 KEEP_RELEASES = ('v0.9', 'v0.10')
@@ -73,8 +78,13 @@ def pages(repository, recorded):
         return
     url = f'{HUB}/v2/repositories/{NAMESPACE}/{repository}/tags?page_size=100'
     while url:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'tag-list'}), timeout=60) as answer:
-            page = json.load(answer)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'tag-list'}), timeout=60) as answer:
+                page = json.load(answer)
+        except urllib.error.HTTPError as error:
+            if error.code == 404 and repository == SOURCES:
+                return
+            raise
         yield page
         url = page.get('next')
 
@@ -194,7 +204,7 @@ def main():
                 print(f'{repository}\t{result["name"]}\t{verdict}\t{reason}')
                 count[verdict] += 1
                 tags += 1
-        if not tags:
+        if not tags and repository != SOURCES:
             sys.exit(f'error: {NAMESPACE}/{repository} lists no tag; nothing is judged')
     print(f'{count["go"]} tags go, {count["other"]} others go only with --others, {count["keep"]} stay', file=sys.stderr)
     return 0

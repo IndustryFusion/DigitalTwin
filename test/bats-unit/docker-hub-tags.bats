@@ -217,3 +217,15 @@ PY
     [[ "${output}" == *"refused the login (401)"* ]]
     run ! grep -E '^(GET|DELETE)' calls
 }
+
+@test "a nightly's source image goes with its images, after them; before the first one nothing is wrong" {
+    run -0 list
+    [[ "${output}" != *digitaltwin-sources* ]]
+    jq '.["digitaltwin-sources"] = [{"results": [
+        {"name": "nightly-2026-11-17", "tag_last_pushed": "2026-11-17T03:00:00Z"},
+        {"name": "nightly-2026-11-18", "tag_last_pushed": "2026-11-18T03:00:00Z"}]}]' pages.json > p && mv p pages.json
+    run -0 list
+    [[ "${output}" == *$'digitaltwin-sources\tnightly-2026-11-17\tgo\tnightly, 31 days old'* ]]
+    [[ "${output}" == *$'digitaltwin-sources\tnightly-2026-11-18\tkeep\tnightly, 30 days old'* ]]
+    [ "$(grep $'\tnightly-2026-11-17\t' <<< "${output}" | tail -1 | cut -f1)" = digitaltwin-sources ]
+}

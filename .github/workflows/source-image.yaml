@@ -1,0 +1,124 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The source image of a nightly that is on Docker Hub (#1527, point 4), by hand:
+#   gh workflow run source-image.yaml -f tag=nightly-2026-12-20
+# It reads the SBOMs of the nine published images, lists which packages need
+# their source, and pushes digitaltwin-sources with the same tag. It changes no
+# other image. A run after a failed one goes on with the groups of packages
+# that are pushed already. Only nightlies: a release's images and their source
+# image are pushed by release.yaml.
+name: Source image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The nightly whose images are on Docker Hub, nightly-<YYYY-MM-DD>
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-image
+  cancel-in-progress: false
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.names.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Names of the images
+        id: names
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Only from main"; exit 1; }
+          [[ "$TAG" =~ ^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::Not a nightly's tag: nightly-<YYYY-MM-DD>"; exit 1; }
+          images="$(PYTHONPATH=.github/scripts python3 -c '
+          import sys, docker_hub_tags as hub
+          print(*(f"{hub.NAMESPACE}/{name}:{sys.argv[1]}" for name in hub.REPOSITORIES if name != "digitaltwin-sources"))' "$TAG")"
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          echo "${images}"
+
+  sbom:
+    needs: images
+    uses: ./.github/workflows/sbom.yaml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      images: ${{ needs.images.outputs.images }}
+
+  push:
+    name: Collect and push
+    # an SBOM that failed would leave its image's packages out
+    needs: sbom
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom-image-sources
+          path: ${{ runner.temp }}/list
+      # what a failed run has pushed already
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: source-image-
+      - name: Source image
+        # ends before the job does, so that the state below is kept
+        timeout-minutes: 320
+        env:
+          TAG: ${{ inputs.tag }}
+          REGISTRY_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/source-image.py --list "$RUNNER_TEMP/list/image-sources.json" \
+            --to "docker.io/ibn40/digitaltwin-sources:${TAG}" --earlier newest-nightly \
+            --state "$RUNNER_TEMP/state.json" 2>&1 | tee "$RUNNER_TEMP/log"
+          { echo '### Source image'; tail -1 "$RUNNER_TEMP/log"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@v4
+        if: ${{ always() }}
+        with:
+          path: ${{ runner.temp }}/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+      # Without credentials and with nothing but Docker, as a reader does it
+      - name: Read it back
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          id="$(docker create "ibn40/digitaltwin-sources:${TAG}" none)"
+          docker cp "$id":/sources "$RUNNER_TEMP/sources"
+          docker rm "$id" > /dev/null
+          jq -r '.packages[].files[] | "\(.sha256)  \(.path)"' "$RUNNER_TEMP/sources/index.json" | sort -u \
+            | sed "s#  /sources/#  $RUNNER_TEMP/sources/#" > "$RUNNER_TEMP/sums"
+          sha256sum --quiet -c "$RUNNER_TEMP/sums"
+          echo "$(wc -l < "$RUNNER_TEMP/sums") files have the checksums of the index" | tee -a "$GITHUB_STEP_SUMMARY"

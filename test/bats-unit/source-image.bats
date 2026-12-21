@@ -46,6 +46,9 @@ class Stub(http.server.BaseHTTPRequestHandler):
             file = 'files/' + path[7:].replace('/', '_')
             if os.path.exists('fail-once'):
                 os.remove('fail-once'); return self.answer(503)
+            if os.path.exists('limited'):
+                os.remove('limited'); return self.answer(429, Retry_After='1')
+            if os.path.exists('down'): return self.answer(503)
             return self.answer(200, open(file, 'rb').read()) if os.path.exists(file) else self.answer(404)
         if path == '/token':
             return self.answer(200, b'{"token": "good"}') if self.headers.get('Authorization') == 'Basic dXNlcjpwYXNz' else self.answer(403)
@@ -208,4 +211,62 @@ unpacked() {
     REGISTRY_USERNAME=user REGISTRY_PASSWORD=pass run -0 push v1
     [ -s manifests/v1 ]
     [[ "$output" != *pass* ]]
+}
+
+@test "a distributor that limits the rate is waited for as long as it asks" {
+    list '.packages |= .[:1]'
+    touch limited
+    SECONDS=0
+    run -0 push v1
+    [ "$SECONDS" -ge 1 ]
+}
+
+@test "a distributor that is down is given up after ten files, not asked for each" {
+    # shellcheck disable=SC2016  # jq's variable
+    list '.packages = [range(60) as $i | .packages[0] | .key[1] = "p\($i)" | .sources[0].url += "?\($i)"]'
+    touch down
+    run -1 push v1
+    [[ "$output" == *"given up, its server failed"* ]]
+    [ "$(grep -c '^GET /files/' calls)" -le 98 ]   # 10 files and the 4 at a time, 7 times each
+    [ ! -e manifests/v1 ]
+}
+
+@test "a run after a failed one goes on: what was pushed is not fetched again" {
+    list
+    mv files/acl.tar kept
+    run -1 push v1 --state state.json
+    [ "$(jq length state.json)" -ge 1 ]
+    mv kept files/acl.tar
+    : > calls
+    run -0 push v1 --state state.json
+    run ! grep -q '^GET /files/bash.tar' calls
+    grep -q '^GET /files/acl.tar' calls
+    unpacked v1
+    cmp files/bash.tar image/sources/deb/bash/5.2-1/bash.tar
+    [ "$(jq '[.packages[].files[]|select(.sha256 and .checked)]|length' image/sources/index.json)" -eq 4 ]
+}
+
+@test "a layer the registry no longer has is made again" {
+    list
+    run -0 push v1 --state state.json
+    rm blobs/* manifests/*
+    run -0 push v1 --state state.json
+    unpacked v1
+    cmp files/bash.tar image/sources/deb/bash/5.2-1/bash.tar
+}
+
+@test "the workflow by hand: only from main, only a nightly, all nine images" {
+    local workflow="${BATS_TEST_DIRNAME}/../../.github/workflows/source-image.yaml"
+    python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["images"]["steps"][1]["run"])' "${workflow}" > names.sh
+    cd "${BATS_TEST_DIRNAME}/../.."
+    export GITHUB_OUTPUT="${BATS_TEST_TMPDIR}/out"
+    names() { GITHUB_REF="$1" TAG="$2" bash "${BATS_TEST_TMPDIR}/names.sh"; }
+    run -0 names refs/heads/main nightly-2026-12-20
+    [ "$(sed 's/^images=//' "${GITHUB_OUTPUT}" | wc -w)" -eq 9 ]
+    [[ "$output" == *"ibn40/kafka-bridge:nightly-2026-12-20"* ]]
+    [[ "$output" != *digitaltwin-sources* ]]
+    run -1 names refs/heads/other nightly-2026-12-20
+    run -1 names refs/heads/main latest
+    run -1 names refs/heads/main v1.0.0
+    run -1 names refs/heads/main 'nightly-2026-12-20 x'
 }
