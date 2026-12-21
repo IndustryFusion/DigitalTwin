@@ -150,6 +150,20 @@ visible:
 - The commit archiving the issue's last change contains `Closes #42`.
 - If another change for the issue is open or planned, the archive commit uses `Refs #42`.
 
+## Documentation
+
+The project manual is built from the Markdown in this repository and XANA's, in the order of
+[`mkdocs.yml`](mkdocs.yml): a page stays next to the code it describes.
+
+- Whoever changes behaviour updates the page that describes it, in the same Pull Request.
+  Reviews check it.
+- A new page goes into a chapter of `mkdocs.yml`, or is left out there on purpose.
+- Build it locally with `pip install -r docs/requirements.txt` and `docs/build.sh` (or
+  `docs/build.sh serve`). The build fails on a page in no chapter and on a link to a missing page
+  or anchor, and so does the check of a Pull Request that changes documentation.
+- A release publishes its own version of the manual, with XANA's pages of the XANA release named
+  in `docs/xana-release`: update that file in the release commit.
+
 ## Conventions
 
 - **Change ID:** `gh-<issue>-<kebab-summary>`.

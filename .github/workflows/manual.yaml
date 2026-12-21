@@ -1,0 +1,92 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# The project manual (#1565, docs/build.sh). Pull Requests that change documentation build it strictly and publish
+# nothing. A release tag builds the manual of that release, with the paired XANA release (docs/xana-release), and
+# publishes it on GitHub Pages as a version of its own; a release candidate never becomes the default. This is a
+# workflow of its own, so that a manual that can't be published never fails the release's images.
+name: Manual
+
+on:
+  pull_request:
+    paths:
+      - "**.md"
+      - "mkdocs.yml"
+      - "docs/**"
+      - ".github/workflows/manual.yaml"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the build
+        run: pip install -r docs/requirements.txt pytest
+      - name: Tests of the build
+        run: python -m pytest -q docs/hooks
+      - name: Strict build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            bash docs/build.sh release "$TAG"
+          else
+            MANUAL_REF=$GITHUB_SHA bash docs/build.sh
+          fi
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the build
+        run: pip install -r docs/requirements.txt
+      - name: Publish the version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages --depth=1 || true
+          bash docs/build.sh release "$TAG"
+          # mike builds the site once more itself: with the same references
+          export MANUAL_REF=$TAG XANA_REF=$(tr -d '[:space:]' < docs/xana-release)
+          if [[ "$TAG" == *-rc* ]]; then
+            mike deploy --push "$TAG"
+          else
+            mike deploy --push --update-aliases "$TAG" latest
+            mike set-default --push latest
+          fi

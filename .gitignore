@@ -1,0 +1,5 @@
+
+# The project manual (docs/build.sh): its output and XANA's checkout
+/site/
+/xana
+__pycache__/
