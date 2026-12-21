@@ -101,7 +101,11 @@ push() { python3 "${TOOL}" --plain-http --list list.json --to "${HOST}/x/sources
 unpacked() {
     rm -rf image; mkdir image
     local digest
-    for digest in $(jq -r '.layers[].digest' "manifests/$1"); do tar -xf "blobs/${digest}" -C image; done
+    for digest in $(jq -r '.layers[].digest' "manifests/$1"); do
+        # Docker refuses a layer that has a path twice; tar doesn't
+        [ -z "$(tar -tf "blobs/${digest}" | sort | uniq -d)" ] || { echo "a path twice in ${digest}"; return 1; }
+        tar -xf "blobs/${digest}" -C image
+    done
 }
 
 @test "the image holds each file at its path, and the index says what was compared" {
@@ -269,4 +273,22 @@ unpacked() {
     run -1 names refs/heads/main latest
     run -1 names refs/heads/main v1.0.0
     run -1 names refs/heads/main 'nightly-2026-12-20 x'
+}
+
+@test "a package that Debian and Ubuntu have in the same version is there twice, side by side" {
+    echo ubuntu > files/ubuntu_bash.tar
+    list '.packages += [.packages[0] | .key[0] = "ubuntu" | .images = ["web"]
+          | .sources = [{name: "bash.tar", url: (.sources[0].url | sub("bash.tar"; "ubuntu/bash.tar"))}]]'
+    run -0 push v1
+    unpacked v1
+    cmp files/bash.tar image/sources/deb/bash/5.2-1/bash.tar
+    cmp files/ubuntu_bash.tar image/sources/deb/bash/5.2-1_ubuntu/bash.tar
+    [ "$(jq -r '.packages[]|select(.images==["web"])|.files[0].path' image/sources/index.json)" = /sources/deb/bash/5.2-1_ubuntu/bash.tar ]
+}
+
+@test "a path that would be there twice ends the run before anything is pushed" {
+    list '.packages[0].sources += [.packages[0].sources[0] | .url += "?other"]'
+    run -1 push v1
+    [[ "$output" == *"/sources/deb/bash/5.2-1/bash.tar would be in the image twice"* ]]
+    [ "$(find blobs manifests -type f | wc -l)" -eq 0 ]
 }

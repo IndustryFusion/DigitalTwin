@@ -291,7 +291,7 @@ def safe(part):
 
 def plan(packages, groups):
     """The packages with the path of every file, and the files of each group"""
-    index, layers, placed = [], {}, {}
+    index, layers, placed, directories, paths = [], {}, {}, set(), set()
     for package in packages:
         if package['decision'] == 'no source needed':
             continue
@@ -303,10 +303,18 @@ def plan(packages, groups):
                 entry[key] = package[key]
         number = int(hashlib.sha256(f'{package["type"]}:{name}'.encode()).hexdigest(), 16) % groups
         directory = '/'.join([safe(package['type']), *(safe(p) for p in name.split('/')), safe(package['version'])])
+        # Ubuntu takes packages of Debian over, version and all: the second one is beside the first
+        if directory in directories:
+            directory += '_' + safe('_'.join(package['key'][:-1]) if isinstance(package['key'], list) else 'other')
+        directories.add(directory)
         for source in package.get('sources') or []:
             # two packages of one source file: it is in the image once
             if source['url'] not in placed:
                 file = {'path': f'/sources/{directory}/{safe(source["name"])}', 'url': source['url']}
+                # Docker refuses a layer that has a path twice, and only when somebody pulls it
+                if file['path'] in paths:
+                    raise Failed(f'{file["path"]} would be in the image twice, also from {source["url"]}')
+                paths.add(file['path'])
                 placed[source['url']] = file
                 layers.setdefault(number, []).append((file, source))
             entry['files'].append(placed[source['url']])
