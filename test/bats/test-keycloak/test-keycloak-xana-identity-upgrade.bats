@@ -45,6 +45,9 @@
 # test-keycloak-xana-operator.bats, which runs after this file, signs operators
 # in through the xana-operator this Job recreated and put back.
 
+# shellcheck source=/dev/null  # test/install-diagnostics.bash
+. "${BATS_TEST_DIRNAME}/../../install-diagnostics.bash"
+
 NAMESPACE=iff
 REALM=iff
 RELEASE=keycloak
@@ -296,7 +299,12 @@ run_hook_job() {  # run_hook_job <log file>: runs the release's hook Job once, u
         | yq "select(.kind == \"Job\" and .metadata.name == \"${JOB}\")
               | .metadata.name = \"${TEST_JOB}\" | del(.metadata.annotations)" \
         | kubectl -n "${NAMESPACE}" apply -f -
-    kubectl -n "${NAMESPACE}" wait --for=condition=complete "job/${TEST_JOB}" --timeout=600s
+    # The Job's own log holds no credential (every run's log is checked below), so
+    # it is printed with its state when the Job does not complete (#1621).
+    if ! kubectl -n "${NAMESPACE}" wait --for=condition=complete "job/${TEST_JOB}" --timeout=600s; then
+        job_failure_diagnostics "${NAMESPACE}" "${TEST_JOB}" >&2
+        return 1
+    fi
     # both containers: kcadm's lines, then tenant-admin-secret's
     kubectl -n "${NAMESPACE}" logs "job/${TEST_JOB}" --all-containers > "$1"
 }

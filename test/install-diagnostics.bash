@@ -29,6 +29,29 @@
 # build-key its steps; the tokens they use are mounted files.
 DIAGNOSE_LOG_JOBS="${DIAGNOSE_LOG_JOBS:-kms-deployer-policy-wait kms-deployer-build-key}"
 
+# job_status <namespace> <job>: the Job's conditions, its pods' container states
+# (jsonpath), and its logs if it is named in DIAGNOSE_LOG_JOBS. Never fails.
+job_status() {
+    local ns=$1 job=$2
+    echo "=== Job ${job}"
+    kubectl -n "${ns}" get job "${job}" \
+        -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>&1 || true
+    echo "--- its pods: phase, and per container its state, reason and message"
+    kubectl -n "${ns}" get pods -l "job-name=${job}" \
+        -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase}{"\n"}{range .status.initContainerStatuses[*]}  init {.name}: {.state} last {.lastState}{"\n"}{end}{range .status.containerStatuses[*]}  {.name}: {.state} last {.lastState}{"\n"}{end}{end}' 2>&1 || true
+    case " ${DIAGNOSE_LOG_JOBS} " in
+        *" ${job} "*)
+            echo "--- its logs"
+            kubectl -n "${ns}" logs -l "job-name=${job}" --all-containers --prefix --tail=200 2>&1 || true
+            ;;
+    esac
+}
+
+newest_events() {  # newest_events <namespace>
+    echo "=== the newest events of namespace $1"
+    kubectl -n "$1" get events --sort-by=.lastTimestamp 2>&1 | tail -n 50 || true
+}
+
 # helm_failure_diagnostics <namespace>: every Job of the namespace that has not
 # succeeded, with its conditions and its pods' states, the logs of the hook
 # Jobs above, then the newest events. It reads only, and never fails.
@@ -42,20 +65,17 @@ helm_failure_diagnostics() {
             ''|'<none>'|0) ;;
             *) continue ;;
         esac
-        echo "=== Job ${job}"
-        kubectl -n "${ns}" get job "${job}" \
-            -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{"\n"}{end}' 2>&1 || true
-        echo "--- its pods: phase, and per container its state, reason and message"
-        kubectl -n "${ns}" get pods -l "job-name=${job}" \
-            -o jsonpath='{range .items[*]}{.metadata.name} {.status.phase}{"\n"}{range .status.initContainerStatuses[*]}  init {.name}: {.state} last {.lastState}{"\n"}{end}{range .status.containerStatuses[*]}  {.name}: {.state} last {.lastState}{"\n"}{end}{end}' 2>&1 || true
-        case " ${DIAGNOSE_LOG_JOBS} " in
-            *" ${job} "*)
-                echo "--- its logs"
-                kubectl -n "${ns}" logs -l "job-name=${job}" --all-containers --prefix --tail=200 2>&1 || true
-                ;;
-        esac
+        job_status "${ns}" "${job}"
     done < <(kubectl -n "${ns}" get jobs --no-headers \
                  -o custom-columns=NAME:.metadata.name,SUCCEEDED:.status.succeeded 2>/dev/null || true)
-    echo "=== the newest events of namespace ${ns}"
-    kubectl -n "${ns}" get events --sort-by=.lastTimestamp 2>&1 | tail -n 50 || true
+    newest_events "${ns}"
+}
+
+# job_failure_diagnostics <namespace> <job>: one Job that a test waited for in
+# vain (#1621), with its logs, then the newest events. Only for a Job whose own
+# log holds no credential. It reads only, and never fails.
+job_failure_diagnostics() {
+    echo "=== the Job $2 did not complete"
+    DIAGNOSE_LOG_JOBS="$2" job_status "$1" "$2"
+    newest_events "$1"
 }
