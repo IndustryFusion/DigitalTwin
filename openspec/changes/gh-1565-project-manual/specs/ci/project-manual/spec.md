@@ -27,11 +27,19 @@ The build SHALL fail on a link to a page that doesn't exist and on a link to an 
 - **THEN** the manual's link leads to that file on GitHub, at the commit or tag the manual was built from
 
 ### Requirement: XANA's chapter from XANA's repository
-The manual SHALL take XANA's pages from XANA's repository, checked out when it is built: its `main` branch unless a reference is given. A local checkout SHALL be usable in its place.
+The manual SHALL take XANA's pages from XANA's repository, checked out when it is built. A release tag SHALL build with the XANA release that pairs with it, named in the file `docs/xana-release` of the tagged commit; a Pull Request and every other build SHALL use XANA's `main` branch, unless a reference is given. A local checkout SHALL be usable in its place.
 
-#### Scenario: Built in CI
-- **WHEN** the manual is built in CI
+#### Scenario: Built for a Pull Request
+- **WHEN** the manual is built for a Pull Request
 - **THEN** its XANA chapter holds the pages of XANA's `main` branch
+
+#### Scenario: Built for a release
+- **WHEN** the tag `v1.0.0` is built and its `docs/xana-release` names XANA's tag `v1.0.0`
+- **THEN** its XANA chapter holds the pages of XANA's `v1.0.0`, whatever XANA's `main` holds by then
+
+#### Scenario: The paired XANA release doesn't exist
+- **WHEN** a release tag is built and its `docs/xana-release` is missing or names a XANA tag that doesn't exist
+- **THEN** the build fails, naming the reference, and nothing is published
 
 #### Scenario: Built locally against a local checkout
 - **WHEN** someone builds the manual with a local XANA checkout named
@@ -49,11 +57,15 @@ A Pull Request that changes a Markdown file, the table of contents or the manual
 - **THEN** the manual's check doesn't run
 
 ### Requirement: One version per release
-A release tag SHALL publish the manual of that tag on GitHub Pages as a version of its own, named after the release, beside the versions published before. The newest release SHALL be the version shown by default, and every page SHALL offer the published versions to choose from.
+A release tag SHALL publish the manual of that tag on GitHub Pages as a version of its own, named after the release, beside the versions published before. The newest release SHALL be the version shown by default, and every page SHALL offer the published versions to choose from. A release candidate's tag (`-rc<number>`) SHALL be published as a version of its own and never become the default.
 
 #### Scenario: A release is published
 - **WHEN** the tag `v1.0.0` is pushed
 - **THEN** the manual of `v1.0.0` is published as version `v1.0.0`, becomes the default version, and the earlier versions stay available
+
+#### Scenario: A release candidate
+- **WHEN** the tag `v1.0.0-rc1` is pushed while `v0.10` is the default
+- **THEN** the manual of `v1.0.0-rc1` is published as version `v1.0.0-rc1` and offered in the version selector, and `v0.10` stays the default
 
 #### Scenario: Choosing a version
 - **WHEN** a reader opens a page of the default version and chooses an earlier version

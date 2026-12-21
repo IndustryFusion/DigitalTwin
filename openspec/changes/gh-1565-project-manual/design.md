@@ -33,15 +33,19 @@ Alternatives considered: *leave such links out of the manual:* they are useful i
 
 ### XANA checked out at build time
 
-`docs/build.sh` clones XANA's repository into `xana/` (branch `main`, or `XANA_REF`), or links a local checkout (`XANA_DIR`). CI uses XANA's `main`.
+`docs/build.sh` clones XANA's repository into `xana/` at `XANA_REF`, or links a local checkout (`XANA_DIR`). A release tag's build sets `XANA_REF` from `docs/xana-release`, a one-line file naming the XANA tag that pairs with the release, and fails when that tag doesn't exist; every other build uses XANA's `main`.
 
 Alternatives considered: *a Git submodule:* pins a commit that needs updating in this repository for every XANA change; *XANA publishes its own manual:* two sites, two searches, no shared glossary.
 
-Implication: the manual of a release shows XANA's `main` at the time it was built, not a XANA release. This is noted on the XANA chapter's first page.
+Implication: a release needs the paired XANA tag before its own tag is pushed, and `docs/xana-release` updated in the release commit. Until XANA has a release, a DigitalTwin release can't publish its manual; the build says so.
+
+Alternatives considered for the reference: *a workflow input or repository variable:* not part of the tagged commit, so rebuilding an old release could take another XANA version; *the same tag in both repositories:* the versions of the two projects need not match.
 
 ### Versions with mike on GitHub Pages
 
-`mike` publishes each release as a version directory on the `gh-pages` branch, with an alias `latest` for the default and a version selector in the theme. The release tag's workflow builds strictly before publishing.
+`mike` publishes each release as a version directory on the `gh-pages` branch, with an alias `latest` for the default and a version selector in the theme. The release tag's workflow builds strictly before publishing. A release candidate (`v*-rc*`) is published as its own version without the `latest` alias, so it can be read and checked but is never what a reader gets by default.
+
+Alternatives considered for release candidates: *not published:* the manual of a candidate couldn't be checked before the release; *published as the default:* a reader would get unreleased behaviour.
 
 Alternatives considered: *Read the Docs:* an outside service and account; *one unversioned site from `main`:* a 1.0 user would read about behaviour of a later release.
 

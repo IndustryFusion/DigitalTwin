@@ -8,10 +8,10 @@ About 140 Markdown files describe the platform: component READMEs, `wiki/`, the 
 
 - **One project manual over the existing Markdown.** The pages stay next to the code they describe. A table of contents at the repository root sorts them into the ten chapters of #1565: introduction, getting started, tutorials, modelling guide, operations guide, XANA, reference, architecture and background, development, release notes and legal.
 - **New pages for the gaps a 1.0 user meets first:** introduction, key concepts and glossary, getting started on k3d with a first alert, and the operations guide's installation and upgrade pages. Duplicates are linked, not copied.
-- **XANA's chapter comes from XANA's repository,** checked out when the manual is built.
+- **XANA's chapter comes from XANA's repository,** checked out when the manual is built: for a release, the XANA release paired with it, named in `docs/xana-release`; otherwise XANA's `main`.
 - **The build is strict.** A page in no chapter, a link to a missing page or a missing anchor fails it. A Pull Request that changes documentation runs that build.
 - **A link to a repository file that is no page** (a workflow, a test, a script) leads to that file on GitHub.
-- **One version of the manual per release,** published on GitHub Pages with a version selector; the newest release is the default.
+- **One version of the manual per release,** published on GitHub Pages with a version selector; the newest release is the default. A release candidate is published as a version of its own and never becomes the default.
 - **CONTRIBUTING:** whoever changes behaviour updates the page that describes it, and reviews check it.
 
 ## Out of Scope
