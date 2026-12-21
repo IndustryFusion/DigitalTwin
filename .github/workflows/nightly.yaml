@@ -36,10 +36,14 @@ jobs:
     uses: IndustryFusion/DigitalTwin/.github/workflows/context-broker.yaml@main
   call-license-scan:
     uses: IndustryFusion/DigitalTwin/.github/workflows/license-scan.yaml@main
-    # Only its job "Licenses, pull request" uses them.
+    # contents and pull-requests: only its job "Licenses, pull request" writes.
+    # actions: read, because GitHub checks every job of a called workflow
+    # against this grant, also one that doesn't run: its job sbom, started
+    # by hand, reads artifacts (#1601).
     permissions:
       contents: write
       pull-requests: write
+      actions: read
     with:
       update: true
     secrets:
