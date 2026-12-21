@@ -155,6 +155,29 @@ PY
     done
 }
 
+@test "the README names the source image of the tag the images are published under" {
+    IMAGE_TAG=nightly-2026-12-22 run -0 bake
+    json="$(sed -n '/^{/,$p' <<< "${output}")"
+    [ "$(jq -r '.target["kafka-bridge"].args.VERSION' <<< "${json}")" = nightly-2026-12-22 ]
+    readme="${W}/licenses/kafka-bridge/licenses/README.md"
+    grep -qxF '    id=$(docker create ibn40/digitaltwin-sources:nightly-2026-12-22 none)' "${readme}"
+    grep -q 'a nightly, a test build' "${readme}"
+    run ! grep -qE '<!-- /?sources|Each published image names' "${readme}"
+    # the tag in the cluster's registry stays the platform's
+    [ "$(jq -r '.target["kafka-bridge"].tags[0]' <<< "${json}")" = "localhost:12345/ibn40/kafka-bridge:v9" ]
+}
+
+@test "the README of a release names its source image, that of a build in between names none" {
+    IMAGE_TAG=v1.0.0 run -0 bake
+    grep -q 'digitaltwin-sources:v1.0.0 none' "${W}/licenses/fuseki/licenses/README.md"
+    run ! grep -q 'test build' "${W}/licenses/fuseki/licenses/README.md"
+    rm -rf "${W}/licenses"; mkdir "${W}/licenses"
+    if git -C "${ROOT}" describe --tags --exact-match 2> /dev/null; then skip "this commit is a release"; fi
+    run -0 bake
+    grep -q 'outside a nightly or a release' "${W}/licenses/fuseki/licenses/README.md"
+    run ! grep -q 'docker create' "${W}/licenses/fuseki/licenses/README.md"
+}
+
 @test "Scorpio's image has its own license, commit and address" {
     mkdir -p "${W}/scorpio/AllInOneRunner"
     scorpio_jars
@@ -178,7 +201,7 @@ PY
     list="${W}/licenses/scorpio-all-in-one-runner/licenses/THIRD-PARTY-LICENSES.md"
     grep -qF "| org.apache.commons:commons-lang3 | 3.14.0 | Apache-2.0 | lib/main/commons-lang3.jar |" "${list}"
     grep -qF "| quarkus-run |  | not declared in the jar (no Maven metadata) | quarkus-run.jar |" "${list}"
-    ! cmp -s "${list}" "${ROOT}/THIRD-PARTY-LICENSES.md"
+    run ! cmp -s "${list}" "${ROOT}/THIRD-PARTY-LICENSES.md"
 }
 
 @test "Scorpio's application without jars stops the bake, named" {
@@ -269,4 +292,63 @@ STUB
     run -0 bash "${ROOT}/test/platform-images.sh" load "${W}/images.tar.zst"
     [[ "${output}" == *"pushed 3 images to localhost:12345"* ]]
     grep -q -- "--all --dest-tls-verify=false oci:.*:ibn40/kafka-bridge:v0.10 docker://localhost:12345/ibn40/kafka-bridge:v0.10" "${CALLS}"
+}
+
+# publishing_stubs: crane with the images' version, syft, and python3 for the two source scripts
+publishing_stubs() {
+    crane_stub
+    mv "${W}/bin/crane" "${W}/bin/crane-copy"
+    cat > "${W}/bin/crane" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = config ]; then echo "crane $*" >> "${CALLS}"; echo '{"config": {"Labels": {"org.opencontainers.image.version": "'"${BUILT_AS:-nightly-2026-12-22}"'"}}}'; exit 0; fi
+exec crane-copy "$@"
+STUB
+    cat > "${W}/bin/syft" <<'STUB'
+#!/usr/bin/env bash
+echo "syft http=${SYFT_REGISTRY_INSECURE_USE_HTTP:-} $*" >> "${CALLS}"
+for arg in "$@"; do case "${arg}" in spdx-json=*) echo '{"packages": [{}, {}]}' > "${arg#spdx-json=}" ;; esac; done
+STUB
+    cat > "${W}/bin/python3" <<'STUB'
+#!/usr/bin/env bash
+echo "python3 ${1##*/} ${*:2}" >> "${CALLS}"
+case "$1" in *"${FAIL:-none}") echo "error: deb foo 1: no source" >&2; exit 1 ;; esac
+STUB
+    chmod +x "${W}/bin/"*
+}
+publish() { bash "${ROOT}/.github/scripts/publish-with-sources.sh" "${W}/work" "$@"; }
+
+@test "the source image is pushed before the images, from the SBOMs of the tested ones" {
+    publishing_stubs
+    DOCKER_USERNAME=user DOCKER_PASSWORD=secret run -0 --separate-stderr publish nightly-2026-12-22 latest
+    [ "${output}" = "docker.io/ibn40/kafka-bridge:nightly-2026-12-22 docker.io/ibn40/fuseki:nightly-2026-12-22 docker.io/ibn40/scorpio-all-in-one-runner:nightly-2026-12-22" ]
+    [ "$(grep -c "^syft http=true scan registry:localhost:12345/ibn40/.*:v0.10 " "${CALLS}")" -eq 3 ]
+    [ "$(grep -oE '^(syft|python3 [a-z-]+\.py|crane copy)' "${CALLS}" | uniq | tr '\n' ';')" = "syft;python3 image-sources.py;python3 source-image.py;crane copy;" ]
+    grep "^python3 image-sources.py" "${CALLS}" | grep -q -- "--release"
+    [ "$(grep "^python3 image-sources.py" "${CALLS}" | grep -o -- "--sbom [a-z-]*=" | wc -l)" -eq 3 ]
+    grep -q -- "--to docker.io/ibn40/digitaltwin-sources:nightly-2026-12-22 --earlier newest-nightly" "${CALLS}"
+    [ "$(grep -c '^crane copy .*:latest$' "${CALLS}")" -eq 3 ]
+    run ! grep -q secret "${CALLS}"
+}
+
+@test "a source that can't be found, or a source image that fails, keeps the images back" {
+    publishing_stubs
+    FAIL=image-sources.py run ! publish nightly-2026-12-22 latest
+    run ! grep -qE "source-image.py|crane copy" "${CALLS}"
+    : > "${CALLS}"
+    FAIL=source-image.py run ! publish nightly-2026-12-22 latest
+    run ! grep -q "crane copy" "${CALLS}"
+}
+
+@test "an image built for another tag is not published" {
+    publishing_stubs
+    BUILT_AS=nightly-2026-12-21 run ! publish nightly-2026-12-22 latest
+    [[ "${output}" == *"was built as nightly-2026-12-21, not as nightly-2026-12-22"* ]]
+    run ! grep -qE "crane copy|source-image.py" "${CALLS}"
+}
+
+@test "a list before gives the licenses, when there is one" {
+    publishing_stubs
+    mkdir -p "${W}/work"; echo '{}' > "${W}/work/before.json"
+    run -0 publish nightly-2026-12-22
+    grep -q -- "--licenses-from ${W}/work/before.json" "${CALLS}"
 }

@@ -122,13 +122,24 @@ PY
     [ "$(grep -v ' reads -$' <<< "${output}")" = "call-license-scan contents,pull-requests key" ]
 }
 
-@test "the nightly asks for the file and for the SBOMs of what it pushed" {
+@test "the nightly asks for the file and the SBOMs, and has one tag for its images and their sources" {
     run -0 python3 - "${WORKFLOWS}/nightly.yaml" <<'PY'
 import sys, yaml
 jobs = yaml.safe_load(open(sys.argv[1]))['jobs']
 assert jobs['call-license-scan']['with'] == {'update': True}
-assert jobs['call-sbom']['with']['images'] == '${{ needs.push-images.outputs.images }}'
-assert 'images=' in jobs['push-images']['steps'][-1]['run']
+assert 'with' not in jobs['call-sbom']
+steps = jobs['push-images']['steps']
+push = next(s for s in steps if s.get('id') == 'push')
+assert 'publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" latest)' in push['run']
+assert not any('publish-images.sh' in s.get('run', '') for s in steps)
+assert {s['with']['name'] for s in steps if 'upload-artifact' in s.get('uses', '')} == {'sbom-images', 'sbom-image-sources'}
+# the tag the images are built for is the tag they are pushed under, and no other step reads the clock
+tag = '${{ needs.tag.outputs.tag }}'
+assert push['env']['TAG'] == tag and jobs['call-test']['with'] == {'image-tag': tag}
+assert {'tag', 'call-test'} <= set(jobs['push-images']['needs'])
+assert [n for n, j in jobs.items() if any('date' in s.get('run', '') for s in j.get('steps', []))] == ['tag']
+build = yaml.safe_load(open(sys.argv[1].replace('nightly', 'k8s-tests')))['jobs']['build']['steps']
+assert next(s for s in build if s.get('name') == 'Build Platform locally')['env'] == {'IMAGE_TAG': '${{ inputs.image-tag }}'}
 # nothing waits for the licenses: they can't keep the tests or the images back
 for name, job in jobs.items():
     needs = job.get('needs', [])

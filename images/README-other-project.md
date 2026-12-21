@@ -8,4 +8,10 @@ This image is published by IndustryFusion DigitalTwin, https://github.com/Indust
 
 The label `org.opencontainers.image.licenses` names the license of the project only.
 
-Questions about the source code of something in this image: open an issue at the address above.
+## Source code
+
+<!-- sources: the build puts the text for the image's tag here -->
+Each published image names its source image here: `ibn40/digitaltwin-sources`, with the same tag as the image, and how to copy a package's source out of it with Docker.
+<!-- /sources -->
+
+Questions about the licenses: open an issue at the address above.

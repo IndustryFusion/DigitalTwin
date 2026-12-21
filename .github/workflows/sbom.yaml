@@ -17,9 +17,10 @@
 # GitHub's dependency graph, and one of every named image, which syft reads
 # from the registry. Each is an artifact "sbom-<name>". From the images' SBOMs
 # the artifact "sbom-image-sources" lists which packages need their source and
-# where it is (.github/scripts/image-sources.py). The nightly calls it with the
-# images it pushed, the release with its images and release: true,
-# license-scan.yaml by hand. It only reads.
+# where it is (.github/scripts/image-sources.py). The nightly and the release
+# call it for the repository only: they write the images' SBOMs and the list
+# themselves, before they publish (publish-with-sources.sh). license-scan.yaml
+# and source-image.yaml, by hand, name images that are published. It only reads.
 name: SBOM
 
 on:
@@ -86,14 +87,9 @@ jobs:
         id: sbom
         env:
           IMAGE: ${{ matrix.image }}
-          SYFT_VERSION: 1.58.0
-          SYFT_SHA256: 8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8
         run: |
           set -euo pipefail
-          sh DebeziumPostgresConnector/fetch-verified.sh \
-            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
-            "${SYFT_SHA256}" "$RUNNER_TEMP/syft.tar.gz"
-          tar -xzf "$RUNNER_TEMP/syft.tar.gz" -C "$RUNNER_TEMP" syft
+          bash .github/scripts/install-syft.sh "$RUNNER_TEMP"
           name="${IMAGE##*/}"
           name="${name%%:*}"
           mkdir -p "$RUNNER_TEMP/sbom"
@@ -135,17 +131,7 @@ jobs:
         if: ${{ inputs.release }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          id="$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=sbom-image-sources&per_page=20" \
-            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].id // empty')"
-          if [ -z "$id" ]; then
-            echo "::warning::No list of a nightly; deps.dev is asked for every package"
-            exit 0
-          fi
-          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > "$RUNNER_TEMP/before.zip"
-          unzip -p "$RUNNER_TEMP/before.zip" image-sources.json > "$RUNNER_TEMP/before.json"
-          echo "licenses from artifact ${id}"
+        run: bash .github/scripts/newest-source-list.sh "$RUNNER_TEMP/before.json"
       - name: The list
         env:
           RELEASE: ${{ inputs.release }}

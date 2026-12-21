@@ -11,6 +11,12 @@ on:
     paths-ignore:
       - 'openspec/**'
   workflow_call:
+    inputs:
+      image-tag:
+        description: The tag the images are published under after the tests; they name their source image by it
+        type: string
+        required: false
+        default: ''
   workflow_dispatch:
 
 concurrency:
@@ -62,6 +68,8 @@ jobs:
     - name: Debezium plugin archive from the cache
       uses: ./.github/actions/debezium-archive
     - name: Build Platform locally
+      env:
+        IMAGE_TAG: ${{ inputs.image-tag }}
       run: |
         cd test && bash build-local-platform.sh
     - name: Install from local registry

@@ -25,8 +25,10 @@ provenance record cover both. The base image of each component is pinned to
 the digest it has now, which the label org.opencontainers.image.base.digest
 names. Images go to ${LOCAL_REGISTRY}/ibn40/<name>:${DOCKER_TAG}.
 
-Reads DOCKER_TAG and LOCAL_REGISTRY; IMAGE_VERSION replaces the version git
-says. Needs docker with buildx, and git.
+Reads DOCKER_TAG and LOCAL_REGISTRY. IMAGE_TAG is the tag the images will be
+published under (nightly-<date>); without it the release tag of this commit
+counts, if it has one. It is the images' version, and their README names the
+source image of that tag. Needs docker with buildx, and git.
 """
 import argparse
 import json
@@ -42,6 +44,9 @@ import jar_licenses  # noqa: E402  (beside this script)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SOURCE = 'https://github.com/IndustryFusion/DigitalTwin'
 SCORPIO_SOURCE = 'https://github.com/IndustryFusion/ScorpioBroker'
+# the account on Docker Hub, and the image with the source code (.github/scripts/source-image.py)
+PUBLISHER = 'ibn40'
+SOURCES = f'{PUBLISHER}/digitaltwin-sources'
 SCORPIO_DOCKERFILE = os.path.join(ROOT, 'images', 'scorpio-all-in-one-runner.Dockerfile')
 # BuildKit's Syft scanner, by digest
 SBOM_GENERATOR = 'docker/buildkit-syft-scanner@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430'
@@ -113,7 +118,34 @@ def digest_of(image):
     return digest
 
 
-def licenses(directory, name, checkout, context=None, source=SCORPIO_SOURCE, license_name='BSD-3-Clause'):
+def sources_text(tag):
+    """How the README of /licenses says where the source code is; the pages in images/hub say the same"""
+    if not tag:
+        return ('This image was built outside a nightly or a release, so no source image belongs to it. '
+                f'The images published at https://hub.docker.com/u/{PUBLISHER} name theirs here.')
+    text = (f'The source code of the packages whose license asks for it is in the image `{SOURCES}:{tag}`. '
+            'It holds files only and can\'t be run; copy them out with Docker:\n\n'
+            f'    id=$(docker create {SOURCES}:{tag} none)\n'
+            '    docker cp "$id":/sources/index.json .    # every package: images, version, license, files\n'
+            '    docker cp "$id":/sources/deb/bash .      # one package\'s source, by its path in index.json\n'
+            '    docker rm "$id"')
+    if tag.startswith('nightly-'):
+        text += '\n\nThis image is a nightly, a test build. It and its source image are offered for 30 days.'
+    return text
+
+
+def readme(template, target, tag):
+    with open(os.path.join(ROOT, 'images', template), encoding='utf-8') as content:
+        text = content.read()
+    # between the markers: a text for the manual, which shows images/README.md as it is
+    place = re.compile(r'<!-- sources:[^\n]*-->\n.*?<!-- /sources -->', re.S)
+    if len(place.findall(text)) != 1:
+        sys.exit(f'error: images/{template} has no place for the source code: <!-- sources: ... --> ... <!-- /sources -->')
+    with open(os.path.join(target, 'README.md'), 'w', encoding='utf-8') as out:
+        out.write(place.sub(lambda _: sources_text(tag), text))
+
+
+def licenses(directory, name, checkout, public, context=None, source=SCORPIO_SOURCE, license_name='BSD-3-Clause'):
     """The context of the last step: the license files of the project.
 
     An image built from another project's jars (Scorpio's) gets its own NOTICE and THIRD-PARTY-LICENSES.md,
@@ -123,14 +155,14 @@ def licenses(directory, name, checkout, context=None, source=SCORPIO_SOURCE, lic
     if checkout == ROOT:
         for file in ('LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.md'):
             shutil.copy(os.path.join(ROOT, file), target)
-        shutil.copy(os.path.join(ROOT, 'images', 'README.md'), target)
+        readme('README.md', target, public)
         # What packages of this image carry inside them, and the side of a dual license we take
         own = os.path.join(ROOT, 'images', 'licenses', name)
         for file in sorted(os.listdir(own)) if os.path.isdir(own) else []:
             shutil.copy(os.path.join(own, file), target)
     else:
         shutil.copy(os.path.join(checkout, 'LICENSE'), target)
-        shutil.copy(os.path.join(ROOT, 'images', 'README-other-project.md'), os.path.join(target, 'README.md'))
+        readme('README-other-project.md', target, public)
         revision = run('git', 'rev-parse', 'HEAD', cwd=checkout).strip()
         count = jar_licenses.write(os.path.join(context, 'target', 'quarkus-app'), target, name, source, revision,
                                    license_name)
@@ -138,14 +170,14 @@ def licenses(directory, name, checkout, context=None, source=SCORPIO_SOURCE, lic
     return os.path.dirname(target)
 
 
-def targets(name, context, dockerfile, args, checkout, source, license, prefix, tag, version, directory, attest, output):
+def targets(name, context, dockerfile, args, checkout, source, license, prefix, tag, public, version, directory, attest, output):
     base = base_of(dockerfile, args)
     pinned = {image: digest_of(image) for image in bases_of(dockerfile, args)}
     digest = pinned[base]
     app = {'context': context, 'dockerfile': dockerfile, 'args': args,
            'contexts': {image: f'docker-image://{image}@{pinned[image]}' for image in pinned}}
     final = {
-        'context': licenses(directory, name, checkout, context, source, license),
+        'context': licenses(directory, name, checkout, public, context, source, license),
         'dockerfile': os.path.join(ROOT, 'images', 'Dockerfile'),
         'contexts': {'app': f'target:{name}-app'},
         'args': {'IMAGE': 'app', 'LICENSES': license, 'SOURCE': source, 'REVISION': run('git', 'rev-parse', 'HEAD', cwd=checkout).strip(),
@@ -169,10 +201,9 @@ def main():
     tag = os.environ['DOCKER_TAG']
     prefix = f'{os.environ["LOCAL_REGISTRY"]}/ibn40'
     revision = run('git', 'rev-parse', '--short=9', 'HEAD').strip()
-    version = os.environ.get('IMAGE_VERSION') or subprocess.run(
-        ['git', 'describe', '--tags', '--exact-match'], cwd=ROOT, capture_output=True, text=True).stdout.strip() \
-        or f'{tag}-{revision}'
-    common = dict(prefix=prefix, tag=tag, version=version, directory=os.path.abspath(args.licenses),
+    public = os.environ.get('IMAGE_TAG') or subprocess.run(
+        ['git', 'describe', '--tags', '--exact-match'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    common = dict(prefix=prefix, tag=tag, public=public, version=public or f'{tag}-{revision}', directory=os.path.abspath(args.licenses),
                   attest=not args.no_attest, output=args.output)
     compose = json.loads(run('docker', 'compose', 'config', '--format', 'json'))
     target = {}

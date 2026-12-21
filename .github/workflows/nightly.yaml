@@ -27,8 +27,21 @@ jobs:
           docker system prune -a -f
   call-build:
     uses: IndustryFusion/DigitalTwin/.github/workflows/build.yaml@main
+  # The tag of this nightly's images, once for the whole run, which passes midnight when it is started late:
+  # the images name their source image by it, and are pushed under it.
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        run: echo "tag=nightly-$(date -u -I)" >> "$GITHUB_OUTPUT"
   call-test:
+    needs: tag
     uses: IndustryFusion/DigitalTwin/.github/workflows/k8s-tests.yaml@main
+    with:
+      image-tag: ${{ needs.tag.outputs.tag }}
   # The upgrade from v0.10 (#1438): GitHub-hosted runners only, apart from the self-hosted K8s tests
   call-upgrade-from-v0-10:
     uses: IndustryFusion/DigitalTwin/.github/workflows/upgrade-from-v0.10.yaml@main
@@ -49,38 +62,59 @@ jobs:
     secrets:
       FOSSA_API_KEY: ${{ secrets.FOSSA_API_KEY }}
   push-images:
-    needs: call-test
+    needs: [ tag, call-test ]
     runs-on: private
-    timeout-minutes: 60
+    timeout-minutes: 120
     outputs:
       images: ${{ steps.push.outputs.images }}
-    env:
-      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
-      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-      SELF_HOSTED_RUNNER: true
     steps:
       - uses: actions/checkout@v4
+      - name: Source groups pushed by a failed run
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/publish/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: source-image-
       # The tested images, from the cluster's registry, whole: with their SBOM
-      # and provenance, and the same digest (#1527).
-      - name: Push images
+      # and provenance, and the same digest. Before them their source image: a
+      # source that can't be found keeps the images back (#1527).
+      - name: Push the source image, then the images
         id: push
+        timeout-minutes: 100
         shell: bash
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          TAG: ${{ needs.tag.outputs.tag }}
         run: |
           set -euo pipefail
           echo "${DOCKER_PASSWORD}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
           bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
+          bash .github/scripts/install-syft.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          published="$(bash .github/scripts/publish-images.sh "nightly-$(date -I)" latest)"
-          # the SBOMs once per image: of the nightly tag
-          echo "images=$(tr ' ' '\n' <<< "${published}" | grep ':nightly-' | tr '\n' ' ' | sed 's/ $//')" >> "$GITHUB_OUTPUT"
-  # After a failed test no image was pushed: then only the repository's SBOM.
+          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" latest)"
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+      - name: Keep the source groups pushed so far
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/publish/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-images
+          path: ${{ runner.temp }}/publish/sboms
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: sbom-image-sources
+          path: ${{ runner.temp }}/publish/list/image-sources.json
+          if-no-files-found: warn
+  # The SBOM of the repository; those of the images are push-images' artifacts.
   call-sbom:
-    needs: push-images
-    if: ${{ !cancelled() }}
     uses: IndustryFusion/DigitalTwin/.github/workflows/sbom.yaml@main
-    # sbom.yaml's source list reads artifacts
+    # its source list, which doesn't run here, reads artifacts
     permissions:
       contents: read
       actions: read
-    with:
-      images: ${{ needs.push-images.outputs.images }}

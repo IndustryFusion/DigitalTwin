@@ -26,6 +26,10 @@ jobs:
   push-release-images:
     needs: version
     runs-on: ubuntu-22.04
+    # actions: read for the newest nightly's source list
+    permissions:
+      contents: read
+      actions: read
     outputs:
       images: ${{ steps.push.outputs.images }}
     env: 
@@ -52,7 +56,7 @@ jobs:
       # the release can be on one commit.
       - name: Build Platform locally
         env:
-          IMAGE_VERSION: ${{ github.ref_name }}
+          IMAGE_TAG: ${{ github.ref_name }}
         run: |
           cd test && bash build-local-platform.sh
       - name: Maven repository into the cache
@@ -62,31 +66,59 @@ jobs:
           mode: save
           name: platform
           hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
+      - name: Licenses of the newest nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/publish"
+          bash .github/scripts/newest-source-list.sh "$RUNNER_TEMP/publish/before.json"
+      - name: Source groups pushed by a failed run
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/publish/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: source-image-
       # The built images, from the cluster's registry, whole: with their SBOM
-      # and provenance, and the same digest (#1527).
-      - name: Push release images
+      # and provenance, and the same digest. Before them their source image: a
+      # source that can't be found keeps the images back (#1527).
+      - name: Push the source image, then the release images
         id: push
+        timeout-minutes: 100
         shell: bash
         run: |
           set -euo pipefail
           echo "${DOCKER_PASSWORD}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
-          tag="${GITHUB_REF_NAME}"
-          echo "Selected tag ${tag}"
           bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
+          bash .github/scripts/install-syft.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          echo "images=$(bash .github/scripts/publish-images.sh "${tag}")" >> "$GITHUB_OUTPUT"
+          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${GITHUB_REF_NAME}")"
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+      - name: Keep the source groups pushed so far
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/publish/state.json
+          key: source-image-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-images
+          path: ${{ runner.temp }}/publish/sboms
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: sbom-image-sources
+          path: ${{ runner.temp }}/publish/list/image-sources.json
+          if-no-files-found: warn
 
-  # The SBOMs of the repository and of every image pushed above.
+  # The SBOM of the repository; those of the images are artifacts of the job above.
   sbom:
     needs: push-release-images
     uses: ./.github/workflows/sbom.yaml
-    # actions: read for the newest nightly's source list
+    # its source list, which doesn't run here, reads artifacts
     permissions:
       contents: read
       actions: read
-    with:
-      images: ${{ needs.push-release-images.outputs.images }}
-      release: true
 
   # A release candidate changes no page: they say what the releases are.
   docker-hub-pages:

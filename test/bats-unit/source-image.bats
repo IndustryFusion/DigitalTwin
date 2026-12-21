@@ -222,6 +222,7 @@ unpacked() {
     touch limited
     SECONDS=0
     run -0 push v1
+    [[ "$output" == *"again in 1 s: "*"/files/bash.tar: HTTP Error 429"* ]]
     [ "$SECONDS" -ge 1 ]
 }
 
@@ -291,4 +292,13 @@ unpacked() {
     run -1 push v1
     [[ "$output" == *"/sources/deb/bash/5.2-1/bash.tar would be in the image twice"* ]]
     [ "$(find blobs manifests -type f | wc -l)" -eq 0 ]
+}
+
+@test "a Red Hat source is at its package's name and version" {
+    list '.packages[0] |= (.type = "rpm" | .key = ["redhat", "gnutls-utils-3.8.10-9.el9_8.src.rpm"] | .version = "gnutls-utils-3.8.10-9.el9_8.src.rpm"
+          | .sources[0].name = "gnutls-utils-3.8.10-9.el9_8.src.rpm")'
+    run -0 push v1
+    unpacked v1
+    cmp files/bash.tar image/sources/rpm/gnutls-utils/3.8.10-9.el9_8/gnutls-utils-3.8.10-9.el9_8.src.rpm
+    [ "$(jq -r '.packages[]|select(.type=="rpm")|"\(.package) \(.version)"' image/sources/index.json)" = "gnutls-utils 3.8.10-9.el9_8" ]
 }

@@ -19,6 +19,7 @@
 # (#1527). crane copies the whole index, with SBOM and provenance, so the
 # published image is the tested one, digest for digest; a tag and push of the
 # local docker store would drop both. It checks the digest after each copy.
+# publish-images.sh --list prints the images in the cluster's registry instead.
 #
 # DOCKER_PREFIX (default ibn40) is the namespace, PUBLISH_REGISTRY (default
 # docker.io) the registry. crane reaches registries on localhost over plain
@@ -45,6 +46,11 @@ images() {
     (cd "${root}" && DOCKER_PREFIX=x DOCKER_TAG=x docker compose config --images) | sed 's#^x/##; s#:x$##'
     echo scorpio-all-in-one-runner
 }
+
+if [ "$1" = --list ]; then
+    images | sed "s#.*#${source_registry}/ibn40/&:${DOCKER_TAG}#"
+    exit 0
+fi
 
 published=()
 while read -r name; do

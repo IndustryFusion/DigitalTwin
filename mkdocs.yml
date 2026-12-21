@@ -42,6 +42,8 @@ exclude_docs: |
   /semantic-model/shacl2flink/bug-reports/flink-2.1-topn-lost-retraction/
   /wiki/files/IFF-DT-TestProcedure-Milestone1.md
   /images/README-other-project.md
+  # What some images carry in /licenses beside the README: files of those images, no pages
+  /images/licenses/
   /semantic-model/kms/default/
   /xana/frontend/index.html
   /xana/frontend/public/

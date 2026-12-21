@@ -128,7 +128,9 @@ def retried(what, action):
         except NETWORK as caught:
             error = caught
         if attempt < 6:
-            time.sleep(min(wait, LONGEST_WAIT))
+            wait = min(wait, LONGEST_WAIT)
+            print(f'again in {wait:g} s: {what}: {error}', file=sys.stderr, flush=True)
+            time.sleep(wait)
     raise Failed(f'{what}: {error}')
 
 
@@ -280,7 +282,10 @@ def dsc_sums(content):
 
 
 def name_of(package):
-    return package['key'] if isinstance(package['key'], str) else package['key'][-1]
+    """(name, version); a Red Hat source is listed by its file, gnutls-3.8.10-9.el9_8.src.rpm"""
+    name = package['key'] if isinstance(package['key'], str) else package['key'][-1]
+    file = re.fullmatch(r'(.+)-([^-]+-[^-]+)\.src\.rpm', name) if package['type'] == 'rpm' else None
+    return (file[1], file[2]) if file else (name, package['version'])
 
 
 def safe(part):
@@ -295,14 +300,14 @@ def plan(packages, groups):
     for package in packages:
         if package['decision'] == 'no source needed':
             continue
-        name = name_of(package)
-        entry = {'package': name, 'type': package['type'], 'version': package['version'], 'images': package['images'],
+        name, version = name_of(package)
+        entry = {'package': name, 'type': package['type'], 'version': version, 'images': package['images'],
                  'licenses': package['licenses'], 'files': []}
         for key in ('covered', 'exception', 'bundled_in'):
             if package.get(key):
                 entry[key] = package[key]
         number = int(hashlib.sha256(f'{package["type"]}:{name}'.encode()).hexdigest(), 16) % groups
-        directory = '/'.join([safe(package['type']), *(safe(p) for p in name.split('/')), safe(package['version'])])
+        directory = '/'.join([safe(package['type']), *(safe(p) for p in name.split('/')), safe(version)])
         # Ubuntu takes packages of Debian over, version and all: the second one is beside the first
         if directory in directories:
             directory += '_' + safe('_'.join(package['key'][:-1]) if isinstance(package['key'], list) else 'other')

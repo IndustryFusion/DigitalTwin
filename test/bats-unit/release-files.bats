@@ -106,21 +106,24 @@ ALL="$(printf '%s\n' NOTICE THIRD-PARTY-LICENSES.md image-sources.json kafka-bri
     [ ! -s "${CALLS}" ]
 }
 
-@test "release.yaml: one job may write, after the SBOMs of what was pushed" {
+@test "release.yaml: one job may write, after the SBOMs; the sources go before the images" {
     run -0 python3 - "${ROOT}/.github/workflows/release.yaml" <<'PY'
 import sys, yaml
 flow = yaml.safe_load(open(sys.argv[1]))
 jobs = flow['jobs']
 assert flow['permissions'] == {'contents': 'read'}
 assert {n: j['permissions'] for n, j in jobs.items() if 'permissions' in j} == {
-    'release-files': {'contents': 'write'}, 'sbom': {'contents': 'read', 'actions': 'read'}}
-assert jobs['sbom']['with']['release'] is True
-assert 'sbom' in jobs['release-files']['needs']
-assert jobs['sbom']['with']['images'] == '${{ needs.push-release-images.outputs.images }}'
-assert 'images=' in jobs['push-release-images']['steps'][-1]['run']
-# the tag that was pushed: git describe can name a candidate's tag on the same commit
+    'release-files': {'contents': 'write'}, 'sbom': {'contents': 'read', 'actions': 'read'},
+    'push-release-images': {'contents': 'read', 'actions': 'read'}}
+assert {'sbom', 'push-release-images'} <= set(jobs['release-files']['needs'])
 steps = jobs['push-release-images']['steps']
-assert next(s for s in steps if s.get('name') == 'Build Platform locally')['env'] == {'IMAGE_VERSION': '${{ github.ref_name }}'}
+push = next(s for s in steps if s.get('id') == 'push')
+assert 'publish-with-sources.sh "$RUNNER_TEMP/publish" "${GITHUB_REF_NAME}")' in push['run'] and 'images=' in push['run']
+# built for the tag they are pushed under; git describe can name a candidate's tag on the same commit
+assert next(s for s in steps if s.get('name') == 'Build Platform locally')['env'] == {'IMAGE_TAG': '${{ github.ref_name }}'}
 assert not any('git describe' in s.get('run', '') for s in steps)
+assert not any('publish-images.sh' in s.get('run', '') for s in steps)
+# release-files reads them: sbom-<...>, the SBOMs and the list
+assert {s['with']['name'] for s in steps if 'upload-artifact' in s.get('uses', '')} == {'sbom-images', 'sbom-image-sources'}
 PY
 }
