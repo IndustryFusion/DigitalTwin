@@ -40,6 +40,9 @@ jobs:
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v4
+    # Here, not in clean-docker: that job may run on another self-hosted runner (#1610).
+    - name: Check the free disk space
+      run: bash .github/scripts/free-disk.sh
     - name: Prepare K3d cluster
       run: |
         if [ -z "${SELF_HOSTED_RUNNER}" ]; then
