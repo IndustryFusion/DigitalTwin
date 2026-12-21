@@ -53,6 +53,7 @@ class Stub(http.server.BaseHTTPRequestHandler):
             return self.answer(200, '<repomd><data type="primary"><location href="repodata/primary.xml.gz"/></data></repomd>') if '/ubi9/9/x86_64/baseos/' in p else self.answer(404)
         if p.startswith('/ubi/') and p.endswith('primary.xml.gz'):
             return self.answer(200, gzip.compress(b'<package type="rpm"><checksum type="sha256" pkgid="YES">f00d</checksum><location href="Packages/g/glibc-2.34-1.el9.src.rpm"/></package>'))
+        if p == '/ubi/ubi9/9/x86_64/baseos/source/SRPMS/Packages/g/gnutls-3.8.10-9.el9_8.src.rpm': return self.answer(200)
         return self.answer(404)
 server = http.server.HTTPServer(('127.0.0.1', 0), Stub)
 open('port', 'w').write(str(server.server_port)); server.serve_forever()
@@ -66,6 +67,10 @@ PY
     {"name": "libruntime", "version": "8.3.1", "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
      "evidence": "https://example.org/wheel/LICENSE.txt", "source": "https://example.org/gcc-8.3.1.src.rpm"},
     {"name": "libpermissive", "version": "0.3", "license": "BSD-3-Clause", "evidence": "https://example.org/LICENSE"}]}
+, {"type": "pypi", "name": "carries-its-own", "versions": "4\\.2\\d", "parts": [
+    {"name": "own-part", "version": "{version}", "license": "MPL-2.0",
+     "evidence": "https://example.org/{version}/NOTICE", "source": "https://example.org/own-{version}.tar.gz"}]},
+  {"type": "pypi", "name": "carries-its-own", "versions": "4\\.10", "parts": []}
 ], "exceptions": [
   {"type": "maven", "name": "org.example/nosource-excepted", "versions": "1\\.0", "reason": "reviewed: the reason"}
 ]}
@@ -234,10 +239,41 @@ PY
     [ "$(jq -r '.packages[]|select(.key=="libpermissive")|.decision' list.json)" = "no source needed" ]
 }
 
+@test "a part whose source is the package's own follows the package's version" {
+    hub '{"carries-its-own": ["Apache-2.0"]}'
+    sbom a.json 'pkg:pypi/carries-its-own@4.20|NOASSERTION'
+    sbom b.json 'pkg:pypi/carries-its-own@4.21|NOASSERTION'
+    run -0 list --sbom app=a.json --sbom web=b.json --release
+    [ "$(jq -r '.packages[]|select(.key=="own-part")|"\(.version) \(.images[0]) \(.sources[0].url) \(.from)"' list.json)" = \
+"4.20 app https://example.org/own-4.20.tar.gz table: https://example.org/4.20/NOTICE
+4.21 web https://example.org/own-4.21.tar.gz table: https://example.org/4.21/NOTICE" ]
+}
+
+@test "a package has several entries: a version without the part is no problem, one outside all of them is" {
+    hub '{"carries-its-own": ["Apache-2.0"]}'
+    sbom a.json 'pkg:pypi/carries-its-own@4.10|NOASSERTION'
+    run -0 list --sbom app=a.json --release
+    [ "$(jq '[.packages[]|select(.type=="bundled")]|length' list.json)" -eq 0 ]
+    sbom a.json 'pkg:pypi/carries-its-own@5.0|NOASSERTION'
+    run -1 list --sbom app=a.json --release
+    [[ "${output}" == *"carries-its-own 5.0 (app): version outside the bundles entry"* ]]
+}
+
 @test "a package in a version the bundles entry does not hold for stops a release" {
     hub '{"wheel-with-runtime": ["BSD-3-Clause"]}'
     sbom a.json 'pkg:pypi/wheel-with-runtime@2.0|'
     run -1 list --sbom app=a.json --release
     [[ "${output}" == *"wheel-with-runtime 2.0 (app): version outside the bundles entry wheel-with-runtime"* ]]
     [ "$(jq -r '[.packages[]|select(.type=="bundled")]|length' list.json)" = 0 ]
+}
+
+@test "a Red Hat source the index no longer names is taken from where it was; one that is gone is a problem" {
+    hub
+    sbom a.json 'pkg:rpm/redhat/gnutls@3.8.10-9.el9_8?upstream=gnutls-3.8.10-9.el9_8.src.rpm|LGPL-2.1-or-later'
+    run -0 list --sbom app=a.json --release
+    [ "$(jq -r '.packages[0].sources[0].url' list.json)" = "${UBI_SOURCES}/ubi9/9/x86_64/baseos/source/SRPMS/Packages/g/gnutls-3.8.10-9.el9_8.src.rpm" ]
+    [ "$(jq -r '.packages[0].sources[0].sha256' list.json)" = null ]
+    sbom a.json 'pkg:rpm/redhat/gnutls@3.8.10-8.el9_8?upstream=gnutls-3.8.10-8.el9_8.src.rpm|LGPL-2.1-or-later'
+    run -1 list --sbom app=a.json --release
+    [[ "${output}" == *"gnutls-3.8.10-8.el9_8.src.rpm"*"no source of this exact version found"* ]]
 }

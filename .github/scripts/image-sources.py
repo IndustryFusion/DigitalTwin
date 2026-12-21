@@ -169,6 +169,7 @@ class Sources:
 
     def __init__(self):
         self.ubi = None
+        self.ubi_repositories = []
 
     def ubi_index(self):
         if self.ubi is None:
@@ -179,6 +180,7 @@ class Sources:
                     index = fetch(base + 'repodata/repomd.xml')
                     if index is None:
                         continue
+                    self.ubi_repositories.append(base)
                     primary = re.search(r'<data type="primary">.*?href="([^"]+)"', index.decode(), re.S)[1]
                     raw = fetch(base + primary)
                     if primary.endswith('.gz'):
@@ -215,7 +217,14 @@ class Sources:
             return []
         if kind == 'rpm':
             found = self.ubi_index().get(version)
-            return [{'name': version, 'url': found[0], 'sha256': found[1]}] if found else []
+            if found:
+                return [{'name': version, 'url': found[0], 'sha256': found[1]}]
+            # the index names the newest version only, the files before it stay where they were
+            for base in self.ubi_repositories:
+                url = f'{base}Packages/{version[0].lower()}/{urllib.parse.quote(version)}'
+                if fetch(url, 'HEAD') is not None:
+                    return [{'name': version, 'url': url}]
+            return []
         if kind == 'maven':
             group, _, artifact = key.partition('/')
             url = f'{MAVEN}/{group.replace(".", "/")}/{artifact}/{version}/{artifact}-{version}-sources.jar'
@@ -337,17 +346,19 @@ def bundled(items, bundles):
 
     A wheel can carry a Fortran runtime, a jar the classes of an API: no SBOM names them, but they ship.
     Each entry of the table's "bundles" names the package and the versions it holds for, and each part
-    its version, license, evidence and source. A package in a version outside the entry is a problem."""
+    its version, license, evidence and source; {version} in them is the package's version, for a part
+    whose source is the package's own. A package can have several entries, for different versions; one
+    in a version outside all of them is a problem."""
     parts = {}
     for item in list(items):
         name = item['key'] if isinstance(item['key'], str) else item['key'][1]
-        for entry in bundles:
-            if entry['type'] != item['type'] or not re.fullmatch(entry['name'], name):
-                continue
-            if not re.fullmatch(entry['versions'], item['version']):
-                item['problem'] = f'version outside the bundles entry {entry["name"]} ({entry["versions"]})'
-                continue
+        entries = [e for e in bundles if e['type'] == item['type'] and re.fullmatch(e['name'], name)]
+        fitting = [e for e in entries if re.fullmatch(e['versions'], item['version'])]
+        if entries and not fitting:
+            item['problem'] = 'version outside the bundles entry ' + ', '.join(f'{e["name"]} ({e["versions"]})' for e in entries)
+        for entry in fitting:
             for part in entry['parts']:
+                part = {k: v.replace('{version}', item['version']) for k, v in part.items()}
                 found = parts.get((part['name'], part['version']))
                 if found is None:
                     found = parts[(part['name'], part['version'])] = {

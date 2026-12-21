@@ -287,14 +287,14 @@
           "name": "libgfortran",
           "version": "8.3.1",
           "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
-          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; its LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 and cp311 manylinux2014 wheels of numpy 1.24.4 hold numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; their LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
           "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
         },
         {
           "name": "libquadmath",
           "version": "8.3.1",
-          "license": "LGPL-2.1-or-later",
-          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; its LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
+          "license": "LGPL-2.0-or-later",
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 and cp311 manylinux2014 wheels of numpy 1.24.4 hold numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; their LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries; https://github.com/gcc-mirror/gcc/blob/releases/gcc-8.3.0/libquadmath/quadmath.h: version 2 of the GNU Library General Public License or any later one",
           "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
         },
         {
@@ -325,6 +325,69 @@
           "source": "https://repo1.maven.org/maven2/javax/xml/bind/jaxb-api/2.3.1/jaxb-api-2.3.1-sources.jar"
         }
       ]
+    },
+    {
+      "type": "pypi",
+      "name": "grpcio",
+      "versions": "1\\.\\d+\\..*",
+      "parts": [
+        {
+          "name": "grpcio-roots.pem",
+          "version": "{version}",
+          "license": "MPL-2.0",
+          "evidence": "https://github.com/grpc/grpc/blob/v{version}/LICENSE: etc/roots.pem, Mozilla's CA certificates, is under the MPL-2.0; seen in the sdists of 1.70.0 and 1.86.1",
+          "source": "https://files.pythonhosted.org/packages/source/g/grpcio/grpcio-{version}.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "pypi",
+      "name": "setuptools",
+      "versions": "(7[5-9]|8\\d)\\..*",
+      "parts": [
+        {
+          "name": "setuptools-validate-pyproject",
+          "version": "{version}",
+          "license": "MPL-2.0",
+          "evidence": "https://github.com/pypa/setuptools/blob/v{version}/setuptools/config/NOTICE: validate-pyproject's schemas and validators; seen in the sdists of 75.3.4, 81.0.0 and 84.2.1",
+          "source": "https://files.pythonhosted.org/packages/source/s/setuptools/setuptools-{version}.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "pypi",
+      "name": "pip",
+      "versions": "2[3-6]\\..*",
+      "parts": [
+        {
+          "name": "pip-certifi",
+          "version": "{version}",
+          "license": "MPL-2.0",
+          "evidence": "https://github.com/pypa/pip/blob/{version}/src/pip/_vendor/certifi/LICENSE: Mozilla's CA certificates; seen in the sdists of 23.0.1 and 25.0.1",
+          "source": "https://files.pythonhosted.org/packages/source/p/pip/pip-{version}.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "pypi",
+      "name": "pymongo",
+      "versions": "4\\.2\\d\\..*",
+      "parts": [
+        {
+          "name": "pymongo-public-suffix-list",
+          "version": "{version}",
+          "license": "MPL-2.0",
+          "evidence": "https://github.com/publicsuffix/list/blob/main/LICENSE: pymongo/public_suffix_list.dat is that list, its header removed; seen in the sdist of 4.20.3",
+          "source": "https://files.pythonhosted.org/packages/source/p/pymongo/pymongo-{version}.tar.gz"
+        }
+      ]
+    },
+    {
+      "type": "pypi",
+      "name": "pymongo",
+      "versions": "4\\.10\\..*",
+      "parts": [],
+      "reason": "the sdist of 4.10.1 has no public_suffix_list.dat"
     }
   ]
 }
