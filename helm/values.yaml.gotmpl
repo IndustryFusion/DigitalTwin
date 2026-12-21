@@ -113,6 +113,16 @@ flink:
   taskmanagers: 1
   jobmanager: 1
   sqlClientPort: 9000
+  # Who reaches Flink in the cluster (#1607; helm/charts/flink/README.md): the
+  # platform's own components, and these clients of the REST service. XANA's
+  # backend, which shows the jobs, is one by default.
+  networkPolicy:
+    enabled: true
+    clients:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
   bucket: {{ .StateValues.flink.bucket }}
   haDir: recovery
   checkpointDir: checkpoints

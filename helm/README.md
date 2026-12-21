@@ -897,6 +897,14 @@ Clients through the ingress (`https://<fuseki host>/…`) are unaffected.
 
 **A new pod's first connections.** k3s admits a new pod under a NetworkPolicy a moment after the pod starts. So every in-cluster client's first connections to Fuseki may be refused for about a second after its pod starts. `fuseki_kms.sh` (the KMS deployer) waits up to `FUSEKI_WAIT` seconds (30) for Fuseki to answer. XANA's backend has no retry for its Fuseki calls: a value hint asked for in that first second fails once. This is a known effect for readers, and asking again answers. A client of your own should retry a refused connection briefly.
 
+## Flink Access on Upgrade
+
+Since #1607, Flink's services are reachable only from the platform's own components, as [helm/charts/flink/README.md](charts/flink/README.md) describes. Before upgrading a platform:
+
+- **XANA:** its backend in the namespace `xana-pdt` keeps reading the jobs through the default `flink.networkPolicy.clients` entry. If XANA runs in another namespace, or its backend pods have other labels, add a matching entry.
+- **A client of your own** that reads Flink's REST service needs an entry in `flink.networkPolicy.clients`.
+- **Flink's web page** opens through `kubectl -n iff port-forward svc/flink-jobmanager-rest 8081`.
+
 ## Context Broker Egress on Upgrade
 
 Since #1417 the context broker connects only to the platform services it needs, to the listed notification targets inside the cluster and to addresses outside it ([helm/charts/scorpio/README.md](charts/scorpio/README.md#egress)). Before upgrading a platform:

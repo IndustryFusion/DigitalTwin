@@ -110,6 +110,18 @@ data:
         _ "$FLINK_HOST" "$FLINK_PORT" "$1" 2>/dev/null
     }
 
+    # A run starts in a new pod, and Flink's NetworkPolicy may admit a new pod
+    # only a moment after its start (#1607): wait for the first connection, for
+    # at most FLINK_WAIT_S seconds. A Flink that does not answer is judged below.
+    wait_for_flink() {
+      local n=0
+      until timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$FLINK_HOST" "$FLINK_PORT" 2>/dev/null; do
+        [ "$n" -lt "${FLINK_WAIT_S:-10}" ] || return 0
+        sleep 1
+        n=$(( n + 1 ))
+      done
+    }
+
     restart_connect() {  # restart_connect <reason>
       echo "restarting kafka-connect: $1"
       kubectl delete pod -n "$NAMESPACE" -l "$LABEL_SELECTOR" --wait=false || true
@@ -149,6 +161,7 @@ data:
       fi
 
       # (a) the validation job emptied its state after the newest pod was created
+      wait_for_flink
       overview=$(http_get /jobs/overview)
       # jq 1.6, the one of this image, calls an empty answer a success
       if [ -z "$overview" ] || ! jq -e '.jobs' <<<"$overview" >/dev/null 2>&1; then
@@ -292,6 +305,10 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          labels:
+            # Flink's NetworkPolicy lets it in at the REST service (#1607).
+            flink-access: rest
         spec:
           volumes:
           - name: script-volume

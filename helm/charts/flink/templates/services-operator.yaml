@@ -10,6 +10,8 @@ spec:
     metadata:
       labels:
         app: beamservices-operator
+        # Flink's NetworkPolicy admits it at the REST service and the SQL gateway (#1607).
+        flink-access: submit
     spec:
       serviceAccountName: beamservices-operator
       containers:

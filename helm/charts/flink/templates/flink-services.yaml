@@ -4,12 +4,11 @@ metadata:
   name: flink-jobmanager-rest
   namespace: {{ .Release.Namespace }}
 spec:
-  type: NodePort
+  type: ClusterIP
   ports:
   - name: rest
     port: 8081
     targetPort: 8081
-    nodePort: 30081
   selector:
     app: flink-deployment
     component: jobmanager

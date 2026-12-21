@@ -1,0 +1,66 @@
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Who reaches Flink's pods (#1607; helm/charts/flink/README.md):
+# - Flink's own pods: every port;
+# - the Flink Kubernetes operator: the REST service (8081);
+# - a pod labelled flink-access=submit, in this namespace: the REST service and
+#   the SQL gateway (the platform's Flink services operator);
+# - a pod labelled flink-access=rest, in this namespace: the REST service (the
+#   platform watchdog, the connect-restarter, the KMS deployer);
+# - each flink.networkPolicy.clients entry (a namespace and a pod selector):
+#   the REST service (XANA).
+# Everyone else is refused. kubectl port-forward and exec are not subject to it.
+{{- if .Values.flink.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flink
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app: flink-deployment
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: flink-deployment
+    - ports:
+        - port: 8081
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: flink-kubernetes-operator
+        - podSelector:
+            matchExpressions:
+              - key: flink-access
+                operator: In
+                values: [rest, submit]
+        {{- range .Values.flink.networkPolicy.clients }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+          podSelector:
+            {{- toYaml .podSelector | nindent 12 }}
+        {{- end }}
+    - ports:
+        - port: {{ .Values.flink.sqlClientPort }}
+      from:
+        - podSelector:
+            matchLabels:
+              flink-access: submit
+{{- end }}
