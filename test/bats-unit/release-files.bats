@@ -118,5 +118,9 @@ assert jobs['sbom']['with']['release'] is True
 assert 'sbom' in jobs['release-files']['needs']
 assert jobs['sbom']['with']['images'] == '${{ needs.push-release-images.outputs.images }}'
 assert 'images=' in jobs['push-release-images']['steps'][-1]['run']
+# the tag that was pushed: git describe can name a candidate's tag on the same commit
+steps = jobs['push-release-images']['steps']
+assert next(s for s in steps if s.get('name') == 'Build Platform locally')['env'] == {'IMAGE_VERSION': '${{ github.ref_name }}'}
+assert not any('git describe' in s.get('run', '') for s in steps)
 PY
 }

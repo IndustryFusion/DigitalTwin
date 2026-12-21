@@ -33,7 +33,11 @@ jobs:
           mode: restore
           name: platform
           hash: ${{ hashFiles('FlinkOperatorWithCoreServices/CoreServices/pom.xml', 'FlinkSqlGateway/Dockerfile', 'test/build-local-platform.sh') }}
+      # The tag that was pushed, not what git describe says: a candidate and
+      # the release can be on one commit.
       - name: Build Platform locally
+        env:
+          IMAGE_VERSION: ${{ github.ref_name }}
         run: |
           cd test && bash build-local-platform.sh
       - name: Maven repository into the cache
@@ -51,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "${DOCKER_PASSWORD}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
-          tag="$(git describe --tags --exact-match)"
+          tag="${GITHUB_REF_NAME}"
           echo "Selected tag ${tag}"
           bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
