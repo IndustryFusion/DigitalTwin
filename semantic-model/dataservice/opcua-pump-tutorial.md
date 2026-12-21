@@ -71,10 +71,10 @@ python3 -m venv .venv-model
 .venv-model/bin/pip install -q -r semantic-model/opcua/requirements.txt
 
 python3 -m venv .venv-dataservice
-.venv-dataservice/bin/pip install -q -r semantic-model/dataservice/requirements.txt asyncua
+.venv-dataservice/bin/pip install -q -r semantic-model/dataservice/requirements.txt 'asyncua<3'
 ```
 
-`asyncua` is installed by hand on purpose: because of its license, it isn't part of the dataservice's requirements.
+`asyncua` is installed by hand on purpose: because of its license, it isn't part of the dataservice's requirements. It is a version before 3, since asyncua 3 refuses node ids given as text.
 
 ## Step 2: Provide the nodesets
 

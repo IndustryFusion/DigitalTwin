@@ -3,7 +3,9 @@ Dataservice grabs data from different source and maps them into the data-model. 
 ## OPCUA Module
 Due to licency conflicts, the OPCUA module `asyncua` is NOT installed automatically and NOT statically used by the dataservice. Instead it must be installed manually from [pypi.org](https://pypi.org/project/asyncua/) or from the [GITHUB sources](https://github.com/FreeOpcUa/opcua-asyncio):
 
-    pip3 install asyncua
+    pip3 install 'asyncua<3'
+
+A version before 3, because asyncua 3 refuses node ids given as text, which the dataservice still passes (#1619).
 
 ## Setup and Activate Device
 For this service to work, a multi-entity device activation is needed. That means that a device does not consist any longer of only one entity ID. A hierarchy of subcomponents with different device IDs can be supported.
