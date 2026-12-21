@@ -119,8 +119,30 @@ for d in sorted(os.listdir(root)):
     jq -e '.target["kafka-bridge-app"].contexts | to_entries | all(.value | test("^docker-image://.+@sha256:[0-9a-f]+$"))' <<< "${json}" > /dev/null
 }
 
+# scorpio_jars: Scorpio's application as its build leaves it, three jars: two carry the same NOTICE, one
+# declares its license in its pom, one has no Maven metadata
+scorpio_jars() {
+    python3 - "${W}/scorpio/AllInOneRunner/target/quarkus-app" <<'PY'
+import os, sys, zipfile
+app = sys.argv[1]
+def jar(rel, files):
+    os.makedirs(os.path.dirname(os.path.join(app, rel)), exist_ok=True)
+    with zipfile.ZipFile(os.path.join(app, rel), 'w') as z:
+        for name, text in files.items():
+            z.writestr(name, text)
+notice = 'Apache Commons Lang\nCopyright 2001-2024 The Apache Software Foundation\n'
+pom = '<project><licenses><license><name>Apache-2.0</name></license></licenses></project>'
+jar('lib/main/commons-lang3.jar', {'META-INF/NOTICE.txt': notice,
+    'META-INF/maven/org.apache.commons/commons-lang3/pom.properties': 'groupId=org.apache.commons\nartifactId=commons-lang3\nversion=3.14.0\n',
+    'META-INF/maven/org.apache.commons/commons-lang3/pom.xml': pom})
+jar('lib/main/commons-lang3-shaded.jar', {'META-INF/NOTICE': notice})
+jar('quarkus-run.jar', {'META-INF/MANIFEST.MF': 'Manifest-Version: 1.0\n'})
+PY
+}
+
 @test "Scorpio's image has its own license, commit and address" {
     mkdir -p "${W}/scorpio/AllInOneRunner"
+    scorpio_jars
     echo "BSD 3-Clause, NEC" > "${W}/scorpio/LICENSE"
     git -C "${W}/scorpio" init -q
     git -C "${W}/scorpio" add LICENSE
@@ -132,7 +154,26 @@ for d in sorted(os.listdir(root)):
     [ "$(jq -r '.target["scorpio-all-in-one-runner"].args.REVISION' <<< "${json}")" = "$(git -C "${W}/scorpio" rev-parse HEAD)" ]
     [ "$(jq -r '.target["scorpio-all-in-one-runner-app"].dockerfile' <<< "${json}")" = "${ROOT}/images/scorpio-all-in-one-runner.Dockerfile" ]
     cmp "${W}/scorpio/LICENSE" "${W}/licenses/scorpio-all-in-one-runner/licenses/LICENSE"
-    [ ! -e "${W}/licenses/scorpio-all-in-one-runner/licenses/NOTICE" ]
+    # its own NOTICE: the jars' notices, each once, after the jars that carry it
+    notice="${W}/licenses/scorpio-all-in-one-runner/licenses/NOTICE"
+    grep -q "^This image is built by IndustryFusion DigitalTwin from https://github.com/IndustryFusion/ScorpioBroker at $(git -C "${W}/scorpio" rev-parse HEAD)" "${notice}"
+    [ "$(grep -c '^Copyright 2001-2024 The Apache Software Foundation$' "${notice}")" -eq 1 ]
+    grep -qx "commons-lang3-shaded.jar, commons-lang3.jar" "${notice}"
+    # its own list: every jar, with what its Maven metadata declares
+    list="${W}/licenses/scorpio-all-in-one-runner/licenses/THIRD-PARTY-LICENSES.md"
+    grep -qF "| org.apache.commons:commons-lang3 | 3.14.0 | Apache-2.0 | lib/main/commons-lang3.jar |" "${list}"
+    grep -qF "| quarkus-run |  | not declared in the jar (no Maven metadata) | quarkus-run.jar |" "${list}"
+    ! cmp -s "${list}" "${ROOT}/THIRD-PARTY-LICENSES.md"
+}
+
+@test "Scorpio's application without jars stops the bake, named" {
+    mkdir -p "${W}/scorpio/AllInOneRunner/target/quarkus-app"
+    echo "BSD 3-Clause, NEC" > "${W}/scorpio/LICENSE"
+    git -C "${W}/scorpio" init -q
+    git -C "${W}/scorpio" add LICENSE
+    git -C "${W}/scorpio" -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false commit -qm t
+    run ! bake --scorpio "${W}/scorpio"
+    [[ "${output}" == *"no jars under ${W}/scorpio/AllInOneRunner/target/quarkus-app: build the application first"* ]]
 }
 
 @test "for docker the bake loads, without SBOM and provenance" {

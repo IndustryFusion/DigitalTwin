@@ -36,6 +36,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jar_licenses  # noqa: E402  (beside this script)
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SOURCE = 'https://github.com/IndustryFusion/DigitalTwin'
 SCORPIO_SOURCE = 'https://github.com/IndustryFusion/ScorpioBroker'
@@ -110,8 +113,11 @@ def digest_of(image):
     return digest
 
 
-def licenses(directory, name, checkout):
-    """The context of the last step: the license files of the project"""
+def licenses(directory, name, checkout, context=None, source=SCORPIO_SOURCE, license_name='BSD-3-Clause'):
+    """The context of the last step: the license files of the project.
+
+    An image built from another project's jars (Scorpio's) gets its own NOTICE and THIRD-PARTY-LICENSES.md,
+    written from the jars of its application (target/quarkus-app, what its Dockerfile copies)."""
     target = os.path.join(directory, name, 'licenses')
     os.makedirs(target)
     if checkout == ROOT:
@@ -121,6 +127,10 @@ def licenses(directory, name, checkout):
     else:
         shutil.copy(os.path.join(checkout, 'LICENSE'), target)
         shutil.copy(os.path.join(ROOT, 'images', 'README-other-project.md'), os.path.join(target, 'README.md'))
+        revision = run('git', 'rev-parse', 'HEAD', cwd=checkout).strip()
+        count = jar_licenses.write(os.path.join(context, 'target', 'quarkus-app'), target, name, source, revision,
+                                   license_name)
+        print(f'{name}: NOTICE and THIRD-PARTY-LICENSES.md from {count} jars', file=sys.stderr)
     return os.path.dirname(target)
 
 
@@ -131,7 +141,7 @@ def targets(name, context, dockerfile, args, checkout, source, license, prefix, 
     app = {'context': context, 'dockerfile': dockerfile, 'args': args,
            'contexts': {image: f'docker-image://{image}@{pinned[image]}' for image in pinned}}
     final = {
-        'context': licenses(directory, name, checkout),
+        'context': licenses(directory, name, checkout, context, source, license),
         'dockerfile': os.path.join(ROOT, 'images', 'Dockerfile'),
         'contexts': {'app': f'target:{name}-app'},
         'args': {'IMAGE': 'app', 'LICENSES': license, 'SOURCE': source, 'REVISION': run('git', 'rev-parse', 'HEAD', cwd=checkout).strip(),
