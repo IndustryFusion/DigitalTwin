@@ -118,6 +118,12 @@ The detailed flow of data is shown below.
       click J "https://github.com/IndustryFusion/DigitalTwin/tree/main/helm/charts/flink"
 ```
 
+## Releases
+
+`v1.0.0` is the first official release of the platform. [XANA-AI-PDT](https://github.com/IndustryFusion/XANA-AI-PDT), its operator interface, has releases of its own; each names the DigitalTwin release it needs.
+
+[helm/README.md](helm/README.md#install-with-dockerhub-access) describes the installation of a release, and [the upgrade](helm/README.md#upgrading-the-platform) to it.
+
 ## Other Links
 
 * [E2E tests](test/README.md)

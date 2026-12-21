@@ -24,6 +24,8 @@
 bats_require_minimum_version 1.5.0
 
 ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+# The local tag the scripts build and publish from: the version in .env
+ENV_TAG="$(sed -n 's/^DOCKER_TAG=//p' "${ROOT}/.env")"
 
 setup() {
     W="${BATS_TEST_TMPDIR}"
@@ -249,8 +251,8 @@ STUB
     crane_stub
     run -0 bash "${ROOT}/.github/scripts/publish-images.sh" nightly-2026-12-19 latest
     [ "$(grep -c '^crane copy' "${CALLS}")" -eq 6 ]
-    grep -qx "crane copy localhost:12345/ibn40/kafka-bridge:v0.10 docker.io/ibn40/kafka-bridge:nightly-2026-12-19" "${CALLS}"
-    grep -qx "crane copy localhost:12345/ibn40/scorpio-all-in-one-runner:v0.10 docker.io/ibn40/scorpio-all-in-one-runner:latest" "${CALLS}"
+    grep -qx "crane copy localhost:12345/ibn40/kafka-bridge:${ENV_TAG} docker.io/ibn40/kafka-bridge:nightly-2026-12-19" "${CALLS}"
+    grep -qx "crane copy localhost:12345/ibn40/scorpio-all-in-one-runner:${ENV_TAG} docker.io/ibn40/scorpio-all-in-one-runner:latest" "${CALLS}"
     [[ "$(tail -1 <<< "${output}")" == "docker.io/ibn40/kafka-bridge:nightly-2026-12-19 docker.io/ibn40/kafka-bridge:latest"* ]]
     # nothing toward Docker Hub may fall back to plain HTTP
     run ! grep -E -- "--insecure.*docker\.io|docker\.io.*--insecure" "${CALLS}"
@@ -266,7 +268,7 @@ STUB
 @test "a throwaway registry on localhost is reached without TLS, Docker Hub with it" {
     crane_stub
     PUBLISH_REGISTRY=localhost:5001 run -0 bash "${ROOT}/.github/scripts/publish-images.sh" trial
-    grep -qx "crane copy --insecure localhost:12345/ibn40/kafka-bridge:v0.10 localhost:5001/ibn40/kafka-bridge:trial" "${CALLS}"
+    grep -qx "crane copy --insecure localhost:12345/ibn40/kafka-bridge:${ENV_TAG} localhost:5001/ibn40/kafka-bridge:trial" "${CALLS}"
     grep -qx "crane digest --insecure localhost:5001/ibn40/kafka-bridge:trial" "${CALLS}"
     : > "${CALLS}"
     run -0 bash "${ROOT}/.github/scripts/publish-images.sh" latest
@@ -287,11 +289,11 @@ fi
 STUB
     chmod +x "${W}/bin/skopeo"
     run -0 bash "${ROOT}/test/platform-images.sh" save "${W}/images.tar.zst"
-    grep -qx "skopeo copy -q --all --src-tls-verify=false docker://localhost:12345/ibn40/scorpio-all-in-one-runner:v0.10 oci:.*" <(sed 's#oci:[^ ]*#oci:.*#' "${CALLS}") || grep -q "docker://localhost:12345/ibn40/scorpio-all-in-one-runner:v0.10" "${CALLS}"
+    grep -qx "skopeo copy -q --all --src-tls-verify=false docker://localhost:12345/ibn40/scorpio-all-in-one-runner:${ENV_TAG} oci:.*" <(sed 's#oci:[^ ]*#oci:.*#' "${CALLS}") || grep -q "docker://localhost:12345/ibn40/scorpio-all-in-one-runner:${ENV_TAG}" "${CALLS}"
     : > "${CALLS}"
     run -0 bash "${ROOT}/test/platform-images.sh" load "${W}/images.tar.zst"
     [[ "${output}" == *"pushed 3 images to localhost:12345"* ]]
-    grep -q -- "--all --dest-tls-verify=false oci:.*:ibn40/kafka-bridge:v0.10 docker://localhost:12345/ibn40/kafka-bridge:v0.10" "${CALLS}"
+    grep -q -- "--all --dest-tls-verify=false oci:.*:ibn40/kafka-bridge:${ENV_TAG} docker://localhost:12345/ibn40/kafka-bridge:${ENV_TAG}" "${CALLS}"
 }
 
 # publishing_stubs: crane with the images' version, syft, and python3 for the two source scripts
@@ -321,7 +323,7 @@ publish() { bash "${ROOT}/.github/scripts/publish-with-sources.sh" "${W}/work" "
     publishing_stubs
     DOCKER_USERNAME=user DOCKER_PASSWORD=secret run -0 --separate-stderr publish nightly-2026-12-22 latest
     [ "${output}" = "docker.io/ibn40/kafka-bridge:nightly-2026-12-22 docker.io/ibn40/fuseki:nightly-2026-12-22 docker.io/ibn40/scorpio-all-in-one-runner:nightly-2026-12-22" ]
-    [ "$(grep -c "^syft http=true scan registry:localhost:12345/ibn40/.*:v0.10 " "${CALLS}")" -eq 3 ]
+    [ "$(grep -c "^syft http=true scan registry:localhost:12345/ibn40/.*:${ENV_TAG} " "${CALLS}")" -eq 3 ]
     [ "$(grep -oE '^(syft|python3 [a-z-]+\.py|crane copy)' "${CALLS}" | uniq | tr '\n' ';')" = "syft;python3 image-sources.py;python3 source-image.py;crane copy;" ]
     grep "^python3 image-sources.py" "${CALLS}" | grep -q -- "--release"
     [ "$(grep "^python3 image-sources.py" "${CALLS}" | grep -o -- "--sbom [a-z-]*=" | wc -l)" -eq 3 ]

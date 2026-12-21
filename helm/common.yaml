@@ -1,4 +1,4 @@
-mainVersion: v0.10
+mainVersion: v1.0.0-rc1
 mainRepo: ibn40
 mainRegistry: docker.io
 namespace: iff

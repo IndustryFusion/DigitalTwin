@@ -46,7 +46,7 @@ keycloak:
 
 mainRegistry: docker.io
 mainRepo: ibn40
-mainVersion: v0.10
+mainVersion: v1.0.0-rc1
 
 ingressType: traefik
 certmanager:

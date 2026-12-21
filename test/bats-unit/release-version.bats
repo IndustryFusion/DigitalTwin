@@ -104,3 +104,7 @@ for name in jobs:
     assert name == 'version' or 'version' in before(name), name
 PY
 }
+
+@test "every place that carries the version has the same one" {
+    run -0 python3 "${ROOT}/.github/scripts/release_version.py" check
+}

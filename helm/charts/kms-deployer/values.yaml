@@ -18,7 +18,7 @@
 externalRegistry: docker.io
 mainRegistry: k3d-iff.localhost:12345
 mainRepo: ibn40
-mainVersion: v0.10
+mainVersion: v1.0.0-rc1
 pullSecretCredentials: regcred
 
 kmsDeployer:

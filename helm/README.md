@@ -666,10 +666,14 @@ installs first subpart where iff specific images are pulled locally and all othe
 
 ## Install with Dockerhub Access
 
-The nightly builds and releases can be found at [Dockerhub](https://hub.docker.com/u/ibn40). Nightlies stay there for 30 days; of the releases, `v0.9` and `v0.10` are kept. To install a specific version, checkout the respective branch, update the tag description and apply the install script. For instance, to deploy version `v0.10`, edit the file `.env` to contain the respective tag `DOCKER_TAG=v0.10` and apply the procedure as follows:
+The nightly builds and releases can be found at [Dockerhub](https://hub.docker.com/u/ibn40). Nightlies stay there for 30 days, the releases from `v0.9` on for good.
 
-      git checkout v0.10
+To install a release, check out its tag. The file `.env` of that commit names the same tag (`DOCKER_TAG`), so the installation pulls the images of that release:
+
+      git checkout v1.0.0
       (cd ../test && bash ./install-platform.sh -c all)
+
+To install a nightly, set `DOCKER_TAG` in `.env` to its tag, `nightly-<YYYY-MM-DD>`, in a checkout of `main` of that day.
 
 ## Install with Airgap Mode
 

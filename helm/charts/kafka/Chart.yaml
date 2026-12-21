@@ -4,4 +4,4 @@ description: 'Strimzi: Apache Kafka running on Kubernetes'
 name: strimzi
 sources:
 - https://github.com/strimzi/strimzi-kafka-operator
-version: 0.26.1
+version: 1.0.0-rc1
