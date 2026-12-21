@@ -273,9 +273,9 @@ TBD
 
 #### NGSI-LD Instances
 - [./files/cutter-filter-full.jsonld](./files/cutter-filter-full.jsonld) - Correct Cutter and Filter instances
-- [./files/cutter-filter-full-no-temp.jsonld](cutter-filter-full-no-temp.jsonld) - Missing Temperature in Cutter
+- [./files/cutter-filter-full-no-temp.jsonld](./files/cutter-filter-full-no-temp.jsonld) - Missing Temperature in Cutter
 - [./files/cutter-filter-full-high-temp.jsonld](./files/cutter-filter-full-high-temp.jsonld) - Too temperature
-- [./files/cutter-filter-full-low-temp.jsonld](./files/cutter-filter-full-low-temp.jsonld]) - Too low temperature
+- [./files/cutter-filter-full-low-temp.jsonld](./files/cutter-filter-full-low-temp.jsonld) - Too low temperature
 - [./files/cutter-filter-full-no-filter.jsonld](./files/cutter-filter-full-no-filter.jsonld) - Cutter does not have a `hasFilter` Relationship
 - [./files/cutter-filter-full-wrong-filter.jsonld](./files/cutter-filter-full-wrong-filter.jsonld) - Cutter is linked with Filter of wrong type
 - [./files/cutter-filter-full-wrong-state.jsonld](./files/cutter-filter-full-wrong-state.jsonld) - Cutter state is not of class `ontology:MachineState`

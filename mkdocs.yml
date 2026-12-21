@@ -1,0 +1,296 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The project manual (#1565): the Markdown stays next to the code; this file is its table of contents.
+# Build with `make -C docs manual` (docs/README.md). A page in no chapter or a link to a missing page fails it.
+
+site_name: IndustryFusion Process Data Twin
+site_description: The manual of the IndustryFusion Process Data Twin and XANA
+repo_url: https://github.com/IndustryFusion/DigitalTwin
+edit_uri: edit/main/
+docs_dir: .
+site_dir: site
+strict: true
+
+exclude_docs: |
+  /docs/hooks/
+  /.claude/
+  /.github/**/*.md
+  /THIRD-PARTY-LICENSES.md
+  /xana/THIRD-PARTY-LICENSES.md
+  # Templates of the images' Docker Hub pages, filled in by a script: no pages of their own
+  /images/hub/
+  /CLAUDE.md
+  /openspec/changes/
+  /openspec/project.md
+  node_modules/
+  .venv/
+  /site/
+  **/tests/
+  /semantic-model/shacl2flink/bug-reports/flink-2.1-topn-lost-retraction/
+  /wiki/files/IFF-DT-TestProcedure-Milestone1.md
+  /images/README-other-project.md
+  /semantic-model/kms/default/
+  /xana/frontend/index.html
+  /xana/frontend/public/
+  /xana/AGENTS.md
+  /xana/CLAUDE.md
+  /xana/openspec/
+  /xana/backend/agent/xana_agent/prompts/
+  /xana/sbom/
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: info
+
+plugins:
+  - same-dir
+  - search
+
+# Links to repository files that are no page lead to GitHub (docs/hooks/repo_links.py)
+hooks:
+  - docs/hooks/repo_links.py
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+  palette:
+    - scheme: slate
+      toggle: { icon: material/brightness-4, name: Light mode }
+    - scheme: default
+      toggle: { icon: material/brightness-7, name: Dark mode }
+
+extra:
+  version:
+    provider: mike
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  # Anchors as GitHub makes them, so that a link works on GitHub and in the manual alike
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify { kwds: { case: lower } }
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+
+nav:
+  - Introduction:
+      - docs/introduction/index.md
+      - The project: README.md
+      - Architecture at a glance: docs/introduction/architecture.md
+      - Key concepts: docs/introduction/concepts.md
+      - Glossary: docs/introduction/glossary.md
+  - Getting started:
+      - docs/getting-started/index.md
+      - Install on k3d: docs/getting-started/k3d.md
+      - A first machine: semantic-model/dataservice/opcua-pump-tutorial.md
+      - A first package: semantic-model/SemForge-SDK/docs/getting-started.md
+      - A first alert: docs/getting-started/first-alert.md
+  - Tutorials:
+      - docs/tutorials/index.md
+      - OPC UA machine to digital twin: semantic-model/opcua/docs/simple-example.md
+      - From an OPC UA nodeset to a package: semantic-model/SemForge-SDK/docs/opcua-package.md
+      - Writing validation rules: semantic-model/shacl2flink/docs/examples.md
+      - The semantic data model: semantic-model/datamodel/Tutorial.md
+      - Ontology validation: semantic-model/opcua/docs/ontology-validation.md
+      - Virtual type validation: semantic-model/opcua/docs/virtual-type-validation.md
+      - MQTT notifications: wiki/fiware/mqtt-tutorial.md
+      - Diagnosis with XANA: docs/tutorials/xana-diagnosis.md
+  - Modelling guide:
+      - docs/modelling/index.md
+      - KMS packages: semantic-model/kms/README.md
+      - The example package: semantic-model/kms/example/README.md
+      - Package examples: semantic-model/kms/example/examples/README.md
+      - SemForge:
+          - SemForge SDK: semantic-model/SemForge-SDK/README.md
+          - The KMS package: semantic-model/SemForge-SDK/docs/concept.md
+          - Installing SemForge: semantic-model/SemForge-SDK/docs/installation.md
+          - SemForge for VS Code: semantic-model/SemForge-SDK/vscode/README.md
+          - Documentation overview: semantic-model/SemForge-SDK/docs/README.md
+      - Validation (SHACL and SPARQL):
+          - SHACL to Flink: semantic-model/shacl2flink/README.md
+          - Supported features: semantic-model/shacl2flink/docs/supported-features.md
+      - The data model: semantic-model/datamodel/README.md
+      - JSON-LD contexts: semantic-model/contexts/README.md
+      - OPC UA:
+          - OPC UA tools: semantic-model/opcua/README.md
+          - Overview: semantic-model/opcua/docs/overview.md
+          - Contents: semantic-model/opcua/docs/README.md
+          - Mapping concept: semantic-model/opcua/docs/mapping-concept.md
+          - Companion specifications: semantic-model/opcua/docs/building-companion-specifications.md
+          - IFF mapping companion spec: semantic-model/opcua/IffMappingsCompanionSpec/README.md
+          - Validation overview: semantic-model/opcua/docs/validation-overview.md
+          - Tools: semantic-model/opcua/docs/tools.md
+  - Operations guide:
+      - docs/operations/index.md
+      - Installation: docs/operations/installation.md
+      - Upgrade: docs/operations/upgrade.md
+      - Deployment in detail: helm/README.md
+      - Setup on a server: wiki/setup/setup.md
+      - Setup overview: wiki/setup/README.md
+      - Open Edge Platform: wiki/setup/oep-setup.md
+      - Portable hardware: wiki/setup/portable-hw-setup.md
+      - Deploying packages: helm/charts/kms-deployer/README.md
+      - Context broker: helm/charts/scorpio/README.md
+      - Fuseki: helm/charts/fuseki/README.md
+      - Postgres: helm/charts/postgres/README.md
+      - Flink: helm/charts/flink/README.md
+      - Recipes:
+          - Reset the Keycloak realm: wiki/recipes/reset-keycloak-realm.md
+          - Reset the Scorpio database: wiki/recipes/reset-scorpio-database.md
+          - Reset the TimescaleDB database: wiki/recipes/reset-timescaledb-database.md
+          - Restart the core SQL services: wiki/recipes/restart-core-sql-services.md
+  - XANA:
+      - docs/xana/index.md
+      - What XANA is: xana/README.md
+      - Architecture: xana/architecture.md
+      - System design: xana/manifest.md
+      - Operator interface: xana/frontend/README.md
+      - UI data interface: xana/frontend/docs/data-interface.md
+      - Agent and diagnosis:
+          - Backend: xana/backend/README.md
+          - Diagnostic agent: xana/backend/agent/README.md
+      - Documents (RAG):
+          - RAG tool: xana/RAG-TOOL.md
+          - Services: xana/rag-tool-microservice/README.md
+          - Architecture: xana/rag-tool-microservice/docs/architecture.md
+          - How to run: xana/rag-tool-microservice/docs/how-to-run.md
+          - Kubernetes: xana/rag-tool-microservice/docs/kubernetes.md
+          - Ingestion service: xana/rag-tool-microservice/ingestion-service/README.md
+          - Retrieval service: xana/rag-tool-microservice/retrieval-service/README.md
+          - Gateway (MCP): xana/rag-tool-microservice/mcp/README.md
+      - Administration: xana/helm/README.md
+      - Contributing to XANA: xana/CONTRIBUTING.md
+      - XANA's SBOM: xana/SBOM.md
+  - Reference:
+      - docs/reference/index.md
+      - Commands:
+          - SemForge commands: semantic-model/SemForge-SDK/docs/commands.md
+      - Components:
+          - Dataservice: semantic-model/dataservice/README.md
+          - IoT agent: NgsildAgent/README.md
+          - Kafka bridges: KafkaBridge/README.md
+          - MQTT bridge: KafkaBridge/mqttBridge/README.md
+          - Flink SQL operator: FlinkSqlServicesOperator/README.md
+          - Flink SQL gateway: FlinkSqlGateway/README.md
+      - Interfaces:
+          - REST API: wiki/API/README.md
+          - Fuseki API: Fuseki/fuseki-api.md
+          - FIWARE: wiki/fiware/README.md
+      - Specifications:
+          - Contracts between components:
+              - alert-forwarding: openspec/specs/contracts/alert-forwarding/spec.md
+              - context-broker: openspec/specs/contracts/context-broker/spec.md
+              - kms-deployer: openspec/specs/contracts/kms-deployer/spec.md
+              - kms-package: openspec/specs/contracts/kms-package/spec.md
+              - opcua-live-data: openspec/specs/contracts/opcua-live-data/spec.md
+              - platform-identity: openspec/specs/contracts/platform-identity/spec.md
+              - typed-literals: openspec/specs/contracts/typed-literals/spec.md
+          - Helm and deployment:
+              - change-capture: openspec/specs/helm/change-capture/spec.md
+              - context-broker-egress: openspec/specs/helm/context-broker-egress/spec.md
+              - high-throughput-profile: openspec/specs/helm/high-throughput-profile/spec.md
+              - keycloak-account-console: openspec/specs/helm/keycloak-account-console/spec.md
+              - keycloak-realm-security: openspec/specs/helm/keycloak-realm-security/spec.md
+              - keycloak-upgrade: openspec/specs/helm/keycloak-upgrade/spec.md
+              - platform-watchdog: openspec/specs/helm/platform-watchdog/spec.md
+          - KMS deployer:
+              - model-import: openspec/specs/kms-deployer/model-import/spec.md
+          - SHACL to Flink:
+              - aggregate-horizon: openspec/specs/shacl2flink/aggregate-horizon/spec.md
+              - alert-resync: openspec/specs/shacl2flink/alert-resync/spec.md
+              - attribute-instances: openspec/specs/shacl2flink/attribute-instances/spec.md
+              - literal-datatypes: openspec/specs/shacl2flink/literal-datatypes/spec.md
+              - node-shapes-across-relationships: openspec/specs/shacl2flink/node-shapes-across-relationships/spec.md
+              - package-build: openspec/specs/shacl2flink/package-build/spec.md
+              - shared-join-chain: openspec/specs/shacl2flink/shared-join-chain/spec.md
+              - sparql-compilation: openspec/specs/shacl2flink/sparql-compilation/spec.md
+              - sparql-expressions: openspec/specs/shacl2flink/sparql-expressions/spec.md
+              - unit-codes: openspec/specs/shacl2flink/unit-codes/spec.md
+              - validation-deployment: openspec/specs/shacl2flink/validation-deployment/spec.md
+              - validation-state: openspec/specs/shacl2flink/validation-state/spec.md
+          - OPC UA tools:
+              - enumerations: openspec/specs/opcua/enumerations/spec.md
+              - instance-coverage: openspec/specs/opcua/instance-coverage/spec.md
+              - instance-declaration-shapes: openspec/specs/opcua/instance-declaration-shapes/spec.md
+              - kms-packaging: openspec/specs/opcua/kms-packaging/spec.md
+              - member-identity: openspec/specs/opcua/member-identity/spec.md
+              - nodeset-ontology: openspec/specs/opcua/nodeset-ontology/spec.md
+              - properties: openspec/specs/opcua/properties/spec.md
+              - rulesets: openspec/specs/opcua/rulesets/spec.md
+              - type-shapes: openspec/specs/opcua/type-shapes/spec.md
+              - unit-codes: openspec/specs/opcua/unit-codes/spec.md
+          - SemForge SDK:
+              - components: openspec/specs/semforge-sdk/components/spec.md
+              - components-editor: openspec/specs/semforge-sdk/components-editor/spec.md
+              - editor-layout: openspec/specs/semforge-sdk/editor-layout/spec.md
+              - entity-copy: openspec/specs/semforge-sdk/entity-copy/spec.md
+              - entity-graph: openspec/specs/semforge-sdk/entity-graph/spec.md
+              - entity-removal: openspec/specs/semforge-sdk/entity-removal/spec.md
+              - model-numbers: openspec/specs/semforge-sdk/model-numbers/spec.md
+              - nested-node-results: openspec/specs/semforge-sdk/nested-node-results/spec.md
+              - package-compaction: openspec/specs/semforge-sdk/package-compaction/spec.md
+              - package-history: openspec/specs/semforge-sdk/package-history/spec.md
+              - package-tools: openspec/specs/semforge-sdk/package-tools/spec.md
+              - pinned-and-recent: openspec/specs/semforge-sdk/pinned-and-recent/spec.md
+              - sparql-deployable: openspec/specs/semforge-sdk/sparql-deployable/spec.md
+              - sparql-message: openspec/specs/semforge-sdk/sparql-message/spec.md
+              - switched-off-shapes: openspec/specs/semforge-sdk/switched-off-shapes/spec.md
+              - test-cases: openspec/specs/semforge-sdk/test-cases/spec.md
+              - value-types: openspec/specs/semforge-sdk/value-types/spec.md
+              - view-search: openspec/specs/semforge-sdk/view-search/spec.md
+          - Dataservice:
+              - opcua-getting-started: openspec/specs/dataservice/opcua-getting-started/spec.md
+          - CI:
+              - pull-request-tests: openspec/specs/ci/pull-request-tests/spec.md
+          - Workflow:
+              - spec-driven-workflow: openspec/specs/spec-driven-workflow/spec.md
+  - Architecture and background:
+      - docs/architecture/index.md
+      - SemForge architecture: semantic-model/SemForge-SDK/architecture.md
+      - SemForge manifest: semantic-model/SemForge-SDK/manifest.md
+      - OPC UA semantic bridge: semantic-model/opcua/semantic_bridge_transformation.md
+      - OPC UA to OWL virtual types: semantic-model/opcua/owl_to_virtualtypes.md
+      - Virtual type accounting: semantic-model/opcua/virtual_type_explosion.md
+      - Multi-tenancy concept: wiki/files/Multi-tenancy_Concepts.md
+      - Upstream bug reports: semantic-model/shacl2flink/bug-reports/README.md
+  - Development:
+      - docs/development/index.md
+      - Contributing: CONTRIBUTING.md
+      - Instructions for coding agents: AGENTS.md
+      - End-to-end tests: test/README.md
+      - BATS tests: test/bats/README.md
+      - Context broker contract test: test/context-broker/README.md
+      - OPC UA chain test: test/opcua-chain/README.md
+      - SemForge implementation plan: semantic-model/SemForge-SDK/implementation-plan.md
+  - Release notes and legal:
+      - docs/release/index.md
+      - Licences of the images: images/README.md

@@ -128,6 +128,6 @@ The detailed flow of data is shown below.
 
 
 ## License
-Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The third-party software and its licenses are listed in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The third-party software and its licenses are listed in [THIRD-PARTY-LICENSES.md](https://github.com/IndustryFusion/DigitalTwin/blob/main/THIRD-PARTY-LICENSES.md).
 
 [![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FIndustryFusion%2FDigitalTwin.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2FIndustryFusion%2FDigitalTwin?ref=badge_large)

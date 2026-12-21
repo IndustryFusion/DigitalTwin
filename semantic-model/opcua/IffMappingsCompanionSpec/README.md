@@ -185,17 +185,17 @@ make all
 
 The example Nodesets have no `NamespaceMetadata`, so their instances, including the `IFFMappingsFolder`, are dynamic nodes. Dynamic nodes are only exported with a server URI, therefore the Makefile translates them with `--serverUri urn:test:server`.
 
-As a result, when the make jobs are executed successfully there are newly created files:
+As a result, when the make jobs are executed successfully, they write these files into `example/` (they are not in the repository):
 
-* [iffmapping.owl.ttl](./example/iffmapping.owl.ttl) OWL version of `iffmapping.nodeset2.xml`
-* [company_proprietarymodel.owl.ttl](./example/company_proprietarymodel.owl.ttl) OWL version of `company_proprietarymodel.nodeset2.xml`
-* [company_iffbindings.owl.ttl](./example/company_iffbindings.owl.ttl) OWL version of `company_iffbindings.nodeset2.xml`
-* [core.owl.ttl](./example/core.owl.ttl) OWL version of core OPC UA specification
-* [instances.jsonld](./example/instances.jsonld) The JSON-LD representation of the *Proprietary Model*
-* [shacl.ttl](./example/shacl.ttl) Derived SHACL rules for the *Proprietary Model*
-* [entities.ttl](./example/entities.ttl) Derived OWL ontology from the *Proprietary Model*
-* [bindings.ttl](./example/bindings.ttl) Derived *Model Bindings* for the *Proprietary Model*
-* [bindings_iffmodel.ttl](./example/bindings_iffmodel.ttl) Derived *Model Bindings* for the *IFF Semantic Data Model*
+* `example/iffmapping.owl.ttl` OWL version of `iffmapping.nodeset2.xml`
+* `example/company_proprietarymodel.owl.ttl` OWL version of `company_proprietarymodel.nodeset2.xml`
+* `example/company_iffbindings.owl.ttl` OWL version of `company_iffbindings.nodeset2.xml`
+* `example/core.owl.ttl` OWL version of core OPC UA specification
+* `example/instances.jsonld` The JSON-LD representation of the *Proprietary Model*
+* `example/shacl.ttl` Derived SHACL rules for the *Proprietary Model*
+* `example/entities.ttl` Derived OWL ontology from the *Proprietary Model*
+* `example/bindings.ttl` Derived *Model Bindings* for the *Proprietary Model*
+* `example/bindings_iffmodel.ttl` Derived *Model Bindings* for the *IFF Semantic Data Model*
 
 In order to use and test the bindings, two new BASH SHELLs (BASH2, BASH3) has to be opened in the [dataservice](../../dataservice/) folder and make sure that you setup the local pyhton environment.
 

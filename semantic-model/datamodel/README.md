@@ -558,7 +558,7 @@ The following JSON-Schema Keywords are added to the standard:
 - `Type` of the field is mapped to `datatype` and xsd-type as described [here](https://eclass.eu/support/technical-specification/data-model/datatype-to-xsd-mapping)
 - The `JSON` `type` field of every `ECLASS` property is `string`.
 
-For [example](./schema-ngsild-eclass/schema.json), the `ECLASS` property `eclass:0173-1#02-AAH880#003` is described in the `JSON-Schema` like so:
+For example, the `ECLASS` property `eclass:0173-1#02-AAH880#003` is described in the `JSON-Schema` like so:
 
 ```json
  "eclass:0173-1#02-AAH880#003": {
