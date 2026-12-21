@@ -1,0 +1,81 @@
+# The Docker Hub pages of our images, from images/hub/ (#1527). On every
+# release release.yaml calls this; by hand, a run only renders them:
+#   gh workflow run docker-hub-pages.yaml
+#   gh workflow run docker-hub-pages.yaml -f publish=true -f tag=<release>
+# or asks whether the workflows' token may set a page, and changes nothing:
+#   gh workflow run docker-hub-pages.yaml -f probe=<image>
+name: Docker Hub pages
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+      tag:
+        type: string
+        default: ''
+    secrets:
+      DOCKER_USERNAME:
+        required: true
+      DOCKER_PASSWORD:
+        required: true
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Set the pages on Docker Hub, not only render them
+        type: boolean
+        default: false
+      tag:
+        description: With publish, the release whose source image the pages name, e.g. v1.0.0
+        type: string
+        default: ''
+      probe:
+        description: Only ask whether the token may set this image's page, e.g. fuseki; nothing changes
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-hub-pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    name: Docker Hub pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Render
+        run: |
+          set -euo pipefail
+          mkdir pages
+          python3 .github/scripts/docker_hub_pages.py list > names
+          while read -r name; do
+            python3 .github/scripts/docker_hub_pages.py render --short "$name" > "pages/${name}.short.txt"
+            python3 .github/scripts/docker_hub_pages.py render "$name" > "pages/${name}.md"
+          done < names
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-hub-pages
+          path: pages
+          if-no-files-found: error
+      - name: May the token set a page?
+        if: ${{ inputs.probe }}
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          IMAGE: ${{ inputs.probe }}
+        run: python3 .github/scripts/docker_hub_pages.py probe "$IMAGE"
+      - name: Set the pages
+        if: ${{ inputs.publish && !inputs.probe }}
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          TAG: ${{ inputs.tag }}
+        run: python3 .github/scripts/docker_hub_pages.py publish --tag "$TAG"

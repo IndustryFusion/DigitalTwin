@@ -313,3 +313,10 @@ select_for() {
     run bash "${SCRIPT}" suites nope
     [ "${status}" -ne 0 ]
 }
+
+@test "the texts of the Docker Hub pages select nothing, the images' own files every shard" {
+    run bash -c "printf 'images/hub/template.md\nimages/hub/images.json\n' | bash '${SCRIPT}' select"
+    [ "${output}" = '[]' ]
+    run bash -c "printf 'images/Dockerfile\n' | bash '${SCRIPT}' select"
+    [ "${output}" != '[]' ]
+}

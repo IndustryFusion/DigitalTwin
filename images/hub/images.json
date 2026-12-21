@@ -1,0 +1,97 @@
+{
+  "flink-sql-gateway": {
+    "short": "Apache Flink with the SQL gateway of IndustryFusion DigitalTwin",
+    "what": "Apache Flink with PyFlink, and the platform's SQL gateway: a REST service that submits the validation as SQL statements to Flink. The platform's Flink job manager and task managers run from this image.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/FlinkSqlGateway",
+    "main": {
+      "name": "Apache Flink",
+      "url": "https://flink.apache.org",
+      "license": "Apache License 2.0",
+      "by": "the Apache Software Foundation"
+    },
+    "ours": "the SQL gateway and the functions the validation uses"
+  },
+  "flink-services-operator": {
+    "short": "Kubernetes operator that deploys the SQL validation jobs of IndustryFusion DigitalTwin",
+    "what": "A Kubernetes operator that turns the platform's custom resources for SQL statement sets, Flink jobs and Python functions into jobs of Apache Flink, and watches them.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/FlinkSqlServicesOperator",
+    "ours": "the operator"
+  },
+  "debezium-postgresql-connector": {
+    "short": "Kafka Connect with Debezium for PostgreSQL, for IndustryFusion DigitalTwin",
+    "what": "Kafka Connect on Strimzi's Apache Kafka image, with the Debezium connector for PostgreSQL. It passes the changes of the platform's database on to Kafka.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/DebeziumPostgresConnector",
+    "main": {
+      "name": "Kafka Connect on Strimzi, with Debezium",
+      "url": "https://debezium.io",
+      "license": "Apache License 2.0",
+      "by": "the Strimzi and Debezium authors"
+    },
+    "ours": "a snapshotter for the connector"
+  },
+  "kafka-bridge": {
+    "short": "The Kafka bridges of IndustryFusion DigitalTwin: MQTT, NGSI-LD, alerts, history",
+    "what": "The platform's bridges between Kafka and its other services: machine data from MQTT, updates to the NGSI-LD context broker, changes of the database, alerts to Alerta, and the history in TimescaleDB. Each bridge runs from this image.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/KafkaBridge",
+    "ours": "the bridges"
+  },
+  "keycloak": {
+    "short": "Keycloak with the login theme and token mappers of IndustryFusion DigitalTwin",
+    "what": "Keycloak, the platform's identity server, with the platform's login theme and the mappers that write its access rights into the tokens.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/Keycloak",
+    "main": {
+      "name": "Keycloak",
+      "url": "https://www.keycloak.org",
+      "license": "Apache License 2.0",
+      "by": "the Keycloak authors"
+    },
+    "ours": "the login theme and the token mappers"
+  },
+  "flink-operator": {
+    "short": "Apache Flink Kubernetes Operator with DigitalTwin's Core Services",
+    "what": "The Apache Flink Kubernetes Operator, with the platform's Core Services: the Flink job that turns the results of the validation into alerts.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/FlinkOperatorWithCoreServices",
+    "main": {
+      "name": "the Apache Flink Kubernetes Operator",
+      "url": "https://flink.apache.org",
+      "license": "Apache License 2.0",
+      "by": "the Apache Software Foundation"
+    },
+    "ours": "the Core Services"
+  },
+  "fuseki": {
+    "short": "Apache Jena Fuseki, the knowledge store of IndustryFusion DigitalTwin",
+    "what": "Apache Jena Fuseki, a SPARQL server. It holds the ontology and the knowledge of the platform's semantic model.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/Fuseki",
+    "main": {
+      "name": "Apache Jena Fuseki",
+      "url": "https://jena.apache.org",
+      "license": "Apache License 2.0",
+      "by": "the Apache Software Foundation"
+    },
+    "ours": "the start script and the configuration"
+  },
+  "kms-deployer": {
+    "short": "Checks, builds and deploys the semantic model packages of IndustryFusion DigitalTwin",
+    "what": "A job that takes a KMS package (knowledge, SHACL shapes and model), checks it, compiles the shapes into Flink SQL, imports the model into the context broker and deploys the validation.",
+    "source": "https://github.com/IndustryFusion/DigitalTwin/tree/main/semantic-model/kms-deployer",
+    "ours": "the deployer, the shape compiler and the SemForge SDK"
+  },
+  "scorpio-all-in-one-runner": {
+    "short": "Scorpio NGSI-LD context broker, built for IndustryFusion DigitalTwin",
+    "what": "The Scorpio context broker as one process: it stores the platform's entities and serves them by the NGSI-LD API (ETSI GS CIM 009). It is built from IndustryFusion's fork.",
+    "source": "https://github.com/IndustryFusion/ScorpioBroker",
+    "main": {
+      "name": "Scorpio",
+      "url": "https://github.com/ScorpioBroker/ScorpioBroker",
+      "license": "BSD 3-Clause License",
+      "by": "NEC"
+    },
+    "ours": "the build of the image"
+  },
+  "digitaltwin-sources": {
+    "short": "Source code of the third-party packages in the images of IndustryFusion DigitalTwin",
+    "what": "The source code of the packages in the images of [IndustryFusion DigitalTwin](https://github.com/IndustryFusion/DigitalTwin) whose license asks for it: one image for all of them, per release and per nightly.",
+    "template": "sources.md"
+  }
+}

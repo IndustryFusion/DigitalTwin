@@ -76,6 +76,8 @@ shards_for() {
         # the validation's helmfile and test-flink-throughput-e2e
         helm/helmfile-shacl.yaml|semantic-model/shacl2flink/Makefile)
             echo flink flink-deploy flink-throughput ;;
+        # the texts of the Docker Hub pages: in no image and no test
+        images/hub/*) ;;
         # what every install and every test depends on
         .env|docker-compose.yml|images/*|Keycloak/*|\
         helm/common.*|helm/env.sh|\

@@ -75,6 +75,18 @@ jobs:
       images: ${{ needs.push-release-images.outputs.images }}
       release: true
 
+  # A release candidate changes no page: they say what the releases are.
+  docker-hub-pages:
+    needs: push-release-images
+    if: ${{ !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/docker-hub-pages.yaml
+    with:
+      publish: true
+      tag: ${{ github.ref_name }}
+    secrets:
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+
   # The only job that may write: it adds files to the tag's release. It
   # creates, publishes and changes no release. If the tag has none yet, create
   # it on GitHub and run this job again.

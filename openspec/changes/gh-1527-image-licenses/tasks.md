@@ -33,6 +33,6 @@ Every script comes with unit tests that fail without it. The end-to-end test of 
 
 ## 6. Docker Hub pages
 
-- [ ] 6.1 The texts in `images/hub/`: one template, a part per image; what it is, its repository, the license per image (main component and its license, what this repository adds under Apache-2.0, `/licenses` and the SBOM), the sources, the supported tags, help. Verified: a unit test renders all nine and checks each part, the license part of each image included.
+- [x] 6.1 The texts in `images/hub/`: one template, a part per image; what it is, its repository, the license per image (main component and its license, what this repository adds under Apache-2.0, `/licenses` and the SBOM), the sources, the supported tags, help. Verified: a unit test renders all nine, and the page of the source image, and checks each part, the license part of each image included.
 - [ ] 6.2 A workflow sets short and full description through Docker Hub's API on every release and by hand. Verified: a unit test against a stand-in for the API; a run by hand, read back from Docker Hub.
 - [ ] 6.3 The check after publishing (5.1) compares the published pages with the rendered texts. Verified: it fails for a page that differs.
