@@ -161,8 +161,31 @@ The project manual is built from the Markdown in this repository and XANA's, in 
 - Build it locally with `pip install -r docs/requirements.txt` and `docs/build.sh` (or
   `docs/build.sh serve`). The build fails on a page in no chapter and on a link to a missing page
   or anchor, and so does the check of a Pull Request that changes documentation.
-- A release publishes its own version of the manual, with XANA's pages of the XANA release named
-  in `docs/xana-release`: update that file in the release commit.
+- DigitalTwin is released first, XANA later: every XANA release tag carries
+  `docs/digitaltwin-release`, naming the DigitalTwin release (`v<number>(.<number>)*`) it needs.
+- A release publishes its own version of the manual. Its XANA chapter shows the newest XANA
+  release at that time (the highest `v*` tag that is no release candidate) whose declared
+  DigitalTwin release is not newer than the version; a release candidate such as `v1.1.0-rc1`
+  counts as `v1.1.0`. A XANA release without a valid declaration is skipped with a note. Without
+  any, the chapter shows XANA's `main`, with a banner on every XANA page. The footer of every
+  page names the XANA reference and the DigitalTwin release it declares, and `xana.json` next to
+  the version's pages records both. A release candidate is published as a version of its own and
+  never becomes the default.
+- A daily run of the manual's workflow rebuilds DigitalTwin's latest release, from its own tag
+  and under the same version, once XANA has a newer release than the one recorded that doesn't
+  need a newer DigitalTwin. Release candidates of XANA trigger nothing; a manual start of the
+  workflow can force the rebuild.
+- A risk accepted for 1.0: DigitalTwin's `mkdocs.yml` names XANA's pages in its navigation, so a
+  paired XANA reference that lacks one of them fails the strict build of that version. A failed
+  manual build never blocks the DigitalTwin release; its images are built by other workflows.
+  Before anything else, the daily run builds DigitalTwin's newest release (its highest release
+  tag) when it has no version on GitHub Pages yet, and fails while the build still fails, so it
+  retries every day until the manual builds (or a newer release is published, which wins).
+  Release candidates and older releases are not retried. The lasting fix, XANA owning its
+  chapter's navigation, is planned for 1.1.
+- `docs/xana-release` is empty. A XANA tag written there pins that version's XANA chapter to it,
+  and the daily run leaves the version alone; a pinned release that needs a newer DigitalTwin
+  fails the build.
 
 ## Conventions
 
