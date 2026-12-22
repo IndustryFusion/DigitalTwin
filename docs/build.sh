@@ -19,26 +19,32 @@
 #
 #   docs/build.sh                 build into site/, with XANA's main (XANA_REF: another branch or tag)
 #   docs/build.sh serve           serve with live reload on http://127.0.0.1:8000
-#   docs/build.sh release <tag>   build the manual of a release: with the XANA release named in docs/xana-release,
-#                                 failing, before anything is built, when it is missing or doesn't exist
+#   docs/build.sh release <tag>   build the manual of a release (#1628): with the newest XANA release (the highest v*
+#                                 tag that is no release candidate) whose docs/digitaltwin-release names a DigitalTwin
+#                                 release not newer than <tag> (a release candidate of <tag> compares as its release),
+#                                 or XANA's main, with a banner on every XANA page, while there is none. A XANA tag
+#                                 named in docs/xana-release pins it instead; a pin that doesn't exist or needs a newer
+#                                 DigitalTwin fails before anything is built
+#   docs/build.sh publish <tag>   the release build, then the version <tag> on gh-pages with mike: a release becomes
+#                                 `latest` and the default, a release candidate gets no alias
 #
+# Every build records the XANA reference it used in site/xana.json and the footer (docs/hooks/xana_pairing.py).
 # XANA_DIR: a local XANA checkout instead of a clone. XANA_URL: XANA's repository (tests).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 XANA_URL=${XANA_URL:-https://github.com/IndustryFusion/XANA-AI-PDT.git}
-if [ "${1:-}" = release ]; then
-    tag=${2:?"docs/build.sh release <tag>"}
-    paired=$(tr -d '[:space:]' < docs/xana-release 2>/dev/null || true)
-    if [ -z "$paired" ]; then
-        echo "The manual of $tag can't be built: docs/xana-release names no XANA release." >&2
+mode=${1:-}
+if [ "$mode" = release ] || [ "$mode" = publish ]; then
+    tag=${2:?"docs/build.sh $mode <tag>"}
+    pin=$(tr -d '[:space:]' < docs/xana-release 2>/dev/null || true)
+    if ! choice=$(python3 docs/hooks/xana_pairing.py choose "$XANA_URL" "$tag" "$pin"); then
+        echo "The manual of $tag can't be built." >&2
         exit 1
     fi
-    if ! git ls-remote --exit-code --tags "$XANA_URL" "refs/tags/$paired" >/dev/null; then
-        echo "The manual of $tag can't be built: XANA has no release $paired (docs/xana-release)." >&2
-        exit 1
-    fi
-    export XANA_REF=$paired MANUAL_REF=$tag
+    read -r XANA_REF XANA_NEEDS <<< "$choice"
+    echo "The manual of $tag is built with XANA $XANA_REF${XANA_NEEDS:+ (for DigitalTwin $XANA_NEEDS and later)}." >&2
+    export XANA_REF XANA_NEEDS MANUAL_REF=$tag
     rm -rf xana
 fi
 XANA_REF=${XANA_REF:-main}
@@ -48,7 +54,17 @@ if [ -n "${XANA_DIR:-}" ]; then
 elif [ ! -e xana ]; then
     git clone --quiet --depth 1 --branch "$XANA_REF" "$XANA_URL" xana
 fi
-if [ "${1:-}" = serve ]; then
+if [ "$mode" = serve ]; then
     exec mkdocs serve
 fi
 mkdocs build --strict
+if [ "$mode" = publish ]; then
+    # mike builds the site once more itself, with the same references; a failed build above published nothing
+    read -r -a aliases <<< "$(python3 docs/hooks/xana_pairing.py aliases "$tag")"
+    if [ "${#aliases[@]}" -gt 0 ]; then
+        mike deploy --push --update-aliases "$tag" "${aliases[@]}"
+        mike set-default --push latest
+    else
+        mike deploy --push "$tag"
+    fi
+fi

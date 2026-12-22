@@ -64,9 +64,12 @@ plugins:
   - same-dir
   - search
 
-# Links to repository files that are no page lead to GitHub (docs/hooks/repo_links.py)
+# Links to repository files that are no page lead to GitHub (docs/hooks/repo_links.py). The XANA reference of the
+# chapter is shown in the footer and recorded in xana.json, with a banner on XANA's pages while it is no release
+# (docs/hooks/xana_pairing.py)
 hooks:
   - docs/hooks/repo_links.py
+  - docs/hooks/xana_pairing.py
 
 theme:
   name: material
