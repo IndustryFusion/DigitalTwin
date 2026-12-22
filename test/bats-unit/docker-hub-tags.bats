@@ -36,7 +36,8 @@ setup() {
   {"name": "v0.10-latest", "tag_last_pushed": "2026-11-09T01:00:00Z"},
   {"name": "v0.9", "tag_last_pushed": "2026-04-24T01:00:00Z"},
   {"name": "v3.0.11", "tag_last_pushed": "2023-06-16T01:00:00Z"},
-  {"name": "latest", "tag_last_pushed": "2026-12-01T01:00:00Z"}]}]}
+  {"name": "latest", "tag_last_pushed": "2026-12-01T01:00:00Z"},
+  {"name": "nightly", "tag_last_pushed": "2026-12-02T01:00:00Z"}]}]}
 JSON
     for repository in flink-sql-gateway flink-services-operator debezium-postgresql-connector keycloak \
                       flink-operator fuseki kms-deployer scorpio-all-in-one-runner; do
@@ -57,8 +58,9 @@ list() { python3 "${TOOL}" list --today 2026-12-18 --from pages.json; }
     [[ "${output}" == *$'kafka-bridge\tv0.10-latest\tkeep\trelease v0.10 (kept), pushed 2026-11-09'* ]]
     [[ "${output}" == *$'kafka-bridge\tv3.0.11\tother\tneither a nightly nor a release of this repository, pushed 2023-06-16'* ]]
     [[ "${output}" == *$'kafka-bridge\tlatest\tkeep\tlatest, pushed 2026-12-01'* ]]
+    [[ "${output}" == *$'kafka-bridge\tnightly\tkeep\tnightly, pushed 2026-12-02'* ]]
     [[ "${output}" == *$'fuseki\tlatest\tkeep\tlatest, pushed 2026-01-01'* ]]
-    [[ "${output}" == *"3 tags go, 1 others go only with --others, 12 stay"* ]]
+    [[ "${output}" == *"3 tags go, 1 others go only with --others, 13 stay"* ]]
 }
 
 @test "without the repository's releases nothing is judged" {
@@ -201,8 +203,8 @@ PY
     grep -qx 'DELETE /v2/repositories/ibn40/kafka-bridge/tags/test-0.7.0/' calls
 }
 
-@test "latest stays, also when an old list marks it" {
-    printf 'kafka-bridge\tlatest\tother\tx\n' > listing.tsv
+@test "latest and nightly stay, also when an old list marks them" {
+    printf 'kafka-bridge\tlatest\tother\tx\nkafka-bridge\tnightly\tother\tx\n' > listing.tsv
     hub
     run -0 python3 "${TOOL}" delete --others --today 2026-12-18 --list listing.tsv
     run ! grep '^DELETE' calls

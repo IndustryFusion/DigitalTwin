@@ -121,7 +121,7 @@ PY
         [ "${name}" != digitaltwin-sources ] || continue
         page=$(python3 "${PAGES}" render "${name}")
         for part in "# ${name}" '**Source repository:** https://github.com/IndustryFusion/' '## Tags' \
-                    'first official release' 'The newest nightly, not the newest release.' '## License' \
+                    'first official release' 'The newest release; never a release candidate.' 'The newest nightly, a test build.' '## License' \
                     'Apache License 2.0' '/licenses' 'its SBOM' '## Source code' \
                     'ibn40/digitaltwin-sources:<tag>' '/sources/index.json' '## Help' 'DigitalTwin/issues'; do
             [[ "${page}" == *"${part}"* ]] || { echo "${name}: no '${part}'"; false; }

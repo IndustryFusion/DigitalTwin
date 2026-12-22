@@ -92,7 +92,7 @@ jobs:
           bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
           bash .github/scripts/install-syft.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" latest)"
+          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" nightly)"
           echo "images=${images}" >> "$GITHUB_OUTPUT"
       - name: Keep the source groups pushed so far
         if: ${{ always() }}

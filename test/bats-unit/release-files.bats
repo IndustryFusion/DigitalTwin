@@ -118,7 +118,7 @@ assert {n: j['permissions'] for n, j in jobs.items() if 'permissions' in j} == {
 assert {'sbom', 'push-release-images'} <= set(jobs['release-files']['needs'])
 steps = jobs['push-release-images']['steps']
 push = next(s for s in steps if s.get('id') == 'push')
-assert 'publish-with-sources.sh "$RUNNER_TEMP/publish" "${GITHUB_REF_NAME}")' in push['run'] and 'images=' in push['run']
+assert '"${GITHUB_REF_NAME}" ${further[@]+"${further[@]}"})"' in push['run'] and 'images=' in push['run']
 # built for the tag they are pushed under; git describe can name a candidate's tag on the same commit
 assert next(s for s in steps if s.get('name') == 'Build Platform locally')['env'] == {'IMAGE_TAG': '${{ github.ref_name }}'}
 assert not any('git describe' in s.get('run', '') for s in steps)
@@ -126,4 +126,18 @@ assert not any('publish-images.sh' in s.get('run', '') for s in steps)
 # release-files reads them: sbom-<...>, the SBOMs and the list
 assert {s['with']['name'] for s in steps if 'upload-artifact' in s.get('uses', '')} == {'sbom-images', 'sbom-image-sources'}
 PY
+}
+
+@test "release.yaml: latest goes to a release, never to a candidate" {
+    run -0 python3 - "${ROOT}/.github/workflows/release.yaml" <<'PY'
+import yaml, sys
+steps = yaml.safe_load(open(sys.argv[1]))['jobs']['push-release-images']['steps']
+print(next(s for s in steps if s.get('id') == 'push')['run'])
+PY
+    script="$(sed -n '/^further=()/,/further\[@\]+/p' <<< "${output}" | sed '$d')"
+    further_of() { GITHUB_REF_NAME=$1 bash -c "${script}"'; echo "${further[*]:-}"'; }
+    [ "$(further_of v1.0.0)" = latest ]
+    [ "$(further_of v1.2.3)" = latest ]
+    [ -z "$(further_of v1.0.0-rc1)" ]
+    [ -z "$(further_of v0.10-latest)" ]
 }

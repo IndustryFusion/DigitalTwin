@@ -12,7 +12,8 @@ It is one of the images of [IndustryFusion DigitalTwin](https://github.com/Indus
 |---|---|
 | `v<version>` | A release. `v1.0.0` is the first official release of the platform. |
 | `nightly-<YYYY-MM-DD>` | A test build of that night, kept for 30 days. |
-| `latest` | The newest nightly, not the newest release. |
+| `latest` | The newest release; never a release candidate. |
+| `nightly` | The newest nightly, a test build. |
 
 Use a release for an installation. All images of an installation have the same tag. The images are for `linux/amd64`.
 

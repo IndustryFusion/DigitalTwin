@@ -91,7 +91,10 @@ jobs:
           bash .github/scripts/install-crane.sh "$RUNNER_TEMP/bin"
           bash .github/scripts/install-syft.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${GITHUB_REF_NAME}")"
+          # latest is the newest release, never a candidate (v1.0.0-rc1) or a nightly
+          further=()
+          [[ "${GITHUB_REF_NAME}" == *-* ]] || further=(latest)
+          images="$(bash .github/scripts/publish-with-sources.sh "$RUNNER_TEMP/publish" "${GITHUB_REF_NAME}" ${further[@]+"${further[@]}"})"
           echo "images=${images}" >> "$GITHUB_OUTPUT"
       - name: Keep the source groups pushed so far
         if: ${{ always() }}

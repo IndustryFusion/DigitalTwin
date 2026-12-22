@@ -130,7 +130,8 @@ assert jobs['call-license-scan']['with'] == {'update': True}
 assert 'with' not in jobs['call-sbom']
 steps = jobs['push-images']['steps']
 push = next(s for s in steps if s.get('id') == 'push')
-assert 'publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" latest)' in push['run']
+# latest is the newest release; a nightly moves nightly
+assert 'publish-with-sources.sh "$RUNNER_TEMP/publish" "${TAG}" nightly)' in push['run'] and 'latest' not in push['run']
 assert not any('publish-images.sh' in s.get('run', '') for s in steps)
 assert {s['with']['name'] for s in steps if 'upload-artifact' in s.get('uses', '')} == {'sbom-images', 'sbom-image-sources'}
 # the tag the images are built for is the tag they are pushed under, and no other step reads the clock

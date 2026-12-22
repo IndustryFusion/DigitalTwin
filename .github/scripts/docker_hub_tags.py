@@ -23,8 +23,9 @@ source images, that go (#1527).
 
 Kept are the nightlies (nightly-YYYY-MM-DD) of the last 30 days, the releases
 from OLDEST_RELEASE on, candidates (v1.0.0-rc1) and tags with a suffix
-(v0.10-latest) included, and `latest`; the maintainers decided it on
-2026-12-18. Every other nightly and release goes. A release is a tag of this git repository (vX...), or one with a
+(v0.10-latest) included, `latest` (the newest release) and `nightly` (the
+newest nightly); the maintainers decided it on 2026-12-18, `nightly` Marcel
+on 2026-12-22. Every other nightly and release goes. A release is a tag of this git repository (vX...), or one with a
 suffix; RELEASES, a file with one per line, lists them, else git ls-remote of
 the repository. Every other tag is marked other: it goes too, but only
 `delete --others` deletes it. Every other tag stays, with its reason. Prints
@@ -94,8 +95,8 @@ def judge(tag, pushed, today, known):
     if nightly:
         age = (today - datetime.date.fromisoformat(nightly[1])).days
         return ('go', f'nightly, {age} days old') if age > NIGHTLY_DAYS else ('keep', f'nightly, {age} days old')
-    if tag == 'latest':
-        return 'keep', f'latest, pushed {(pushed or "?")[:10]}'
+    if tag in ('latest', 'nightly'):
+        return 'keep', f'{tag}, pushed {(pushed or "?")[:10]}'
     release = next((r for r in sorted(known) if tag == r or tag.startswith(r + '-')), None)
     if release:
         number = re.match(r'v(\d+)\.(\d+)', release)
