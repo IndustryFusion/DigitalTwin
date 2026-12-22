@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   clean-docker:
-    runs-on: [self-hosted]  # <-- use your runner's labels
+    # The runner that builds the nightly and runs the K8s tests (#1626), whether
+    # the K8s tests call this, the schedule or a person starts it.
+    runs-on: private
     timeout-minutes: 30
     steps:
       - name: Docker usage before prune (for logging)
