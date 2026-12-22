@@ -270,6 +270,7 @@ nav:
           - Dataservice:
               - opcua-getting-started: openspec/specs/dataservice/opcua-getting-started/spec.md
           - CI:
+              - project-manual: openspec/specs/ci/project-manual/spec.md
               - pull-request-tests: openspec/specs/ci/pull-request-tests/spec.md
           - Workflow:
               - spec-driven-workflow: openspec/specs/spec-driven-workflow/spec.md
