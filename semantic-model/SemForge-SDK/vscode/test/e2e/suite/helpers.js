@@ -277,8 +277,11 @@ async function pageSettled(pages, what = 'the page') {
   const settled = () => !pages.busy && !pages.refreshPending &&
     (!verdicts() || ['ready', 'failed'].includes(verdicts().state));
   await until(settled, `${what} settled`).catch(() => {
+    // Enough to tell a page that stopped asking from a server that never answered (#1631).
     throw new Error(`${what} did not settle: verdicts ${verdicts() && verdicts().state}, ` +
-      `busy ${pages.busy}, refresh pending ${pages.refreshPending}`);
+      `busy ${pages.busy}, refresh pending ${pages.refreshPending}, ` +
+      `visible ${!!(pages.panel && pages.panel.visible)}, stale while hidden ${!!pages.staleWhileHidden}, ` +
+      `draws ${pages.draws || 0}, second ask armed ${!!pages.verdictsTimer}`);
   });
   return pages.page;
 }

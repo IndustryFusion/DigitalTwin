@@ -185,6 +185,15 @@ test('a hidden page, or one with a refresh pending, does not ask twice', async (
   assert.strictEqual(pending.refreshes, 0);
 });
 
+test('a page hidden when its second ask is due asks when it is shown again', async () => {
+  // It skipped, and nothing asked after: "evaluating" for good (#1631).
+  const hidden = waiting('evaluating', false);
+  hidden.recheckVerdicts(30);
+  await later(80);
+  assert.strictEqual(hidden.refreshes, 0);
+  assert.strictEqual(hidden.staleWhileHidden, true);
+});
+
 test('verdicts that arrive in time cancel the second ask', async () => {
   const made = waiting('evaluating');
   made.recheckVerdicts(60);

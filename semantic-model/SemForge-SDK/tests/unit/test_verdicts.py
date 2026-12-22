@@ -151,6 +151,48 @@ def test_a_failure_is_reported_not_retried_for_the_same_version():
     assert fake.runs == ['v1']
 
 
+def test_a_run_whose_bookkeeping_raises_does_not_leave_the_package_waiting():
+    # Anything raised outside the run itself -- here the version's fingerprint
+    # -- killed the thread and left it registered: no run started again, and
+    # every page said "evaluating" for good (#1631).
+    fake, notified = Fake(), []
+    service = _service(fake, notified)
+    calls = {'n': 0}
+
+    def fingerprint(root):
+        calls['n'] += 1
+        if calls['n'] == 2:             # the run's first look, after get()'s
+            raise OSError('gone for a moment')
+        return fake.stamp
+    service._fingerprint = fingerprint
+
+    service.get('/pkg')
+    service.wait('/pkg', timeout=10)
+    assert 'failed' in notified
+    # The page settles, and says so; the next edit validates again.
+    assert service.get('/pkg')[1].state == 'failed'
+    fake.stamp = 'v2'
+    service.get('/pkg')
+    service.wait('/pkg', timeout=10)
+    verdicts, state = service.get('/pkg')
+    assert state.state == 'ready' and verdicts.stamp == 'v2'
+
+
+def test_a_run_that_ended_is_not_reported_failed_afterwards():
+    fake = Fake()
+    seen = []
+
+    def notify(root, state):
+        seen.append(state.state)
+        if state.state == 'ready':
+            raise RuntimeError('the client went away')
+    service = VerdictService(fake.fingerprint, fake.run, notify=notify, use_disk=False)
+    service.get('/pkg')
+    service.wait('/pkg', timeout=10)
+    assert sorted(seen) == ['evaluating', 'ready']     # 'started' may come after the end
+    assert service.get('/pkg')[1].state == 'ready'
+
+
 def test_a_restart_on_an_unchanged_package_validates_nothing(package):
     from semforge.editor.cache import fingerprint
 
@@ -253,6 +295,28 @@ def test_the_worker_dies_with_the_server():
     finally:
         if server.poll() is None:
             server.kill()
+
+
+def _hang(root, stamp):
+    """A validation that never ends, in the worker process."""
+    import time
+    time.sleep(60)
+
+
+def test_a_run_that_hangs_is_stopped_and_reported_failed():
+    # The service waited for the worker without a limit: a worker that hung
+    # left every page "evaluating" (#1631).
+    import time
+    from semforge.editor.verdicts import ProcessRunner
+    runner = ProcessRunner(task=_hang, limit=2)
+    try:
+        started = time.time()
+        with pytest.raises(RuntimeError, match='longer than 2 s'):
+            runner('/pkg', 'v1')
+        assert time.time() - started < 30
+        assert runner._pool is None          # the next run starts a new worker
+    finally:
+        runner.shutdown()
 
 
 def test_the_worker_process_takes_them(package):

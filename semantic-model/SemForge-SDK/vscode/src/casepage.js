@@ -1472,7 +1472,8 @@ class CasePages {
    * A page that shows "evaluating…" asks again after a while. The end of the run is announced once
    * (`semforge/verdicts`); when that notice arrived before this page's answer was drawn, nothing else
    * would ask, and the page would say "evaluating…" for good (the e2e failure of nightly
-   * 50605506479). Each redraw arms it anew, so it asks until the verdicts are in.
+   * 50605506479). Each redraw arms it anew, so it asks until the verdicts are in. A page hidden
+   * when it is due asks when it is shown again (#1631): it used to skip, and nothing asked after.
    */
   recheckVerdicts(delay = VERDICTS_RECHECK_MS) {
     clearTimeout(this.verdictsTimer);
@@ -1481,10 +1482,15 @@ class CasePages {
       return;
     }
     this.verdictsTimer = setTimeout(() => {
-      if (open() && this.panel && this.panel.visible && !this.refreshPending) {
-        this.refreshPending = true;
-        this.flushRefresh();
+      if (!open() || !this.panel || this.refreshPending) {
+        return;
       }
+      if (!this.panel.visible) {
+        this.staleWhileHidden = true;   // onDidChangeViewState asks when it is shown
+        return;
+      }
+      this.refreshPending = true;
+      this.flushRefresh();
     }, delay);
     // It must not keep the extension host -- or a test that drives the page -- alive on its own.
     if (this.verdictsTimer.unref) {

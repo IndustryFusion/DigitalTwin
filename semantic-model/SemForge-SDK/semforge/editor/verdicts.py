@@ -179,6 +179,12 @@ def _watch_parent(parent):
     threading.Thread(target=watch, daemon=True, name='semforge-parent-watch').start()
 
 
+# A run that takes longer than this is stopped and reported as failed: a worker
+# that hangs would leave every page "evaluating" for good (#1631). The largest
+# package validates in well under a minute; SEMFORGE_RUN_LIMIT changes it.
+RUN_LIMIT_S = float(os.environ.get('SEMFORGE_RUN_LIMIT', '600'))
+
+
 class ProcessRunner:
     """run(root, stamp) in one long-lived worker process.
 
@@ -189,9 +195,11 @@ class ProcessRunner:
     threads, and a fork copies their locks mid-use.
     """
 
-    def __init__(self):
+    def __init__(self, task=None, limit=None):
         self._pool = None
         self._lock = threading.Lock()
+        self._task = task or _compute_in_worker
+        self._limit = RUN_LIMIT_S if limit is None else limit
 
     def _executor(self):
         import multiprocessing
@@ -205,14 +213,28 @@ class ProcessRunner:
             return self._pool
 
     def __call__(self, root, stamp):
+        from concurrent.futures import TimeoutError as Late
         from concurrent.futures.process import BrokenProcessPool
 
         try:
-            return from_json(self._executor().submit(_compute_in_worker, root, stamp).result())
+            return from_json(self._executor().submit(self._task, root, stamp).result(self._limit))
         except BrokenProcessPool:
             with self._lock:
                 self._pool = None      # the worker died: the next run starts a new one
             raise
+        except Late:
+            self._stop()               # the next run starts a new worker
+            raise RuntimeError(f'validation took longer than {self._limit:g} s and was stopped') from None
+
+    def _stop(self):
+        """The worker, hung, is ended: shutdown alone would wait for it."""
+        with self._lock:
+            pool, self._pool = self._pool, None
+        if pool is None:
+            return
+        for process in list((getattr(pool, '_processes', None) or {}).values()):
+            process.terminate()
+        pool.shutdown(wait=False, cancel_futures=True)
 
     def prime(self, root, verdicts):
         """Hand the worker verdicts from disk to compare the next edit with --
@@ -349,6 +371,21 @@ class VerdictService:
         self._notify(root, State('evaluating', stale=stale, started=True))
 
     def _run(self, root):
+        """The run's thread. Whatever it raises, it never stays registered: a
+        dead run kept in `_threads` would let no run start again, and every page
+        would wait for good (#1631)."""
+        try:
+            self._loop(root)
+        except Exception as exc:     # noqa: BLE001 -- reported, as a failed run
+            with self._lock:
+                if self._threads.get(root) is not threading.current_thread():
+                    return               # it had ended already: nothing of it is left
+                stamp = self._running.pop(root, None)
+                self._threads.pop(root, None)
+                self._failed[root] = (stamp, str(exc) or type(exc).__name__)
+            self._notify(root, State('failed', error=str(exc) or type(exc).__name__))
+
+    def _loop(self, root):
         while True:
             stamp = self._fingerprint(root)
             with self._lock:
