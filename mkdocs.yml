@@ -299,4 +299,5 @@ nav:
       - SemForge implementation plan: semantic-model/SemForge-SDK/implementation-plan.md
   - Release notes and legal:
       - docs/release/index.md
+      - Release notes: RELEASE-NOTES.md
       - Licences of the images: images/README.md
