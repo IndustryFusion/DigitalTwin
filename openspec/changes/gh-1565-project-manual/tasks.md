@@ -15,7 +15,7 @@
 
 ## 3. CI and publishing
 
-- [ ] 3.1 A workflow `manual.yaml`: the strict build on Pull Requests that change `**/*.md`, `mkdocs.yml`, `docs/**` or the workflow; nothing is published. Verified: it runs and passes on this Pull Request; a commit with a broken link fails it.
+- [x] 3.1 A workflow `manual.yaml`: the strict build on Pull Requests that change `**/*.md`, `mkdocs.yml`, `docs/**` or the workflow; nothing is published. Verified: it runs and passes on this Pull Request; a commit with a broken link fails it.
 - [ ] 3.2 On a `v*` tag: the strict build with the paired XANA release, then `mike deploy <tag> latest --update-aliases --push` to `gh-pages`; a `-rc<n>` tag is deployed without the `latest` alias. Verified: dry runs with test tags in a fork: a release becomes the default, a release candidate is listed but not the default; a failing build publishes nothing.
 - [ ] 3.3 Repository setting: GitHub Pages serves `gh-pages`. Verified by a maintainer after the first release tag: the site shows the version.
 
