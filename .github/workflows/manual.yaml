@@ -15,9 +15,16 @@
 #
 
 # The project manual (#1565, docs/build.sh). Pull Requests that change documentation build it strictly and publish
-# nothing. A release tag builds the manual of that release, with the paired XANA release (docs/xana-release), and
-# publishes it on GitHub Pages as a version of its own; a release candidate never becomes the default. This is a
-# workflow of its own, so that a manual that can't be published never fails the release's images.
+# nothing. A release tag builds the manual of that release, with the newest XANA release whose docs/digitaltwin-release
+# doesn't name a newer DigitalTwin release (or XANA's main, with a banner, while there is none; docs/xana-release may
+# pin one), and publishes it on GitHub Pages as a version of its own; a release candidate never becomes the default.
+# DigitalTwin is released first and XANA pairs later (#1628): a daily run rebuilds DigitalTwin's latest release, from
+# its own tag and under the same version and aliases, once XANA has a newer release for it than the one recorded
+# (docs/hooks/xana_pairing.py). Before that, the daily run builds DigitalTwin's newest release (its highest release
+# tag, no release candidate) if it has no version on GitHub Pages yet, because its manual failed when it was tagged
+# (e.g. the paired XANA reference lacks a page mkdocs.yml names); while it still fails, the run fails and tries again
+# the next day. This is a workflow of its own, so that a manual that can't be published never fails the release's
+# images.
 name: Manual
 
 on:
@@ -29,6 +36,14 @@ on:
       - ".github/workflows/manual.yaml"
   push:
     tags: ["v*"]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild DigitalTwin's latest release even if its XANA chapter shows XANA's newest release"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +54,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +81,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    concurrency:
+      group: manual-gh-pages
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,12 +100,38 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin gh-pages --depth=1 || true
-          bash docs/build.sh release "$TAG"
-          # mike builds the site once more itself: with the same references
-          export MANUAL_REF=$TAG XANA_REF=$(tr -d '[:space:]' < docs/xana-release)
-          if [[ "$TAG" == *-rc* ]]; then
-            mike deploy --push "$TAG"
-          else
-            mike deploy --push --update-aliases "$TAG" latest
-            mike set-default --push latest
-          fi
+          bash docs/build.sh publish "$TAG"
+
+  follow-xana:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: manual-gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Decide
+        id: decide
+        env:
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: |
+          git fetch origin gh-pages --depth=1 || true
+          python3 docs/hooks/xana_pairing.py rebuild https://github.com/IndustryFusion/XANA-AI-PDT.git $FORCE | tee -a "$GITHUB_OUTPUT"
+      - name: Rebuild the version
+        if: steps.decide.outputs.rebuild == 'true'
+        env:
+          VERSION: ${{ steps.decide.outputs.version }}
+        run: |
+          # the version's own tag: its pages, its table of contents and its build
+          git checkout --quiet "refs/tags/$VERSION"
+          pip install -r docs/requirements.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash docs/build.sh publish "$VERSION"
