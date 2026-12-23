@@ -2018,7 +2018,7 @@ class EntityPages {
     this.shown = this.cases;
     // Every state a CasePages keeps, read and written on the page in front.
     for (const name of ['page', 'panel', 'current', 'landed', 'editing', 'busy', 'drawn', 'asked',
-      'removing', 'refreshPending', 'staleWhileHidden']) {
+      'removing', 'refreshPending', 'staleWhileHidden', 'draws', 'loaded', 'verdictsTimer']) {
       Object.defineProperty(this, name, {
         get: () => this.last[name],
         set: (value) => { this.last[name] = value; }

@@ -272,11 +272,22 @@ async function restoreShapeName(api, from, to, suite) {
  * while the page was still settling after an edit could close by itself
  * (measured 4 of 20 without this wait, 0 of 20 with it).
  */
-async function pageSettled(pages, what = 'the page') {
+async function pageSettled(pages, what = 'the page', timeout = undefined) {
   const verdicts = () => pages.page && pages.page.verdicts;
-  const settled = () => !pages.busy && !pages.refreshPending &&
-    (!verdicts() || ['ready', 'failed'].includes(verdicts().state));
-  await until(settled, `${what} settled`).catch(() => {
+  // A person looks at the page they act on. A page hidden behind another tab
+  // asks for its verdicts only once it is shown, and a test that waits on it
+  // unseen waited for good (#1631, nightly 51258650543: visible false).
+  const inView = () => {
+    if (pages.panel && !pages.panel.visible && typeof pages.panel.reveal === 'function') {
+      pages.panel.reveal(undefined, true);
+    }
+  };
+  const settled = () => {
+    inView();
+    return !pages.busy && !pages.refreshPending &&
+      (!verdicts() || ['ready', 'failed'].includes(verdicts().state));
+  };
+  await until(settled, `${what} settled`, timeout).catch(() => {
     // Enough to tell a page that stopped asking from a server that never answered (#1631).
     throw new Error(`${what} did not settle: verdicts ${verdicts() && verdicts().state}, ` +
       `busy ${pages.busy}, refresh pending ${pages.refreshPending}, ` +
