@@ -37,6 +37,8 @@
 # order; a test whose findings another needs is named by it (needs).
 
 NAMESPACE=${NAMESPACE:-iff}
+# why a Flink job failed over, in diagnose()
+load "../../../../../test/bats/lib/flink_diagnostics"
 SHACL2FLINK="${BATS_TEST_DIRNAME}/../../.."
 
 # As in test-shacl-flink-scorpio-e2e: the services published by
@@ -179,6 +181,7 @@ diagnose() {
         progress "${id}: in scorpio $(broker_temperature "${id}" @none 2>/dev/null || echo unknown)"
         alert_texts_for "${id}" 2>/dev/null | sed 's/^/#     /' >&3 || true
     done
+    flink_failure_diagnostics "${NAMESPACE}"
 }
 
 # ------------------------------------------------- NGSI-LD, as in test-shacl-flink-scorpio-e2e

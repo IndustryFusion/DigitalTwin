@@ -41,6 +41,8 @@
 # ones before it.
 
 NAMESPACE=${NAMESPACE:-iff}
+# why a Flink job failed over, in diagnose()
+load "../../../../../test/bats/lib/flink_diagnostics"
 SHACL2FLINK="${BATS_TEST_DIRNAME}/../../.."
 
 # As in test-shacl-flink-scorpio-e2e: the services published by
@@ -140,6 +142,7 @@ diagnose() {
     progress "the watchdog's ConfigMap:"
     k get configmap platform-watchdog-state -o json 2>/dev/null \
         | jq -r '.data // {} | to_entries[] | "#   \(.key)=\(.value | .[0:200])"' >&3 || true
+    flink_failure_diagnostics "${NAMESPACE}"
 }
 
 # Back to how the suite found it: the pollers stopped, the alerta-bridge

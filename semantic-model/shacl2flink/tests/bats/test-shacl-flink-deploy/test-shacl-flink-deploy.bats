@@ -60,6 +60,8 @@
 # tests run in order; each needs the one before it.
 
 NAMESPACE=${NAMESPACE:-iff}
+# why a Flink job failed over, in diagnose()
+load "../../../../../test/bats/lib/flink_diagnostics"
 SHACL2FLINK="${BATS_TEST_DIRNAME}/../../.."
 E2E_KMS="${SHACL2FLINK}/tests/e2e-kms"
 
@@ -138,6 +140,7 @@ diagnose() {
     flink_get /jobs/overview 2>/dev/null \
         | jq -r '.jobs[]? | "#   \(.name) \(.jid) \(.state) \(.tasks.running)/\(.tasks.total) start \(."start-time")"' >&3 || true
     progress "Connect pods: $(k get pods -l app.kubernetes.io/instance=kafka-connect -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.creationTimestamp} {.status.phase}{"; "}{end}' 2>/dev/null)"
+    flink_failure_diagnostics "${NAMESPACE}"
 }
 
 # Back to how the suite found it: the operator running.
