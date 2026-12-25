@@ -2,6 +2,8 @@
 
 {what}
 
+**Documentation:** the [project manual](https://industryfusion.github.io/DigitalTwin/), one version per release.
+
 ## How to get a package's source
 
 The image holds files only and can't be run; copy them out with Docker:
@@ -13,7 +15,7 @@ docker cp "$id":/sources/deb/bash .      # one package's source, by its path in 
 docker rm "$id"
 ```
 
-`<tag>` is the tag of the image whose sources you want: a release, `v<version>`, or a nightly, `nightly-<YYYY-MM-DD>`. For an image pulled as `latest`, `/licenses/README.md` in that image names the tag.
+`<tag>` is the tag of the image whose sources you want: a release, `v<version>`, a release candidate, `v<version>-rc<n>`, or a nightly, `nightly-<YYYY-MM-DD>`. For an image pulled as `latest`, `/licenses/README.md` in that image names the tag.
 
 A source image is kept as long as the images of the same tag.
 

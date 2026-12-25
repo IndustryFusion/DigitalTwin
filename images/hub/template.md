@@ -4,6 +4,8 @@
 
 It is one of the images of [IndustryFusion DigitalTwin](https://github.com/IndustryFusion/DigitalTwin), a platform that validates machine data against a semantic model in streaming. The platform's Helm charts install it; [helm/README.md](https://github.com/IndustryFusion/DigitalTwin/blob/main/helm/README.md) describes the installation.
 
+**Documentation:** the [project manual](https://industryfusion.github.io/DigitalTwin/), one version per release.
+
 **Source repository:** {source}
 
 ## Tags
@@ -11,6 +13,7 @@ It is one of the images of [IndustryFusion DigitalTwin](https://github.com/Indus
 | Tag | What it is |
 |---|---|
 | `v<version>` | A release. `v1.0.0` is the first official release of the platform. |
+| `v<version>-rc<n>` | A release candidate, for testing a release before it is published, e.g. `v1.0.0-rc1`. |
 | `nightly-<YYYY-MM-DD>` | A test build of that night, kept for 30 days. |
 | `latest` | The newest release; never a release candidate. |
 | `nightly` | The newest nightly, a test build. |
@@ -29,7 +32,7 @@ docker buildx imagetools inspect ibn40/{name}:<tag> --format '{{ json .SBOM }}'
 
 ## Source code
 
-The source code of the packages whose license asks for it is in the image `ibn40/digitaltwin-sources:<tag>`, with the same tag as this image. It holds files only and can't be run; copy them out with Docker:
+The source code of the packages whose license asks for it is in the image `ibn40/digitaltwin-sources:<tag>` ([on Docker Hub](https://hub.docker.com/r/ibn40/digitaltwin-sources)), with the same tag as this image. It holds files only and can't be run; copy them out with Docker:
 
 ```bash
 id=$(docker create ibn40/digitaltwin-sources:<tag> none)

@@ -123,7 +123,9 @@ PY
         for part in "# ${name}" '**Source repository:** https://github.com/IndustryFusion/' '## Tags' \
                     'first official release' 'The newest release; never a release candidate.' 'The newest nightly, a test build.' '## License' \
                     'Apache License 2.0' '/licenses' 'its SBOM' '## Source code' \
-                    'ibn40/digitaltwin-sources:<tag>' '/sources/index.json' '## Help' 'DigitalTwin/issues'; do
+                    'ibn40/digitaltwin-sources:<tag>' '/sources/index.json' '## Help' 'DigitalTwin/issues' \
+                    '**Documentation:** the [project manual](https://industryfusion.github.io/DigitalTwin/)' \
+                    '| `v<version>-rc<n>` | A release candidate' '(https://hub.docker.com/r/ibn40/digitaltwin-sources)'; do
             [[ "${page}" == *"${part}"* ]] || { echo "${name}: no '${part}'"; false; }
         done
         run ! grep -E '\{(name|what|source|main|ours)\}|None' <<<"${page}"
@@ -157,6 +159,8 @@ LIST
     page=$(python3 "${PAGES}" render digitaltwin-sources)
     [[ "${page}" == *'docker create ibn40/digitaltwin-sources:<tag> none'* ]]
     [[ "${page}" == *'kept as long as the images of the same tag'* ]]
+    [[ "${page}" == *'**Documentation:** the [project manual](https://industryfusion.github.io/DigitalTwin/)'* ]]
+    [[ "${page}" == *'a release candidate, `v<version>-rc<n>`'* ]]
 }
 
 @test "render and list need no network, and an unknown image is an error" {
@@ -184,9 +188,22 @@ LIST
     [ ! -e changes ]
 }
 
-@test "only a release sets pages: no nightly, no candidate" {
+@test "a release candidate sets the pages by hand" {
     hub
-    for tag in nightly-2026-12-21 v1.0.0-rc1 latest ''; do
+    run -0 python3 "${PAGES}" publish --tag v1.0.0-rc1
+    [ "$(sort -u changes | wc -l)" -eq 10 ]
+}
+
+@test "a release candidate sets no page before its source image is on Docker Hub" {
+    hub NO_SOURCES
+    run -1 python3 "${PAGES}" publish --tag v1.0.0-rc1
+    [[ "${output}" == *"digitaltwin-sources:v1.0.0-rc1, which the pages name, is not on Docker Hub"* ]]
+    [ ! -e changes ]
+}
+
+@test "only a release or a release candidate sets pages: no nightly, no other suffix" {
+    hub
+    for tag in nightly-2026-12-21 v1.0.0-beta latest v1.0.0-rc ''; do
         run -2 python3 "${PAGES}" publish --tag "${tag}"
     done
     [ ! -e changes ]

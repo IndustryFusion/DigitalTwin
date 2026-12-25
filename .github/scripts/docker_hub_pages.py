@@ -145,8 +145,9 @@ def probe(name):
 
 
 def publish(tag):
-    if not re.fullmatch(r'v\d+\.\d+(\.\d+)?', tag):
-        raise TextError(f'{tag} is no release')
+    # a release, or by hand a release candidate (v1.0.0-rc1): the pages name its source image; never a nightly
+    if not re.fullmatch(r'v\d+\.\d+(\.\d+)?(-rc\d+)?', tag):
+        raise TextError(f'{tag} is no release and no release candidate')
     # every text is rendered before anything is set
     pages = {name: {'description': short(name), 'full_description': full(name)} for name in images()}
     status, _ = hub.request('GET', f'{base()}/{SOURCES}/tags/{tag}')
@@ -173,7 +174,7 @@ def main():
     render.add_argument('image')
     commands.add_parser('check').add_argument('image', nargs='*')
     commands.add_parser('probe').add_argument('image')
-    commands.add_parser('publish').add_argument('--tag', required=True, help='the release, e.g. v1.0.0')
+    commands.add_parser('publish').add_argument('--tag', required=True, help='the release, e.g. v1.0.0, or a release candidate, e.g. v1.0.0-rc1')
     args = parser.parse_args()
     try:
         if args.command == 'list':

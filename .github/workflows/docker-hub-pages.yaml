@@ -1,7 +1,7 @@
 # The Docker Hub pages of our images, from images/hub/ (#1527). On every
 # release release.yaml calls this; by hand, a run only renders them:
 #   gh workflow run docker-hub-pages.yaml
-#   gh workflow run docker-hub-pages.yaml -f publish=true -f tag=<release>
+#   gh workflow run docker-hub-pages.yaml -f publish=true -f tag=<release or release candidate>
 # or asks whether the workflows' token may set a page, and changes nothing:
 #   gh workflow run docker-hub-pages.yaml -f probe=<image>
 name: Docker Hub pages
@@ -27,7 +27,7 @@ on:
         type: boolean
         default: false
       tag:
-        description: With publish, the release whose source image the pages name, e.g. v1.0.0
+        description: With publish, the release or release candidate whose source image the pages name, e.g. v1.0.0 or v1.0.0-rc1
         type: string
         default: ''
       probe:
