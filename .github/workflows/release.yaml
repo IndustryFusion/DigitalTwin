@@ -30,12 +30,14 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # No secret but the login in this job: GitHub drops an output that holds a
+    # secret's value, and the namespace (ibn40, the scripts' default) is in
+    # every image name (#1642).
     outputs:
       images: ${{ steps.push.outputs.images }}
-    env: 
+    env:
       DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
       DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-      DOCKER_PREFIX: ${{ secrets.DOCKER_PREFIX }}
       BUILDONLY: true
     steps:
       - uses: actions/checkout@v4
