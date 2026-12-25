@@ -22,7 +22,10 @@
 #   3. the source image digitaltwin-sources:<tag>;
 #   4. the images, under <tag> and the further tags.
 # A source that can't be found, or an image that wasn't built for <tag>, ends
-# it before any image is published. Prints the published images of <tag>.
+# it before any image is published. Prints the published images of <tag> as
+# <image>:<tag>, without registry and account: a release takes the account
+# (DOCKER_PREFIX) from a secret, and GitHub drops a job output that contains a
+# secret's value (#1642).
 #
 # <work directory>/before.json, when it is there, is a list before, whose
 # licenses are taken; <work directory>/state.json keeps the source groups that
@@ -64,6 +67,6 @@ REGISTRY_USERNAME="${DOCKER_USERNAME:-}" REGISTRY_PASSWORD="${DOCKER_PASSWORD:-}
     python3 "${scripts}/source-image.py" ${plain[@]+"${plain[@]}"} --list "${work}/list/image-sources.json" \
     --to "${target}/${DOCKER_PREFIX:-ibn40}/digitaltwin-sources:${tag}" --earlier newest-nightly --state "${work}/state.json"
 published="$(bash "${scripts}/publish-images.sh" "${tag}" "$@")"
-# each image once, under <tag>
-tr ' ' '\n' <<< "${published}" | grep -F ":${tag}" | tr '\n' ' ' | sed 's/ $//'
+# each image once, under <tag>, by its name only
+tr ' ' '\n' <<< "${published}" | grep -F ":${tag}" | sed 's#.*/##' | tr '\n' ' ' | sed 's/ $//'
 echo

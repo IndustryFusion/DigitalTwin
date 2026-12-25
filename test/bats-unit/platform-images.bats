@@ -322,7 +322,7 @@ publish() { bash "${ROOT}/.github/scripts/publish-with-sources.sh" "${W}/work" "
 @test "the source image is pushed before the images, from the SBOMs of the tested ones" {
     publishing_stubs
     DOCKER_USERNAME=user DOCKER_PASSWORD=secret run -0 --separate-stderr publish nightly-2026-12-22 latest
-    [ "${output}" = "docker.io/ibn40/kafka-bridge:nightly-2026-12-22 docker.io/ibn40/fuseki:nightly-2026-12-22 docker.io/ibn40/scorpio-all-in-one-runner:nightly-2026-12-22" ]
+    [ "${output}" = "kafka-bridge:nightly-2026-12-22 fuseki:nightly-2026-12-22 scorpio-all-in-one-runner:nightly-2026-12-22" ]
     [ "$(grep -c "^syft http=true scan registry:localhost:12345/ibn40/.*:${ENV_TAG} " "${CALLS}")" -eq 3 ]
     [ "$(grep -oE '^(syft|python3 [a-z-]+\.py|crane copy)' "${CALLS}" | uniq | tr '\n' ';')" = "syft;python3 image-sources.py;python3 source-image.py;crane copy;" ]
     grep "^python3 image-sources.py" "${CALLS}" | grep -q -- "--release"
@@ -353,4 +353,14 @@ publish() { bash "${ROOT}/.github/scripts/publish-with-sources.sh" "${W}/work" "
     mkdir -p "${W}/work"; echo '{}' > "${W}/work/before.json"
     run -0 publish nightly-2026-12-22
     grep -q -- "--licenses-from ${W}/work/before.json" "${CALLS}"
+}
+
+@test "what it prints names no registry and no account: a job output with a secret's value is dropped" {
+    # In a release DOCKER_PREFIX is a secret; GitHub dropped the images output,
+    # and the release's files job got none (#1642).
+    publishing_stubs
+    BUILT_AS=v1.0.0-rc1 DOCKER_PREFIX=s3cr3t-account run -0 --separate-stderr publish v1.0.0-rc1
+    grep -q "crane copy .* docker.io/s3cr3t-account/kafka-bridge:v1.0.0-rc1" "${CALLS}"
+    [ "${output}" = "kafka-bridge:v1.0.0-rc1 fuseki:v1.0.0-rc1 scorpio-all-in-one-runner:v1.0.0-rc1" ]
+    [[ "${output}" != *s3cr3t* && "${output}" != *docker.io* ]]
 }

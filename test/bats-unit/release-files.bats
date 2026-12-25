@@ -141,3 +141,9 @@ PY
     [ -z "$(further_of v1.0.0-rc1)" ]
     [ -z "$(further_of v0.10-latest)" ]
 }
+
+@test "the list of images by name alone, as the release's publishing job hands it on" {
+    # registry and account would make GitHub drop the job output (#1642)
+    run -0 bash "${SCRIPT}" v1.0.0 sboms "kafka-bridge:v1.0.0 keycloak:v1.0.0"
+    [ "$(LC_ALL=C sort "${ASSETS}")" = "${ALL}" ]
+}
