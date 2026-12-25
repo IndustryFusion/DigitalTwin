@@ -13,15 +13,20 @@ spec:
       loggers:
         kafka.root.logger.level: INFO
     # replicas: 1
+    # Who reaches the listeners (#1651): every pod of the platform's namespace and
+    # each kafka.networkPolicy.clients entry. Strimzi puts them into the
+    # NetworkPolicy it generates (generateNetworkPolicy, on by default).
     listeners:
       - name: plain
         port: 9092
         type: internal
         tls: false
+{{- include "kafka.listenerPeers" . }}
       - name: tls
         port: 9093
         type: internal
         tls: true
+{{- include "kafka.listenerPeers" . }}
     resources:
 {{ if .Values.kafka.resources }}
 {{ .Values.kafka.resources | toYaml | indent 6 }}

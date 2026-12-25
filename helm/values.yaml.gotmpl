@@ -260,6 +260,16 @@ kafka:
   jvmOptions:
 {{ .StateValues.kafka.jvmOptions | toYaml | indent 4 }}
   bootstrapServer: my-cluster-kafka-bootstrap:9092
+  # Who reaches Kafka's listeners (#1651): every pod of the platform's
+  # namespace, and these clients of other namespaces. XANA's backend, which
+  # shows the consumer lag, is one by default.
+  networkPolicy:
+    enabled: true
+    clients:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
   # The image the brokers run (STRIMZI_VERSION in env.sh), for jobs that need
   # the Kafka tools.
   toolsImage: strimzi/kafka:0.45.1-kafka-3.9.0

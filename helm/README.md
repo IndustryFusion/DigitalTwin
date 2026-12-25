@@ -912,6 +912,15 @@ Since #1607, Flink's services are reachable only from the platform's own compone
 - **A client of your own** that reads Flink's REST service needs an entry in `flink.networkPolicy.clients`.
 - **Flink's web page** opens through `kubectl -n iff port-forward svc/flink-jobmanager-rest 8081`.
 
+## Kafka Access on Upgrade
+
+Since #1651, Kafka's listeners admit only the pods of the platform's namespace and the clients listed in `kafka.networkPolicy.clients`. Strimzi puts them into the NetworkPolicy it generates. Before upgrading a platform:
+
+- **XANA:** its backend in the namespace `xana-pdt` keeps reading the consumer lag through the default `kafka.networkPolicy.clients` entry. If XANA runs in another namespace, or its backend pods have other labels, add a matching entry.
+- **A client of your own** in another namespace needs an entry in `kafka.networkPolicy.clients`: a namespace and a pod selector.
+- `kubectl port-forward` (and kubefwd, which the tests use) is not subject to the policy.
+- `kafka.networkPolicy.enabled: false` turns the restriction off, e.g. on a cluster without NetworkPolicy support. Strimzi's operator setting `generateNetworkPolicy: false` turns off its policies altogether.
+
 ## Context Broker Egress on Upgrade
 
 Since #1417 the context broker connects only to the platform services it needs, to the listed notification targets inside the cluster and to addresses outside it ([helm/charts/scorpio/README.md](charts/scorpio/README.md#egress)). Before upgrading a platform:

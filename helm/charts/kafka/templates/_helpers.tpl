@@ -30,3 +30,24 @@ Create chart name and version as used by the chart label.
 {{- define "strimzi.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
+
+{{/*
+The peers of a Kafka listener (#1651): every pod of the platform's namespace,
+and each kafka.networkPolicy.clients entry (a namespace and a pod selector).
+Nothing while kafka.networkPolicy.enabled is false.
+*/}}
+{{- define "kafka.listenerPeers" }}
+{{- if .Values.kafka.networkPolicy.enabled }}
+        networkPolicyPeers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+{{- range .Values.kafka.networkPolicy.clients }}
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: {{ .namespace | quote }}
+            podSelector:
+              {{- toYaml .podSelector | nindent 14 }}
+{{- end }}
+{{- end }}
+{{- end }}
