@@ -1,0 +1,20 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.ingestion.hfCacheStorage }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "rag-tool.fullname" . }}-hf-cache
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.ingestion.hfCacheStorage }}
+{{- end }}

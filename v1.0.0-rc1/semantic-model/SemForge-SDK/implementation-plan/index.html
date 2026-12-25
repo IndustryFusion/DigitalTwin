@@ -1,0 +1,8701 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The manual of the IndustryFusion Process Data Twin and XANA">
+      
+      
+      
+      
+        <link rel="prev" href="../../../test/opcua-chain/">
+      
+      
+        <link rel="next" href="../../../docs/release/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>SemForge implementation plan - IndustryFusion Process Data Twin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#semforge-implementation-plan" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="IndustryFusion Process Data Twin" class="md-header__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            IndustryFusion Process Data Twin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              SemForge implementation plan
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/introduction/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Introduction
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/getting-started/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/modelling/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Modelling guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/operations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/xana/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  XANA
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture and background
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../../docs/development/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../docs/release/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Release notes and legal
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="IndustryFusion Process Data Twin" class="md-nav__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    IndustryFusion Process Data Twin
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/introduction/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Introduction
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The project
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/introduction/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture at a glance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/introduction/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/introduction/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/getting-started/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/getting-started/k3d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on k3d
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../dataservice/opcua-pump-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/getting-started/first-alert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first alert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/simple-example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA machine to digital twin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/opcua-package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From an OPC UA nodeset to a package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../shacl2flink/docs/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing validation rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../datamodel/Tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The semantic data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/ontology-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ontology validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/virtual-type-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/fiware/mqtt-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/tutorials/xana-diagnosis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnosis with XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/modelling/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modelling guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modelling guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kms/example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The example package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kms/example/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Package examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The KMS package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing SemForge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vscode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge for VS Code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../shacl2flink/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation (SHACL and SPARQL)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Validation (SHACL and SPARQL)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../shacl2flink/docs/supported-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../datamodel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contexts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON-LD contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../opcua/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_9" id="__nav_4_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/mapping-concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/building-companion-specifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion specifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/IffMappingsCompanionSpec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IFF mapping companion spec
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/validation-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/docs/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/operations/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/operations/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../docs/operations/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment in detail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/setup/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup on a server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/setup/oep-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Edge Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/setup/portable-hw-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable hardware
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/charts/kms-deployer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploying packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/charts/scorpio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/charts/fuseki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/charts/postgres/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postgres
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/charts/flink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_14" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_14" id="__nav_5_14_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recipes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Recipes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/recipes/reset-keycloak-realm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Keycloak realm
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/recipes/reset-scorpio-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Scorpio database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/recipes/reset-timescaledb-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the TimescaleDB database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/recipes/restart-core-sql-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Restart the core SQL services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/xana/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    XANA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What XANA is
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operator interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/frontend/docs/data-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI data interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../xana/backend/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent and diagnosis
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agent and diagnosis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/backend/agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostic agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../xana/rag-tool-microservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documents (RAG)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_8" id="__nav_6_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documents (RAG)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/RAG-TOOL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/docs/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/docs/how-to-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/docs/kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/ingestion-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ingestion service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/retrieval-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/rag-tool-microservice/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateway (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing to XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../xana/SBOM/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA's SBOM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_2" id="__nav_7_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docs/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../dataservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_3" id="__nav_7_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../NgsildAgent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IoT agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../KafkaBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kafka bridges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../KafkaBridge/mqttBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../FlinkSqlServicesOperator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL operator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../FlinkSqlGateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../wiki/API/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interfaces
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_4" id="__nav_7_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Interfaces
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../Fuseki/fuseki-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/fiware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FIWARE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5" id="__nav_7_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specifications
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specifications
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_1" id="__nav_7_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts between components
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts between components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/alert-forwarding/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-forwarding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/context-broker/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/kms-deployer/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-deployer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/kms-package/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/opcua-live-data/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-live-data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/platform-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/contracts/typed-literals/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    typed-literals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_2" id="__nav_7_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helm and deployment
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Helm and deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/change-capture/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    change-capture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/context-broker-egress/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker-egress
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/high-throughput-profile/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    high-throughput-profile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/keycloak-account-console/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-account-console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/keycloak-realm-security/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-realm-security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/keycloak-upgrade/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/helm/platform-watchdog/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-watchdog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_3" id="__nav_7_5_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS deployer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    KMS deployer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/kms-deployer/model-import/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_4" id="__nav_7_5_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SHACL to Flink
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SHACL to Flink
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/aggregate-horizon/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    aggregate-horizon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/alert-resync/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-resync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/attribute-instances/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    attribute-instances
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/literal-datatypes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    literal-datatypes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/node-shapes-across-relationships/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    node-shapes-across-relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/package-build/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/shared-join-chain/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    shared-join-chain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/sparql-compilation/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/sparql-expressions/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-expressions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/validation-deployment/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/shacl2flink/validation-state/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_5" id="__nav_7_5_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/enumerations/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    enumerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/instance-coverage/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/instance-declaration-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-declaration-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/kms-packaging/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-packaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/member-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    member-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/nodeset-ontology/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nodeset-ontology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/properties/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    properties
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/rulesets/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    rulesets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/type-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    type-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/opcua/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_6" id="__nav_7_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge SDK
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge SDK
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/components/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/components-editor/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components-editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/editor-layout/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    editor-layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/entity-copy/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/entity-graph/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/entity-removal/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-removal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/model-numbers/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-numbers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/nested-node-results/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nested-node-results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/package-compaction/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-compaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/package-history/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/package-tools/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/pinned-and-recent/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pinned-and-recent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/sparql-deployable/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-deployable
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/sparql-message/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-message
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/switched-off-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    switched-off-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/test-cases/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    test-cases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/value-types/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    value-types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/semforge-sdk/view-search/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    view-search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_7" id="__nav_7_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataservice
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Dataservice
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/dataservice/opcua-getting-started/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-getting-started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_8" id="__nav_7_5_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/ci/project-manual/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    project-manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/ci/pull-request-tests/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pull-request-tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_9" id="__nav_7_5_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../openspec/specs/spec-driven-workflow/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec-driven-workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture and background
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture and background
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/semantic_bridge_transformation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA semantic bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/owl_to_virtualtypes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA to OWL virtual types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua/virtual_type_explosion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../wiki/files/Multi-tenancy_Concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-tenancy concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../shacl2flink/bug-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream bug reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../AGENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instructions for coding agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../test/bats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BATS tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../test/context-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker contract test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../test/opcua-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA chain test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge implementation plan
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge implementation plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-what-already-exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. What already exists
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. What already exists">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-the-four-facts-comparepy-already-establishes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 The four facts compare.py already establishes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-technology-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Technology decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-code-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Code layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-the-hard-problems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The hard problems
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. The hard problems">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#h1--per-constraint-evaluation-status-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H1 — Per-constraint evaluation status (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h2--data-views-current-vs-history-l-was-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H2 — Data views: current vs history (L, was M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h3--lossless-artifact-editing-m-with-a-defined-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H3 — Lossless artifact editing (M, with a defined fallback)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h4--residue-canonicalisation-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H4 — Residue canonicalisation (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h5--deterministic-export-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H5 — Deterministic export (S)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h6--proving-a-constraint-is-alive-m--architecture-amendment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H6 — Proving a constraint is alive (M) — architecture amendment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-milestones" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Milestones
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Milestones">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#m0--skeleton-and-corpus-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M0 — Skeleton and corpus (S)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m1--load-project-validate-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M1 — Load, project, validate (L)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="M1 — Load, project, validate (L)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-the-cardinality-suite-m1-criterion-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 The cardinality suite (M1 criterion 4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m2--status-expectations-residue-coverage-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M2 — Status, expectations, residue, coverage (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m3--writes-provenance-tiers-rules-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M3 — Writes, provenance, tiers, rules (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m4--export-capability-check-cross-check-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M4 — Export, capability check, cross-check (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m5--diff-and-regression-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M5 — Diff and regression (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m6--editor-service-and-vs-code-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M6 — Editor service and VS Code (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m7--importers-and-registry-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M7 — Importers and registry (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequencing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequencing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-the-sdk-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing the SDK itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-the-corpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. The corpus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-explicitly-not-in-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Explicitly not in this plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-decisions-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Decisions needed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="10. Decisions needed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#101-lexical-typing--checked-and-it-resolves-to-spec-pure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1 Lexical typing — checked, and it resolves to spec-pure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#102-amend-7276-for-h6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.2 Amend §7.2/§7.6 for H6
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../docs/release/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes and legal
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release notes and legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../RELEASE-NOTES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licences of the images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-what-already-exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. What already exists
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. What already exists">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-the-four-facts-comparepy-already-establishes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 The four facts compare.py already establishes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-technology-decisions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Technology decisions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-code-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Code layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-the-hard-problems" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The hard problems
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. The hard problems">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#h1--per-constraint-evaluation-status-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H1 — Per-constraint evaluation status (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h2--data-views-current-vs-history-l-was-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H2 — Data views: current vs history (L, was M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h3--lossless-artifact-editing-m-with-a-defined-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H3 — Lossless artifact editing (M, with a defined fallback)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h4--residue-canonicalisation-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H4 — Residue canonicalisation (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h5--deterministic-export-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H5 — Deterministic export (S)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#h6--proving-a-constraint-is-alive-m--architecture-amendment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        H6 — Proving a constraint is alive (M) — architecture amendment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-milestones" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Milestones
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Milestones">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#m0--skeleton-and-corpus-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M0 — Skeleton and corpus (S)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m1--load-project-validate-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M1 — Load, project, validate (L)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="M1 — Load, project, validate (L)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-the-cardinality-suite-m1-criterion-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 The cardinality suite (M1 criterion 4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m2--status-expectations-residue-coverage-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M2 — Status, expectations, residue, coverage (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m3--writes-provenance-tiers-rules-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M3 — Writes, provenance, tiers, rules (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m4--export-capability-check-cross-check-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M4 — Export, capability check, cross-check (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m5--diff-and-regression-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M5 — Diff and regression (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m6--editor-service-and-vs-code-l" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M6 — Editor service and VS Code (L)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#m7--importers-and-registry-m" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        M7 — Importers and registry (M)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sequencing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sequencing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-testing-the-sdk-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Testing the SDK itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-the-corpus" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. The corpus
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-risks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Risks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-explicitly-not-in-this-plan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Explicitly not in this plan
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-decisions-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Decisions needed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="10. Decisions needed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#101-lexical-typing--checked-and-it-resolves-to-spec-pure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1 Lexical typing — checked, and it resolves to spec-pure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#102-amend-7276-for-h6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.2 Amend §7.2/§7.6 for H6
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="semforge-implementation-plan">SemForge Implementation Plan<a class="headerlink" href="#semforge-implementation-plan" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p><strong>The command line of 1.0</strong> is smaller than the one designed here; the
+<a href="../docs/commands/">command reference</a> is what SemForge does.
+<code>init</code> became <code>semforge new</code>, <code>explain</code> became <code>semforge test --shape</code>, and
+the check that <code>export</code> made before writing is part of <code>semforge check</code>;
+<code>import</code>, <code>resolve</code>, <code>observe</code>, <code>serve-context</code>, <code>retarget</code>, <code>where</code> and
+<code>export</code> were removed (#1564). A package's test cases live in <code>tests/</code>;
+<code>examples/</code> is still read. Passages below that say otherwise record the
+design as it was.</p>
+</blockquote>
+<p>Third document of three. <a href="../manifest/"><code>manifest.md</code></a> says what SemForge must
+be; <a href="../architecture/"><code>architecture.md</code></a> says how it is built;
+this says how it gets built, in what order, and what "done" means at each step.</p>
+<p>Section references of the form §n are to <code>architecture.md</code> unless stated.</p>
+<hr />
+<h2 id="1-what-already-exists">1. What already exists<a class="headerlink" href="#1-what-already-exists" title="Permanent link">&para;</a></h2>
+<p>Before planning new code, the inventory. <code>semantic-model/</code> already contains
+working implementations of several things SemForge needs, and one of them —
+<code>shacl2flink/tests/pyshacl-compare/compare.py</code> — has already solved the two
+problems that would otherwise sink M1.</p>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Existing code</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHACL validation of NGSI-LD in RDF</td>
+<td><code>pyshacl-compare/compare.py</code></td>
+<td><strong>Reuse the hard parts</strong> (§3.1)</td>
+</tr>
+<tr>
+<td>NGSI-LD → RDF</td>
+<td><code>create_ngsild_models.py</code>, <code>datamodel/tools/jsonldConverter.js</code></td>
+<td>Reference; reimplement in the SIM</td>
+</tr>
+<tr>
+<td>Knowledge closure</td>
+<td><code>create_knowledge_closure.py</code></td>
+<td>Port behind the reasoner port</td>
+</tr>
+<tr>
+<td>OWL consistency</td>
+<td><code>opcua/check_consistency.py</code> (HermiT)</td>
+<td>Wrap as-is, keep LGPL isolation</td>
+</tr>
+<tr>
+<td>Example/expectation fixtures</td>
+<td><code>tests/sql-tests/**</code></td>
+<td>Convert to the corpus (§7)</td>
+</tr>
+<tr>
+<td>Target compilation</td>
+<td><code>shacl2flink</code></td>
+<td>Call it; never reimplement (§7.4)</td>
+</tr>
+<tr>
+<td>Ontology fetch/merge</td>
+<td><code>make ontology2kms</code></td>
+<td>Replace with versioned resolution (§6.2)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="11-the-four-facts-comparepy-already-establishes">1.1 The four facts <code>compare.py</code> already establishes<a class="headerlink" href="#11-the-four-facts-comparepy-already-establishes" title="Permanent link">&para;</a></h3>
+<p>These are not incidental. Each is a correctness requirement for <em>any</em> offline
+SHACL validation of NGSI-LD data, and each was learned the expensive way.</p>
+<p><strong>F1 — RDF multiplicity is not NGSI-LD cardinality.</strong> <code>urn:filter:1</code> carries
+four <code>hasStrength</code> instances differing only in <code>observedAt</code>. To NGSI-LD that is
+one attribute updated four times; to RDF it is four concurrent values, so
+<code>sh:maxCount 1</code> reports a violation <em>on correct data</em>, and would on any entity
+ever updated twice. <code>collapse_updates()</code> fixes this by handing the validator the
+instance a broker would have kept: group by <code>(subject, predicate, datasetId)</code>,
+keep the latest <code>observedAt</code>, drop the rest with their subtrees. <code>datasetId</code> is
+in the key deliberately — two datasetIds are two attributes, and collapsing
+across them would erase a value the broker keeps.</p>
+<p><strong>Consequence: SemForge cannot hand a raw NGSI-LD graph to <code>pyshacl</code>.</strong> A
+normalisation pass is mandatory, not an optimisation. This becomes H2.</p>
+<p><strong>F2 — Knowledge goes in the data graph, not <code>ont_graph</code>.</strong> Passing
+<code>knowledge.ttl</code> as <code>ont_graph</code> leaves it invisible to <code>sh:class</code>, so every
+<code>sh:class</code> over a knowledge-typed value (<code>iff:state_OFF a iff:MachineState</code>)
+reports a violation that is not one. §7.3's reasoner port must not be read as
+"closure goes somewhere else": the validator has to see the same world the
+constraints are written against.</p>
+<p><strong>F3 — Blank nodes must be named by the attribute that owns them.</strong>
+<code>owner_and_edge()</code> climbs from a reported focus node to the owning entity,
+stepping over edges that only say <em>how</em> a value is stored
+(<code>ngsild:hasValue</code>, <code>hasValueList</code>, <code>hasJSON</code>, <code>hasObject</code>, <code>rdf:first</code>,
+<code>rdf:rest</code>) and returning the edge <em>closest to the node</em> — so a sub-attribute
+constraint is named <code>bolt</code>, not its grandparent <code>assembly</code>. Inverse paths need
+<code>inverse_predicate()</code>, which recovers the predicate from the two-hop
+<code>( [^hasObject] [^predicate] )</code> sequence pyshacl reports as an unnamed blank
+node.</p>
+<p><strong>Consequence: result normalisation is a solved problem — port it.</strong> It is also
+the only way to build a residue digest that does not contain blank-node labels
+(H4).</p>
+<p><strong>F4 — There is a documented list of places SHACL and the platform disagree.</strong>
+<code>expected-divergences.txt</code> is 8 entries, every one with a rationale. Three
+matter for SemForge as a <em>product</em> decision, not just a test detail:</p>
+<ul>
+<li><em>Lexical typing.</em> Checked, and it is not the problem the divergence file
+  implies for SemForge — see §10.1. The compiler casts <strong>both sides</strong> to DOUBLE
+  (<code>SQL_DIALECT_CAST(val AS DOUBLE) op SQL_DIALECT_CAST(bound AS DOUBLE)</code>), so
+  it handles real numbers and numeric strings alike; it is not string-only. The
+  production model carries real JSON numbers. SemForge stays spec-pure.</li>
+<li><em>Empty ListProperty.</em> An empty list is <code>rdf:nil</code>, an IRI, so
+  <code>sh:nodeKind sh:BlankNode</code> fails purely because the list is empty. A
+  normalisation case for H2.</li>
+<li><em>Rule output is an update, not an addition.</em> A <code>sh:rule</code> constructing a second
+  <code>hasWasteclass</code> adds a triple in RDF, where NGSI-LD would replace. The fixpoint
+  loop (§8) must apply NGSI-LD update semantics between iterations, or every
+  rule that rewrites an existing attribute manufactures a cardinality violation.</li>
+</ul>
+<hr />
+<h2 id="2-technology-decisions">2. Technology decisions<a class="headerlink" href="#2-technology-decisions" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Choice</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language</td>
+<td>Python 3.11</td>
+<td><code>rdflib</code>/<code>pyshacl</code> ecosystem; <code>opcua/</code> already targets 3.11, <code>shacl2flink</code> 3.10. Do not add a third runtime.</td>
+</tr>
+<tr>
+<td>RDF</td>
+<td><code>rdflib==7.1.1</code></td>
+<td>Exact pin from <code>shacl2flink/requirements.txt</code>. A second rdflib major in one repo is a support burden with no upside.</td>
+</tr>
+<tr>
+<td>SHACL</td>
+<td><code>pyshacl==0.29.0</code></td>
+<td>Same pin. Supports SHACL-AF (<code>advanced=True</code>), which §8 rules require.</td>
+</tr>
+<tr>
+<td>CLI</td>
+<td><code>click</code></td>
+<td>Already a <code>shacl2flink</code> dependency.</td>
+</tr>
+<tr>
+<td>Expectation files</td>
+<td><code>ruamel.yaml</code> round-trip mode</td>
+<td>Already a dependency, and it <strong>preserves comments and key order</strong> — expectation files are human-edited and <code>accept</code> rewrites them in place. <code>pyyaml</code> would silently destroy every comment in the file on first accept.</td>
+</tr>
+<tr>
+<td>Build</td>
+<td><code>Makefile</code> + <code>requirements.txt</code></td>
+<td>Every other component in <code>semantic-model/</code> works this way. No poetry/uv.</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td><code>pytest</code>, <code>--cov-fail-under=80</code></td>
+<td>Matches <code>shacl2flink/Makefile</code>.</td>
+</tr>
+<tr>
+<td>Lint</td>
+<td><code>flake8</code></td>
+<td>Matches.</td>
+</tr>
+<tr>
+<td>LSP (M6)</td>
+<td><code>pygls</code></td>
+<td>Deferred decision; nothing before M6 depends on it.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Non-decision:</strong> <code>oxrdflib</code> is available as an rdflib store backend and is used
+by <code>shacl2flink</code>. Do not adopt it until a measured performance problem exists;
+it changes blank-node handling in ways H4 is sensitive to.</p>
+<hr />
+<h2 id="3-code-layout">3. Code layout<a class="headerlink" href="#3-code-layout" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>semantic-model/SemForge-SDK/
+├── manifest.md  architecture.md  implementation-plan.md
+├── Makefile  requirements.txt  requirements-dev.txt  setup.cfg
+├── semforge/
+│   ├── package/      loader, writer, semforge.yaml schema, module resolution
+│   ├── sim/          node model, SemanticPath, indexes, RDF projection
+│   ├── ngsild/       H2: the NGSI-LD normaliser (collapse, list, typing)
+│   ├── rdfio/        H3: parse, serialize, text-anchored edit layer
+│   ├── provenance/   tiers, origin records, why()
+│   ├── validate/
+│   │   ├── ports.py  orchestrator, ValidationReport
+│   │   ├── applicable.py   H1: the applicable-set enumerator
+│   │   ├── normalise.py    F3: result normalisation (ported)
+│   │   └── adapters/  pyshacl.py, sqlite_crosscheck.py, hermit.py
+│   ├── expect/       expectation store, residue, digest, accept, coverage
+│   ├── rules/        §8 fixpoint with NGSI-LD update semantics
+│   ├── derive/       observed → proposed
+│   ├── diff/         semantic diff, regression
+│   ├── target/       profile descriptors, export to KMS
+│   └── cli/
+└── tests/
+    ├── unit/
+    └── corpus/       §7
+</code></pre></div>
+<hr />
+<h2 id="4-the-hard-problems">4. The hard problems<a class="headerlink" href="#4-the-hard-problems" title="Permanent link">&para;</a></h2>
+<p>Sized S / M / L. These are scheduled first within their milestone, because each
+one can invalidate the design above it.</p>
+<h3 id="h1--per-constraint-evaluation-status-l">H1 — Per-constraint evaluation status (L)<a class="headerlink" href="#h1--per-constraint-evaluation-status-l" title="Permanent link">&para;</a></h3>
+<p><strong>Problem.</strong> V1 and V2 require every applicable constraint to report
+<code>conformant</code> / <code>violated</code> / <code>not-applicable</code> / <code>not-evaluated</code>. <strong>A SHACL engine
+reports only violations.</strong> Conformance is the absence of a result, which is
+exactly the silence D7 forbids us to read as success.</p>
+<p><strong>Approach.</strong> An <em>applicable-set enumerator</em> independent of the validator:</p>
+<ol>
+<li>Walk the shapes graph; for each shape compute its focus nodes — <code>sh:targetClass</code>
+   (through the <code>rdfs:subClassOf*</code> closure), <code>sh:targetNode</code>,
+   <code>sh:targetSubjectsOf</code>, <code>sh:targetObjectsOf</code>, and implicit class targets.</li>
+<li>For each focus node, walk property shapes recursively (including through
+   <code>sh:node</code>, and through the two-layer NGSI-LD encoding of §2.2) to produce the
+   set of <code>(focus node, declared constraint ID)</code> pairs that <em>should</em> be evaluated.</li>
+<li>Run pyshacl. Every reported result maps (via F3 normalisation) onto a pair.</li>
+<li>Status: in the report ⇒ <code>violated</code>; in the enumerated set and not reported ⇒
+   <code>conformant</code>; shape present but no focus node matched ⇒ <code>not-applicable</code>;
+   enumerator could not decide, or the engine raised ⇒ <code>not-evaluated</code>.</li>
+</ol>
+<p><strong>Invariant to test:</strong> every reported result maps onto an enumerated pair. A
+result that does not is an enumerator bug, and must fail loudly — an enumerator
+that silently under-counts turns V1 into decoration.</p>
+<p><strong>Risk.</strong> The enumerator is a second partial implementation of SHACL targeting,
+and it can drift from pyshacl's. Mitigated by the invariant above, which is
+checkable on every corpus run and catches drift in the direction that matters.</p>
+<h3 id="h2--data-views-current-vs-history-l-was-m">H2 — Data views: current vs history (L, was M)<a class="headerlink" href="#h2--data-views-current-vs-history-l-was-m" title="Permanent link">&para;</a></h3>
+<p><strong>Problem.</strong> F1 says validation needs the current value per <code>(entity, predicate,
+datasetId)</code>, or cardinality is nonsense. But that is only true for constraints
+that read <em>entity state</em>. <strong>A SPARQL constraint or rule that aggregates over an
+attribute's history needs the full instance stream</strong>, and collapsing the graph
+destroys its input — silently, producing an aggregate over one row where four
+were meant.</p>
+<p>So a single global pre-pass is wrong. There are two views of the same data:</p>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>Content</th>
+<th>Right for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>current</code></td>
+<td>latest instance per <code>(entity, predicate, datasetId)</code></td>
+<td>counts, datatypes, ranges, classes — everything about entity state</td>
+</tr>
+<tr>
+<td><code>history</code></td>
+<td>every instance</td>
+<td>SPARQL aggregation over an attribute's observations</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The platform already does this, per variable.</strong> <code>attributes_view</code> is a
+<code>ROW_NUMBER() OVER (PARTITION BY id, datasetId ORDER BY observedAt, offset)</code>
+top-1 dedup — the <code>current</code> view — and all generated constraint SQL joins it.
+But <code>create_attribute_table_expression()</code> emits a placeholder instead whenever
+the query has <code>group_by_vars</code>, and
+<code>replace_attributes_table_expression()</code> then resolves the <strong>aggregated</strong>
+variables to the raw <code>attributes</code> table (history) while every other variable
+falls back to <code>attributes_view</code> (current). One query, two views, chosen per
+variable.</p>
+<p><strong>SemForge cannot do that directly, and this is a genuine asymmetry.</strong> SQL names
+a table per join, so per-variable view selection is free. <code>pyshacl</code> evaluates
+against <em>one</em> RDF graph; there is no way to say "this variable sees four
+instances and that one sees the latest". Hand it the history graph and the
+non-aggregated variable multiplies rows; hand it the collapsed graph and the
+aggregate is wrong.</p>
+<p><strong>Plan, staged, with the limit stated.</strong></p>
+<ol>
+<li><strong>Per-shape view selection (M1).</strong> A shape declares its view; shapes are
+   partitioned by it and validated in one pyshacl run per view, and the reports
+   merged. Default <code>current</code> — it is right for every Core constraint and for the
+   entire production KMS.</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="p">[]</span> <span class="kt">a</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">NodeShape</span> <span class="p">;</span> <span class="nn">semforge</span><span class="p">:</span><span class="nt">dataView</span> <span class="s">"history"</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">sparql</span> <span class="p">[</span> <span class="err">…</span> <span class="p">]</span> <span class="p">.</span>
+</code></pre></div>
+<ol>
+<li>
+<p><strong>A static check that the declaration is honest (M1).</strong> A shape declaring
+   <code>current</code> whose SPARQL body contains an aggregate or references
+   <code>ngsild:observedAt</code> across instances is a build error naming it. Getting this
+   wrong is silent — the aggregate simply computes over the wrong rows and
+   returns a plausible number — which is the D7 class, so it fails loudly per
+   C1. Detection follows <code>sparql_to_sql.py</code>'s own rule: presence of <code>GROUP BY</code> /
+   aggregate functions in the algebra.</p>
+</li>
+<li>
+<p><strong>The mixed case is unsupported, and says so (M1).</strong> A single query that
+   aggregates one variable over history <em>and</em> reads another's current state —
+   which the platform supports — has no single-graph evaluation. It is rejected
+   by the capability check with that reason, rather than evaluated against
+   either graph and quietly wrong.</p>
+</li>
+<li>
+<p><strong>Later, if a real shape needs it (post-M4).</strong> Reconstruct the per-variable
+   semantics on the RDF side: read the aggregated variables from the algebra, as
+   <code>sparql_to_sql.py</code> does, and collapse only the attribute instances bound to
+   the <em>non</em>-aggregated ones. This is not compiler-fidelity work forbidden by
+   §7.4 — it is NGSI-LD semantics, which SemForge does own. It is deferred
+   because nothing needs it yet.</p>
+</li>
+</ol>
+<p><strong>Nothing on the M1–M4 path needs anything but <code>current</code>.</strong> The production
+<code>kms/shacl.ttl</code> contains no <code>GROUP BY</code> at all — every shape there is entity
+state. Two fixtures use aggregation (<code>kms-rules/test4</code>, <code>kms-udf/test6</code>), and
+they become the first tests of step 1 and the corpus cases for step 3.</p>
+<p><strong>Transforms in the <code>current</code> view.</strong> Each independently switchable and tested:</p>
+<table>
+<thead>
+<tr>
+<th>Transform</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>collapse_updates</code></td>
+<td>Port from <code>compare.py</code> verbatim, including the <code>datasetId</code> key and the observedAt-only guard</td>
+</tr>
+<tr>
+<td><code>empty_list</code></td>
+<td>Treat <code>rdf:nil</code> under <code>ngsild:hasValueList</code> as a well-formed empty ListProperty</td>
+</tr>
+<tr>
+<td><code>rule_output</code></td>
+<td>Between fixpoint iterations, a constructed value <em>replaces</em> the existing instance of the same <code>(entity, predicate, datasetId)</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Constraint.</strong> The view builder touches the data graph only, never shapes, and
+every run reports which view each shape used and how many instances each
+transform removed. A transform that quietly drops a value is indistinguishable
+from a validator that missed one.</p>
+<h3 id="h3--lossless-artifact-editing-m-with-a-defined-fallback">H3 — Lossless artifact editing (M, with a defined fallback)<a class="headerlink" href="#h3--lossless-artifact-editing-m-with-a-defined-fallback" title="Permanent link">&para;</a></h3>
+<p><strong>Problem.</strong> P1 (round-trip isomorphism) is satisfiable with rdflib. <strong>P2 (edit
+locality) is not</strong> — rdflib reserialises the whole file, losing comments and
+ordering. KMS shapes carry load-bearing comments (<code>CartridgeShape</code>'s explanation
+of the two-hop inverse path is the only place that reasoning is written down).</p>
+<p><strong>Approach, staged.</strong></p>
+<ul>
+<li><strong>M1</strong> — read-only. rdflib only. P1 holds; P2 is not yet needed.</li>
+<li><strong>M3</strong> — writes arrive. Build a triple → byte-span index over a lossless
+  tokenizer, and edit the text through it.</li>
+</ul>
+<p><strong>Spike before committing (first task of M3, timeboxed).</strong> Candidates in order:
+a tree-sitter Turtle grammar; a purpose-built Turtle tokenizer (the grammar is
+small and we need spans, not semantics); patching rdflib's parser for position
+callbacks (last resort — a fork we would own).</p>
+<p><strong>Fallback if the spike fails.</strong> Shape-block granularity: rewrite the whole
+<code>sh:NodeShape</code> block from the SIM, byte-preserve everything outside it. Coarser
+diffs within an edited shape, everything else in the file untouched.
+Implementable in days, and it keeps M3 off the critical path of a research task.</p>
+<h3 id="h4--residue-canonicalisation-m">H4 — Residue canonicalisation (M)<a class="headerlink" href="#h4--residue-canonicalisation-m" title="Permanent link">&para;</a></h3>
+<p><strong>Problem.</strong> The residue digest (§7.5) must change when and only when a verdict
+changes. pyshacl results contain blank nodes whose labels are not stable across
+runs, so a naive digest churns on every execution and the whole mechanism is
+worthless.</p>
+<p><strong>Approach.</strong> Canonical tuple per result, then sort, then digest:</p>
+<div class="highlight"><pre><span></span><code>(declared constraint ID, owning entity IRI, attribute path as dotted names,
+ severity, value lexical form or None)
+</code></pre></div>
+<p>Blank nodes never enter the digest — the owning entity and attribute path come
+from F3's <code>owner_and_edge</code> climb. Path is the dotted attribute-name form
+(<code>hasFilter.hasTrust</code>), not a serialized SHACL path expression, so it is stable
+against prefix changes.</p>
+<p><strong>Acceptance:</strong> run the corpus twice in one process and twice in separate
+processes; all four digests identical. Then permute the input file's statement
+order and re-run; digests still identical.</p>
+<h3 id="h5--deterministic-export-s">H5 — Deterministic export (S)<a class="headerlink" href="#h5--deterministic-export-s" title="Permanent link">&para;</a></h3>
+<p>Stable prefix assignment (from <code>semforge.yaml</code>, never auto-generated —
+today's <code>default1:</code>/<code>default2:</code> in <code>knowledge.ttl</code> are exactly this failure) and
+a stable statement order. rdflib's serializer guarantees neither, so this is a
+custom serializer or a sorting post-pass. <strong>Acceptance:</strong> export twice, <code>cmp</code>
+the bytes.</p>
+<h3 id="h6--proving-a-constraint-is-alive-m--architecture-amendment">H6 — Proving a constraint is alive (M) — <em>architecture amendment</em><a class="headerlink" href="#h6--proving-a-constraint-is-alive-m--architecture-amendment" title="Permanent link">&para;</a></h3>
+<p><strong>Problem, and it is a real gap.</strong> §7.2's V1 gives per-example status, and I
+claimed it catches the dead-shape case. It does not. A SPARQL constraint whose
+body can never match — <code>StateOnFilterShape</code> asking for <code>?pc a Plasmacutter</code>
+against instances typed <code>Cutter</code>, comparing to the typo
+<code>iffBaseEntities:state_PROCESSING</code> — returns an empty result set, which is
+byte-for-byte what a satisfied constraint returns. H1's arithmetic then
+classifies it <code>conformant</code> on every example, forever.</p>
+<p><strong>The check is a negative example, not a statistic.</strong> A bad example that asserts
+the constraint fires proves liveness directly: the target is reachable, the path
+resolves, the SPARQL body binds. If the shape is dead, that assertion fails —
+an ordinary test failure, not a heuristic. This is already in the design; what
+was missing is the requirement that it <em>exist</em>.</p>
+<p><strong>A positive example proves nothing about liveness.</strong> <code>conformant</code> and
+<code>unsatisfiable</code> produce identical output, so a constraint with only
+expected-valid examples is untested no matter how many there are. The two sides
+check different things and neither substitutes for the other:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>proves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bad example asserting the constraint fires</td>
+<td>the constraint <strong>can</strong> fire — target, path and body all resolve</td>
+</tr>
+<tr>
+<td>good example asserting it does not</td>
+<td>the constraint does not fire <strong>spuriously</strong></td>
+</tr>
+</tbody>
+</table>
+<p>So the coverage report is per-constraint and two-sided, and names the side that
+is missing:</p>
+<div class="highlight"><pre><span></span><code>semforge<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--coverage<span class="w">          </span><span class="c1"># per constraint: has a firing example? a non-firing one?</span>
+semforge<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--coverage<span class="w"> </span>--fail-on<span class="w"> </span>no-firing-example<span class="w">      </span><span class="c1"># CI</span>
+</code></pre></div>
+<p><strong>Both sides can still flip together, and this is the honest limit.</strong> The exact
+<code>StateOnFilterShape</code> bug survives a two-sided suite: the shape asked for
+<code>Plasmacutter</code>, so a negative example written to make it fire would be typed
+<code>Plasmacutter</code> too. Bad example passes, shape looks alive, and production data
+typed <code>Cutter</code> goes unvalidated. Example and shape encode the same misconception,
+so a correlated error defeats both sides. No amount of expectation bookkeeping
+fixes that, because the bookkeeping is written by the same author.</p>
+<p>Three partial mitigations, offered as such:</p>
+<ul>
+<li><strong>Examples derived from real data</strong> (D3) rather than hand-written against the
+  shape. An imported example cannot share the shape author's assumption about
+  what production is typed as.</li>
+<li><strong>Report the target set a constraint actually matched</strong>, not just whether it
+  matched: <em>"fired on 1 focus node of type <code>Plasmacutter</code>; target class <code>Cutter</code>
+  has 3 subclasses, 2 never exercised."</em> This is the mechanised form of what
+  <code>kms-constraints/kms/model4</code> does by hand — it exists solely to pin that the
+  rule binds through <code>rdfs:subClassOf*</code>, using a subclass different from the one
+  in <code>model3</code>.</li>
+<li><strong>Require the firing and non-firing examples to differ in target type</strong> where
+  the target class has subclasses. Cheap, and it is exactly the guard that was
+  missing.</li>
+</ul>
+<p>None of these is a proof. The plan states the residual risk rather than
+designing around it: <strong>a constraint can be alive, two-sided, fully covered, and
+still be validating the wrong thing.</strong> What the suite can guarantee is that it
+is not validating <em>nothing</em>.</p>
+<p><strong>This requires an amendment to §7.2/§7.6 of <code>architecture.md</code></strong>, which
+currently over-claims for V1. See §10.2.</p>
+<hr />
+<h2 id="5-milestones">5. Milestones<a class="headerlink" href="#5-milestones" title="Permanent link">&para;</a></h2>
+<p>Each milestone lists deliverables and <strong>executable</strong> acceptance criteria. A
+milestone is done when its criteria run green in CI against the corpus (§7).</p>
+<blockquote>
+<p><strong>Status: M0 through M7 are implemented and green</strong> -- 162 tests, flake8
+clean. The VS Code extension is in <code>vscode/</code>, with setup in its README.</p>
+<p>What each later milestone actually cost, beyond the plan:</p>
+<ul>
+<li><strong>M5</strong> hit the two bugs this project keeps hitting. Blank node labels leaked
+  into the diff, so a package differed from ITSELF; and attribute-level and
+  value-level constraints shared a key, so a real <code>minCount</code> edit was masked by
+  its sibling and the diff reported nothing.</li>
+<li><strong>M6</strong> had to aggregate the unexercised-constraint warning per shape. One
+  finding per constraint put 72 annotations on the corpus, and a warning
+  nobody can read is a warning nobody acts on.</li>
+<li><strong>M7</strong>'s importers stop at the <code>proposed</code> tier, enforced by a test that
+  asserts <code>shacl.ttl</code> is byte-identical and the validation result unchanged
+  after an import.</li>
+</ul>
+<p><strong>M6 was reported complete when it was not.</strong> Its own acceptance criteria
+named find-references and S1/S2 -- a cooked edit that round-trips to raw --
+and only go-to-definition was built. Cooked mode has since landed: a
+TreeView over entity types, attributes and constraints, editing Core
+parameters through the text-anchored writer, so a cooked edit IS a raw edit
+and S1 holds by construction rather than by agreement. Changing <code>1</code> to <code>0</code>
+rewrites one byte. On the real KMS, 89 constraints are evaluated -- 87 conformant,
+2 violated -- with the enumerator invariant holding (<code>complete: True</code>).</p>
+<p><strong>find-references has since landed. M6 is still open on S2</strong>: nothing
+marks an OWL axiom Core cannot project as <code>unprojected</code> yet. From the
+<code>owl:ObjectProperty</code> in <code>knowledge.ttl</code> it reaches the <code>sh:path</code>, the SPARQL
+bodies that read the term, and every corpus example carrying it -- asserted
+against an independent scan of the files on disk, so a case the package
+forgets to list fails the test. Matching is on the expanded IRI, never the
+text, and building it found two bugs that were already there:
+rdflib's <code>Context.expand</code> runs the keyword <code>@id</code> through <code>@vocab</code>, so a
+<code>{"@id": ...}</code> value never expanded to anything; and the example lister read
+the model role's source path, which for a directory-shaped model is the
+directory itself, so the Knowledge view silently counted none of its
+documents.</p>
+<p><strong>The H3 spike resolved in favour of the tokenizer, and better than the
+fallback.</strong> Turtle's statement grammar is small and what was needed is spans
+rather than semantics, so <code>rdfio/turtle_index.py</code> locates statements directly;
+an edit is a text insertion into the existing block, so even comments <em>inside</em>
+the edited shape survive, which the planned shape-block rewrite would have
+lost. The same index gives every shape a <code>file:line</code> locator, which is what
+provenance reports and what an editor service will need.</p>
+<p>The corpus caught a real bug in it immediately: a <code>#</code> inside an IRI
+(<code>&lt;...shacl#&gt;</code>) read as a comment start swallowed the statement terminator and
+merged three prefix directives with the shape that followed, so the first
+shape in the file was simply absent from the index. IRIs are now their own
+token, and a test pins it.</p>
+<p><strong>Resolved: <code>main</code> compiles its own kms.</strong> M4 was built against an older
+<code>main</code>, where <code>create_sql_checks_from_shacl.py</code> raised <code>WrongSparqlStructure</code>
+on <code>isUsedFrom</code>; the fix was on <code>material-waste-class</code> at the time and has
+since merged. On current <code>main</code> the cross-check runs end to end and <strong>pyshacl
+and the compiled SQL agree exactly</strong> on the corpus.</p>
+<p>Rebasing onto that <code>main</code> changed the corpus, since it symlinks the kms: 152
+constraints now (was 89), three <code>hasXXXWorkpiece</code> violations (was two) because
+the model gained a second filter/cartridge pair. Three pinned tests failed and
+were reviewed before being updated -- the regression mechanism doing exactly
+its job.</p>
+<p>It also surfaced a latent enumerator bug the old corpus could not reach. The
+new <code>CartridgeShape</code> forbids one cartridge sitting in two filters, stated as a
+two-hop inverse path that pyshacl reports as an unnamed blank node. The
+adapter recovered the predicate name; the enumerator did not, so a violation
+of that rule would have been reported AND flagged as enumerator drift. The
+corpus cannot expose it -- the same change gave every filter its own cartridge
+-- so a test now attaches a second filter to <code>urn:cartridge:1</code> and makes it
+fire.</p>
+<p><strong>The corpus needed a vendored <code>context.jsonld</code>.</strong> The shipped kms cannot be
+compiled without fetching a remote <code>@context</code>, because the compiler requires a
+local one and the model names a URL. <code>semforge export</code> therefore emits a
+context, and the cross-check refuses to run without one rather than fetching
+silently. See <code>tests/corpus/kms/README.md</code>.</p>
+<p><strong>M3 retired the one irreducible entry in <code>expected-divergences.txt</code>.</strong> With
+update semantics between rule iterations, the constructed <code>hasWasteclass</code>
+replaces the value it was derived from instead of joining it, so the spurious
+<code>maxCount</code> violation is gone -- and is still reproducible with <code>rules=False</code>,
+asserted as a test.</p>
+<p>One thing M2 changed that was not planned: <strong>shape identity is the full IRI,
+not the local name.</strong> The corpus carries both <code>base_shacl:CartridgeShape</code> and
+<code>filter_shacl:CartridgeShape</code>; collapsing them to one short name merged two
+shapes' verdicts, which would have corrupted both coverage and the residue
+digest. Display uses the CURIE (<code>:CartridgeShape</code> vs <code>default1:CartridgeShape</code>)
+so expectation files stay readable and still unambiguous.</p>
+<p>Deviations from what is written below, all deliberate:</p>
+<ol>
+<li><strong>The corpus is <code>main</code>'s KMS.</strong> This branch is based on <code>main</code>, so
+   <code>kms-constraints/kms/</code> (the four-model fixture) and the <code>inversePath</code>
+   cartridge work are not present — they are on <code>material-waste-class</code>.
+   M1 criteria 2 and 3, which compare against those models, are therefore
+   substituted by pinning the corpus's own violation set against its
+   documented provenance (<code>test_corpus_validation.py</code>). All three violations
+   it produces are known and explained: one is the rule-writeback divergence
+   of F4, two are the <code>hasXXXWorkpiece</code> sub-attribute counts documented in
+   <code>kms-constraints/kms/README.md</code>. The stronger comparison lands when those
+   fixtures reach <code>main</code>.</li>
+<li><strong>Cardinality assertions 5 and 6 are implemented; 7 is deferred to M4.</strong>
+   M2's constraint references are structural (<code>shape/attribute/Component</code>)
+   rather than the declared, frozen <code>semforge:id</code> of architecture section 5.4;
+   those annotations arrive with the write layer in M3.
+   Rejecting the mixed per-variable case needs the capability check, which is
+   M4 work; detecting it needs SPARQL algebra analysis rather than the regex
+   that suffices for 6.</li>
+<li><strong><code>flake8</code> is ahead of shacl2flink's pin</strong> (7.1.1 vs 5.0.4). The old pin
+   predates PEP 701 and mis-parses f-strings on Python 3.12, reporting dozens
+   of phantom errors. Reasoning is in <code>requirements-dev.txt</code>.</li>
+<li><strong>Python 3.12</strong>, not 3.11 — it is what the machine has, and nothing in the
+   dependency set objects.</li>
+</ol>
+</blockquote>
+<h3 id="m0--skeleton-and-corpus-s">M0 — Skeleton and corpus (S)<a class="headerlink" href="#m0--skeleton-and-corpus-s" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Package scaffold, <code>Makefile</code> (<code>setup</code>, <code>test</code>, <code>lint</code>), CI job.</li>
+<li><code>tests/corpus/kms/</code> — the real <code>semantic-model/kms/</code> imported as a SemForge
+  package, <strong>by symlink to the source files</strong>, following the precedent of
+  <code>kms-constraints/kms/</code>. A copy is how the <code>sql-core</code> chart ended up running
+  SQL the generator had already fixed.</li>
+</ul>
+<p><strong>Accept:</strong> <code>make test lint</code> green on an empty suite; corpus loads as files.</p>
+<h3 id="m1--load-project-validate-l">M1 — Load, project, validate (L)<a class="headerlink" href="#m1--load-project-validate-l" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>package/</code> loader; <code>sim/</code> node model, <code>SemanticPath</code>, RDF projection.</li>
+<li><code>ngsild/</code> normaliser (H2).</li>
+<li><code>validate/adapters/pyshacl.py</code> with F2 graph placement; <code>normalise.py</code> (F3).</li>
+<li><code>semforge validate</code>.</li>
+</ul>
+<p><strong>Accept:</strong>
+1. <strong>P1</strong> — load/save every corpus artifact; <code>rdflib.compare.isomorphic</code> holds.
+2. Violation set for <code>model1..model4</code> equals <code>compare.py</code>'s pyshacl findings,
+   entry for entry.
+3. <code>model2</code> and <code>model3</code> each differ from <code>model1</code> in exactly one violation —
+   <code>StateOnCutterShape</code> and <code>StateOnFilterShape</code> respectively. (These one-line
+   deltas are documented in <code>kms-constraints/kms/README.md</code> and are the sharpest
+   available check that the pipeline isolates what it should.)
+4. The cardinality suite of §5.1 — four assertions, two of which are the guards
+   that keep the normaliser honest.</p>
+<h4 id="51-the-cardinality-suite-m1-criterion-4">5.1 The cardinality suite (M1 criterion 4)<a class="headerlink" href="#51-the-cardinality-suite-m1-criterion-4" title="Permanent link">&para;</a></h4>
+<p>This is the concrete shape of H2, and it is worth spelling out because the
+normaliser is the one component that <em>removes</em> data before validation. A
+transform that deletes a value is indistinguishable from a validator that missed
+one, so the tests have to pin both directions: it must remove the spurious
+violation, and it must be incapable of removing a real one.</p>
+<p><strong>The case.</strong> <code>urn:filter:1</code> in <code>model-instance.jsonld</code> carries four
+<code>hasStrength</code> instances — <code>0.9</code>, <code>0.8</code>, <code>0.7</code>, <code>0.6</code> — one second apart, sharing
+a <code>datasetId</code>, differing only in <code>observedAt</code>, resolving to <code>0.6</code> at
+<code>13:52:35</code>. <code>FilterShape</code> declares <code>hasStrength</code> <code>minCount 1 ; maxCount 1</code>.</p>
+<p>To NGSI-LD that is one attribute updated four times. To RDF it is four blank
+nodes hanging off one predicate. So pyshacl on the raw graph reports
+<code>MaxCountConstraintComponent</code> on <code>urn:filter:1</code> — a violation of a shape that is
+correct, on data that is correct, and one that would fire on <strong>any entity ever
+updated twice</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Assertion</th>
+<th>What it protects</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>With the normaliser, the <code>hasStrength</code> count constraint on <code>urn:filter:1</code> is <code>conformant</code>, and the surviving value is <code>0.6</code></td>
+<td>the fix works, and keeps the right instance — not merely one of them</td>
+</tr>
+<tr>
+<td>2</td>
+<td>With the normaliser <strong>disabled</strong>, the same run reports <code>MaxCountConstraintComponent</code> on <code>urn:filter:1</code></td>
+<td>nobody can delete the normaliser and see green. Without this, criterion 2 of M1 is the only thing standing between us and silently reintroducing F1</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>test1/model14</code> — two <code>datasetId</code>s, each updated twice — collapses 4 instances to <strong>2, not 1</strong></td>
+<td><code>datasetId</code> stays in the collapse key. Drop it and two attributes that merely share a name become one, which <strong>hides</strong> any real count violation across them</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Instances carrying <strong>no</strong> <code>observedAt</code> are never collapsed: two concurrent values still report <code>MaxCountConstraintComponent</code></td>
+<td>repeated values without a timestamp are not an update sequence. This is the direction that matters — the normaliser must not be able to suppress a genuine cardinality violation</td>
+</tr>
+</tbody>
+</table>
+<p>Assertions 3 and 4 are the load-bearing ones. 1 and 2 test that the transform
+fires; 3 and 4 test that it is <em>bounded</em>, which is the property that makes it
+safe to run before every validation. <code>collapse_updates()</code> already gets all four
+right — the work is porting it with its guards intact, not reinventing it, and
+the tests exist so that a later "simplification" of the key cannot pass.</p>
+<p>Three more pin the view selection of H2 — the point being that collapsing is
+correct <em>for state constraints</em> and wrong for anything aggregating:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Assertion</th>
+<th>What it protects</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td>A shape declaring <code>dataView "history"</code> sees all four <code>hasStrength</code> instances; an aggregate over them counts 4, not 1</td>
+<td>the collapse is scoped to the view, not global. Without this the first aggregating rule silently averages one value</td>
+</tr>
+<tr>
+<td>6</td>
+<td>A shape declaring <code>current</code> (or defaulting) whose body contains an aggregate fails the build, naming the shape</td>
+<td>the declaration cannot drift from the body. This is the silent case — a wrong aggregate returns a plausible number, never an error</td>
+</tr>
+<tr>
+<td>7</td>
+<td>A query aggregating one variable while reading another's current state is rejected by the capability check, with that reason</td>
+<td>the mixed case is refused, not evaluated against whichever graph happens to be loaded</td>
+</tr>
+</tbody>
+</table>
+<p>Assertion 5 uses <code>kms-rules/test4</code>, assertion 7 <code>kms-udf/test6</code> — the two
+existing fixtures that aggregate. The production KMS has no <code>GROUP BY</code>, so 5–7
+guard a path nothing currently walks, which is exactly when a silent default is
+most likely to be wrong and least likely to be noticed.</p>
+<h3 id="m2--status-expectations-residue-coverage-l">M2 — Status, expectations, residue, coverage (L)<a class="headerlink" href="#m2--status-expectations-residue-coverage-l" title="Permanent link">&para;</a></h3>
+<ul>
+<li>H1 enumerator; H4 digest; <code>expect/</code> store, <code>semforge test</code>, <code>semforge accept</code>.</li>
+<li>H6 coverage report.</li>
+</ul>
+<p><strong>Accept:</strong>
+1. <strong>V1/V2</strong> — every corpus example yields a status for every applicable
+   constraint; no constraint is absent.
+2. Enumerator invariant — every pyshacl result maps to an enumerated pair.
+3. Digest stability (H4's four-way + permutation check).
+4. <strong>The historical-bug fixture:</strong> a corpus variant reintroducing the
+   pre-2026-08-22 <code>StateOnFilterShape</code> (<code>?pc a Plasmacutter</code>, typo'd state IRI)
+   is reported <code>never-exercised</code> by <code>--coverage</code>, while every per-example status
+   stays <code>conformant</code>. This asserts both that coverage catches the bug and that
+   per-example status alone does not.
+5. Adding a new constraint to the corpus produces a residue delta on every
+   example in its target class, and <code>semforge test</code> fails until accepted.</p>
+<h3 id="m3--writes-provenance-tiers-rules-l">M3 — Writes, provenance, tiers, rules (L)<a class="headerlink" href="#m3--writes-provenance-tiers-rules-l" title="Permanent link">&para;</a></h3>
+<ul>
+<li>H3 spike then implementation (or fallback).</li>
+<li><code>provenance/</code>, tiers, <code>semforge explain</code> / <code>why()</code>.</li>
+<li><code>rules/</code> fixpoint with F4 update semantics and a declared iteration bound.</li>
+</ul>
+<p><strong>Accept:</strong>
+1. <strong>P2</strong> — declare a constraint through the API; the diff touches only that
+   shape; every comment elsewhere in the file survives byte-identical.
+2. Corpus rules reach fixpoint; <code>ChangeWasteClassRulesShape</code> escalates
+   <code>urn:cartridge:1</code> in one iteration and does not oscillate.
+3. Without F4 update semantics, the second <code>hasWasteclass</code> raises a spurious
+   cardinality violation — asserted as a test (this is
+   <code>expected-divergences.txt</code>'s one irreducible MISSED entry).
+4. A rule with a removed guard hits the iteration bound and is reported as a
+   package error naming it, not as a hang.
+5. <code>why()</code> on an imported constraint reports origin, file and line.</p>
+<h3 id="m4--export-capability-check-cross-check-m">M4 — Export, capability check, cross-check (M)<a class="headerlink" href="#m4--export-capability-check-cross-check-m" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>target/</code> profile descriptors; <code>semforge export --target kms</code>; emission modes
+  (<code>compile</code> / <code>broker</code>, §6.3); static capability check (§9.1).</li>
+<li><code>validate --cross-check sqlite</code>.</li>
+</ul>
+<p><strong>Accept:</strong>
+1. <strong>H5</strong> — export twice, bytes identical.
+2. Export of the corpus, fed to <code>shacl2flink make build</code>, compiles clean.
+3. A shape exceeding the profile's depth is reported as a constraint-level
+   diagnostic with file and line, <em>before</em> the compiler is invoked.
+4. Cross-check on the corpus reports only divergences listed in
+   <code>expected-divergences.txt</code>; anything else fails.</p>
+<h3 id="m5--diff-and-regression-m">M5 — Diff and regression (M)<a class="headerlink" href="#m5--diff-and-regression-m" title="Permanent link">&para;</a></h3>
+<p><strong>Accept:</strong> <code>semforge diff</code> between corpus HEAD and a variant with
+<code>minCount 1 → 0</code> produces the §11 report — the classified model change <em>and</em>
+the affected example — and classifies a changed <code>sh:select</code> body as
+<code>rule-body-changed, impact-unknown</code> rather than guessing.</p>
+<h3 id="m6--editor-service-and-vs-code-l">M6 — Editor service and VS Code (L)<a class="headerlink" href="#m6--editor-service-and-vs-code-l" title="Permanent link">&para;</a></h3>
+<p><strong>Accept:</strong> go-to-definition from <code>sh:path</code> in <code>shacl.ttl</code> to the
+<code>owl:ObjectProperty</code> in <code>knowledge.ttl</code>; find-references from there to every
+corpus example exercising it; <strong>S1/S2</strong> — a cooked edit round-trips to raw, and
+an OWL axiom Core cannot project survives load/edit/save and is marked
+<code>unprojected</code>.</p>
+<h3 id="m7--importers-and-registry-m">M7 — Importers and registry (M)<a class="headerlink" href="#m7--importers-and-registry-m" title="Permanent link">&para;</a></h3>
+<p><strong>Accept:</strong> OPC UA and JSON-Schema importers emit at <code>proposed</code> tier only —
+asserted by a test that no importer output reaches <code>shacl.ttl</code> without an
+explicit accept. <code>knowledge.ttl</code> reproducible from declared dependencies.</p>
+<h3 id="sequencing">Sequencing<a class="headerlink" href="#sequencing" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>M0 ─ M1 ─ M2 ─ M3 ─ M4 ─ M5
+              └── M6 (needs M3's write layer)
+              └── M7 (needs M3's tiers)
+</code></pre></div>
+<p>M1 and M2 are the load-bearing pair: <strong>if a SemForge package cannot reproduce
+today's KMS and re-run its fixtures, nothing above it is trustworthy.</strong> M4–M7
+parallelise once M3 lands.</p>
+<hr />
+<h2 id="6-testing-the-sdk-itself">6. Testing the SDK itself<a class="headerlink" href="#6-testing-the-sdk-itself" title="Permanent link">&para;</a></h2>
+<ul>
+<li><code>tests/unit/</code> — pytest, <code>--cov-fail-under=80</code>, matching <code>shacl2flink</code>.</li>
+<li><code>tests/corpus/</code> — every milestone's acceptance criteria, run in CI.</li>
+<li><strong>Property tests</strong> on the two pieces where hand-written cases will not reach
+  the failure modes: round-trip (P1) over generated graphs, and digest stability
+  (H4) over permuted inputs.</li>
+<li><strong>Negative tests for every invariant.</strong> P1, P2, V1, V2, S1, S2, C1, H4, H5
+  each get a test that fails when the invariant is broken. An invariant with no
+  failing test is a comment.</li>
+</ul>
+<hr />
+<h2 id="7-the-corpus">7. The corpus<a class="headerlink" href="#7-the-corpus" title="Permanent link">&para;</a></h2>
+<p><code>tests/corpus/kms/</code> symlinks the production KMS (M0). Two properties are
+deliberate and must not be traded away:</p>
+<ul>
+<li><strong>Symlinks, not copies</strong> — the fixture cannot drift onto last month's shapes.</li>
+<li><strong>The corpus is the acceptance suite</strong> — every milestone is gated on the real
+  model, not on toy shapes. Toy shapes go in <code>tests/unit/</code>.</li>
+</ul>
+<p>Beyond it, convert <code>shacl2flink/tests/sql-tests/kms-constraints/**</code> (23 cases,
+each with several models and expected outputs) into corpus packages with
+<code>asserts</code> + <code>residue</code>. That conversion is itself the best available test of the
+expectation format: if a case cannot be expressed, the format is wrong.</p>
+<hr />
+<h2 id="8-risks">8. Risks<a class="headerlink" href="#8-risks" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Trigger</th>
+<th>Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mixed-view shape needed sooner than expected</td>
+<td>A real shape aggregates one variable and reads another's current state</td>
+<td>H2 step 4; until then the capability check refuses it loudly rather than guessing</td>
+</tr>
+<tr>
+<td>H1 enumerator drifts from pyshacl</td>
+<td>Report maps to no enumerated pair</td>
+<td>The invariant fails the run; it is checked on every corpus execution</td>
+</tr>
+<tr>
+<td>H3 spike fails</td>
+<td>Timebox expires in M3</td>
+<td>Shape-block fallback, already specified</td>
+</tr>
+<tr>
+<td>pyshacl blocked by a security scanner</td>
+<td>Snyk flagged pyshacl before in this repo — <code>requirements-dev.txt</code> still carries the disabled <code>pyshacl==0.20.0</code> line (CWE-918), and <code>tests.sh</code> has the call commented out for the same reason</td>
+<td>Pin and track; the validator port keeps the engine swappable. <strong>This is the single dependency SemForge cannot function without — treat an advisory against it as a P1.</strong></td>
+</tr>
+<tr>
+<td>Residue churn unusable at scale</td>
+<td>M2 corpus run produces unreviewable accept diffs</td>
+<td>Measure at M2 (open question 5); add per-constraint grouping to <code>accept</code> if needed</td>
+</tr>
+<tr>
+<td>Legacy fixtures carry string-typed numbers</td>
+<td>Converting <code>test2</code>/<code>test5</code> to corpus packages raises 8 range violations</td>
+<td>Expected and correct (§10.1). Fix the fixtures' typing; do not relax the validator</td>
+</tr>
+<tr>
+<td>Scope creep into <code>shacl2flink</code></td>
+<td>Any task mentioning Flink, Kafka or streaming state</td>
+<td>§7.4 is the line; such a task is a <code>shacl2flink</code> issue</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="9-explicitly-not-in-this-plan">9. Explicitly not in this plan<a class="headerlink" href="#9-explicitly-not-in-this-plan" title="Permanent link">&para;</a></h2>
+<p>No Flink, Kafka, Alerta or Scorpio code. No writeback delivery. No streaming
+semantics. No VS Code UI before M6. No LLM-assisted authoring. No replacement of
+<code>shacl2flink</code>, and no attempt to make pyshacl agree with it.</p>
+<hr />
+<h2 id="10-decisions-needed">10. Decisions needed<a class="headerlink" href="#10-decisions-needed" title="Permanent link">&para;</a></h2>
+<h3 id="101-lexical-typing--checked-and-it-resolves-to-spec-pure">10.1 Lexical typing — checked, and it resolves to spec-pure<a class="headerlink" href="#101-lexical-typing--checked-and-it-resolves-to-spec-pure" title="Permanent link">&para;</a></h3>
+<p>You asked whether the SQLite tests and the Flink compilation cope with real
+types. <strong>They do, and that removes the dilemma.</strong> The generated comparison casts
+<em>both sides</em>:</p>
+<div class="highlight"><pre><span></span><code><span class="n">SQL_DIALECT_CAST</span><span class="p">(</span><span class="n">val</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">DOUBLE</span><span class="p">)</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NULL</span>
+<span class="w">  </span><span class="k">OR</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="p">(</span><span class="n">SQL_DIALECT_CAST</span><span class="p">(</span><span class="n">val</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">DOUBLE</span><span class="p">)</span><span class="w"> </span><span class="err">{</span><span class="n">op</span><span class="err">}</span><span class="w"> </span><span class="n">SQL_DIALECT_CAST</span><span class="p">(</span><span class="o">`</span><span class="n">bound</span><span class="o">`</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">DOUBLE</span><span class="p">))</span>
+</code></pre></div>
+<p>(<code>lib/shacl_properties_to_sql.py</code>, <code>sql_check_property_minmax</code>.) So a real
+number and a numeric string are treated identically, and a value that does not
+parse as a number raises a <code>not comparable with</code> violation rather than passing
+silently. The compiler is not string-only; it is type-agnostic by construction.</p>
+<p>Two further facts settle it:</p>
+<ul>
+<li><strong>The production model already carries real JSON numbers</strong> —
+  <code>model-instance.jsonld</code> has <code>0.6</code>, <code>2.1</code>, <code>5</code>, <code>100</code>, not <code>"0.6"</code>.
+  String-typed numbers appear only in older fixtures (<code>test2/model7-9</code>,
+  <code>test5/model1-2</code>), which is where all eight <code>expected-divergences.txt</code>
+  entries under that heading come from.</li>
+<li><strong>The compiler's lexical comparison is a consequence of its storage model, not
+  a semantic choice.</strong> It reads <code>val</code> from the attributes table, a text column
+  where the datatype has already been erased, so casting is the only thing it
+  <em>can</em> do. pyshacl reads RDF, where <code>"100"^^xsd:string</code> and <code>100^^xsd:integer</code>
+  are still distinguishable. SemForge does not inherit the workaround because it
+  does not have the problem.</li>
+</ul>
+<p><strong>Decision: spec-pure (option (a)), no normaliser transform, no new severity.</strong>
+pyshacl handles properly typed values correctly — that is just SHACL — and the
+corpus is properly typed, so this costs nothing on the real model. Where a
+payload does carry <code>"height": "100"</code>, reporting it is <em>correct</em>: the data says
+that value is a string, a string has no place on a numeric range, and that is a
+genuine defect in the payload worth surfacing rather than papering over.</p>
+<p>The consequence to accept knowingly: converting <code>test2</code> and <code>test5</code> into corpus
+packages (§7) will produce those eight violations. They are findings about those
+fixtures, not about SemForge, and the right fix is to type the fixture values.</p>
+<h3 id="102-amend-7276-for-h6">10.2 Amend §7.2/§7.6 for H6<a class="headerlink" href="#102-amend-7276-for-h6" title="Permanent link">&para;</a></h3>
+<p><code>architecture.md</code> claims V1 catches the dead-shape case. It does not (H6): a
+never-matching SPARQL body reads as <code>conformant</code> under any per-example scheme.
+The fix is small — add coverage as a distinct mechanism, and soften V1's claim to
+what it actually delivers. <strong>Not applied; awaiting your call</strong>, since it changes
+a document already reviewed.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      XANA chapter: main at f219b7f, not released
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

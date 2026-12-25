@@ -1,0 +1,120 @@
+---
+{{- $secret := dict "" }}
+{{- if .Values.objectStore.enabled }}
+  {{- $secret = (lookup "v1" "Secret" .Release.Namespace "objectstore-credentials") -}}
+{{- end }}
+apiVersion: "acid.zalan.do/v1"
+kind: postgresql
+metadata:
+  name: {{ .Values.clusterSvcName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  dockerImage: {{ .Values.externalRegistry4 }}/zalando/spilo-15:3.2-p1
+  env:
+  - name: AWS_SECRET_ACCESS_KEY
+# NOTE: This env value must be index 0 - see above the lookup
+    {{- if and .Values.objectStore.enabled (hasKey $secret "data") }}
+    value: {{ $secret.data.SECRET_KEY | b64dec }}
+    {{- else }}
+    value: {{ .Values.s3.userSecretKey }}
+    {{- end }}
+  - name: AWS_ACCESS_KEY_ID
+    value: {{ .Values.s3.userAccessKey }}
+  - name: AWS_ENDPOINT
+    value: {{ printf "%s://%s" .Values.s3.protocol .Values.s3.endpoint }}
+  - name: USE_WALG_BACKUP
+    value: "true"
+  - name: USE_WALG_RESTORE
+    value: "true"
+  - name: WALG_S3_PREFIX
+    value: s3://{{ .Values.db.backupBucket }}
+  - name: BACKUP_NUM_RETAIN
+    value: {{ .Values.db.backupNum | quote }}
+  - name: BACKUP_SCHEDULE
+    value: {{ .Values.db.backupSchedule | quote }}
+  {{- if .Values.s3.pathStyle }}
+  - name: AWS_S3_FORCE_PATH_STYLE
+    value: "true"
+  {{- end }}
+  teamId: {{ .Values.db.teamId }}
+  volume:
+    size: {{ .Values.db.pvSize }}
+  numberOfInstances: {{ .Values.db.podInstances }}
+  users:
+{{ toYaml .Values.dbUsers | indent 4 }}
+    {{ .Values.flink.db.replicationUser }}:
+    - REPLICATION
+    - LOGIN
+  databases:
+{{ toYaml .Values.databases | indent 4 }}
+    flink: ngb
+    {{ .Values.flink.db.name }}: {{ .Values.flink.db.user }}
+  preparedDatabases:
+{{ toYaml .Values.preparedTimescaleDatabases | indent 4 }}:
+      extensions:
+        timescaledb: public
+      schemas:
+        public:
+          defaultRoles: false
+{{ toYaml .Values.preparedPostgisDatabases | indent 4 }}:
+      extensions:
+        postgis: public
+      schemas:
+        public:
+          defaultRoles: false
+{{ toYaml .Values.preparedVectorDatabases | indent 4 }}:
+      extensions:
+        vector: public
+      schemas:
+        public:
+          defaultRoles: false
+    {{ .Values.flink.db.name}}:
+      defaultUsers: true
+      schemas:
+        {{ .Values.flink.db.schema }}: {}
+      initScripts:
+        set_reader_role.sql: |
+          GRANT USAGE ON SCHEMA public TO {{ .Values.flink.db.replicationUser }};
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO {{ .Values.flink.db.replicationUser }};
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {{ .Values.flink.db.replicationUser }};
+          ALTER DEFAULT PRIVILEGES FOR ROLE flink_writer_user IN SCHEMA public
+            GRANT SELECT ON TABLES TO {{ .Values.flink.db.replicationUser }};
+          ALTER DEFAULT PRIVILEGES FOR ROLE flink_writer_user IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO {{ .Values.flink.db.replicationUser }};
+  postgresql:
+    version: "14"
+    parameters:
+      wal_level: logical
+  patroni:
+    slots:
+      {{ .Values.flink.db.rdfSlotName }}:
+        type: logical
+        database: {{ .Values.flink.db.name }}
+        plugin: decoderbufs
+      {{ .Values.flink.db.constraintSlotName }}:
+        type: logical
+        database: {{ .Values.flink.db.name }}
+        plugin: decoderbufs
+      {{ .Values.flink.db.constraintCombinationSlotName }}:
+        type: logical
+        database: {{ .Values.flink.db.name }}
+        plugin: decoderbufs
+  {{- if .Values.db.cloneEnabled }}
+  clone:
+    cluster: {{ .Values.clusterSvcName | quote }}
+    timestamp: {{ .Values.db.cloneTimeStamp }}
+    s3_wal_path: s3://{{ .Values.db.backupBucket }}
+    s3_endpoint: {{ printf "%s://%s" .Values.s3.protocol .Values.s3.endpoint }}
+    {{- if and .Values.objectStore.enabled (hasKey $secret "data") }}
+    s3_secret_access_key: {{ $secret.data.SECRET_KEY | b64dec }}
+    {{- else }}
+    s3_secret_access_key: {{ .Values.s3.userSecretKey }}
+    {{- end }}
+    s3_access_key_id: {{ .Values.s3.userAccessKey }}
+  {{- end }}
+  {{- if .Values.objectStore.enabled }}
+  initContainers:
+      - name: wait-for-objectstore
+        image: {{ .Values.externalRegistry }}/busybox:1.28
+        command: ['sh', '-c', "until wget -S {{ printf "%s://%s" .Values.s3.protocol .Values.s3.endpoint }}{{ .Values.objectStore.healthPath }} 2>&1 | awk '/^  HTTP/{print $2}' | grep 200; do echo waiting for object store; sleep 1; done"]
+    {{- end }}

@@ -1,0 +1,386 @@
+@prefix iffBaseShacl: <https://industryfusion.github.io/contexts/example/v0/base_shacl/> .
+@prefix iffFilterShacl: <https://industryfusion.github.io/contexts/example/v0/filter_shacl/> .
+@prefix iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/> .
+@prefix base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/> .
+@prefix iffFilterEntities: <https://industryfusion.github.io/contexts/example/v0/filter_entities/> .
+@prefix iffFilterKnowledge: <https://industryfusion.github.io/contexts/example/v0/filter_knowledge/> .
+@prefix material: <https://industryfusion.github.io/contexts/ontology/v0/material/> .
+@prefix ngsild: <https://uri.etsi.org/ngsi-ld/> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+
+iffBaseShacl:CartridgeShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 10 ;
+            sh:path iffBaseEntities:isUsedFrom ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 20 ;
+            sh:path iffBaseEntities:isUsedUntil ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        # A cartridge is physically installed in ONE filter. Two filters
+        # sharing a cartridge is the modelling mistake that lets one filter's
+        # waste-class escalation leak into another filter's cartridge, so it
+        # must raise a standing alert rather than wait to be noticed in the
+        # data. Both hops are spelled out because an NGSI-LD relationship
+        # reaches its target through ngsild:hasObject -- a bare inverse of
+        # hasCartridge matches nothing at all.
+        [ sh:maxCount 1 ;
+            sh:order 30 ;
+            sh:path ( [ sh:inversePath ngsild:hasObject ]
+                      [ sh:inversePath iffBaseEntities:hasCartridge ] ) ] ;
+    sh:targetClass iffBaseEntities:FilterCartridge .
+
+iffBaseShacl:CutterShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 1 ;
+            sh:path iffBaseEntities:hasFilter ;
+             sh:property [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 30 ;
+            sh:path iffBaseEntities:hasTrust ;
+            sh:property [
+                    sh:datatype xsd:double ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ] ;
+            sh:property [ sh:class iffBaseEntities:Filter ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasObject ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 20 ;
+            sh:path iffBaseEntities:hasInWorkpiece ;
+            sh:property [ sh:class iffBaseEntities:Workpiece ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasObject ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 30 ;
+            sh:path iffBaseEntities:hasOutWorkpiece ;
+            sh:property [ sh:class iffBaseEntities:Workpiece ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasObject ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 0 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:path iffBaseEntities:hasList ;
+            sh:or ( [ sh:property [ sh:datatype xsd:integer ;
+                                sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:nodeKind sh:Literal ;
+                                sh:path ngsild:hasValue ] ] [ sh:property [ sh:maxCount 1 ;
+                                sh:minCount 1 ;
+                                sh:or ( [ sh:nodeKind sh:BlankNode ;
+                                            sh:property [ sh:datatype xsd:integer ;
+                                                    sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ] ] [ sh:hasValue () ] ) ;
+                                sh:path ngsild:hasValueList ] ] ) ;] ;
+    sh:targetClass iffBaseEntities:Cutter .
+
+iffBaseShacl:FilterShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 10 ;
+            sh:path iffBaseEntities:hasStrength ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:maxInclusive 100.0 ;
+                    sh:minCount 1 ;
+                    sh:minInclusive 0.0 ;
+                    sh:or ([sh:datatype xsd:double] [sh:datatype xsd:integer]) ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 1 ;
+            sh:path iffBaseEntities:hasCartridge ;
+            sh:property [ sh:class iffBaseEntities:FilterCartridge ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasObject ] ] ;
+    sh:targetClass iffBaseEntities:Filter .
+
+iffBaseShacl:FilterStrengthShape a sh:NodeShape ;
+    sh:sparql [ a sh:SPARQLConstraints ;
+            sh:message "Check Filter strength as function of workpiece: {?value}" ;
+            sh:select """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX schema: <https://schema.org/>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+
+SELECT ?this ?value
+    where {
+        $this iffBaseEntities:hasStrength [ ngsild:hasValue ?strength ] .
+        ?pc a iffBaseEntities:Cutter .
+        ?pc iffBaseEntities:hasFilter [ ngsild:hasObject $this ] .
+        ?pc iffBaseEntities:hasInWorkpiece [ ngsild:hasObject ?wp ] .
+        ?wp iffBaseEntities:hasHeight [ ngsild:hasValue ?height ] .
+        ?pc iffBaseEntities:hasState [ ngsild:hasValue ?pcstate ] .
+        $this iffBaseEntities:hasState [ ngsild:hasValue ?filterstate ] .
+        BIND(
+            IF(xsd:integer(?height) > 500 && xsd:float(?strength) < 1.0, "Filter strength too low, should be 1.0", 
+                IF(xsd:integer(?height) > 250 && xsd:float(?strength) < 0.75, "Filter strength too low, should be at least 0.75",
+                    IF(xsd:float(?strength) < 0.5, "Filter strength too low, should be at least 0.5", "ok")
+                )
+            ) as ?value) .
+        FILTER(?pcstate = base:state_PROCESSING && ?filterstate = base:state_ON && ?value != "ok") .
+    }
+        """ ] ;
+    sh:targetClass iffBaseEntities:Filter .
+
+iffBaseShacl:MachineShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 1 ;
+            sh:path iffBaseEntities:hasState ;
+            sh:property [ sh:class base:MachineState ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasValue ],
+            [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:path iffBaseEntities:hasXXXWorkpiece ;
+            sh:property [ sh:class iffBaseEntities:Workpiece ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasObject ] ]
+                    
+                    ] ;
+    sh:targetClass iffBaseEntities:Machine .
+
+iffBaseShacl:StateOnCutterShape a sh:NodeShape ;
+    sh:sparql [ a sh:SPARQLConstraints ;
+            sh:message "Cutter running without running filter" ;
+            sh:select """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+
+SELECT $this ?v1 ?f ?v2
+    where {
+        $this iffBaseEntities:hasState [ ngsild:hasValue ?v1 ] .
+        $this iffBaseEntities:hasFilter [ ngsild:hasObject ?f ] .
+        ?f iffBaseEntities:hasState [ ngsild:hasValue ?v2 ] .
+        FILTER(?v1 = base:state_PROCESSING && ?v2 != base:state_ON)
+    }
+        """ ;
+            sh:severity base:severityCritical ] ;
+    sh:targetClass iffBaseEntities:Cutter .
+
+iffBaseShacl:StateOnFilterShape a sh:NodeShape ;
+    sh:sparql [ a sh:SPARQLConstraints ;
+            sh:message "Filter running without running assigned machine" ;
+            sh:select """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+
+SELECT $this ?v1 ?pc ?v2
+    where {
+        $this iffBaseEntities:hasState [ ngsild:hasValue ?v1 ] .
+        ?pc a ?pcType .
+        ?pcType rdfs:subClassOf* iffBaseEntities:Cutter .
+        ?pc iffBaseEntities:hasFilter [ ngsild:hasObject $this ] .
+        ?pc  iffBaseEntities:hasState [ ngsild:hasValue ?v2 ] .
+        FILTER(?v1 = base:state_ON && ?v2 != base:state_PROCESSING)
+    }
+        """ ;
+            sh:severity base:severityWarning ] ;
+    sh:targetClass iffBaseEntities:Filter .
+
+iffBaseShacl:StateValueShape a sh:NodeShape ;
+    sh:sparql [ a sh:SPARQLConstraints ;
+            sh:message "State value {?value} are not a valid machineState for machine {$this} of type {?type}" ;
+            sh:select """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+
+SELECT $this ?value ?type
+        where {
+             ?this a ?type .
+             ?this  iffBaseEntities:hasState [ ngsild:hasValue ?value ] .
+           FILTER NOT EXISTS{
+                ?value base:isValidFor ?subtype .
+                ?type rdfs:subClassOf* ?subtype .
+            }
+        }
+        """ ] ;
+    sh:targetClass iffBaseEntities:Machine .
+
+iffBaseShacl:TimestampCartridgeFromRulesShape a sh:NodeShape ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:construct """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf:	<http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+	$this iffBaseEntities:isUsedFrom [ ngsild:hasValue ?ts ] .
+}
+WHERE {
+    ?filter iffBaseEntities:hasCartridge [ ngsild:hasObject $this ] .
+    ?filter iffBaseEntities:hasState [ ngsild:observedAt ?fstateTs ] .
+    ?filter iffBaseEntities:hasState [ ngsild:hasValue ?fstate ] .
+    bind(?fstateTs as ?ts)
+    FILTER NOT EXISTS {
+		$this  iffBaseEntities:isUsedFrom [ ngsild:hasValue ?oldertimestamp ] .
+	}
+    FILTER(?fstate = base:state_ON)
+}
+""" ] ;
+    sh:targetClass iffBaseEntities:FilterCartridge .
+
+iffBaseShacl:TimestampCartridgeUntilRulesShape a sh:NodeShape ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:construct """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf:	<http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+CONSTRUCT {
+	$this iffBaseEntities:isUsedUntil [ ngsild:hasValue ?ts ] .
+}
+WHERE {
+    ?filter iffBaseEntities:hasCartridge [ ngsild:hasObject $this ] .
+    ?filter iffBaseEntities:hasState [ ngsild:hasValue ?fstate ] .
+    ?filter iffBaseEntities:hasState [ ngsild:observedAt ?fstateTs ] .
+    bind(?fstateTs as ?ts)
+    FILTER(?fstate = base:state_ON)
+}
+""" ] ;
+    sh:targetClass iffBaseEntities:FilterCartridge .
+
+iffBaseShacl:WorkpieceShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 10 ;
+            sh:path iffBaseEntities:hasWidth ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:maxInclusive 100.0 ;
+                    sh:minCount 1 ;
+                    sh:minInclusive 0.0 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 20 ;
+            sh:path iffBaseEntities:hasHeight ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:maxInclusive 5.0 ;
+                    sh:minCount 1 ;
+                    sh:minInclusive 0.0 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 30 ;
+            sh:path iffBaseEntities:hasLength ;
+            sh:property [ sh:maxCount 1 ;
+                    sh:maxInclusive 200.0 ;
+                    sh:minCount 1 ;
+                    sh:minInclusive 0.0 ;
+                    sh:nodeKind sh:Literal ;
+                    sh:path ngsild:hasValue ] ],
+        [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 40 ;
+            sh:path iffBaseEntities:hasMaterial ;
+            sh:property [ sh:class material:Material ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasValue ] ] ;
+    sh:targetClass iffBaseEntities:Workpiece .
+
+iffFilterShacl:CartridgeShape a sh:NodeShape ;
+    sh:property [ sh:maxCount 1 ;
+            sh:minCount 1 ;
+            sh:nodeKind sh:BlankNode ;
+            sh:order 10 ;
+            sh:path iffFilterEntities:hasWasteclass ;
+            sh:property [ sh:class iffFilterKnowledge:Wasteclass ;
+                    sh:maxCount 1 ;
+                    sh:minCount 1 ;
+                    sh:nodeKind sh:IRI ;
+                    sh:path ngsild:hasValue ] ] ;
+    sh:targetClass iffBaseEntities:FilterCartridge .
+
+iffFilterShacl:ChangeWasteClassRulesShape a sh:NodeShape ;
+    sh:rule [ a sh:SPARQLRule ;
+            sh:construct """
+PREFIX iffBaseEntities: <https://industryfusion.github.io/contexts/example/v0/base_entities/>
+PREFIX base: <https://industryfusion.github.io/contexts/example/v0/base_knowledge/>
+PREFIX iffFilterEntities: <https://industryfusion.github.io/contexts/example/v0/filter_entities/>
+PREFIX iffFilterKnowledge: <https://industryfusion.github.io/contexts/example/v0/filter_knowledge/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rdf:	<http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX ngsild: <https://uri.etsi.org/ngsi-ld/>
+PREFIX material: <https://industryfusion.github.io/contexts/ontology/v0/material/> 
+CONSTRUCT {
+	$this iffFilterEntities:hasWasteclass [ ngsild:hasValue ?new_wasteclass ] .
+}
+WHERE {
+    ?filter iffBaseEntities:hasCartridge [ ngsild:hasObject $this ] .
+    ?cutter iffBaseEntities:hasFilter [ ngsild:hasObject ?filter ] .
+    ?cutter iffBaseEntities:hasState [ ngsild:hasValue ?cutter_state ] .
+    ?filter iffBaseEntities:hasState [ ngsild:hasValue ?filter_state ] .
+    ?workpiece iffBaseEntities:hasMaterial [ ngsild:hasValue ?material ] .
+    ?cutter iffBaseEntities:hasInWorkpiece [ ngsild:hasObject ?workpiece ] .
+    OPTIONAL{$this iffFilterEntities:hasWasteclass [ ngsild:hasValue ?cur_wasteclass ] .}
+    ?material iffFilterKnowledge:hasWasteclass ?new_wasteclass .
+    #?cur_wasteclass iffFilterKnowledge:higherHazardLevel ?new_wasteclass .
+    BIND(IF(bound(?cur_wasteclass), ?cur_wasteclass, iffFilterKnowledge:WC0) as ?wasteclass)
+    FILTER(?filter_state = base:state_ON && ?cutter_state = base:state_PROCESSING && ?wasteclass != ?new_wasteclass)
+      FILTER NOT EXISTS {
+          ?wasteclass iffFilterKnowledge:higherHazardLevel ?new_wasteclass .
+      }
+}
+""" ] ;
+    sh:targetClass iffBaseEntities:FilterCartridge .
+

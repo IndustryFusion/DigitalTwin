@@ -1,0 +1,160 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Turns the environment's values into the chart's. Settings come from the environment files. Each secret comes
+# from the shell variable of the backend's own name if it is set, else from its key in the environment files.
+{{- /* The variables the chart read before; one still set stops the render, so no secret is silently dropped. */}}
+{{- $old := dict
+  "XANA_ANTHROPIC_API_KEY" "ANTHROPIC_API_KEY" "XANA_OPENAI_API_KEY" "OPENAI_API_KEY"
+  "XANA_ALERTA_API_KEY" "ALERTA_API_KEY" "XANA_GATEWAY_CLIENT_SECRET" "GATEWAY_CLIENT_SECRET"
+  "XANA_EVENT_WEBHOOK_SECRET" "EVENT_WEBHOOK_SECRET" "XANA_KEYCLOAK_SERVICE_CLIENT_SECRET" "KEYCLOAK_SERVICE_CLIENT_SECRET"
+  "XANA_SETTINGS_ENCRYPTION_KEY" "SETTINGS_ENCRYPTION_KEY" "XANA_LANGFUSE_PUBLIC_KEY" "LANGFUSE_PUBLIC_KEY"
+  "XANA_LANGFUSE_SECRET_KEY" "LANGFUSE_SECRET_KEY"
+  "XANA_EXISTING_SECRET" "secretLookups in the environment file"
+  "XANA_INGRESS_HOST" "ingressHost in the environment file"
+  "XANA_KEYCLOAK_URL" "keycloakUrl in the environment file"
+  "XANA_LANGFUSE_HOST" "langfuseHost in the environment file"
+  "XANA_AUTO_ARCHIVE_AFTER_S" "autoArchiveAfterS in the environment file" }}
+{{- range $name := keys $old | sortAlpha }}
+{{- if env $name }}
+{{- fail (printf "%s is no longer read: use %s instead (see helm/README.md)." $name (index $old $name)) }}
+{{- end }}
+{{- end }}
+{{- /* Keys the environment files used to have; one still set stops the render. */}}
+{{- $retired := dict "ingressClass" "use ingressClassName instead" "existingSecret" "use secretLookups instead"
+  "extraConfig" "give each setting its own key, as listed in helm/README.md" }}
+{{- range $key := keys $retired | sortAlpha }}
+{{- if hasKey $.Values $key }}
+{{- fail (printf "%s in the environment file is no longer read: %s." $key (index $retired $key)) }}
+{{- end }}
+{{- end }}
+{{- /* Settings: environment key, backend variable. */}}
+{{- $settings := list
+  (list "llmProvider" "LLM_PROVIDER") (list "llmModel" "LLM_MODEL") (list "llmProviderName" "LLM_PROVIDER_NAME")
+  (list "llmNumCtx" "LLM_NUM_CTX") (list "llmTimeoutS" "LLM_TIMEOUT_S") (list "ollamaUrl" "OLLAMA_URL")
+  (list "openaiBaseUrl" "OPENAI_BASE_URL") (list "langfuseHost" "LANGFUSE_HOST")
+  (list "decisionConfidenceThreshold" "DECISION_CONFIDENCE_THRESHOLD") (list "maxConcurrentRounds" "MAX_CONCURRENT_ROUNDS")
+  (list "autoArchiveAfterS" "AUTO_ARCHIVE_AFTER_S")
+  (list "keycloakUrl" "KEYCLOAK_URL") (list "keycloakRealm" "KEYCLOAK_REALM") (list "keycloakClientId" "KEYCLOAK_CLIENT_ID")
+  (list "keycloakOperatorClientId" "KEYCLOAK_OPERATOR_CLIENT_ID") (list "publicUrl" "PUBLIC_URL")
+  (list "keycloakPublicUrl" "KEYCLOAK_PUBLIC_URL")
+  (list "factoryId" "FACTORY_ID") (list "keycloakServiceClientId" "KEYCLOAK_SERVICE_CLIENT_ID")
+  (list "keycloakUserAdminClientId" "KEYCLOAK_USER_ADMIN_CLIENT_ID") (list "tenantAdminRole" "TENANT_ADMIN_ROLE")
+  (list "keycloakFusekiClientId" "KEYCLOAK_FUSEKI_CLIENT_ID")
+  (list "sessionIdleTimeoutS" "SESSION_IDLE_TIMEOUT_S") (list "sessionMaxLifespanS" "SESSION_MAX_LIFESPAN_S")
+  (list "callbackBaseUrl" "CALLBACK_BASE_URL") (list "machineWatchType" "MACHINE_WATCH_TYPE")
+  (list "machineWatchAttributes" "MACHINE_WATCH_ATTRIBUTES")
+  (list "gatewayUrl" "GATEWAY_URL") (list "gatewayKeycloakUrl" "GATEWAY_KEYCLOAK_URL")
+  (list "gatewayKeycloakRealm" "GATEWAY_KEYCLOAK_REALM") (list "gatewayClientId" "GATEWAY_CLIENT_ID")
+  (list "dataSharingPolicy" "DATA_SHARING_POLICY") (list "ifricUrl" "IFRIC_URL") (list "inboxPollIntervalS" "INBOX_POLL_INTERVAL_S")
+  (list "ngsiUrl" "NGSI_URL") (list "ngsiTenant" "NGSI_TENANT") (list "ngsiContextUrl" "NGSI_CONTEXT_URL")
+  (list "ngsiAllowedContexts" "NGSI_ALLOWED_CONTEXTS") (list "pgrestUrl" "PGREST_URL")
+  (list "alertaUrl" "ALERTA_URL") (list "alertsRefreshIntervalS" "ALERTS_REFRESH_INTERVAL_S")
+  (list "fusekiUrl" "FUSEKI_URL") (list "fusekiDataset" "FUSEKI_DATASET") (list "fusekiGraphBase" "FUSEKI_GRAPH_BASE")
+  (list "mqttBrokerUrl" "MQTT_BROKER_URL") (list "mqttMgmtUrl" "MQTT_MGMT_URL") (list "mqttBrokerNotifyUrl" "MQTT_BROKER_NOTIFY_URL")
+  (list "wsAllowedOrigins" "WS_ALLOWED_ORIGINS") (list "timescaleTable" "TIMESCALE_TABLE")
+  (list "timescaleEntityTable" "TIMESCALE_ENTITY_TABLE") (list "postgresSslMode" "POSTGRES_SSLMODE")
+  (list "healthTimeoutS" "HEALTH_TIMEOUT_S") (list "healthCacheS" "HEALTH_CACHE_S") (list "logLevel" "LOG_LEVEL")
+  (list "flinkRestUrl" "FLINK_REST_URL") (list "kafkaBootstrapServers" "KAFKA_BOOTSTRAP_SERVERS")
+  (list "flinkCoreJobName" "FLINK_CORE_JOB_NAME") (list "flinkValidationStatementset" "FLINK_VALIDATION_STATEMENTSET")
+  (list "kafkaLagMinRecords" "KAFKA_LAG_MIN_RECORDS") (list "kafkaLagSamples" "KAFKA_LAG_SAMPLES")
+  (list "kafkaLagStalenessS" "KAFKA_LAG_STALENESS_S") (list "kmsPrepareIntervalS" "KMS_PREPARE_INTERVAL_S")
+  (list "kmsHistoryMaxEntries" "KMS_HISTORY_MAX_ENTRIES") (list "kmsHistoryMaxAgeDays" "KMS_HISTORY_MAX_AGE_DAYS")
+  (list "ragGatewayTimeoutS" "RAG_GATEWAY_TIMEOUT_S") }}
+{{- /* Secrets: environment key, backend variable, which is also the shell variable. */}}
+{{- $secrets := list
+  (list "anthropicApiKey" "ANTHROPIC_API_KEY") (list "openaiApiKey" "OPENAI_API_KEY")
+  (list "langfusePublicKey" "LANGFUSE_PUBLIC_KEY") (list "langfuseSecretKey" "LANGFUSE_SECRET_KEY")
+  (list "keycloakServiceClientSecret" "KEYCLOAK_SERVICE_CLIENT_SECRET") (list "eventWebhookSecret" "EVENT_WEBHOOK_SECRET")
+  (list "keycloakUserAdminClientSecret" "KEYCLOAK_USER_ADMIN_CLIENT_SECRET")
+  (list "keycloakOperatorClientSecret" "KEYCLOAK_OPERATOR_CLIENT_SECRET")
+  (list "gatewayClientSecret" "GATEWAY_CLIENT_SECRET") (list "settingsEncryptionKey" "SETTINGS_ENCRYPTION_KEY")
+  (list "alertaApiKey" "ALERTA_API_KEY") (list "timescaleDbUrl" "TIMESCALE_DB_URL") (list "postgresMemoryUrl" "POSTGRES_MEMORY_URL")
+  (list "ragGatewayApiKey" "RAG_GATEWAY_API_KEY") (list "ragGatewayReadKey" "RAG_GATEWAY_READ_KEY") }}
+{{- /* The platform's Secrets are read in platformNamespace; it changes no address. */}}
+{{- $ns := required "platformNamespace is empty: set it to the namespace the platform runs in, for example iff." .Values.platformNamespace }}
+{{- /* Langfuse's address: LANGFUSE_HOST or LANGFUSE_BASE_URL from the shell win over langfuseHost, as Langfuse's
+own env files name it either way. Two different addresses stop the render, as they stop the backend. */}}
+{{- $values := merge (dict) .Values }}
+{{- $langfuseHost := env "LANGFUSE_HOST" }}
+{{- $langfuseBase := env "LANGFUSE_BASE_URL" }}
+{{- if and $langfuseHost $langfuseBase (ne (trimSuffix "/" $langfuseHost) (trimSuffix "/" $langfuseBase)) }}
+{{- fail "LANGFUSE_HOST and LANGFUSE_BASE_URL name different addresses; set one of them, or the same in both" }}
+{{- end }}
+{{- with $langfuseHost | default $langfuseBase }}
+{{- $_ := set $values "langfuseHost" . }}
+{{- end }}
+platformNamespace: {{ $ns | quote }}
+allowHttp: {{ .Values.allowHttp | default false }}
+imageRegistry: {{ .Values.imageRegistry | quote }}
+imageTag: {{ .Values.imageTag | quote }}
+imagePullPolicy: {{ .Values.imagePullPolicy | quote }}
+backend:
+  config:
+    {{- range $pair := $settings }}
+    {{- $value := index $values (index $pair 0) | toString }}
+    {{- if and $value (ne $value "<nil>") }}
+    {{ index $pair 1 }}: {{ $value | quote }}
+    {{- end }}
+    {{- end }}
+  secret:
+    {{- range $pair := $secrets }}
+    {{- $value := env (index $pair 1) | default (index $.Values (index $pair 0) | toString) }}
+    {{- if and $value (ne $value "<nil>") }}
+    {{ index $pair 1 }}: {{ $value | quote }}
+    {{- end }}
+    {{- end }}
+  databaseCredentials:
+    username: {{ env "DATABASE_USERNAME" | default (.Values.databaseUsername | toString) | quote }}
+    password: {{ env "DATABASE_PASSWORD" | default (.Values.databasePassword | toString) | quote }}
+  postgresCredential:
+    host: {{ .Values.databaseHost | quote }}
+    port: {{ .Values.databasePort }}
+    timeseriesDatabase: {{ .Values.databaseTimeseriesName | quote }}
+    memoryDatabase: {{ .Values.databaseMemoryName | quote }}
+    secret: {{ .Values.databaseCredentialsSecret | quote }}
+    namespace: {{ .Values.databaseCredentialsNamespace | default "$platformNamespace" | quote }}
+    caSecret: {{ .Values.databaseCaSecret | quote }}
+  secretLookups: {{ .Values.secretLookups | default list | toJson }}
+platformReader:
+  enabled: {{ .Values.platformReaderEnabled }}
+{{- /* The machine manuals: a gateway of your own (ragGatewayUrl, its keys from Section 3), else the rag-tool
+release's in namespace, with its keys from that release's Secret. */}}
+ragTool:
+  {{- if .Values.ragGatewayUrl }}
+  gatewayUrl: {{ .Values.ragGatewayUrl | quote }}
+  authSecret: ""
+  {{- else if .Values.ragToolEnabled }}
+  gatewayUrl: {{ printf "http://rag-tool-mcp.%s.svc.cluster.local:8000/mcp" .Values.namespace | quote }}
+  authSecret: rag-tool-auth
+  {{- else }}
+  gatewayUrl: ""
+  authSecret: ""
+  {{- end }}
+kmsDeploy:
+  enabled: {{ .Values.kmsDeployEnabled }}
+ingress:
+  enabled: {{ .Values.ingressEnabled }}
+  className: {{ .Values.ingressClassName | quote }}
+  host: {{ .Values.ingressHost | quote }}
+  tlsSecret: {{ .Values.ingressTlsSecret | quote }}
+  {{- if eq .Values.ingressClassName "nginx" }}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  {{- else }}
+  annotations: null
+  {{- end }}

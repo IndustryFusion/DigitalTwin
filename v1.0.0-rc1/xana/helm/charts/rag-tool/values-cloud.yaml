@@ -1,0 +1,64 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+# values-cloud.yaml — deploy everything (ingestion + retrieval + mcp) in one
+# release against IONOS Cloud AI Model Hub (embedding + reranker + VLM).
+# Requires an external Postgres with the pgvector extension — supply
+# PG_CONNECTION_STRING via values-cloud.secrets.yaml. Safe to commit — no
+# secrets here.
+#
+# Default image repositories point at a local `registry:2` container on the
+# node itself (localhost:5000) — the default/recommended option for
+# single-node clusters or quick testing: no external push, no registry
+# auth, and RKE2's containerd pulls from `localhost` registries over plain
+# HTTP with no extra config. See rag-tool-microservice/docs/kubernetes.md
+# ("Build images into a local registry") for the exact setup commands. Swap `localhost:5000` for
+# your real registry when you're ready to move past testing.
+#
+# Fill in the IONOS token via values-cloud.secrets.yaml (copy from
+# values-cloud.secrets.yaml.example, gitignored). See
+# rag-tool-microservice/docs/kubernetes.md for full install steps.
+
+ingestion:
+  image:
+    repository: localhost:5000/rag-tool-ingestion-service
+  config:
+    EMBEDDING_PROVIDER: cloud
+    CLOUD_EMBEDDING_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/embeddings"
+    CLOUD_EMBEDDING_MODEL_NAME: "Qwen/Qwen3-VL-Embedding-8B"
+    VLM_PROVIDER: cloud
+    CLOUD_VLM_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/chat/completions"
+    CLOUD_VLM_MODEL_NAME: "mistralai/Mistral-Small-24B-Instruct"
+    ENABLE_VLM_CAPTIONING: "true"
+
+retrieval:
+  image:
+    repository: localhost:5000/rag-tool-retrieval-service
+  config:
+    EMBEDDING_PROVIDER: cloud
+    CLOUD_EMBEDDING_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/embeddings"
+    CLOUD_EMBEDDING_MODEL_NAME: "Qwen/Qwen3-VL-Embedding-8B"
+    RERANKER_PROVIDER: cloud
+    CLOUD_RERANKER_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/rerank"
+    CLOUD_RERANKER_MODEL_NAME: "Qwen/Qwen3-VL-Reranker-8B"
+    VLM_PROVIDER: cloud
+    CLOUD_VLM_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/chat/completions"
+    CLOUD_VLM_MODEL_NAME: "mistralai/Mistral-Small-24B-Instruct"
+
+mcp:
+  image:
+    repository: localhost:5000/rag-tool-mcp
+
+# With a proxy, also allow it in networkPolicy.egress.extraRules.
+# Corporate/proxied networks: ingestion-service needs outbound internet for
+# tiktoken's one-time encoding download (and for reaching IONOS if it's only
+# reachable via proxy). Set httpProxy/httpsProxy to your network's proxy
+# (e.g. "http://proxy.example.com:3128"); leave them blank if the cluster has
+# direct internet access. Injected into the ingestion + retrieval pods as
+# HTTP(S)_PROXY / NO_PROXY only when a proxy is set.
+# Keep in-cluster traffic (cluster DNS + this chart's Services) off the proxy
+# via noProxy so pods reach each other directly.
+proxy:
+  httpProxy: ""
+  httpsProxy: ""
+  noProxy: "localhost,127.0.0.1,.svc.cluster.local,rag-tool-ingestion,rag-tool-retrieval,rag-tool-mcp"

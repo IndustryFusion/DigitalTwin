@@ -1,0 +1,93 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.mcp.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rag-tool.fullname" . }}-mcp
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  replicas: {{ .Values.mcp.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rag-tool.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mcp
+  template:
+    metadata:
+      labels:
+        {{- include "rag-tool.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mcp
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/mcp-configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: mcp
+          image: {{ include "rag-tool.image" (dict "image" .Values.mcp.image "root" .) | quote }}
+          imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "rag-tool.fullname" . }}-mcp
+          env:
+            - name: INGESTION_SERVICE_URL
+              value: {{ .Values.mcp.ingestionServiceUrlOverride | default (printf "http://%s-ingestion:%d" (include "rag-tool.fullname" .) (int .Values.ingestion.service.port)) | quote }}
+            - name: RETRIEVAL_SERVICE_URL
+              value: {{ .Values.mcp.retrievalServiceUrlOverride | default (printf "http://%s-retrieval:%d" (include "rag-tool.fullname" .) (int .Values.retrieval.service.port)) | quote }}
+            {{- if .Values.auth.enabled }}
+            # The same keys are accepted from clients; the full key goes upstream.
+            - name: MCP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rag-tool.authSecretName" . }}
+                  key: API_KEY
+            - name: MCP_READ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rag-tool.authSecretName" . }}
+                  key: API_READ_KEY
+                  optional: true
+            - name: SERVICE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rag-tool.authSecretName" . }}
+                  key: API_KEY
+            {{- else }}
+            - name: MCP_AUTH_DISABLED
+              value: "true"
+            {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

@@ -1,0 +1,79 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xana-backend"
+version = "0.1.0"
+description = "XANA AI PDT backend service"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.12"
+dependencies = [
+  "xana-agent",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic-settings>=2.4",
+  "httpx>=0.27",
+  "psycopg[binary,pool]>=3.2",
+  "aiomqtt>=2.3",
+  "google-re2>=1.1",
+  "cryptography>=42",
+  # Verifies the identity provider's signed tokens (RS256); MIT. Its crypto extra uses cryptography above.
+  "PyJWT[crypto]>=2.10",
+  "aiokafka>=0.11",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+tracing = ["langfuse>=3"]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.6",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*", "sample_data*"]
+
+[tool.setuptools.package-data]
+sample_data = ["*.json", "*.sql", "ontology/*.ttl"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests", "agent/tests"]
+markers = [
+  "db: needs PostgreSQL with TimescaleDB (TEST_DATABASE_URL)",
+  "services: needs real platform services, each named by its own TEST_*_URL",
+  "model: runs the promptfoo suites against a real language model (XANA_PROMPTFOO=1)",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "sample_data", "tests", "xana_agent"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S108", "ASYNC110", "ASYNC210", "ASYNC221"]

@@ -1,0 +1,144 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Usually set through helm/values.yaml.gotmpl from an environment file; see helm/README.md.
+# The namespace the platform's Secrets are read from when deploying: the database operator's Secret, and each
+# secretLookups entry without a namespace of its own. It changes no address.
+platformNamespace: iff
+# Plain http with sign-in on (PUBLIC_URL, KEYCLOAK_URL, KEYCLOAK_PUBLIC_URL), for a local cluster only; see
+# environment/default.yaml. With it and an http Keycloak address, the backend gets KEYCLOAK_ALLOW_HTTP=true.
+allowHttp: false
+# For the render checks only (helm/test/check_render.py): "<namespace>/<name>" to the Secret's keys, in plain
+# text, read in place of the cluster's Secrets. Leave it unset.
+testLookups: null
+imageRegistry: ghcr.io/industryfusion
+# Empty uses the chart's appVersion, with a leading v.
+imageTag: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+backend:
+  image: xana-ai-pdt-backend
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 2Gi }
+  # The backend's settings, as environment variables. See backend/.env.example.
+  # The addresses are the digital twin platform's services in namespace `iff`, written out in full.
+  config:
+    LLM_PROVIDER: ollama
+    LLM_MODEL: llama3.1
+    LOG_LEVEL: INFO
+    KEYCLOAK_REALM: iff
+    KEYCLOAK_CLIENT_ID: scorpio
+    # The client operators sign in through, with sign-in on; its secret is KEYCLOAK_OPERATOR_CLIENT_SECRET.
+    KEYCLOAK_OPERATOR_CLIENT_ID: xana-operator
+    # An operator's session ends after this long without activity, and at the latest this long after sign-in.
+    SESSION_IDLE_TIMEOUT_S: "28800"
+    SESSION_MAX_LIFESPAN_S: "86400"
+    NGSI_URL: http://scorpio-all-in-one-runner.iff.svc.cluster.local:9090
+    PGREST_URL: http://pgrest.iff.svc.cluster.local:3000
+    GATEWAY_KEYCLOAK_REALM: dataspace
+    DATA_SHARING_POLICY: minimal
+    INBOX_POLL_INTERVAL_S: "15"
+    ALERTA_URL: http://alerta.iff.svc.cluster.local:8080/api
+    ALERTS_REFRESH_INTERVAL_S: "30"
+    FUSEKI_URL: http://fuseki.iff.svc.cluster.local:3030
+    FUSEKI_DATASET: iff
+    MQTT_BROKER_URL: mqtt://emqx-listeners.iff.svc.cluster.local:1883
+    MQTT_MGMT_URL: http://emqx-dashboard.iff.svc.cluster.local:18083
+    POSTGRES_SSLMODE: require
+    # Stream processing, read-only (the Flink area).
+    FLINK_REST_URL: http://flink-deployment-rest.iff.svc.cluster.local:8081
+    KAFKA_BOOTSTRAP_SERVERS: my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092
+  # The backend's secrets, by variable name, in a Secret the chart creates. Never commit these.
+  secret: {}
+  # Without TIMESCALE_DB_URL and POSTGRES_MEMORY_URL in `secret`, both are built when the Pod starts from the
+  # database credentials, which the chart stores percent-encoded in a Secret of its own: `databaseCredentials`
+  # if both are set, else the Secret `postgresCredential.secret` read when deploying. With neither, the render
+  # stops; without a cluster to read from (helm template), it notes that it didn't read them.
+  databaseCredentials:
+    username: ""
+    password: ""
+  postgresCredential:
+    host: acid-cluster.iff.svc.cluster.local
+    port: 5432
+    timeseriesDatabase: tsdb
+    memoryDatabase: memory
+    # The database operator's Secret, with keys username and password, read in platformNamespace when
+    # deploying unless databaseCredentials are given. Its values are stored percent-encoded in the chart's Secret.
+    secret: ngb.acid-cluster.credentials
+    # Where that Secret is: $platformNamespace, $namespace (the release's) or a namespace's name.
+    namespace: $platformNamespace
+    # A Secret holding the database's CA certificate as ca.crt, for POSTGRES_SSLMODE verify-ca or verify-full.
+    # It is mounted, and POSTGRES_SSLROOTCERT points at it.
+    caSecret: ""
+  # Variables read when deploying from a key of a Secret, and copied into the backend's Secret. `namespace` is
+  # $namespace (the release's), $platformNamespace, or a namespace's name; without it, platformNamespace:
+  #   - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }
+  # A variable also in `secret` is taken from there.
+  secretLookups: []
+  # KEYCLOAK_SERVICE_CLIENT_ID when config doesn't set it, sign-in is on (KEYCLOAK_URL) and the backend has
+  # KEYCLOAK_SERVICE_CLIENT_SECRET: the platform's client, whose secret is in Secret keycloak-client-secret-xana.
+  # Machine events and live updates use only this identity under sign-in.
+  defaultServiceClientId: xana
+
+# The backend's identity. With create: false, name an existing ServiceAccount in the release's namespace.
+serviceAccount:
+  create: true
+  name: ""   # empty: <release>-backend
+
+# A read-only Role in platformNamespace (get and list on KafkaTopic, BeamSqlStatementSet, FlinkDeployment and
+# Pods), bound to the backend's ServiceAccount, for the Flink area. false: that area shows Flink only.
+platformReader:
+  enabled: true
+
+# KMS packages: upload and deploy to / undeploy from the validation in the Flink area, and import a package's main
+# model in the Data Explorer, through the platform's deployer Job. Needs the
+# backend's service account (<release>-backend in this namespace) listed in the platform chart's
+# kmsDeployer.callers; adds a ClusterRole that only creates TokenReviews, to check the deployer's token.
+kmsDeploy:
+  enabled: false
+  # The Keycloak role, realm or client, that may upload, deploy and undeploy, and import.
+  adminRole: kms-admin
+  # The role that may also upload and import a package's main model into the Data Explorer: whoever may change data.
+  importRole: Factory-Admin
+  # The deployer's service account and Job template ConfigMap in platformNamespace.
+  deployerServiceAccount: kms-deployer
+  jobTemplate: kms-deployer-job
+
+# The machine manuals: the RAG tool's gateway (its MCP endpoint), and the Secret with its keys API_KEY and
+# API_READ_KEY, such as the rag-tool release's <release>-auth in this namespace. Empty gatewayUrl: no manuals.
+# A gateway without that Secret takes RAG_GATEWAY_API_KEY and RAG_GATEWAY_READ_KEY from backend.secret.
+ragTool:
+  gatewayUrl: ""
+  authSecret: ""
+
+frontend:
+  image: xana-ai-pdt-frontend
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+ingress:
+  enabled: true
+  className: nginx
+  host: xana.example.org
+  # For nginx. With another controller, set what it needs for 300 s calls and 64 MB bodies.
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  # Name of a TLS Secret. Empty serves plain HTTP.
+  tlsSecret: ""

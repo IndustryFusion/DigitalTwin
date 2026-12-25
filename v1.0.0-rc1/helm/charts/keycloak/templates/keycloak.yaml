@@ -1,0 +1,65 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+  annotations:
+  namespace: {{ .Release.Namespace }}
+  labels:
+   app: {{ .Values.custom_resource.name }}
+spec:
+  instances: {{ .Values.custom_resource.instances }}
+  image: '{{ .Values.mainRegistry }}/{{ .Values.mainRepo }}/keycloak:{{ .Values.mainVersion }}'
+  # options below, such as /auth and the features, are Keycloak's build-time options: the
+  # server builds itself with them at each start. Without this the operator starts our image
+  # with --optimized, and Keycloak 26 then refuses every option that is not in the image.
+  startOptimized: false
+  hostname:
+    hostname: {{ .Values.keycloak.externalAuthService.domainname }}
+  bootstrapAdmin:
+    user:
+      secret: keycloak-bootstrap-admin
+  http:
+    httpEnabled: true
+  # the ingress ends TLS: without this, an https installation's tokens would name an
+  # http issuer, which every component refuses
+  proxy:
+    headers: xforwarded
+  db:
+    vendor: postgres
+    usernameSecret:
+      name: keycloak-db-secret
+      key: POSTGRES_USERNAME
+    passwordSecret:
+      name: keycloak-db-secret
+      key: POSTGRES_PASSWORD
+    database: {{ quote .Values.keycloak_db.stringData.POSTGRES_DATABASE  }}
+    host: {{ quote .Values.clusterExternalSvcName }}
+    port: {{ .Values.keycloak_db.stringData.POSTGRES_EXTERNAL_PORT }}
+  ingress:
+    enabled: false
+  additionalOptions:
+    - name: http-relative-path
+      value: /auth
+    - name: http-management-relative-path
+      value: /
+  features:
+    enabled:
+      # the device mappers of Keycloak/iff-js-providers
+      - scripts
+  unsupported:
+    podTemplate:
+      spec:
+        containers:
+          - args: ['start']
+            env:
+              - name: OISP_FRONTEND_USER_ACCOUNT_ENDPOINT
+                value: {{ .Values.keycloak.oisp.frontendUrl }}/keycloak/users/:userId/accounts
+              - name: OISP_FRONTEND_DEVICE_ACCOUNT_ENDPOINT
+                value: {{ .Values.keycloak.oisp.frontendUrl }}/keycloak/activationcode/:activationCode/devices/:deviceUID/account
+              - name: OISP_FRONTEND_USER_DELETE_ENDPOINT
+                value: {{ .Values.keycloak.oisp.frontendUrl }}/keycloak/users/:userId
+              - name: OISP_FRONTEND_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: keycloak-client-secret-oisp-frontend
+                    key: CLIENT_SECRET

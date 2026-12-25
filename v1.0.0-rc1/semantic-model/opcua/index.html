@@ -1,0 +1,8200 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The manual of the IndustryFusion Process Data Twin and XANA">
+      
+      
+      
+      
+        <link rel="prev" href="../contexts/">
+      
+      
+        <link rel="next" href="docs/overview/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>OPC UA tools - IndustryFusion Process Data Twin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#tools-to-translate-from-opcua-information-model-to-semantic-web-standards" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="IndustryFusion Process Data Twin" class="md-header__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            IndustryFusion Process Data Twin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              OPC UA tools
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/introduction/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Introduction
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/getting-started/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../docs/modelling/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Modelling guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/operations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/xana/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  XANA
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture and background
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/development/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../docs/release/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Release notes and legal
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="IndustryFusion Process Data Twin" class="md-nav__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    IndustryFusion Process Data Twin
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/introduction/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Introduction
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The project
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/introduction/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture at a glance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/introduction/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/introduction/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/getting-started/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/getting-started/k3d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on k3d
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataservice/opcua-pump-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/getting-started/first-alert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first alert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/simple-example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA machine to digital twin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/opcua-package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From an OPC UA nodeset to a package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shacl2flink/docs/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing validation rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../datamodel/Tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The semantic data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/ontology-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ontology validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/virtual-type-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/fiware/mqtt-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/tutorials/xana-diagnosis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnosis with XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/modelling/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modelling guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modelling guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kms/example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The example package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kms/example/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Package examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../SemForge-SDK/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The KMS package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing SemForge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/vscode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge for VS Code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../shacl2flink/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation (SHACL and SPARQL)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Validation (SHACL and SPARQL)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shacl2flink/docs/supported-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../datamodel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contexts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON-LD contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="./" class="md-nav__link md-nav__link--active">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link md-nav__link--active" for="__nav_4_9" id="__nav_4_9_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/mapping-concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/building-companion-specifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion specifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="IffMappingsCompanionSpec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IFF mapping companion spec
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/validation-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="docs/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/operations/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/operations/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../docs/operations/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment in detail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/setup/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup on a server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/setup/oep-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Edge Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/setup/portable-hw-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable hardware
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/charts/kms-deployer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploying packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/charts/scorpio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/charts/fuseki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/charts/postgres/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postgres
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../helm/charts/flink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_14" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_14" id="__nav_5_14_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recipes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Recipes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/recipes/reset-keycloak-realm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Keycloak realm
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/recipes/reset-scorpio-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Scorpio database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/recipes/reset-timescaledb-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the TimescaleDB database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/recipes/restart-core-sql-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Restart the core SQL services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/xana/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    XANA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What XANA is
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operator interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/frontend/docs/data-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI data interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../xana/backend/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent and diagnosis
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agent and diagnosis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/backend/agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostic agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../xana/rag-tool-microservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documents (RAG)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_8" id="__nav_6_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documents (RAG)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/RAG-TOOL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/docs/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/docs/how-to-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/docs/kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/ingestion-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ingestion service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/retrieval-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/rag-tool-microservice/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateway (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing to XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../xana/SBOM/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA's SBOM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_2" id="__nav_7_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/docs/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../dataservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_3" id="__nav_7_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../NgsildAgent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IoT agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../KafkaBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kafka bridges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../KafkaBridge/mqttBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../FlinkSqlServicesOperator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL operator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../FlinkSqlGateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../wiki/API/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interfaces
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_4" id="__nav_7_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Interfaces
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../Fuseki/fuseki-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/fiware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FIWARE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5" id="__nav_7_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specifications
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specifications
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_1" id="__nav_7_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts between components
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts between components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/alert-forwarding/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-forwarding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/context-broker/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/kms-deployer/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-deployer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/kms-package/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/opcua-live-data/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-live-data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/platform-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/contracts/typed-literals/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    typed-literals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_2" id="__nav_7_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helm and deployment
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Helm and deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/change-capture/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    change-capture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/context-broker-egress/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker-egress
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/high-throughput-profile/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    high-throughput-profile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/keycloak-account-console/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-account-console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/keycloak-realm-security/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-realm-security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/keycloak-upgrade/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/helm/platform-watchdog/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-watchdog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_3" id="__nav_7_5_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS deployer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    KMS deployer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/kms-deployer/model-import/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_4" id="__nav_7_5_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SHACL to Flink
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SHACL to Flink
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/aggregate-horizon/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    aggregate-horizon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/alert-resync/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-resync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/attribute-instances/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    attribute-instances
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/literal-datatypes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    literal-datatypes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/node-shapes-across-relationships/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    node-shapes-across-relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/package-build/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/shared-join-chain/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    shared-join-chain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/sparql-compilation/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/sparql-expressions/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-expressions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/validation-deployment/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/shacl2flink/validation-state/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_5" id="__nav_7_5_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/enumerations/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    enumerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/instance-coverage/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/instance-declaration-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-declaration-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/kms-packaging/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-packaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/member-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    member-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/nodeset-ontology/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nodeset-ontology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/properties/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    properties
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/rulesets/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    rulesets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/type-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    type-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/opcua/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_6" id="__nav_7_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge SDK
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge SDK
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/components/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/components-editor/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components-editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/editor-layout/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    editor-layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/entity-copy/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/entity-graph/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/entity-removal/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-removal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/model-numbers/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-numbers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/nested-node-results/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nested-node-results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/package-compaction/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-compaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/package-history/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/package-tools/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/pinned-and-recent/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pinned-and-recent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/sparql-deployable/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-deployable
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/sparql-message/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-message
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/switched-off-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    switched-off-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/test-cases/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    test-cases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/value-types/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    value-types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/semforge-sdk/view-search/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    view-search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_7" id="__nav_7_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataservice
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Dataservice
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/dataservice/opcua-getting-started/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-getting-started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_8" id="__nav_7_5_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/ci/project-manual/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    project-manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/ci/pull-request-tests/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pull-request-tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_9" id="__nav_7_5_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../openspec/specs/spec-driven-workflow/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec-driven-workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture and background
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture and background
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="semantic_bridge_transformation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA semantic bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="owl_to_virtualtypes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA to OWL virtual types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="virtual_type_explosion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../wiki/files/Multi-tenancy_Concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-tenancy concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shacl2flink/bug-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream bug reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../AGENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instructions for coding agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../test/bats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BATS tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../test/context-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker contract test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../test/opcua-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA chain test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SemForge-SDK/implementation-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge implementation plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../docs/release/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes and legal
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release notes and legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../RELEASE-NOTES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licences of the images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#hermit-based-consistency-checking-check_consistencypy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        HermiT-based consistency checking (check_consistency.py)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nodeset2owlpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nodeset2owl.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="nodeset2owl.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#node-identification-uardf" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Node Identification (uardf)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#static-and-dynamic-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Static and Dynamic Nodes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#create-default-specs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Create Default Specs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#get-the-nodeset-source-urls-into-your-shell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Get the NodeSet Source URLs Into Your Shell
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#owl2instancespy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        owl2instances.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="owl2instances.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#opc-ua-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OPC UA Properties
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#units" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Units
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#members-an-instance-declaration-adds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Members an Instance Declaration Adds
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-member-a-child-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which Member a Child Is
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#where-a-declaration-is-validated" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where a Declaration Is Validated
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#owl2kmspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        owl2kms.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="owl2kms.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rule-sets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rule sets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#owl2vtpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        owl2vt.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="owl2vt.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extractiffbindingspy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extractIffBindings.py
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nodeset-dumppy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        nodeset-dump.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="nodeset-dump.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#validatepy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        validate.py
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="validate.py">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="tools-to-translate-from-opcua-information-model-to-semantic-web-standards">Tools to translate from OPC/UA Information Model to Semantic Web standards<a class="headerlink" href="#tools-to-translate-from-opcua-information-model-to-semantic-web-standards" title="Permanent link">&para;</a></h1>
+<p>This file is the CLI reference. For step-by-step tutorials see <a href="docs/">docs/</a>,
+in particular the three validations:</p>
+<ul>
+<li><a href="docs/validation-overview/">Validation Overview</a> — which of the three to run when</li>
+<li><a href="docs/ontology-validation/">Ontology (Graph) Validation</a> — <code>validate.py -m ontology</code></li>
+<li><a href="docs/simple-example/#validation-of-instances">Instance Validation</a> — <code>validate.py</code> (default mode)</li>
+<li><a href="docs/virtual-type-validation/">Virtual Type (Logical) Validation</a> — <code>validate.py -m vt</code> / <code>check_consistency.py</code></li>
+</ul>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<p>To setup the python environment start a python3 virtual environment with <code>Python 3.11</code> and install the dependencies with:</p>
+<p><code>make setup</code></p>
+<h3 id="hermit-based-consistency-checking-check_consistencypy">HermiT-based consistency checking (<code>check_consistency.py</code>)<a class="headerlink" href="#hermit-based-consistency-checking-check_consistencypy" title="Permanent link">&para;</a></h3>
+<p><code>make test</code> runs <code>check_consistency.py</code> with no arguments at the end, which
+runs the real HermiT DL reasoner against the already-built Virtual-Types
+ontology of every default nodeset (<code>core.vt.owl.ttl</code>, <code>di.vt.owl.ttl</code>,
+<code>ia.vt.owl.ttl</code>, <code>pumps.vt.owl.ttl</code>, ...) that <code>translate_default_nodesets.make</code>
+produces earlier in the same <code>make test</code> run, checking each one for
+contradictory OPC UA type constructions (an override that narrows a
+component/DataType/ValueRank/VariableType to something incompatible with its
+supertype's declaration). It also backs the <code>tests/owl2vt/test.bash</code>
+e2e scenarios that assert a <em>specific</em> override IS (or is NOT) flagged as
+unsatisfiable.</p>
+<p><code>check_consistency.py</code> takes the already-built <code>*.vt.owl.ttl</code> file(s), not the
+semantic-bridge <code>*.owl.ttl</code> (nodeset2owl.py output) they were generated from:
+it only loads and merges (following each file's own <code>owl:imports</code>), it does
+not regenerate anything. It rejects a semantic-bridge <code>*.owl.ttl</code> (e.g.
+<code>core.owl.ttl</code>) with a clear error if passed one instead of the pure-OWL
+<code>*.vt.owl.ttl</code> it was built into (<code>core.vt.owl.ttl</code>) -- a semantic-bridge file
+has none of the Virtual Type classes/restrictions HermiT actually needs to
+reason over, and would otherwise silently report a meaningless "consistent"
+verdict rather than actually validating anything.</p>
+<p>Due to license conflicts, <code>owlready2</code> (needed by <code>check_consistency.py</code> to
+locate the bundled HermiT.jar) is NOT installed automatically and NOT
+listed in requirements.txt/requirements-dev.txt: it is LGPL-3.0-or-later (and
+bundles the HermiT.jar reasoner, also LGPL-3.0), incompatible with this
+repo's default Apache-2.0 dependency set. <code>check_consistency.py</code> detects its
+absence at import time and exits with instructions; <code>make test</code> will fail at
+that step until you install it yourself:</p>
+<div class="highlight"><pre><span></span><code>pip install owlready2==0.51
+</code></pre></div>
+<p>A <code>java</code> runtime on PATH is also required (HermiT itself runs as a <code>java</code>
+subprocess). To check a single file instead of the whole corpus, pass it
+explicitly: <code>python3 check_consistency.py core.vt.owl.ttl</code>.</p>
+<h2 id="nodeset2owlpy">nodeset2owl.py<a class="headerlink" href="#nodeset2owlpy" title="Permanent link">&para;</a></h2>
+<p>This script translates OPCUA nodeset files to OWL (in ttl format).</p>
+<div class="highlight"><pre><span></span><code><span class="go">usage: nodeset2owl.py [-h] [-i [INPUTS ...]] [-o OUTPUT] [-n NAMESPACE] [-v VERSIONIRI] [-b BASEONTOLOGY]</span>
+<span class="go">                      [-burl BASEONTOLOGYURL] [--uardfOntology UARDFONTOLOGY] [-u OPCUANAMESPACE] -p PREFIX</span>
+<span class="go">                      [-t TYPESXSD] [--import-indirect-dependencies] [--disable-semantic-bridge]</span>
+<span class="go">                      [--enforce-opcua-type-semantic] [--defaultLocale DEFAULTLOCALE] [-s SERVERURI] [--dynamic-only]</span>
+<span class="go">                      [--strict-classification] [--classification-report CLASSIFICATION_REPORT]</span>
+<span class="go">                      [--dynamic-imports [DYNAMIC_IMPORTS ...]]</span>
+<span class="go">                      nodeset2</span>
+
+<span class="go">parse nodeset and create RDF-graph &lt;nodeset2.xml&gt;</span>
+
+<span class="go">positional arguments:</span>
+<span class="go">  nodeset2              Path to the nodeset2 file</span>
+
+<span class="go">options:</span>
+<span class="go">  -h, --help            show this help message and exit</span>
+<span class="go">  -i [INPUTS ...], --inputs [INPUTS ...]</span>
+<span class="go">                        &lt;Required&gt; add dependent nodesets as ttl</span>
+<span class="go">  -o OUTPUT, --output OUTPUT</span>
+<span class="go">                        Resulting file.</span>
+<span class="go">  -n NAMESPACE, --namespace NAMESPACE</span>
+<span class="go">                        Overwriting namespace of target ontology, e.g. http://opcfoundation.org/UA/Pumps/</span>
+<span class="go">  -v VERSIONIRI, --versionIRI VERSIONIRI</span>
+<span class="go">                        VersionIRI of ouput ontology, e.g. http://example.com/v0.1/UA/</span>
+<span class="go">  -b BASEONTOLOGY, --baseOntology BASEONTOLOGY</span>
+<span class="go">                        Ontology containing the base terms, e.g.</span>
+<span class="go">                        https://industryfusion.github.io/contexts/ontology/v0/base/</span>
+<span class="go">  -burl BASEONTOLOGYURL, --baseOntologyURL BASEONTOLOGYURL</span>
+<span class="go">                        Ontology URL , e.g. https://industryfusion.github.io/contexts/staging/ontology/v0/base.ttl</span>
+<span class="go">  --uardfOntology UARDFONTOLOGY</span>
+<span class="go">                        Location of the uardf meta ontology (node classes and identification properties,</span>
+<span class="go">                        http://opcfoundation.org/rdf/uacore#) which is imported by the output, e.g. a local file or</span>
+<span class="go">                        URL.</span>
+<span class="go">  -u OPCUANAMESPACE, --opcuaNamespace OPCUANAMESPACE</span>
+<span class="go">                        OPCUA Core namespace, e.g. http://opcfoundation.org/UA/</span>
+<span class="go">  -p PREFIX, --prefix PREFIX</span>
+<span class="go">                        Prefix for added ontolgoy, e.g. "pumps"</span>
+<span class="go">  -t TYPESXSD, --typesxsd TYPESXSD</span>
+<span class="go">                        Schema for value definitions, e.g. Opc.Ua.Types.xsd</span>
+<span class="go">  --import-indirect-dependencies</span>
+<span class="go">                        Import not only direct dependencies but also indirect dependencies.</span>
+<span class="go">  --disable-semantic-bridge</span>
+<span class="go">                        Disable adding semantic bridge between OPC UA and Containment/Domain ontology terms.</span>
+<span class="go">  --enforce-opcua-type-semantic</span>
+<span class="go">                        Enforce OPC UA type semantics, instead of uardf:hasTypeDefinition. This can create instance</span>
+<span class="go">                        validation problems.</span>
+<span class="go">  --defaultLocale DEFAULTLOCALE</span>
+<span class="go">                        Locale of LocalizedText (DisplayName, Description, values) without Locale.</span>
+<span class="go">  -s SERVERURI, --serverUri SERVERURI</span>
+<span class="go">                        Server URI (svu) used to identify dynamic nodes, e.g. urn:example:server. Without it, dynamic</span>
+<span class="go">                        nodes are not exported.</span>
+<span class="go">  --dynamic-only        Export only the server specific (dynamic) part, including references between static and</span>
+<span class="go">                        dynamic nodes. Requires --serverUri. Together with the export without --serverUri (static</span>
+<span class="go">                        part) it composes the full export. The export gets its own ontology IRI per server: &lt;ontology&gt;</span>
+<span class="go">                        + base64url(svu=&lt;serverUri&gt;).</span>
+<span class="go">  --strict-classification</span>
+<span class="go">                        Classify static/dynamic nodes strictly by the standard rules R3 (NamespaceMetadata rule) and</span>
+<span class="go">                        R5 (default fallback: types and instance declarations static, instances dynamic). Disables the</span>
+<span class="go">                        heuristic override R1 (instance-with-Variables) and the heuristic fallback R4 (definition</span>
+<span class="go">                        fallback), see README.</span>
+<span class="go">  --classification-report CLASSIFICATION_REPORT</span>
+<span class="go">                        Write the nodes which the heuristics classify differently than the standard rules (static -&gt;</span>
+<span class="go">                        dynamic and dynamic -&gt; static) to this TSV file.</span>
+<span class="go">  --dynamic-imports [DYNAMIC_IMPORTS ...]</span>
+<span class="go">                        With --dynamic-only: additional owl:imports of the dynamic export, which are not read as</span>
+<span class="go">                        inputs, e.g. the static export of the same nodeset and the dynamic exports of its</span>
+<span class="go">                        dependencies.</span>
+</code></pre></div>
+<h3 id="node-identification-uardf">Node Identification (uardf)<a class="headerlink" href="#node-identification-uardf" title="Permanent link">&para;</a></h3>
+<p><code>nodeset2owl.py</code> identifies every node with the terms of the upcoming OPC UA RDF
+standard, namespace <code>uardf:</code> = <code>http://opcfoundation.org/rdf/uacore#</code>. The terms are
+declared in the meta ontology <a href="https://github.com/IndustryFusion/DigitalTwin/blob/v1.0.0-rc1/semantic-model/opcua/uardf.ttl">uardf.ttl</a>, which every output imports
+(<code>--uardfOntology</code> changes its location).</p>
+<ul>
+<li>The IRI of a node is <code>&lt;namespace URI&gt;</code> + base64url (without padding) of its canonical
+  ExpandedNodeId, e.g. core <code>i=2042</code> becomes <code>http://opcfoundation.org/UA/aT0yMDQy</code>; for
+  dynamic nodes the ExpandedNodeId contains the server URI
+  (<code>svu=&lt;server URI&gt;;nsu=&lt;namespace URI&gt;;i=5001</code>, see below).</li>
+<li><code>rdf:type</code> is the node class: <code>uardf:Object</code>, <code>uardf:Variable</code>, <code>uardf:Method</code>,
+  <code>uardf:View</code>, <code>uardf:ObjectType</code>, <code>uardf:VariableType</code>, <code>uardf:DataType</code> or
+  <code>uardf:ReferenceType</code>.</li>
+<li><code>uardf:nodeId</code> is the canonical ExpandedNodeId without server URI: <code>i=2042</code> for core
+  nodes, <code>nsu=&lt;namespace URI&gt;;i=1001</code> for companion specifications and dynamic nodes. The
+  server URI of a dynamic node is in <code>uardf:serverUri</code> (and in its IRI).</li>
+<li><code>uardf:namespaceUri</code>, <code>uardf:browseName</code> (<code>nsu=&lt;namespace URI&gt;;&lt;name&gt;</code>), <code>uardf:name</code>,
+  <code>uardf:symbolicName</code>, <code>uardf:displayName</code> and <code>uardf:description</code> (both <code>rdf:langString</code>,
+  <code>--defaultLocale</code> for texts without locale) describe the node.</li>
+<li><code>uardf:hasTypeDefinition</code> points to the TypeDefinition of Objects and Variables.
+  It is deliberately not <code>rdf:type</code>; <code>--enforce-opcua-type-semantic</code> writes <code>rdf:type</code>
+  instead.</li>
+<li>Type nodes carry <code>uardf:definesType</code> (the OWL class of the type) and <code>uardf:isAbstract</code>;
+  <code>uardf:parent</code> keeps the ParentNodeId structure.</li>
+<li>The semantic bridge properties (e.g. <code>pumps:hasMotor</code>) are <code>owl:ObjectProperty</code> and
+  <code>rdfs:subPropertyOf uardf:semanticBridgeReferenceType</code>.</li>
+</ul>
+<h3 id="static-and-dynamic-nodes">Static and Dynamic Nodes<a class="headerlink" href="#static-and-dynamic-nodes" title="Permanent link">&para;</a></h3>
+<p>A node is <em>static</em> when it is the same in every server (types, instance declarations,
+well-known nodes) and <em>dynamic</em> when it is server specific (e.g. the instances of a
+machine). nodeset2owl.py decides it with the following named rules; the first matching rule
+decides, in the order R1, R3, R4, R5. R1 is an <em>override</em>, which overrules the
+NamespaceMetadata (R3); R4 and R5 are <em>fallbacks</em>, which only apply where the NamespaceMetadata
+does not decide. R3 and R5 are the rules of the OPC UA standard (<code>--strict-classification</code>
+keeps only these), R1 and R4 are heuristics.</p>
+<p>Override (heuristic, it overrules R3):</p>
+<ul>
+<li>
+<p><strong>R1 instance-with-Variables override.</strong> An instance (an Object or Variable which is
+  neither a type nor an instance declaration) that has Variables is dynamic, together with
+  its Variables: adding Variables to an instance expresses the intention of server specific
+  data, e.g. every NamespaceMetadata object, core's ServerConfiguration or DI's
+  <code>MaxInactiveLockTime</code> (a Variable of core's ServerCapabilities). R1 looks at the direct
+  Variables of the instance in the nodeset only: transitively it would make static entry
+  points such as core's <code>Objects</code> folder dynamic, and the Variables declared by the
+  TypeDefinition are not considered (an instance whose Variables the nodeset does not contain
+  keeps the classification of R3). Definition nodes (see R4) are excluded, e.g. every
+  ModellingRule has a NamingRule property.
+Standard rule:</p>
+</li>
+<li>
+<p><strong>R3 NamespaceMetadata rule.</strong> The <code>NamespaceMetadata</code> of the nodeset decides per namespace
+  (StaticNodeIdTypes, StaticNumericNodeIdRange, StaticStringNodeIdPattern).</p>
+</li>
+</ul>
+<p>Fallbacks (only where R3 does not decide):</p>
+<ul>
+<li><strong>R4 definition fallback</strong> (heuristic). Definition nodes are static: Objects and Variables
+  which are definitions rather than data – DataType encodings, dictionary entries,
+  ModellingRules and the legacy type dictionaries, i.e. instances of DataTypeEncodingType,
+  DictionaryEntryType, ModellingRuleType, DataTypeSystemType, DataTypeDictionaryType,
+  DataTypeDescriptionType (and their subtypes), together with the Variables of the type
+  dictionaries. They are part of the information model, which refers to them by NodeId
+  (HasEncoding, HasDictionaryEntry, HasModellingRule, HasDescription), so they must be the
+  same in every server.</li>
+<li><strong>R5 default fallback</strong> (standard). Types and instance declarations are static, instances
+  are dynamic. An instance declaration is a node with a ModellingRule or a node whose
+  HasChild parent (ParentNodeId, otherwise the inverse HasChild reference) is a type or an
+  instance declaration.</li>
+</ul>
+<p>R1 and R5 follow HasChild only, including all its subtypes
+(HasComponent, HasProperty, HasOrderedComponent, HasAddIn, ...), also those of companion
+specifications, resolved via the ReferenceType hierarchy. Organizes (hierarchical, but no
+HasChild), like every other reference which is not HasChild, never influences the
+classification: organizing a node does not make it part of the organizer, so a static entry
+folder can organize dynamic machines and a node organized by a dynamic instance keeps its own
+classification.</p>
+<p><code>--classification-report &lt;file&gt;</code> writes the nodes which the heuristic rules
+classify differently than the standard rules (with the rule) as TSV.</p>
+<p>Dynamic nodes are only exported with a server URI. Without <code>--serverUri</code>, nodeset2owl.py
+warns and leaves them and all references to them out; this is the <em>global</em> version of
+a companion specification, which can be shared by everyone. With <code>--serverUri</code> the
+dynamic nodes get <code>uardf:serverUri</code> and an <code>svu=</code> in the ExpandedNodeId of their IRI
+(<code>uardf:nodeId</code> stays without server URI).
+<code>--dynamic-only</code> exports just the server specific part, which together with the static
+export composes the full export. It gets its own ontology IRI per server, the ontology IRI
+plus the base64url encoding of <code>svu=&lt;server URI&gt;</code> (like a node IRI), and <code>--dynamic-imports</code>
+adds <code>owl:imports</code> to it (e.g. the static file and the dynamic files of the dependencies), so
+that the static file and the dynamic files of one or more servers can be loaded together.</p>
+<p><code>translate_default_nodesets.make</code> builds this dynamic part next to every static
+specification. The file name carries the server URI (every character except <code>A-Za-z0-9._-</code>
+replaced by <code>_</code>), so the parts of several servers can be built and composed side by side:</p>
+<div class="highlight"><pre><span></span><code>make -f translate_default_nodesets.make dynamic                                # urn:example:opcua-server
+make -f translate_default_nodesets.make dynamic SERVER_URI=urn:plant:server2   # another server
+make -f translate_default_nodesets.make core.owl.dynamic.urn_example_opcua-server.ttl
+</code></pre></div>
+<p><code>core.owl.ttl</code> stays the global, shareable version; <code>core.owl.dynamic.&lt;server&gt;.ttl</code> holds the
+Server object and everything else that is specific to that server, and imports <code>core.owl.ttl</code>.
+E.g. loading <code>di.owl.ttl</code> with the dynamic DI files of two servers shows one (static) DI
+NamespaceMetadata object, which is a component of the <code>Namespaces</code> objects of both servers.
+The instance examples (e.g. <code>pumpexample.owl.ttl</code>) are already translated completely with
+<code>--serverUri</code> and get no separate dynamic file.</p>
+<p>To browse or query an example of the complete model, the static part and the dynamic parts of
+all servers built so far (always including <code>$(SERVER_URI)</code>) are composed into one file per
+specification, <code>&lt;spec&gt;.owl.all.ttl</code> (ontology IRI <code>&lt;ontology&gt;all</code>), with <code>compose_owl.py</code>:</p>
+<div class="highlight"><pre><span></span><code>make -f translate_default_nodesets.make composed          # e.g. core.owl.all.ttl, di.owl.all.ttl, ...
+make -f translate_default_nodesets.make di.owl.all.ttl
+</code></pre></div>
+<p>A composed file imports the composed files of its dependencies instead of their static files,
+so <code>di.owl.all.ttl</code> loads <code>core.owl.all.ttl</code> (and <code>uardf.ttl</code> and the base ontology) and nothing
+else. Open it in Protégé, or load it into Fuseki with <code>python3 start_fuseki.py di.owl.all.ttl</code>,
+which follows the same imports. <code>COMPOSE_SERVERS="&lt;server&gt; ..."</code> restricts the composition to
+the dynamic parts of these servers.</p>
+<p><code>compose2</code> shows a knowledge graph of two servers with the same NodeIds: it builds the dynamic
+parts of <code>$(SERVER_URI)</code> and <code>$(SERVER_URI2)</code> (default <code>urn:example:opcua-server2</code>) and
+composes the static part with exactly these two:</p>
+<div class="highlight"><pre><span></span><code>make -f translate_default_nodesets.make compose2
+make -f translate_default_nodesets.make compose2 SERVER_URI=urn:plant:a SERVER_URI2=urn:plant:b
+</code></pre></div>
+<p>In <code>core.owl.all.ttl</code> both servers then have e.g. their own Server object: two nodes with the
+same <code>uardf:nodeId "i=2253"</code>, distinguished by their IRI (base64url of <code>svu=&lt;server&gt;;i=2253</code>)
+and <code>uardf:serverUri</code>, while every static node exists once and is shared by both.</p>
+<p>Instance nodesets therefore have to be translated with <code>--serverUri</code>, otherwise their
+instances are missing and <code>owl2instances.py</code> reports that it cannot find any instance
+of the requested type. The Makefiles pass <code>--serverUri $(SERVER_URI)</code> (default
+<code>urn:example:opcua-server</code>) for the instance examples.</p>
+<h3 id="create-default-specs">Create Default Specs<a class="headerlink" href="#create-default-specs" title="Permanent link">&para;</a></h3>
+<p>For local testing</p>
+<div class="highlight"><pre><span></span><code>make -f translate_default_nodesets.make
+</code></pre></div>
+<p>Single specifications (with their dependencies) are built with <code>nodeset2owl-&lt;name&gt;</code>
+targets, e.g. <code>make -f translate_default_nodesets.make nodeset2owl-pumps</code>.</p>
+<h3 id="get-the-nodeset-source-urls-into-your-shell">Get the NodeSet Source URLs Into Your Shell<a class="headerlink" href="#get-the-nodeset-source-urls-into-your-shell" title="Permanent link">&para;</a></h3>
+<p><code>translate_default_nodesets.make</code> knows the raw.githubusercontent.com URL of every
+companion spec NodeSet2.xml it can build, plus the base ontology URL. Rather than
+reconstructing one of these paths by hand, source them straight into your shell with
+the <code>print-nodesets</code> target:</p>
+<div class="highlight"><pre><span></span><code>source &lt;(make -f translate_default_nodesets.make -s print-nodesets)
+</code></pre></div>
+<p>This exports <code>BASE_ONTOLOGY</code> and one <code>&lt;NAME&gt;_NODESET_URL</code> variable per companion spec
+(<code>CORE_NODESET_URL</code>, <code>DI_NODESET_URL</code>, <code>PUMPS_NODESET_URL</code>, ...). For example, to fetch
+the raw Pumps NodeSet2.xml:</p>
+<div class="highlight"><pre><span></span><code>curl -s "$PUMPS_NODESET_URL" | less
+</code></pre></div>
+<p>Run <code>make -f translate_default_nodesets.make -s print-nodesets</code> on its own (without
+<code>source &lt;(...)</code>) to see the full list of variable names it defines.</p>
+<h3 id="examples">Examples<a class="headerlink" href="#examples" title="Permanent link">&para;</a></h3>
+<p>The commands below assume you've sourced <code>print-nodesets</code> as shown above.</p>
+<p>Create core.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py ${CORE_NODESET_URL} -i ${BASE_ONTOLOGY} -v http://example.com/v0.1/UA/ -p opcua -o core.owl.ttl
+</code></pre></div>
+<p>Create devices.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py  ${DI_NODESET_URL} -i ${BASE_ONTOLOGY} core.owl.ttl -v http://example.com/v0.1/DI/ -p devices -o devices.owl.ttl
+</code></pre></div>
+<p>Create ia.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py  ${IA_NODESET_URL} -i ${BASE_ONTOLOGY} core.owl.ttl devices.owl.ttl -v http://example.com/v0.1/IA/ -p ia -o ia.owl.ttl
+</code></pre></div>
+<p>Create machinery.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py ${MACHINERY_NODESET_URL} -i ${BASE_ONTOLOGY} core.owl.ttl devices.owl.ttl -v http://example.com/v0.1/Machinery/ -p machinery -o machinery.owl.ttl
+</code></pre></div>
+<p>Create pumps.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py  ${PUMPS_NODESET_URL} -i ${BASE_ONTOLOGY} core.owl.ttl devices.owl.ttl machinery.owl.ttl -v http://example.com/v0.1/Pumps/ -p pumps -o pumps.owl.ttl
+</code></pre></div>
+<p>create pumpexample.owl.ttl:</p>
+<div class="highlight"><pre><span></span><code>python3 nodeset2owl.py  ${PUMPEXAMPLE_NODESET_URL} -i ${BASE_ONTOLOGY} core.owl.ttl devices.owl.ttl machinery.owl.ttl pumps.owl.ttl -n http://yourorganisation.org/InstanceExample/ -v http://example.com/v0.1/pumpexample/ -p pumpexample --serverUri urn:example:opcua-server -o pumpexample.owl.ttl
+</code></pre></div>
+<h2 id="owl2instancespy">owl2instances.py<a class="headerlink" href="#owl2instancespy" title="Permanent link">&para;</a></h2>
+<p>Create SHACL, entities.ttl, json-ld and bindings.ttl from an OPCUA instance model.</p>
+<div class="highlight"><pre><span></span><code><span class="go">usage: owl2instances.py [-h] [-t TYPE] [-so] [-ta] [-eid] [-j JSONLD] [-e ENTITIES] [-s SHACL] [-b BINDINGS]</span>
+<span class="go">                        [-c CONTEXT] [-d] [-ma] -n NAMESPACE [-i ID] [-xe ENTITY_NAMESPACE] [-xc CONTEXT_URL] [-r]</span>
+<span class="go">                        [-sw [SUPPRESS_WARNINGS ...]] [--no-properties] [-p] [-vrs] [-sb] [-nr]</span>
+<span class="go">                        instance</span>
+
+<span class="go">parse nodeset instance and create ngsi-ld model</span>
+
+<span class="go">positional arguments:</span>
+<span class="go">  instance              Path to the instance nodeset2 file.</span>
+
+<span class="go">options:</span>
+<span class="go">  -h, --help            show this help message and exit</span>
+<span class="go">  -t TYPE, --type TYPE  Type of root object to be extracted, e.g. http://opcfoundation.org/UA/Pumps/</span>
+<span class="go">  -so, --shacl-only     Only create SHACL shapes without JSON-LD instances.</span>
+<span class="go">  -ta, --type-all       Extract all ObjectTypes of the mainontologies namespace. In additiion, extract all well known</span>
+<span class="go">                        instances (i.e. referenced by the "objects" folder)</span>
+<span class="go">  -eid, --extract-instance-declarations</span>
+<span class="go">                        Extract all instance declarations in order to validate them. This option only works with -ta</span>
+<span class="go">                        option enabled.</span>
+<span class="go">  -j JSONLD, --jsonld JSONLD</span>
+<span class="go">                        Filename of jsonld output file</span>
+<span class="go">  -e ENTITIES, --entities ENTITIES</span>
+<span class="go">                        Filename of entities output file</span>
+<span class="go">  -s SHACL, --shacl SHACL</span>
+<span class="go">                        Filename of SHACL output file</span>
+<span class="go">  -b BINDINGS, --bindings BINDINGS</span>
+<span class="go">                        Filename of bindings output file</span>
+<span class="go">  -c CONTEXT, --context CONTEXT</span>
+<span class="go">                        Filename of JSONLD context output file</span>
+<span class="go">  -d, --debug           Add additional debug info to structure (e.g. for better SHACL debug)</span>
+<span class="go">  -ma, --maximalshacl   Add all types from nodes in the namespace.</span>
+<span class="go">  -n NAMESPACE, --namespace NAMESPACE</span>
+<span class="go">                        Namespace prefix for entities, SHACL and JSON-LD</span>
+<span class="go">  -i ID, --id ID        ID prefix of the entities. The ID of every entity is "&lt;prefix&gt;&lt;base64url encoded canonical</span>
+<span class="go">                        ExpandedNodeId of its node&gt;", default prefix: urn:uaentity:</span>
+<span class="go">  -xe ENTITY_NAMESPACE, --entity-namespace ENTITY_NAMESPACE</span>
+<span class="go">                        Overwrite Namespace for entities (which is otherwise derived from &lt;namespace&gt;/entity)</span>
+<span class="go">  -xc CONTEXT_URL, --context-url CONTEXT_URL</span>
+<span class="go">                        Context URL, default:</span>
+<span class="go">                        https://industryfusion.github.io/contexts/staging/opcua/v0.2/context.jsonld</span>
+<span class="go">  -r, --recursive-import</span>
+<span class="go">                        Import dependencies of dependencies</span>
+<span class="go">  -sw [SUPPRESS_WARNINGS ...], --suppress-warnings [SUPPRESS_WARNINGS ...]</span>
+<span class="go">                        List of Warnings which are to be suppressed.</span>
+<span class="go">  --no-properties       Do not follow OPC UA Properties (HasProperty). By default they are followed: they become</span>
+<span class="go">                        attributes of the entities, or sub-attributes of the variable they belong to, e.g.</span>
+<span class="go">                        EURange. The EngineeringUnits of a variable become the unitCode of its attribute; this</span>
+<span class="go">                        option leaves them out too.</span>
+<span class="go">  -p, --properties      No effect, kept for compatibility: OPC UA Properties are followed by default.</span>
+<span class="go">  -vrs, --value-rank-subshapes</span>
+<span class="go">                        Add ValueRank subshapes (instead of nest the whole expression).</span>
+<span class="go">  -sb, --semantic-bridge</span>
+<span class="go">                        Add Semantic Bridge in JSON-LD to allow convenient mapping back to OWL (includes --node-</span>
+<span class="go">                        references)</span>
+<span class="go">  -nr, --node-references</span>
+<span class="go">                        Add a reference (base:hasNodeRef) from every entity to the OPC UA node it is created from</span>
+</code></pre></div>
+<h3 id="opc-ua-properties">OPC UA Properties<a class="headerlink" href="#opc-ua-properties" title="Permanent link">&para;</a></h3>
+<p>OPC UA Properties (<code>HasProperty</code>) are followed by default:</p>
+<ul>
+<li>A Property of an object becomes an attribute of its entity, constrained in <code>shacl.ttl</code>,
+  filled in the instances and bound in <code>bindings.ttl</code> like a variable. In the pump example
+  these are the nameplate of the pump's identification, e.g. <code>devices:hasManufacturer</code>,
+  <code>devices:hasSerialNumber</code>, <code>machinery:hasYearOfConstruction</code>.</li>
+<li>A Property of a variable becomes a sub-attribute of the variable's attribute, e.g.
+  <code>pumps:hasKindOfQuantity</code> and <code>opcua:hasEURange</code> under <code>pumps:hasMotorTemperature</code>.
+  It is constrained in <code>shacl.ttl</code> and filled in the instances with the value of the
+  nodeset; it gets no binding of its own.</li>
+<li>The <code>EngineeringUnits</code> Property of a variable is the exception: it becomes the NGSI-LD
+  <code>unitCode</code> of the variable's attribute, see <a href="#units">Units</a>.</li>
+</ul>
+<p><code>--no-properties</code> leaves them all out, the units included. <code>-p/--properties</code> is still
+accepted for existing scripts and changes nothing.</p>
+<p>The shapes are the contract for sub-attributes. <code>entities.ttl</code> declares the attributes
+of the entity types (<code>rdfs:domain</code>), but never a sub-attribute such as
+<code>pumps:hasKindOfQuantity</code>. Which sub-attributes a variable may carry is the nested
+<code>sh:property</code> of the variable's property shape in <code>shacl.ttl</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="nn">shacl</span><span class="p">:</span><span class="nt">DriveMeasurementsTypeShape</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">pumps</span><span class="p">:</span><span class="nt">hasMotorTemperature</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">pumps</span><span class="p">:</span><span class="nt">hasKindOfQuantity</span> <span class="p">;</span> <span class="p">...</span> <span class="p">]</span> <span class="p">;</span>
+    <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>
+</code></pre></div>
+<h3 id="units">Units<a class="headerlink" href="#units" title="Permanent link">&para;</a></h3>
+<p>The unit of an analog variable is its <code>EngineeringUnits</code> Property, an <code>EUInformation</code>.
+When it is a UN/CEFACT unit (<code>NamespaceUri</code> <code>http://www.opcfoundation.org/UA/units/un/cefact</code>),
+its <code>UnitId</code> encodes the UN/CEFACT common code, one ASCII character per byte (OPC 10000-8):
+<code>4932940</code> = <code>0x4B454C</code> = <code>"KEL"</code> (kelvin). A valid code has two or three characters of
+<code>A</code>-<code>Z</code> and <code>0</code>-<code>9</code>.</p>
+<ul>
+<li>The attribute made from the variable carries the code as its NGSI-LD <code>unitCode</code> in the
+  instances, e.g. <code>"unitCode": "KEL"</code> on <code>pumps:hasMotorTemperature</code>.</li>
+<li>The shape of the type that declares the variable requires it, in the form the SemForge
+  SDK writes unit rules:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="nn">shacl</span><span class="p">:</span><span class="nt">DriveMeasurementsTypeShape</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">pumps</span><span class="p">:</span><span class="nt">hasMotorTemperature</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ngsi-ld</span><span class="p">:</span><span class="nt">unitCode</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">in</span> <span class="p">(</span> <span class="s">"KEL"</span> <span class="p">)</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">minCount</span> <span class="mi">1</span> <span class="p">]</span> <span class="p">;</span>
+    <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>
+</code></pre></div>
+<p>The rule applies to the subtypes through <code>rdfs:subClassOf</code>, like every rule of a declaring
+  type's shape. A member that an instance declaration adds gets its rule in the declaration
+  shape.
+- <strong>Units without a code.</strong> A unit of another namespace, a missing <code>UnitId</code> or <code>-1</code> ("no unit
+  id available") and an invalid <code>UnitId</code> (zero, another negative, four bytes, other characters)
+  give no <code>unitCode</code> and no rule. owl2instances warns once per kind (<code>NO_UNIT_CODE</code>).
+- <strong>Inheritance.</strong> An instance's variable without <code>EngineeringUnits</code> of its own, or without a
+  value, takes the unit of the nearest declaration of the variable that has one: in its type,
+  or else in the type's supertypes and interfaces.
+- <strong>An instance with another unit.</strong> An instance's own unit always wins: a different
+  UN/CEFACT unit becomes its <code>unitCode</code> (validation reports one <code>sh:in</code> violation), and an own
+  unit without a code leaves it without <code>unitCode</code> (warning <code>INSTANCE_UNIT_WITHOUT_CODE</code>, which
+  names the instance, the variable and the unit its type requires; validation reports the
+  missing <code>unitCode</code>). The type's unit never replaces the instance's.
+- <strong>A subtype with another unit.</strong> A subtype which redeclares a variable with another UN/CEFACT
+  unit than the nearest declaration in its supertypes is an error of the model: every instance
+  would violate one of the two rules. owl2instances stops with an error that names the subtype,
+  the variable and both codes, and writes nothing. Redeclaring the same unit is fine.
+- <strong>The display name and description</strong> of a unit (e.g. <code>K</code>, <code>kelvin</code>) stay in the knowledge
+  graph: the OWL of the nodeset (<code>nodeset2owl.py</code>) holds the whole <code>EUInformation</code> as the
+  value of the variable's <code>EngineeringUnits</code>.</p>
+<p><strong>BREAKING:</strong> the instances and the shapes no longer carry the sub-attribute
+<code>opcua:hasEngineeringUnits</code>. A client which read it reads <code>unitCode</code> instead, or looks the
+<code>EUInformation</code> up in the knowledge graph.</p>
+<p>Every entity id is <code>urn:uaentity:</code> (or the <code>-i</code> prefix) followed by the base64url encoded
+canonical ExpandedNodeId of the node it is created from. It is derived from, but deliberately
+different from, the node IRI. With <code>-nr</code> (or <code>-sb</code>) every entity also gets a <code>base:hasNodeRef</code>
+to its node.</p>
+<p>Extract ngsi-ld prototype:</p>
+<div class="highlight"><pre><span></span><code>python3 ./owl2instances.py -t http://opcfoundation.org/UA/Pumps/PumpType -n http://yourorganisation.org/InstanceExample/ pumpexample.owl.ttl
+</code></pre></div>
+<p>The prefix given by <code>-i</code> must start an IRI. When the entities are used as devices, it should be a URN like the default <code>urn:uaentity:</code>: Device IDs are part of the MQTT topics, a <code>/</code> in an ID breaks them.</p>
+<p>Values of Float, Double, Decimal and Duration Variables, and their defaults, are written as declared doubles, whatever the value:</p>
+<div class="highlight"><pre><span></span><code>"value": {"@value": 80.0, "@type": "http://www.w3.org/2001/XMLSchema#double"}
+</code></pre></div>
+<p>JSON-LD 1.1 makes a plain whole number an <code>xsd:integer</code> -- <code>80.0</code> included -- so a plain <code>80.0</code> would violate the Variable's <code>sh:datatype xsd:double</code> shape. The type is the full IRI because the instances' context is chosen with <code>-xc</code> and need not define <code>xsd</code>. Number Variables admit integers too and stay plain, a whole value as an integer; items of an array stay plain numbers. This is the contract <code>contracts/typed-literals</code> (#961).</p>
+<p><code>bindings.ttl</code> is used by the <a href="../dataservice/#opc-ua-example-from-the-pump-nodeset-to-ngsi-ld">dataservice</a> to forward the values of an OPC UA server.</p>
+<p>The shapes and the ontology cover what the instances use (<code>opcua/instance-coverage</code>, #995):</p>
+<ul>
+<li>Every type of which the instances contain an entity has its node shape and is a class with its superclasses in <code>entities.ttl</code>, however the type is reached: a type that a declaration adds (the state machines that <code>MachineryBuildingBlocks</code>, a <code>FolderType</code> child of OPC 40001-1, contains), an instance's subtype of its declared type, or an object only an <code>Organizes</code> or non-hierarchical reference reaches, also one of a variable. A subtype that adds no member, or only Methods, to a supertype with a shape stays covered by that shape, and its entities take their placeholders, modelling rules and units from it; a type that defines no other member at all gets none. A subtype with any other member has its own shape, which holds only its own declarations: the inherited rules stay with the supertype's shape, so their violations are reported once. Types no instance node uses get no shape.</li>
+<li>Every attribute an entity carries is declared in <code>entities.ttl</code> with a domain covering the entity's type, unless an imported ontology already declares it so; for example the folder's <code>machinery:hasMachineryItemState</code> gets the domain <code>opcua:FolderType</code>. References any object may carry (the node reference of <code>-nr</code>, <code>Organizes</code>, non-hierarchical references) are declared once, for <code>opcua:BaseObjectType</code>.</li>
+<li>What is still not covered is reported as one warning, grouped per type: <code>UNCOVERED_INSTANCE_TERMS: ... &lt;type&gt;: no shape; not declared: &lt;attribute&gt;; not constrained: &lt;attribute&gt;</code>. A member counts as constrained if a shape of the entity's type has a rule for it, or a declaration shape that a relationship applies to the entity (see the instance declaration shapes below). Typical causes are members that only the instance adds, placeholder variables without a value constraint and declaration additions more than one relationship deep (also reported as <code>DEEP_DECLARATION_ADDITIONS</code>). Suppress it with <code>-sw UNCOVERED_INSTANCE_TERMS</code>.</li>
+</ul>
+<p>Check the SHACL compliance:</p>
+<div class="highlight"><pre><span></span><code>pyshacl -s shacl.ttl -e entities.ttl -df json-ld instances.jsonld
+</code></pre></div>
+<h3 id="members-an-instance-declaration-adds">Members an Instance Declaration Adds<a class="headerlink" href="#members-an-instance-declaration-adds" title="Permanent link">&para;</a></h3>
+<p>A type can declare a child with a generic type and add members to that child in the declaration
+itself, for example a child <code>Link</code> declared as <code>BaseObjectType</code> (or <code>FunctionalGroupType</code>) whose
+declaration adds a variable <code>Level</code>. These members are part of the owning type's definition, so they
+are validated, although the child's own type does not define them.</p>
+<p>In NGSI-LD the child is its own entity, referenced by the owning entity's relationship (<code>hasLink</code>).
+The owning type's shape therefore applies a <em>declaration shape</em> to the relationship's object, next to
+the class the child must have:</p>
+<div class="highlight"><pre><span></span><code><span class="nn">shacl</span><span class="p">:</span><span class="nt">OwnerTypeShape</span> <span class="kt">a</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">NodeShape</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">targetClass</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">OwnerType</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">hasLink</span> <span class="p">;</span>
+            <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ngsi-ld</span><span class="p">:</span><span class="nt">hasObject</span> <span class="p">;</span>
+                    <span class="nn">sh</span><span class="p">:</span><span class="nt">class</span> <span class="nn">opcua</span><span class="p">:</span><span class="nt">BaseObjectType</span> <span class="p">;</span>
+                    <span class="nn">sh</span><span class="p">:</span><span class="nt">node</span> <span class="nn">shacl</span><span class="p">:</span><span class="nt">OwnerType_LinkDeclarationShape</span> <span class="p">]</span> <span class="p">]</span> <span class="p">.</span>
+
+<span class="nn">shacl</span><span class="p">:</span><span class="nt">OwnerType_LinkDeclarationShape</span> <span class="kt">a</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">NodeShape</span> <span class="p">;</span>     <span class="c"># no target of its own</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">hasLevel</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">minCount</span> <span class="mi">1</span> <span class="p">;</span> <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>
+</code></pre></div>
+<p>The constraints of the child's type still apply to the child entity as before; the declaration shape
+adds the declaration's members (AND). A violation belongs to the owning entity: on its own, the child
+conforms to its generic type, it is the owning type that requires <code>Level</code>. A declaration that adds
+nothing gets no declaration shape, and entity types do not change.</p>
+<p><strong>One relationship deep.</strong> Only members added to a direct child object are validated. Additions
+further down (a child object of <code>Link</code> whose own declaration adds members) are not validated; the
+tool reports them once per owning type with the warning <code>DEEP_DECLARATION_ADDITIONS</code>, which names
+the browse paths. Variables and their properties do not count as a relationship.</p>
+<p><strong>Placeholders and their instances.</strong> An OPC UA instance does not refer to the declaration it
+instantiates, so the tool decides from the browse name and the type which children of an entity are
+instances of a placeholder member. The same rule holds for a placeholder that a type defines and for
+one that a declaration adds:</p>
+<ul>
+<li>A pattern with a fixed part, for example <code>Item&lt;no&gt;</code> (matching <code>Item1</code>, <code>ItemX</code>, but not <code>Inner</code>):
+  the whole name decides. A child named <code>Item2</code> is an instance whatever its type, so a child of the
+  wrong type is reported against the placeholder's class.</li>
+<li>A fully generic placeholder, for example <code>&lt;Part&gt;</code>: every name matches, so the name cannot tell an
+  instance from an unrelated child. Only children of the placeholder's type, or a subtype, count as
+  instances. A child of another type is not an instance, and it is <strong>not</strong> reported as a wrong
+  instance: from the data it cannot be told apart from an unrelated child. Only counts can show such
+  a case, for example a mandatory placeholder without any instance of its type.</li>
+<li>A member with a fixed name takes precedence: a child named <code>Inner</code>, where the type declares a member
+  <code>Inner</code>, is that member and never an instance of a placeholder, even when <code>Inner</code>'s type has no rules.</li>
+<li>Of several placeholders that take in a child, the one of the most specific type wins: with <code>&lt;Group&gt;</code> of
+  <code>GroupType</code> and <code>&lt;Part&gt;</code> of its subtype <code>PartType</code>, a child of <code>PartType</code> is an instance of <code>&lt;Part&gt;</code> only.</li>
+</ul>
+<p>An object member is a placeholder when its browse name is in angle brackets, whatever its modelling
+rule. The rule only limits how many instances it may have: <code>Optional</code> at most one, <code>Mandatory</code> exactly
+one, <code>OptionalPlaceholder</code> and <code>MandatoryPlaceholder</code> any number. Two children under an <code>Optional</code>
+<code>&lt;X&gt;</code> stay two instances of <code>has&lt;X&gt;</code>, and validation reports the count. A declaration that re-declares
+a type's placeholder, as the Pumps <code>Ports</code> re-declares <code>&lt;Drive&gt;</code> with <code>Optional</code>, keeps the type's rule.</p>
+<p>Each instance of a placeholder is a separate instance of the attribute, keyed by its <code>datasetId</code>, and
+counts are counts of distinct <code>datasetId</code>s. This is a limitation of OPC UA placeholders, which stand
+in for a keyed collection of objects but carry its membership only as a naming convention; giving a
+placeholder a fixed name part, or the collection its own type, makes the model checkable.</p>
+<h3 id="which-member-a-child-is">Which Member a Child Is<a class="headerlink" href="#which-member-a-child-is" title="Permanent link">&para;</a></h3>
+<p>A browse name is a QualifiedName: a namespace and a name. A child of an instance is the member that
+its parent's type, or a declaration, declares with a fixed name only when both agree. <code>2:Level</code> is not
+the member <code>1:Level</code> of the type, and the type's <code>hasLevel</code> counts as missing, so validation reports
+the missing member on the entity that lacks it. This holds for variables and objects, for the members
+of a type and the members a declaration adds. A variable's data type and value rank are taken from
+the declared variable of the same QualifiedName only.</p>
+<p>The instances of a placeholder may have browse names in any namespace, as OPC UA allows: a
+placeholder such as <code>&lt;Part&gt;</code> defined in one namespace typically collects objects named in a vendor's
+or a server's namespace. Their membership is decided by the name and the type as described above, so
+a child that is not the fixed member of its name can still be an instance of a placeholder; otherwise
+it keeps its own attribute, named from its own namespace.</p>
+<h3 id="where-a-declaration-is-validated">Where a Declaration Is Validated<a class="headerlink" href="#where-a-declaration-is-validated" title="Permanent link">&para;</a></h3>
+<p>OPC UA lets a type inherit every declaration of its supertypes and interfaces. owl2instances does not
+copy them into the type's shape. Instead, each declaration is validated by the shape of the type or
+interface that declares it, and the class hierarchy in <code>entities.ttl</code> applies that shape to the
+instances of every subtype:</p>
+<ul>
+<li>A type is <code>rdfs:subClassOf</code> its supertype and <strong>every</strong> interface it implements (each <code>HasInterface</code>).
+  An interface that a type implements gets one shape with <code>sh:targetClass</code> set to the interface.</li>
+<li>A type's shape holds only what the type declares itself. SHACL processors such as pySHACL, and
+  shacl2flink, evaluate <code>sh:targetClass</code> through <code>rdfs:subClassOf*</code>, so a mandatory member of an
+  abstract supertype is still required on every instance of its subtypes.</li>
+<li>If a subtype redeclares an inherited member, the redeclaration is compared with the nearest
+  declaration of that member: first the type's interfaces, then its supertype and what that
+  inherits. An identical redeclaration is dropped. A narrowing one (mandatory instead of optional,
+  or a subclass as class) stays in the subtype's shape, and the inherited constraint applies as
+  well. If the redeclared class is no subclass of the inherited one, the generator warns
+  (<code>SUBCLASS_INCONSISTENCY</code>) and validation reports the instance against the inherited class.</li>
+<li>An attribute's <code>rdfs:domain</code> is the type or interface that declares it, never a type that only
+  redeclares it. If a type's supertype and its interface both declare a member of the same name,
+  both are domains of the attribute.</li>
+<li>A supertype or interface that declares no member with a rule gets no shape, but stays a superclass
+  in <code>entities.ttl</code>.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="nn">ex</span><span class="p">:</span><span class="nt">DeviceType</span> <span class="nn">rdfs</span><span class="p">:</span><span class="nt">subClassOf</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">BaseDeviceType</span><span class="p">,</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">INameplateType</span> <span class="p">.</span>
+
+<span class="nn">shacl</span><span class="p">:</span><span class="nt">BaseDeviceTypeShape</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">targetClass</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">BaseDeviceType</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">hasLocation</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">minCount</span> <span class="mi">1</span> <span class="p">;</span> <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>   <span class="c"># applies to DeviceType instances too</span>
+<span class="nn">shacl</span><span class="p">:</span><span class="nt">INameplateTypeShape</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">targetClass</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">INameplateType</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">hasManufacturer</span> <span class="p">;</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">minCount</span> <span class="mi">1</span> <span class="p">;</span> <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>
+<span class="nn">shacl</span><span class="p">:</span><span class="nt">DeviceTypeShape</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">targetClass</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">DeviceType</span> <span class="p">;</span>
+    <span class="nn">sh</span><span class="p">:</span><span class="nt">property</span> <span class="p">[</span> <span class="nn">sh</span><span class="p">:</span><span class="nt">path</span> <span class="nn">ex</span><span class="p">:</span><span class="nt">hasSpeed</span> <span class="p">;</span> <span class="p">...</span> <span class="p">]</span> <span class="p">.</span>                       <span class="c"># only its own declarations</span>
+</code></pre></div>
+<p>To see everything an instance of a type must carry, read the shapes of the type and of all its
+superclasses in <code>entities.ttl</code>.</p>
+<h2 id="owl2kmspy">owl2kms.py<a class="headerlink" href="#owl2kmspy" title="Permanent link">&para;</a></h2>
+<p>Assemble the output of <code>nodeset2owl.py</code> and <code>owl2instances.py</code> into a KMS
+package (Knowledge, Model, Shapes; see <a href="../kms/">../kms/README.md</a>), so
+an OPC UA machine can be handed over, verified and versioned like any other
+package:</p>
+<div class="highlight"><pre><span></span><code><span class="go">python3 owl2kms.py instanceexample.owl.ttl entities.ttl -s shacl.ttl -m instances.jsonld \</span>
+<span class="go">    -c context.jsonld -n opcua-pumps [-v 0.1.0] -o ../kms/opcua-pumps</span>
+</code></pre></div>
+<ul>
+<li><code>knowledge/</code> holds the instance ontology, the entities and every ontology
+  they import (<code>owl:imports</code>), one file each, so the type system travels with
+  the package. An import of a copied file names that ontology's IRI rather than
+  its path on the building machine, and the same inputs give the same package
+  digest.</li>
+<li><code>shacl.ttl</code>, <code>model-instance.jsonld</code> (from <code>instances.jsonld</code>) and
+  <code>context.jsonld</code> come from <code>owl2instances.py</code>; the NGSI-LD vocabulary is
+  copied into <code>vocabulary/ngsild.ttl</code>.</li>
+<li><code>kms.yaml</code> declares <code>name</code>, <code>version</code> (<code>0.1.0</code> by default) and <code>format: 1</code>.</li>
+<li>The package holds the model only, no examples: it is a draft, <code>semforge
+  verify --tests</code> reports 0 % coverage and <code>semforge publish</code> refuses it.</li>
+<li>Imports of the W3C vocabularies and of the NGSI-LD vocabulary are neither
+  copied nor followed; <code>-x &lt;prefix or *suffix&gt;</code> excludes more, in addition.</li>
+<li>An import by url is fetched once, following redirects to http(s) only and
+  reading at most 64 MiB. Without <code>--allow-host</code>, from any host whose
+  addresses are all public. That check resolves the name, and the download
+  resolves it again, so a name that resolves to another address in between
+  (DNS rebinding) is not caught. <code>--allow-host &lt;host&gt;</code> (repeatable) is the
+  strict mode: only the listed hosts. Use it wherever the hosts are known, as
+  the package targets below do (<code>KMS_ALLOW_HOSTS</code>, default
+  <code>industryfusion.github.io</code>).</li>
+</ul>
+<p>Each instance example has a <code>package</code> target, writing
+<code>../kms/opcua-pumps</code>, <code>../kms/opcua-laser</code> or <code>../kms/opcua-simple</code>
+(<code>KMS_OUT=&lt;dir&gt;</code> writes elsewhere):</p>
+<div class="highlight"><pre><span></span><code><span class="go">make -f translate_pumpExample.make package</span>
+<span class="go">../SemForge-SDK/venv/bin/semforge verify ../kms/opcua-pumps</span>
+</code></pre></div>
+<p><code>make kms-packages</code> builds all three and <code>make kms-packages-check</code> verifies
+them; the <code>Build</code> workflow runs both. Generated packages are never committed:
+<code>semantic-model/kms</code> ignores <code>opcua-*</code>.</p>
+<h3 id="rule-sets">Rule sets<a class="headerlink" href="#rule-sets" title="Permanent link">&para;</a></h3>
+<p>A companion specification states rules in prose that its NodeSet cannot
+express: a value of an <code>AnalogItemType</code> stays within its <code>EURange</code>, for
+example. <a href="https://github.com/IndustryFusion/DigitalTwin/tree/v1.0.0-rc1/semantic-model/opcua/rulesets"><code>rulesets/</code></a> holds them as hand-written SPARQL rules, one
+KMS package per specification (<code>uarules-&lt;abbreviation&gt;</code>), each rule one shape
+in a file of its own under <code>shacl/</code>, with examples that fire it and examples
+that do not. <a href="https://github.com/IndustryFusion/DigitalTwin/blob/v1.0.0-rc1/semantic-model/opcua/rulesets/catalog.yaml"><code>rulesets/catalog.yaml</code></a> maps the
+specification's namespace URI (the ontology IRI <code>nodeset2owl.py</code> writes) to
+its rule set, the rule set's version and the versions of the specification it
+supports. Today it names one: <code>uarules-core</code> with the rule <code>EURange</code> (OPC
+10000-8, 5.3.2) for <code>http://opcfoundation.org/UA/</code> 1.05.</p>
+<p><code>owl2kms.py</code> holds the rule set of every specification whose ontology it copies
+into the package:</p>
+<div class="highlight"><pre><span></span><code><span class="go">python3 owl2kms.py ... -o ../kms/opcua-pumps [--rulesets all|none|core,...] [--semforge &lt;command&gt;]</span>
+</code></pre></div>
+<ul>
+<li><code>--rulesets all</code> (the default) holds every rule set found, a list holds only
+  those named (an abbreviation the catalogue does not know fails, and nothing
+  is written), <code>none</code> holds none.</li>
+<li>The version <code>nodeset2owl.py</code> records (<code>owl:versionInfo</code>, from the
+  NodeSet's <code>&lt;Model Version&gt;</code>) is compared with the versions the rule set
+  supports: another minor version holds it with a warning, another major
+  version, or none recorded, leaves it out with a warning. A specification
+  without a rule set is noted.</li>
+<li>With rule sets, the package is assembled with the SemForge SDK (<code>--semforge</code>,
+  default <code>$SEMFORGE</code> or <code>semforge</code>; the <code>package</code> targets pass
+  <code>../SemForge-SDK/venv/bin/semforge</code>): it stays <code>format: 1</code>, its shapes are
+  <code>shacl/&lt;owner&gt;--&lt;file&gt;.ttl</code> and its knowledge <code>knowledge/&lt;owner&gt;--&lt;file&gt;.ttl</code>
+  (the generated layer named after the package, e.g.
+  <code>shacl/opcua-pumps--shacl.ttl</code> and <code>shacl/uarules-core--eurange.ttl</code>), and
+  <code>kms.yaml</code> names each rule set with its version and digest under
+  <code>assembledFrom</code>, followed by where each knowledge file of the generated
+  layer came from. Without rule sets -- <code>--rulesets none</code>, or none found -- the
+  package has the layout above (<code>shacl.ttl</code>, <code>knowledge/&lt;file&gt;</code>) and the SDK is
+  not needed.</li>
+<li>A package that uses the generated one as a component switches a single rule
+  off with an override (<code>semforge override uarules:EURange --deactivate</code>);
+  <code>owl2kms.py</code> has no option for it.</li>
+</ul>
+<p><code>make -f translate_pumpExample.make package RULESETS=none</code> builds without rule
+sets. <code>make kms-packages-check</code> reads the shapes of both layouts and checks that
+<code>opcua-pumps</code> holds <code>EURange</code> and names <code>uarules-core</code> under <code>assembledFrom</code>.
+<code>make kms-eurange-package</code> builds <code>opcua-pumps-eurange</code> from
+<code>tests/owl2instances/test_pumps_eurange.xml</code>, the pump example with an
+<code>EURange</code> of 0.0 to 400.0 on <code>MotorTemperature</code> and the value 401.0;
+shacl2flink's <code>make test-opcua-rulesets</code> raises its alert, and switches it off
+with the override.</p>
+<p><strong>Versions.</strong> A rule set is versioned by what its rules decide: MAJOR when a
+rule's query, target or severity changes or a rule is removed, MINOR when a
+rule is added, PATCH for anything else. <code>make rulesets-check</code> checks the form of
+every rule, the catalogue, the examples with full coverage, and the version
+against the rule sets of a git ref (<code>RULESETS_BASE</code>); the <code>Build</code> workflow runs
+it against the base branch and packs every rule set. A generated package's
+version stays the caller's (<code>-v</code>): a package rebuilt with other rule sets or
+rule-set versions needs another version to be updated in a package that uses
+it (<code>semforge component update</code> refuses the same version with other content),
+and a MAJOR one when a rule set it holds changed its MAJOR version or is no
+longer held -- <code>semforge component update</code> refuses a minor update that hides
+one. <code>owl2kms.py</code> prints the rule sets and versions it holds, so the change is
+visible.</p>
+<h2 id="owl2vtpy">owl2vt.py<a class="headerlink" href="#owl2vtpy" title="Permanent link">&para;</a></h2>
+<p>Transform a semantic bridge <code>*.owl.ttl</code> (nodeset2owl.py output) into an OWL ontology of
+Virtual Types (<code>*.vt.owl.ttl</code>) for reasoning with HermiT, see
+<a href="owl_to_virtualtypes/">owl_to_virtualtypes.md</a> and
+<a href="docs/virtual-type-validation/">Virtual Type Validation</a>.</p>
+<div class="highlight"><pre><span></span><code><span class="go">usage: owl2vt.py [-h] [-o OUTPUT] [-i [INPUTS ...]] [-b BASEONTOLOGY] [-u OPCUANAMESPACE] [--roots ROOTS]</span>
+<span class="go">                 [--no-disjoint-valuerank] [--require-modelling-rule] [-q]</span>
+<span class="go">                 input</span>
+
+<span class="go">Transform a Semantic Bridge ttl into an OWL ontology of Virtual Types.</span>
+
+<span class="go">positional arguments:</span>
+<span class="go">  input                 Path to the Semantic Bridge ttl file, e.g. core.owl.ttl or di.owl.ttl</span>
+
+<span class="go">options:</span>
+<span class="go">  -h, --help            show this help message and exit</span>
+<span class="go">  -o OUTPUT, --output OUTPUT</span>
+<span class="go">                        Resulting file.</span>
+<span class="go">  -i [INPUTS ...], --inputs [INPUTS ...]</span>
+<span class="go">                        Additional already-processed dependency ttl file(s)/URL(s) to import, on top of whatever this</span>
+<span class="go">                        file's own owl:imports already declare (which are resolved automatically for file://</span>
+<span class="go">                        locations). Use this only if a dependency can't be auto-resolved, e.g. a remote URL not</span>
+<span class="go">                        available locally.</span>
+<span class="go">  -b BASEONTOLOGY, --baseOntology BASEONTOLOGY</span>
+<span class="go">                        Namespace of the base terms, e.g. https://industryfusion.github.io/contexts/ontology/v0/base/</span>
+<span class="go">  -u OPCUANAMESPACE, --opcuaNamespace OPCUANAMESPACE</span>
+<span class="go">                        OPC UA namespace, e.g. http://opcfoundation.org/UA/</span>
+<span class="go">  --roots ROOTS         Comma-separated list of type local names to scope Virtual Type generation to (e.g.</span>
+<span class="go">                        "PumpType,MotorType"), instead of every ObjectType/VariableType the input file itself</span>
+<span class="go">                        declares. Useful for a first, fast test run before processing the whole file.</span>
+<span class="go">  --no-disjoint-valuerank</span>
+<span class="go">                        Do not declare the ValueRank symbolic classes pairwise disjoint.</span>
+<span class="go">  --require-modelling-rule</span>
+<span class="go">                        Skip a declaration entirely (no Virtual Type, no restriction, nothing nested inside it visited</span>
+<span class="go">                        either) unless it carries a recognized ModellingRule</span>
+<span class="go">                        (Mandatory/Optional/(Mandatory|Optional)Placeholder) -- the strict OPC UA sense of "Instance</span>
+<span class="go">                        Declaration". Default off: every Object/Variable child is processed regardless, including e.g.</span>
+<span class="go">                        named States/Transitions inside a StateMachineType-derived type, which OPC UA aggregates via</span>
+<span class="go">                        HasComponent/HasProperty with no ModellingRule at all. Use this to get a Virtual Type count</span>
+<span class="go">                        that lines up 1:1 with a strict Instance Declaration count -- see virtual_type_stats.py's own</span>
+<span class="go">                        --include-unruled, which is this flag's inverse.</span>
+<span class="go">  -q, --quiet           Suppress per-root progress output.</span>
+</code></pre></div>
+<h3 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>python3 owl2vt.py core.owl.ttl -o core.vt.owl.ttl
+python3 owl2vt.py di.owl.ttl -o di.vt.owl.ttl
+</code></pre></div>
+<p>or <code>make -f translate_default_nodesets.make core.vt.owl.ttl di.vt.owl.ttl</code>.</p>
+<h2 id="extractiffbindingspy">extractIffBindings.py<a class="headerlink" href="#extractiffbindingspy" title="Permanent link">&para;</a></h2>
+<p>Create the bindings of an <em>IFF Semantic Data Model</em> from a nodeset which follows the
+<a href="IffMappingsCompanionSpec/">IFF Mappings Companion Specification</a>.</p>
+<div class="highlight"><pre><span></span><code><span class="go">usage: extractIffBindings.py [-h] [-fi FOLDER_ID] [-bv BINDING_VERSION] [-bn BINDING_NAMESPACE] [-b BINDINGS]</span>
+<span class="go">                             [-i INSTANCE_FILE] [-n IFFMAPPING_NAMESPACE] [-d]</span>
+<span class="go">                             mapping</span>
+
+<span class="go">parse nodeset instance and create ngsi-ld model</span>
+
+<span class="go">positional arguments:</span>
+<span class="go">  mapping               Path to the mapping ttl file which contains the IFFMappingsFolder Object.</span>
+
+<span class="go">options:</span>
+<span class="go">  -h, --help            show this help message and exit</span>
+<span class="go">  -fi FOLDER_ID, --folder-id FOLDER_ID</span>
+<span class="go">                        Id of IFFMappingFolder Object. default: 42</span>
+<span class="go">  -bv BINDING_VERSION, --binding-version BINDING_VERSION</span>
+<span class="go">                        Version of the binding model. default: 0.1</span>
+<span class="go">  -bn BINDING_NAMESPACE, --binding-namespace BINDING_NAMESPACE</span>
+<span class="go">                        Namespace prefix for binding ontology. default: https://industry-fusion.org/UA/Bindings/</span>
+<span class="go">  -b BINDINGS, --bindings BINDINGS</span>
+<span class="go">                        Filename of bindings output file. default: bindings_iffmodel.ttl</span>
+<span class="go">  -i INSTANCE_FILE, --instance-file INSTANCE_FILE</span>
+<span class="go">                        Filename of instances file contating entity Ids. default: iff_instances.jsonld</span>
+<span class="go">  -n IFFMAPPING_NAMESPACE, --iffmapping-namespace IFFMAPPING_NAMESPACE</span>
+<span class="go">                        Overwrite Namespace for IFF mapping ontology. default: https://industry-fusion.org/UA/Mapping/</span>
+<span class="go">  -d, --debug           Help debugging. e.g by setting seed.</span>
+</code></pre></div>
+<p>The <code>IFFMappingsFolder</code> is found by its <code>uardf:nodeId</code>. Without NamespaceMetadata it is a
+dynamic node, so the mapping nodesets have to be translated with <code>--serverUri</code>; see the
+<a href="IffMappingsCompanionSpec/#example">example</a>.</p>
+<h2 id="nodeset-dumppy">nodeset-dump.py<a class="headerlink" href="#nodeset-dumppy" title="Permanent link">&para;</a></h2>
+<p>Dump OPC UA server nodeset to XML-File</p>
+<div class="highlight"><pre><span></span><code>usage: nodeset-dump.py [-h] [--server-url SERVER_URL] [--start-node START_NODE] [--output-file OUTPUT_FILE] [--namespaces [NAMESPACES ...]] [--excluded [EXCLUDED ...]] [-d] [-v] [-s] [-b]
+
+Dump OPC UA server nodeset to XML.
+
+options:
+-h, --help            show this help message and exit
+--server-url SERVER_URL
+                        OPC UA server URL (default is opc.tcp://localhost:4840/freeopcua/server/)
+--start-node START_NODE
+                        Node ID to start browsing from (default is the Root node, i=84)
+--output-file OUTPUT_FILE
+                        Output XML file name (default is nodeset2.xml)
+--namespaces [NAMESPACES ...]
+                        List of Namespaces to collect nodes from.
+--excluded [EXCLUDED ...]
+                        List of Nodes to exclude from export.
+-d, --debug           Set debug flag.
+-v, --values          Export values.
+-s, --single          Export single node.
+-b, --backward        Consider forward and backward references.
+</code></pre></div>
+<h3 id="example_1">Example<a class="headerlink" href="#example_1" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>python3 ./nodeset-dump.py --namespaces http://examples.com/url1
+</code></pre></div>
+<h2 id="validatepy">validate.py<a class="headerlink" href="#validatepy" title="Permanent link">&para;</a></h2>
+<p>Validate a shacl.ttl/entities.ttl/instances.jsonld combination, a single semantic-bridge
+ontology, or a Virtual-Types <code>*.vt.owl.ttl</code> ontology's logical consistency.</p>
+<div class="highlight"><pre><span></span><code><span class="go">usage: validate.py [-h] [-s SHACL] [-e EXTRA] [-df DATA_FORMAT] [-d] [-m MODE] [-st] [-x] [-ni] [-so] [-ns] [-me] data</span>
+
+<span class="go">SHACL Validation with Shape and Focus Context</span>
+
+<span class="go">positional arguments:</span>
+<span class="go">  data                  Path to RDF data file to validate</span>
+
+<span class="go">options:</span>
+<span class="go">  -h, --help            show this help message and exit</span>
+<span class="go">  -s SHACL, --shacl SHACL</span>
+<span class="go">                        Path to a SHACL shapes file, or a directory of *.shacl.ttl files to merge. Defaults to</span>
+<span class="go">                        shacl.ttl for -m instance (owl2instances.py's output); for -m ontology,</span>
+<span class="go">                        defaults to the validation/ontology/ directory (every structural rule file, merged). Pass a</span>
+<span class="go">                        single file explicitly to scope -m ontology to one rule.</span>
+<span class="go">  -e EXTRA, --extra EXTRA</span>
+<span class="go">                        Path to extra ontology file</span>
+<span class="go">  -df DATA_FORMAT, --data-format DATA_FORMAT</span>
+<span class="go">                        Data file format (e.g., turtle, json-ld, xml). If not provided infered from data-file name</span>
+<span class="go">                        (.jsonld, .ttl).</span>
+<span class="go">  -d, --debug           Debug output</span>
+<span class="go">  -m MODE, --mode MODE  Modes: "instance" to validate instance, "ontology" to validate ontology files, "vt" to check a</span>
+<span class="go">                        *.vt.owl.ttl Virtual-Types ontology for logical consistency via the HermiT DL reasoner.</span>
+<span class="go">  -st, --strict         Use strict, non accelerated SPARQL query.</span>
+<span class="go">  -x, --extended        Use eXtended output with detailed context.</span>
+<span class="go">  -ni, --no-imports     No imports of dependent ontologies.</span>
+<span class="go">  -so, --sparql-only    Only apply sparql-rules</span>
+<span class="go">  -ns, --no_sparql      Only apply sparql-rules</span>
+<span class="go">  -me, --merge-entity   Merge entity graph into the data graph (experimental)</span>
+</code></pre></div>
+<p>This tool operates in three modes:</p>
+<p>1) <strong>instance</strong> (default) takes shacl.ttl, instances.ttl and entities.ttl and executes a shacl evaluation equivalent to
+<code>pyshacl -s shacl.ttl -e entities.ttl -df json-ld instances.jsonld</code></p>
+<p>2) <strong>ontology</strong> takes a semantic-bridge <code>*.owl.ttl</code> file (e.g. <code>core.owl.ttl</code>) and checks it against
+structural SHACL constraints -- things like <code>hasComponent</code>/<code>hasProperty</code>/<code>ValueRank</code>/<code>historizing</code>/
+<code>modellingRule</code> being used consistently. <code>-s</code> accepts either a single shapes file or a directory,
+in which case every <code>*.shacl.ttl</code> file directly within it is merged (SHACL shapes are additive, so
+this is safe -- each file targets different classes/properties). By default (no <code>-s</code> given) it
+checks against the whole <code>validation/ontology/</code> directory; pass a single file explicitly to scope
+the check to just one rule, e.g. <code>-s validation/ontology/rankValue.shacl.ttl</code> (this is what
+<code>tests/validation/test.bash</code> does, to isolate which specific rule fired in each test case).</p>
+<p>3) <strong>vt</strong> takes a Virtual-Types <code>*.vt.owl.ttl</code> file (owl2vt.py's output) and checks it for logical
+consistency with the real HermiT DL reasoner instead of SHACL: whether the OPC UA type restrictions
+it encodes are jointly satisfiable, i.e. free of contradictory overrides. This is a thin wrapper
+around <code>check_consistency.py</code> (see there for the full picture: multi-file batch mode, <code>--combine</code>,
+CSV export) for validating one file through the same CLI as the other two modes. Requires
+<code>owlready2</code> (<code>pip install owlready2==0.51</code>) and a <code>java</code> runtime on PATH -- see <code>check_consistency.py</code>'s
+own module docstring for why it isn't a default dependency. <code>-s</code>/<code>-e</code>/<code>-st</code>/<code>-x</code>/<code>-so</code>/<code>-ns</code>/<code>-ni</code> are
+SHACL-specific and ignored in this mode.</p>
+<p>The tool will provide more context information when used with <code>-x</code> switch (instance mode only).</p>
+<h3 id="example_2">Example<a class="headerlink" href="#example_2" title="Permanent link">&para;</a></h3>
+<p>Validate <code>instances.jsonld</code> against entities.ttl<code>and</code>shacl.ttl` with extended output:</p>
+<div class="highlight"><pre><span></span><code>    python3 validate.py -x instances.jsonld
+</code></pre></div>
+<p>Validate a semantic-bridge ontology against every structural rule (equivalent to
+<code>-s validation/ontology</code>, the default):</p>
+<div class="highlight"><pre><span></span><code>    python3 validate.py -m ontology core.owl.ttl
+</code></pre></div>
+<p>Validate a semantic-bridge ontology against just its ValueRank consistency:</p>
+<div class="highlight"><pre><span></span><code>    python3 validate.py -m ontology -s validation/ontology/rankValue.shacl.ttl core.owl.ttl
+</code></pre></div>
+<p>Check a Virtual-Types ontology for logical consistency:</p>
+<div class="highlight"><pre><span></span><code>    python3 validate.py -m vt pumps.vt.owl.ttl
+</code></pre></div>
+<p>Worked examples for all three modes, including deliberately broken nodesets and
+how to read each report, are in
+<a href="docs/validation-overview/">docs/validation-overview.md</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      XANA chapter: main at f219b7f, not released
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.dataspace__top {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+.connect-form { max-width: 28rem; }
+.connect-form__hint { font-size: var(--text-xs); }
+
+.tier-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.tier--configured { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); background: var(--surface-2); }
+.tier__head { justify-content: space-between; }
+.tier__capabilities { font-size: var(--text-xs); }
+
+.peers__layout {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  align-items: start;
+}
+
+.peers__detail { min-width: 0; min-height: 16rem; }
+.peers__detail h3 { font-size: var(--text-md); }
+
+.peer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+
+.peer-list__link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.peer-list__link:hover { background: var(--surface-hover); }
+.peer-list__link[aria-current='true'] { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); background: var(--surface-2); }
+.peer-list__name { font-weight: 600; }
+
+.capability-table th[scope='row'] { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); color: var(--text); font-weight: 600; }
+.capability-table__description { display: block; font-weight: 400; }
+
+.request__id, .request__purpose { display: block; }
+.request__purpose { font-size: var(--text-xs); color: var(--text-muted); max-width: 32rem; }
+.request__decision { display: flex; flex-direction: column; gap: 2px; }
+
+.notice {
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--tone-warning);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 899.98px) {
+  .dataspace__top, .peers__layout { grid-template-columns: minmax(0, 1fr); }
+}
+.capability-id { word-break: normal; white-space: nowrap; }
+
+.level { font-size: var(--text-xs); }
+.level--elevated { color: var(--warning-text, var(--text)); font-weight: 600; }
+.level--restricted { color: var(--text-muted); }
+.level--unknown { color: var(--text-muted); font-style: italic; }
+
+/* The session's time left: muted, and in the warning tone in its last minute. */
+.session-countdown { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.session-countdown--urgent { color: var(--tone-warning); font-weight: 600; }
+.connect-form__details summary { cursor: pointer; font-size: var(--text-sm); }
+.connect-form__details .details { margin-top: var(--space-2); font-size: var(--text-sm); }
+.connect-form__details .details__row { display: contents; }
+.connect-form__details dd { overflow-wrap: anywhere; }
+
+/* A peer's kind, and what it was granted beyond its defaults, coloured by how much each reveals. */
+.peer-list__type { font-size: var(--text-xs); color: var(--text-muted); }
+.peer-list__granted { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+/* The tone is in the border and a dot; the text keeps the body colour, for contrast in both themes. */
+.cap-pill { --pill-tone: var(--tone-neutral); font-size: var(--text-xs); padding: 0 var(--space-2); border-radius: 999px; border: 1px solid var(--pill-tone); color: var(--text); }
+.cap-pill::before { content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.35em; border-radius: 50%; background: var(--pill-tone); vertical-align: middle; }
+.cap-pill--low { --pill-tone: var(--tone-success, var(--tone-neutral)); }
+.cap-pill--medium { --pill-tone: var(--tone-warning); }
+.cap-pill--high { --pill-tone: var(--tone-danger); }
+
+/* The gateway card: one compact overview, like a status panel. */
+.gateway__details { font-size: var(--text-sm); }
+.gateway__details dd { overflow-wrap: anywhere; min-width: 0; }
+.token-box {
+  --token-tone: var(--tone-neutral);
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 0.75rem);
+  border: 1px solid var(--token-tone); border-radius: var(--radius);
+  background: var(--surface-2);
+  position: relative;
+}
+.token-box::before {
+  content: ''; position: absolute; left: var(--space-3); top: 1.05em;
+  width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--token-tone);
+}
+.token-box span { color: var(--text-muted); font-size: var(--text-sm); }
+.token-box--success { --token-tone: var(--tone-success); }
+.token-box--warning { --token-tone: var(--tone-warning); }
+.token-box--danger { --token-tone: var(--tone-danger); }
+.sharing-tier__more summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-muted); }
+.sharing-tier__more[open] { margin-top: var(--space-2); }
+
+/* The selected peer's name and ID can be selected and copied (the card is a link, whose text can't be). */
+.peer-heading { user-select: text; border-radius: var(--radius); }
+.peer-heading h3 { margin: 0; }
+.peer-heading__id { margin: var(--space-1) 0 0; overflow-wrap: anywhere; user-select: all; }
+.peer-heading:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

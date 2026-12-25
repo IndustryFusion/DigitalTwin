@@ -1,0 +1,367 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Local environment: backend, PostgreSQL with TimescaleDB, NGSI-LD context
+# broker, Ollama and the sample machine data. Development only: the database
+# trusts local connections and every port is bound to 127.0.0.1.
+#
+#   docker compose -f backend/compose.yaml up --build
+#   LLM_PROVIDER=scripted docker compose -f backend/compose.yaml up --build   (no model download)
+#
+# Optional services, each under a profile (see backend/README.md):
+#   --profile auth      Keycloak
+#   --profile history   PostgREST, for the explorer's history and time-shift
+#   --profile live      EMQX, for live updates in the explorer
+#   --profile platform-mqtt  A second EMQX that checks a token and a role, for the tests of that
+#   --profile ontology  Fuseki with sample shapes and knowledge, for value hints
+#   --profile alerts    Alerta with sample alerts
+#   --profile ifric     A stub of the IFRIC registry's routes
+#   --profile dataspace A stub of the dataspace gateway (end-to-end tests)
+#
+# Host ports can be changed with XANA_DB_PORT, XANA_BROKER_PORT, XANA_OLLAMA_PORT,
+# XANA_KEYCLOAK_PORT, XANA_PGREST_PORT, XANA_MQTT_PORT, XANA_MQTT_MGMT_PORT, XANA_MQTT_PLATFORM_PORT,
+# XANA_FUSEKI_PORT, XANA_ALERTA_PORT, XANA_IFRIC_PORT and XANA_BACKEND_PORT.
+
+name: xana-ai-pdt
+
+x-backend-env: &backend-env
+  LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+  LLM_MODEL: ${LLM_MODEL:-llama3.1}
+  LLM_PROVIDER_NAME: ${LLM_PROVIDER_NAME:-}
+  LLM_NUM_CTX: ${LLM_NUM_CTX:-32768}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+  KEYCLOAK_URL: ${KEYCLOAK_URL:-}
+  KEYCLOAK_REALM: ${KEYCLOAK_REALM:-iff}
+  KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-scorpio}
+  KEYCLOAK_OPERATOR_CLIENT_ID: ${KEYCLOAK_OPERATOR_CLIENT_ID:-xana-operator}
+  KEYCLOAK_OPERATOR_CLIENT_SECRET: ${KEYCLOAK_OPERATOR_CLIENT_SECRET:-local-development-only-operator-secret}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:5173}
+  KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-}
+  # The local environment's Keycloak (the auth profile) serves plain http only, so this file allows it by default;
+  # it has an effect only once KEYCLOAK_URL is set. Installations use the chart, which refuses http unless allowHttp.
+  KEYCLOAK_ALLOW_HTTP: ${KEYCLOAK_ALLOW_HTTP:-true}
+  KEYCLOAK_SERVICE_CLIENT_ID: ${KEYCLOAK_SERVICE_CLIENT_ID:-}
+  KEYCLOAK_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SERVICE_CLIENT_SECRET:-}
+  KEYCLOAK_USER_ADMIN_CLIENT_ID: ${KEYCLOAK_USER_ADMIN_CLIENT_ID:-}
+  KEYCLOAK_USER_ADMIN_CLIENT_SECRET: ${KEYCLOAK_USER_ADMIN_CLIENT_SECRET:-}
+  TENANT_ADMIN_ROLE: ${TENANT_ADMIN_ROLE:-Tenant-Admin}
+  KEYCLOAK_FUSEKI_CLIENT_ID: ${KEYCLOAK_FUSEKI_CLIENT_ID:-fuseki}
+  SESSION_IDLE_TIMEOUT_S: ${SESSION_IDLE_TIMEOUT_S:-28800}
+  SESSION_MAX_LIFESPAN_S: ${SESSION_MAX_LIFESPAN_S:-86400}
+  CALLBACK_BASE_URL: ${CALLBACK_BASE_URL:-}
+  EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
+  FACTORY_ID: ${FACTORY_ID:-}
+  OLLAMA_URL: http://ollama:11434
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+  DECISION_CONFIDENCE_THRESHOLD: ${DECISION_CONFIDENCE_THRESHOLD:-0.9}
+  MAX_CONCURRENT_ROUNDS: ${MAX_CONCURRENT_ROUNDS:-2}
+  NGSI_URL: http://broker:9090
+  NGSI_CONTEXT_URL: ${NGSI_CONTEXT_URL:-}
+  NGSI_ALLOWED_CONTEXTS: ${NGSI_ALLOWED_CONTEXTS:-}
+  PGREST_URL: http://pgrest:3000
+  FUSEKI_URL: http://fuseki:3030
+  FUSEKI_DATASET: ${FUSEKI_DATASET:-iff}
+  FUSEKI_GRAPH_BASE: ${FUSEKI_GRAPH_BASE:-}
+  GATEWAY_URL: ${GATEWAY_URL:-}
+  GATEWAY_KEYCLOAK_URL: ${GATEWAY_KEYCLOAK_URL:-}
+  GATEWAY_KEYCLOAK_REALM: ${GATEWAY_KEYCLOAK_REALM:-dataspace}
+  GATEWAY_CLIENT_ID: ${GATEWAY_CLIENT_ID:-}
+  GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:-}
+  SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-}
+  DATA_SHARING_POLICY: ${DATA_SHARING_POLICY:-minimal}
+  IFRIC_URL: ${IFRIC_URL:-}
+  INBOX_POLL_INTERVAL_S: ${INBOX_POLL_INTERVAL_S:-15}
+  ALERTA_URL: http://alerta:8080/api
+  ALERTA_API_KEY: ${ALERTA_API_KEY:-local-development-only-key}
+  ALERTS_REFRESH_INTERVAL_S: ${ALERTS_REFRESH_INTERVAL_S:-30}
+  MQTT_BROKER_URL: mqtt://emqx:1883
+  MQTT_MGMT_URL: http://emqx:18083
+  WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-}
+  TIMESCALE_DB_URL: postgresql://xana@db:5432/tsdb
+  POSTGRES_MEMORY_URL: postgresql://xana@db:5432/memory
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16
+    environment:
+      POSTGRES_USER: xana
+      POSTGRES_DB: memory
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - db-data:/home/postgres/pgdata
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${XANA_DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "xana", "-d", "memory"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Sign-in, on request. See backend/README.md.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    profiles: [auth]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # One issuer, whichever address a request came to: the browser's, or the backend's inside the network. Keycloak
+      # refuses a refresh or a sign-out at one address with a token it issued at another.
+      KC_HOSTNAME: http://localhost:${XANA_KEYCLOAK_PORT:-8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    ports:
+      - "127.0.0.1:${XANA_KEYCLOAK_PORT:-8081}:8080"
+
+  # Fetches Keycloak's keys when sign-in is on, as the platform does. Without sign-in nothing
+  # sends a token, so any key will do. A secret of its own for every start, in a volume.
+  pgrest-keys:
+    image: busybox:1.36
+    profiles: [history]
+    environment:
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-iff}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$KEYCLOAK_URL" ]; then
+          head -c 48 /dev/urandom | base64 | tr -d '\n' > /keys/jwk.json
+          exit 0
+        fi
+        i=0
+        until wget -q -O /keys/jwk.json "$$KEYCLOAK_URL/realms/$$KEYCLOAK_REALM/protocol/openid-connect/certs"; do
+          i=$$((i + 1)); [ "$$i" -lt 60 ] || exit 1; sleep 3
+        done
+    volumes:
+      - pgrest-keys:/keys
+
+  # The attribute history over HTTP, on the platform's version. An empty XANA_PGREST_ANON_ROLE makes
+  # it refuse requests without a token, as on the platform.
+  pgrest:
+    image: postgrest/postgrest:v12.0.0
+    profiles: [history]
+    environment:
+      PGRST_DB_URI: postgres://xana@db:5432/tsdb
+      PGRST_DB_SCHEMA: public
+      PGRST_DB_ANON_ROLE: ${XANA_PGREST_ANON_ROLE-dbreader}
+      PGRST_JWT_SECRET: "@/keys/jwk.json"
+    volumes:
+      - pgrest-keys:/keys:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      pgrest-keys:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${XANA_PGREST_PORT:-3000}:3000"
+
+  # On the platform's version. Here it takes any client; on the platform it checks a token and
+  # a role, as backend/README.md says.
+  emqx:
+    image: emqx/emqx:5.8.8
+    profiles: [live]
+    ports:
+      - "127.0.0.1:${XANA_MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${XANA_MQTT_MGMT_PORT:-18083}:18083"
+
+  fuseki:
+    image: stain/jena-fuseki:5.1.0
+    profiles: [ontology]
+    environment:
+      ADMIN_PASSWORD: admin
+      FUSEKI_DATASET_1: ${FUSEKI_DATASET:-iff}
+    ports:
+      - "127.0.0.1:${XANA_FUSEKI_PORT:-3030}:3030"
+
+  sample-ontology:
+    build: .
+    image: xana-ai-pdt-backend:local
+    profiles: [ontology]
+    command: ["python", "-m", "sample_data", "ontology"]
+    environment:
+      <<: *backend-env
+      FUSEKI_ADMIN_PASSWORD: admin
+    depends_on:
+      - fuseki
+    restart: on-failure
+
+  alerta-db:
+    image: postgres:16-alpine
+    profiles: [alerts]
+    environment:
+      POSTGRES_USER: alerta
+      POSTGRES_DB: monitoring
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "alerta", "-d", "monitoring"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # On the platform's version, with its severities. Development only: a key known to everyone.
+  alerta:
+    image: alerta/alerta-web:9.0.4
+    profiles: [alerts]
+    environment:
+      DATABASE_URL: postgres://alerta@alerta-db:5432/monitoring
+      ADMIN_USERS: admin@example.org
+      ADMIN_PASSWORD: admin
+      ADMIN_KEY: ${ALERTA_API_KEY:-local-development-only-key}
+      ALERTA_API_KEY: ${ALERTA_API_KEY:-local-development-only-key}
+      ALERTA_SVR_CONF_FILE: /app/alertad.conf
+      # Sends new alerts to the backend, when both are set.
+      PYTHONPATH: /opt/xana-plugin
+      XANA_EVENTS_URL: ${XANA_EVENTS_URL:-}
+      EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
+    volumes:
+      - ./alerta/alertad.conf:/app/alertad.conf:ro
+      - ./alerta/plugin:/opt/xana-plugin:ro
+    depends_on:
+      alerta-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${XANA_ALERTA_PORT:-8082}:8080"
+
+  sample-alerts:
+    build: .
+    image: xana-ai-pdt-backend:local
+    profiles: [alerts]
+    command: ["python", "-m", "sample_data", "alerts"]
+    environment: *backend-env
+    depends_on:
+      - alerta
+    restart: on-failure
+
+  # A stub of the dataspace gateway and its identity provider, for end-to-end tests: it keeps the protocol's
+  # conversation rules, and the test answers as the machine builder (POST /_stub/deliver). Use it with
+  # GATEWAY_URL=http://dataspace:8091 GATEWAY_KEYCLOAK_URL=http://dataspace:8091/auth
+  # GATEWAY_CLIENT_ID=urn:ifric:sample-factory-owner GATEWAY_CLIENT_SECRET=local-development-only-dataspace-secret
+  # IFRIC_URL=http://ifric:4007, and the ifric profile.
+  dataspace:
+    build: .
+    profiles: [dataspace]
+    command: ["python", "-m", "sample_data.dataspace_stub", "8091"]
+    ports:
+      - "127.0.0.1:${XANA_DATASPACE_PORT:-8091}:8091"
+
+  # A stub of the registry's routes. Set IFRIC_URL=http://ifric:4007 to use it.
+  ifric:
+    build: .
+    profiles: [ifric]
+    command: ["python", "-m", "sample_data.ifric_stub", "4007"]
+    ports:
+      - "127.0.0.1:${XANA_IFRIC_PORT:-4007}:4007"
+
+  # EMQX with the platform's kind of check, for the tests of tokens and roles: every connection
+  # and topic is asked of a small service with the rules of the platform's MQTT bridge. Not for use.
+  mqtt-auth:
+    image: python:3.12-slim
+    profiles: [platform-mqtt]
+    command: ["python", "/srv/mqtt_auth.py", "http://keycloak:8080"]
+    volumes:
+      - ./emqx/mqtt_auth.py:/srv/mqtt_auth.py:ro
+
+  emqx-platform:
+    image: emqx/emqx:5.8.8
+    profiles: [platform-mqtt]
+    environment:
+      EMQX_AUTHENTICATION: >-
+        [{mechanism=password_based,backend=http,enable=true,method=post,url="http://mqtt-auth:3025/auth",
+        body={username="$${username}",password="$${password}",clientid="$${clientid}"},
+        headers={"content-type"="application/json"}}]
+      EMQX_AUTHORIZATION__SOURCES: >-
+        [{type=http,enable=true,method=get,
+        url="http://mqtt-auth:3025/acl?username=$${username}&topic=$${topic}&clientid=$${clientid}&action=$${action}"}]
+      EMQX_AUTHORIZATION__NO_MATCH: allow
+      EMQX_AUTHORIZATION__DENY_ACTION: ignore
+    depends_on:
+      - mqtt-auth
+    ports:
+      - "127.0.0.1:${XANA_MQTT_PLATFORM_PORT:-1884}:1883"
+
+  broker:
+    image: scorpiobroker/all-in-one-runner:java-latest
+    environment:
+      DBHOST: db
+      DBUSER: xana
+      DBPASS: unused
+      DBNAME: ngb
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${XANA_BROKER_PORT:-9090}:9090"
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "127.0.0.1:${XANA_OLLAMA_PORT:-11434}:11434"
+
+  # Downloads the model once; skipped when another provider is configured.
+  ollama-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: ollama:11434
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-llama3.1}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['if [ "$$LLM_PROVIDER" = ollama ]; then ollama pull "$$LLM_MODEL"; else echo "LLM_PROVIDER=$$LLM_PROVIDER: no model download"; fi']
+    depends_on:
+      - ollama
+    restart: on-failure
+
+  sample-data:
+    build: .
+    image: xana-ai-pdt-backend:local
+    command: ["python", "-m", "sample_data"]
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+    restart: on-failure
+
+  backend:
+    build: .
+    image: xana-ai-pdt-backend:local
+    environment:
+      <<: *backend-env
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_RELOAD: "true"
+    volumes:
+      - ./app:/srv/backend/app:ro
+      - ./migrations:/srv/backend/migrations:ro
+      - ./agent/xana_agent:/srv/backend/agent/xana_agent:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${XANA_BACKEND_PORT:-8000}:8000"
+
+volumes:
+  db-data:
+  ollama-models:
+  pgrest-keys:

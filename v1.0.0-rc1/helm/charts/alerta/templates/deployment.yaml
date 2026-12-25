@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "alerta.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ include "alerta.name" . }}
+    chart: {{ include "alerta.chart" . }}
+    release: {{ .Release.Name }}
+    heritage: {{ .Release.Service }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "alerta.name" . }}
+      release: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "alerta.name" . }}
+        release: {{ .Release.Name }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.externalRegistry }}/{{ .Values.alerta.image.repository }}:{{ .Values.alerta.image.tag }}"
+          imagePullPolicy: {{ .Values.alerta.image.pullPolicy }}
+          env:
+            - name: AUTH_PROVIDER
+              value: openid
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: 
+                secretKeyRef:
+                  name: keycloak-client-secret-alerta-ui
+                  key: CLIENT_SECRET
+            - name: OAUTH2_CLIENT_ID
+              value: {{ .Values.keycloak.alerta.client }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: alerta-db-secret
+                  key: DATABASE_URL
+            - name: OIDC_ISSUER_URL
+              value: {{ .Values.keycloak.externalAuthService.protocol }}//{{ .Values.keycloak.externalAuthService.domainname }}/auth/realms/{{ .Values.keycloak.alerta.realm }}
+            - name: ADMIN_USERS
+              value: {{ list .Values.alerta.adminUser | join "," }}
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: alerta
+                  key: alerta-admin-password
+            - name: ADMIN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: alerta
+                  key: alerta-admin-key
+            - name: ALERTA_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: alerta
+                  key: alerta-admin-key
+              {{- if .Values.alertaInstallPlugins }}
+            - name: INSTALL_PLUGINS
+              value: {{ .Values.alertaInstallPlugins | join "," }}
+              {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # Both probes ask the application, not nginx (#1233): `/` is served by nginx even when uWSGI could not
+          # load the app (OIDC discovery failed at start, Postgres or Keycloak not reachable yet), and that pod
+          # stayed Ready while every POST /api/alert answered 500. /api/config needs the loaded app and no
+          # database or login, so a pod without its app is not Ready and is restarted until the app loads.
+          livenessProbe:
+            httpGet:
+              path: /api/config
+              port: http
+            initialDelaySeconds: 300
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/config
+              port: http
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+          volumeMounts:
+          {{- range .Values.extraSecretMounts }}
+            - name: {{ .name }}
+              mountPath: {{ .mountPath }}
+              subPath: {{ .subPath }}
+              readOnly: {{ .readOnly }}
+          {{- end }}
+            - name: alerta-config
+              mountPath: /app/alertad.conf
+              subPath: alertad.conf
+              {{- if .Values.alertaWebUIConfig }}
+            - name: alerta-config
+              mountPath: /app/config.js
+              subPath: config.js
+              {{- end }}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}
+      volumes:
+        - name: alerta-config
+          configMap:
+            name: {{ include "alerta.fullname" . }}
+      {{- range .Values.extraSecretMounts }}
+        - name: {{ .name }}
+          secret:
+            secretName: {{ .secretName }}
+      {{- end }}
+    {{- with .Values.nodeSelector }}
+      nodeSelector:
+{{ toYaml . | indent 8 }}
+    {{- end }}
+    {{- with .Values.affinity }}
+      affinity:
+{{ toYaml . | indent 8 }}
+    {{- end }}
+    {{- with .Values.tolerations }}
+      tolerations:
+{{ toYaml . | indent 8 }}
+    {{- end }}

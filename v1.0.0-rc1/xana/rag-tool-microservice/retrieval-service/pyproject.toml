@@ -1,0 +1,32 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+[tool.poetry]
+name = "retrieval-service"
+version = "0.1.0"
+description = "Retrieval + answer-generation microservice for the RAG tool"
+readme = "README.md"
+authors = []
+packages = [{ include = "src" }, { include = "common_lib" }]
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+fastapi = ">=0.133.0,<1.0.0"
+uvicorn = { version = "^0.32.0", extras = ["standard"] }
+pydantic = "^2.13.4"
+pydantic-settings = "^2.6.0"
+requests = "^2.32.3"
+pg8000 = "^1.31.0"
+tiktoken = "^0.8.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.3"
+# FastAPI's TestClient needs it.
+httpx = "^0.28.1"
+
+[tool.poetry.scripts]
+retrieval-service = "src.main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

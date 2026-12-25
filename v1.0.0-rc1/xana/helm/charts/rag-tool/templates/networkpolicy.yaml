@@ -1,0 +1,85 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.networkPolicy.enabled }}
+{{- /* Allowed clients of every service; default: pods in this namespace. */ -}}
+{{- $clients := .Values.networkPolicy.clients | default (list (dict "podSelector" (dict))) }}
+{{- $mcpPeers := .Values.networkPolicy.mcpPeers }}
+{{- if not $mcpPeers }}
+{{- $mcpPeers = list (dict "podSelector" (dict "matchLabels" (merge (include "rag-tool.selectorLabels" . | fromYaml) (dict "app.kubernetes.io/component" "mcp")))) }}
+{{- end }}
+{{- $egress := .Values.networkPolicy.egress }}
+{{- range $component := list "ingestion" "retrieval" "mcp" }}
+{{- if (index $.Values $component).enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "rag-tool.fullname" $ }}-{{ $component }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "rag-tool.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  policyTypes:
+    - Ingress
+    {{- if $egress.enabled }}
+    - Egress
+    {{- end }}
+  ingress:
+    - from:
+        {{- toYaml $clients | nindent 8 }}
+        {{- if ne $component "mcp" }}
+        {{- toYaml $mcpPeers | nindent 8 }}
+        {{- end }}
+      ports:
+        - port: http
+          protocol: TCP
+  {{- if $egress.enabled }}
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- if eq $component "mcp" }}
+    # ingestion/retrieval pods, in any namespace for separate releases.
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "rag-tool.name" $ }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [ingestion, retrieval]
+      ports:
+        - port: 8000
+          protocol: TCP
+    {{- else }}
+    # ipBlock only reliably matches cluster-external IPs; namespaceSelector
+    # covers Postgres or models running as pods.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- toYaml $egress.exceptCidrs | nindent 14 }}
+        - namespaceSelector: {}
+      ports:
+        {{- range $egress.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+    {{- with $egress.extraRules }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

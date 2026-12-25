@@ -1,0 +1,27 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+[tool.poetry]
+name = "rag-mcp"
+version = "0.1.0"
+description = "Thin FastMCP proxy exposing the RAG service as intent-callable tools"
+readme = "README.md"
+authors = []
+packages = [{ include = "src" }]
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+fastmcp = "^3.4.10"
+httpx = ">=0.28.1,<1.0.0"
+pydantic = "^2.13.4"
+pydantic-settings = "^2.6.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.3"
+
+[tool.poetry.scripts]
+rag-mcp = "src.main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

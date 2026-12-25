@@ -1,0 +1,32 @@
+# Cases in this directory are expected to VIOLATE the rule EURange.
+examples:
+  - path: above.jsonld
+    description: Above High.
+    expect: invalid
+    asserts:
+      - constraint: uarules:EURange/SPARQLConstraintComponent
+        resource: urn:ex:above
+  - path: below.jsonld
+    description: Below Low.
+    expect: invalid
+    asserts:
+      - constraint: uarules:EURange/SPARQLConstraintComponent
+        resource: urn:ex:below
+  - path: above-open-low.jsonld
+    description: Only High given, and above it.
+    expect: invalid
+    asserts:
+      - constraint: uarules:EURange/SPARQLConstraintComponent
+        resource: urn:ex:openhigh
+  - path: two-attributes.jsonld
+    description: Two attributes out of range, one alert for the entity.
+    expect: invalid
+    asserts:
+      - constraint: uarules:EURange/SPARQLConstraintComponent
+        resource: urn:ex:two
+  - path: sub-variable.jsonld
+    description: The variable of a variable out of its range, one alert for the entity.
+    expect: invalid
+    asserts:
+      - constraint: uarules:EURange/SPARQLConstraintComponent
+        resource: urn:ex:subvariable

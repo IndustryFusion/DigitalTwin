@@ -1,0 +1,291 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Pull secrets for a private image registry, e.g. [{name: my-registry-secret}].
+imagePullSecrets: []
+
+# Optional Postgres credential lookup (Zalando postgres-operator style) — used
+# to construct PG_CONNECTION_STRING for the ingestion and retrieval services
+# when not supplied explicitly. At install time the chart reads the named
+# Secret (keys `username`/`password`) and builds
+# postgresql+psycopg://<user>:<pass>@<host>/<ragDb>. Always set namespace and
+# host explicitly. Requires a live cluster (lookup is empty under
+# `helm template` / client-side --dry-run).
+postgresCredential: {}
+#  namespace: postgres                      # namespace of the credentials Secret
+#  secret: "<role>.<cluster>.credentials"   # operator-generated Secret name
+#  host: "<cluster>.postgres:5432"          # in-cluster Service host:port
+#  ragDb: "rag"
+#  sslmode: "require"                       # require | verify-ca | verify-full | disable
+
+# Network isolation (see rag-tool-microservice/docs/kubernetes.md, "Network
+# policies and authentication"). Requires a CNI that enforces NetworkPolicy
+# (Calico/Canal — RKE2's default — Cilium, ...).
+# All three services (ingestion, retrieval, mcp) accept traffic only from
+# `clients` (NetworkPolicyPeer list; empty = pods in the release namespace).
+# ingestion/retrieval additionally always accept the mcp gateway.
+networkPolicy:
+  enabled: true
+  clients: []
+  #  - namespaceSelector:                    # e.g. the PDT agent backend
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: pdt-agent
+  #    podSelector:
+  #      matchLabels:
+  #        app.kubernetes.io/name: pdt-agent-backend
+  # Where the mcp gateway pods are when it is installed as a SEPARATE release
+  # (NetworkPolicyPeer list). Empty = this release's mcp pods.
+  mcpPeers: []
+  # Outbound traffic. Always allowed: DNS. ingestion/retrieval: `ports` to any
+  # destination except `exceptCidrs` (cloud metadata), which covers Postgres
+  # and HTTPS model endpoints. mcp: only ingestion/retrieval.
+  egress:
+    enabled: true
+    ports: [443, 5432]
+    exceptCidrs: ["169.254.0.0/16"]
+    # Additional NetworkPolicyEgressRules for ingestion/retrieval, e.g. a
+    # self-hosted model server on 8000, a proxy on 3128, SeaweedFS on 8888.
+    extraRules: []
+    #  - to:
+    #      - namespaceSelector:
+    #          matchLabels:
+    #            kubernetes.io/metadata.name: models
+    #    ports:
+    #      - port: 8000
+    #        protocol: TCP
+
+# API keys (see rag-tool-microservice/docs/kubernetes.md, "Network policies
+# and authentication"). ingestion, retrieval and mcp require a key on every
+# route except /health and /ready (X-API-Key or Authorization: Bearer):
+#   API_KEY       full access, also what mcp sends upstream
+#   API_READ_KEY  queries and listing only; give this one to agents that
+#                 only need to answer questions
+# Clients read them from the "<release>-auth" Secret. Empty = generated once
+# and kept across upgrades. SEPARATE releases must share them: set apiKey and
+# readApiKey to the same values everywhere, or point all releases at one
+# pre-created Secret via existingSecret (keys API_KEY, optional API_READ_KEY).
+# enabled: false leaves network policies as the only guard.
+auth:
+  enabled: true
+  apiKey: ""
+  readApiKey: ""
+  existingSecret: ""
+
+# Pod/container hardening applied to all three deployments. The root
+# filesystem is read-only; /tmp and the app user's home (caches) are
+# writable emptyDirs.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Corporate/proxied networks: ingestion-service needs outbound internet for
+# tiktoken's one-time encoding download (and any cloud/self-hosted model
+# endpoint reachable only via proxy). Leave blank if you have direct
+# internet access.
+proxy:
+  httpProxy: ""
+  httpsProxy: ""
+  noProxy: ""
+
+# Embedding, reranker and VLM are all bring-your-own, OpenAI-API-compatible
+# HTTP endpoints — self-hosted (e.g. OpenVINO Model Server) or a cloud
+# provider (IONOS Cloud AI Model Hub, Claude, OpenAI, etc.), configured below
+# per service. Each has a "local" (self-hosted) and "ionos" (IONOS Cloud, as
+# a concrete worked example) provider block — point "local" at whichever
+# self-hosted or other-cloud endpoint you actually use; the field names are
+# provider-agnostic despite the "CLOUD_*" naming below.
+#
+# pgvector: this chart bundles no Postgres. ingestion/retrieval need an
+# external Postgres with the `vector` extension, typically a dedicated `rag`
+# database on an existing cluster. Supply the DSN via
+# ingestion.secret.PG_CONNECTION_STRING / retrieval.secret.PG_CONNECTION_STRING
+# (e.g. in values-cloud.secrets.yaml), or via postgresCredential above.
+# Precedence: explicit value > postgresCredential lookup > value already in
+# the in-cluster Secret. See rag-tool-microservice/docs/kubernetes.md,
+# "Create the rag database", for the one-off admin step to create it.
+
+# ── Ingestion service (writes: PDF/DOCX/MD parsing, chunking, pgvector writes) ─
+# Runs on its own schedule (batch-style, not always-on) — can be installed,
+# scaled, upgraded and even released independently of retrieval/mcp. See
+# rag-tool-microservice/docs/kubernetes.md ("Splitting into separate releases") for a worked example.
+ingestion:
+  enabled: true
+
+  image:
+    # Published from every version tag. To use your own, build them, push to your
+    # registry and set this (see docs/kubernetes.md). Same for retrieval and mcp below.
+    repository: ghcr.io/industryfusion/rag-tool-ingestion-service
+    tag: ""  # defaults to v<chart appVersion>; pin a version/digest, never "latest"
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  service:
+    port: 8000  # ClusterIP only — use kubectl port-forward for manual access
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+
+  # Persist the HuggingFace model cache across pod restarts so docling models
+  # (~500 MB) are not re-downloaded every time the ingestion pod restarts.
+  # hfCacheStorage creates a PVC of that size, named
+  # "<release-fullname>-hf-cache" (e.g. "rag-tool-hf-cache" for a release
+  # named rag-tool; see templates/ingestion-hf-cache-pvc.yaml).
+  # hfCachePvc is the name of the PVC to mount at the HuggingFace cache dir —
+  # the cache volume is only mounted when it is set. Set both to use the
+  # chart-created PVC, or only hfCachePvc to mount a pre-existing PVC.
+  hfCacheStorage: ""   # e.g. "2Gi"
+  hfCachePvc: ""       # e.g. "rag-tool-hf-cache"
+
+  config:
+    LOG_LEVEL: "INFO"
+    INDEX_NAME: "multimodal_rag"
+
+    EMBEDDING_PROVIDER: "local"
+    EMBEDDING_ENDPOINT: "https://your-embedding-host/embeddings"
+    EMBEDDING_MODEL_NAME: "qwen3-vl-embedding"
+    CLOUD_EMBEDDING_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/embeddings"
+    CLOUD_EMBEDDING_MODEL_NAME: ""
+
+    VLM_PROVIDER: "local"
+    VLM_ENDPOINT: "https://your-vlm-host/v1/chat/completions"
+    VLM_MODEL_NAME: "Qwen/Qwen3-VL"
+    CLOUD_VLM_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/chat/completions"
+    CLOUD_VLM_MODEL_NAME: ""
+    ENABLE_VLM_CAPTIONING: "true"
+
+    ENABLE_STRUCTURED_PIPELINE: "true"
+    STRUCTURED_INDEX_NAME: "multimodal_rag_structured"
+    STRUCTURED_CONVERTER: "docling"
+    # Docling's built-in OCR pass — complementary to VLM captioning above:
+    # VLM describes an image semantically, OCR transcribes exact embedded
+    # text (part numbers, dimensions, callout labels) in scanned/rasterized
+    # diagrams and tables. Disabled by default: RapidOCR tries to write its
+    # detection model into the (read-only, non-root) site-packages dir on
+    # first use and fails with PermissionError unless that path is writable
+    # or the model is pre-baked/mounted. Enable only for spatial diagrams/
+    # schematics/scanned tables after addressing that; leave "false" for
+    # text-only, born-digital PDFs to save CPU per page.
+    STRUCTURED_ENABLE_OCR: "false"
+    # Server-side path ingestion (/ingest/path, /ingest/folder, ...) is
+    # disabled unless set to a directory (e.g. a mounted volume); only files
+    # resolving inside it can be ingested by path. Prefer base64 uploads.
+    INGEST_ALLOWED_DIR: ""
+
+  # Sensitive values — injected via Secret.
+  secret:
+    PG_CONNECTION_STRING: ""
+    EMBEDDING_API_KEY: ""
+    CLOUD_EMBEDDING_API_KEY: ""
+    VLM_API_KEY: ""
+    CLOUD_VLM_API_KEY: ""
+
+# ── Retrieval service (reads: query embedding, search, rerank, answer) ────────
+retrieval:
+  enabled: true
+
+  image:
+    repository: ghcr.io/industryfusion/rag-tool-retrieval-service
+    tag: ""  # defaults to v<chart appVersion>
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  service:
+    port: 8000
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+  config:
+    LOG_LEVEL: "INFO"
+    INDEX_NAME: "multimodal_rag"
+
+    EMBEDDING_PROVIDER: "local"
+    EMBEDDING_ENDPOINT: "https://your-embedding-host/embeddings"
+    EMBEDDING_MODEL_NAME: "qwen3-vl-embedding"
+    CLOUD_EMBEDDING_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/embeddings"
+    CLOUD_EMBEDDING_MODEL_NAME: ""
+
+    ENABLE_RERANKER: "true"
+    RERANKER_PROVIDER: "local"
+    RERANKER_ENDPOINT: "https://your-reranker-host/rerank"
+    RERANKER_MODEL_NAME: "qwen3-vl-reranker"
+    CLOUD_RERANKER_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/rerank"
+    CLOUD_RERANKER_MODEL_NAME: "Qwen/Qwen3-VL-Reranker-8B"
+
+    VLM_PROVIDER: "local"
+    VLM_ENDPOINT: "https://your-vlm-host/v1/chat/completions"
+    VLM_MODEL_NAME: "Qwen/Qwen3-VL"
+    CLOUD_VLM_ENDPOINT: "https://openai.inference.de-txl.ionos.com/v1/chat/completions"
+    CLOUD_VLM_MODEL_NAME: ""
+
+    ENABLE_STRUCTURED_PIPELINE: "true"
+    STRUCTURED_INDEX_NAME: "multimodal_rag_structured"
+    # Tables are created by ingestion; retrieval can use a read-only role.
+    PG_MANAGE_SCHEMA: "false"
+
+  secret:
+    PG_CONNECTION_STRING: ""
+    EMBEDDING_API_KEY: ""
+    CLOUD_EMBEDDING_API_KEY: ""
+    RERANKER_API_KEY: ""
+    CLOUD_RERANKER_API_KEY: ""
+    VLM_API_KEY: ""
+    CLOUD_VLM_API_KEY: ""
+
+# ── MCP gateway (FastMCP tool server MCP clients / agents talk to) ───────────
+mcp:
+  enabled: true
+
+  image:
+    repository: ghcr.io/industryfusion/rag-tool-mcp
+    tag: ""  # defaults to v<chart appVersion>
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  service:
+    port: 8000
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      # Base64 uploads pass through the gateway in memory (up to 140 MB).
+      memory: 1Gi
+
+  config:
+    LOG_LEVEL: "INFO"
+
+  # By default mcp targets the ingestion/retrieval Services deployed by THIS
+  # release. If they were installed as separate releases/namespaces instead
+  # (see rag-tool-microservice/docs/kubernetes.md, "Splitting into separate
+  # releases"), override these to their full in-cluster DNS names,
+  # e.g. "http://rag-tool-ingestion.ingestion-ns.svc.cluster.local:8000".
+  ingestionServiceUrlOverride: ""
+  retrievalServiceUrlOverride: ""

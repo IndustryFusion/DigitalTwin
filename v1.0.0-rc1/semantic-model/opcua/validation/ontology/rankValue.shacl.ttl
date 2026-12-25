@@ -1,0 +1,199 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix base: <https://industryfusion.github.io/contexts/ontology/v0/base/> .
+@prefix opcua: <http://opcfoundation.org/UA/> .
+@prefix uardf: <http://opcfoundation.org/rdf/uacore#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Main shape for OPC UA nodes (Properties and Variables)
+base:OPCUANodeShape a sh:NodeShape ;
+    sh:targetClass uardf:Variable, uardf:VariableType ;
+
+    # hasValueRank is optional; if absent, default to -1.
+    sh:property [
+        sh:path base:hasValueRank ;
+        sh:datatype xsd:integer ;
+        sh:maxCount 1 ;
+        sh:minInclusive -3 ;
+        sh:message "ValueRank can apopear at most once, must be xsd:integer and >= -3."
+    ] ;
+
+    # hasArrayDimensions, if present, must be a well-formed RDF list.
+    sh:property [
+        sh:path base:hasArrayDimensions ;
+        sh:node base:RdfListShape ;
+        sh:maxCount 1 ;
+        sh:message "ArrayDimension must be null or a List of integers > 0."
+    ] ;
+
+
+
+    # SPARQL constraint: compare node’s valueRank (or default -1 if missing)
+    # with the type definition’s hasValueRank.
+    sh:sparql [
+        sh:message "The node {$this} has a valueRank {?valueRank} which does not match its type definition's valueRank {?parentValueRank}." ;
+        sh:select """
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+          PREFIX base: <https://industryfusion.github.io/contexts/ontology/v0/base/>
+          PREFIX opcua: <http://opcfoundation.org/UA/>
+          PREFIX uardf: <http://opcfoundation.org/rdf/uacore#>
+
+          SELECT $this ?valueRank ?parentValueRank WHERE {
+            # the TypeDefinition (rdf:type when built with --enforce-opcua-type-semantic)
+            $this uardf:hasTypeDefinition|rdf:type ?type .
+            # When valueRank is not defined, set it to -1
+            OPTIONAL { $this base:hasValueRank ?actualValueRank . }
+            BIND( COALESCE(?actualValueRank, -1) AS ?valueRank ) .
+            ?parentnode uardf:definesType ?type .
+            # When parentValueRank is not defined, set it to -1
+            OPTIONAL { ?parentnode base:hasValueRank ?parentActualValueRank . }
+            BIND( COALESCE(?parentActualValueRank, -1) AS ?parentValueRank ) .
+            
+            FILTER ( !( 
+                (?parentValueRank = -2)
+                ||
+                ((?parentValueRank > 0) && (?parentValueRank = ?valueRank))
+                ||
+                ((?parentValueRank = 0) && (?valueRank >= 0))
+                ||
+                ((?parentValueRank = -1) && (?valueRank = -1))
+                ||
+                ((?parentValueRank = -3) && ((?valueRank = -1) || (?valueRank = 1) || (?valueRank = -3)))
+            ) )
+          }
+        """ ;
+    ] ;
+
+    # SPARQL constraint: compare variable type hierarchy valueRanks (or default -1 if missing)
+    sh:sparql [
+        sh:message "The variable type node {$this} has a valueRank {?valueRank} which does not match its super type definition's valueRank {?parentValueRank}." ;
+        sh:select """
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+          PREFIX base: <https://industryfusion.github.io/contexts/ontology/v0/base/>
+          PREFIX opcua: <http://opcfoundation.org/UA/>
+          PREFIX uardf: <http://opcfoundation.org/rdf/uacore#>
+
+          SELECT $this ?valueRank ?parentValueRank WHERE {
+            $this a uardf:VariableType .
+            # When valueRank is not defined, set it to -1
+            OPTIONAL { $this base:hasValueRank ?actualValueRank . }
+            BIND( COALESCE(?actualValueRank, -1) AS ?valueRank ) .
+            $this uardf:definesType ?type .
+            ?type rdfs:subClassOf ?parentType .
+            ?parentnode uardf:definesType ?parentType .
+            # When parentValueRank is not defined, set it to -1
+            OPTIONAL { ?parentnode base:hasValueRank ?parentActualValueRank . }
+            BIND( COALESCE(?parentActualValueRank, -1) AS ?parentValueRank ) .
+            FILTER ( !( 
+                (?parentValueRank = -2)
+                ||
+                ((?parentValueRank > 0) && (?parentValueRank = ?valueRank))
+                ||
+                ((?parentValueRank = 0) && (?valueRank >= 0))
+                ||
+                ((?parentValueRank = -1) && (?valueRank = -1))
+                ||
+                ((?parentValueRank = -3) && ((?valueRank = -1) || (?valueRank = 1)))
+              ) )
+            
+          }
+        """ ;
+    ] ;
+    # SPARQL constraint: compare the node's array dimensions with definition from valuRank.
+    sh:sparql [
+        sh:message "The node {?this} hasArrayDimensions length of {?count} but this does not match the valueRank {?valueRank}." ;
+        sh:select """
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+          PREFIX base: <https://industryfusion.github.io/contexts/ontology/v0/base/>
+          PREFIX opcua: <http://opcfoundation.org/UA/>
+          PREFIX uardf: <http://opcfoundation.org/rdf/uacore#>
+
+          SELECT $this ?valueRank ?count WHERE {
+            # Retrieve the node's valueRank; default to -1 if not defined.
+            OPTIONAL { $this base:hasValueRank ?actualValueRank . }
+            BIND( COALESCE(?actualValueRank, -1) AS ?valueRank ) .  
+            # Get the ArrayDimensions list.
+            $this base:hasArrayDimensions ?arrayDimensions .
+            # Count the number of list nodes that contain an rdf:first value.
+            {
+              SELECT $this (COUNT(DISTINCT ?listNode) AS ?count)
+              WHERE {
+                $this base:hasArrayDimensions ?arrayDimensions .
+                ?arrayDimensions rdf:rest* ?listNode .
+                ?listNode rdf:first ?anyValue .
+              }
+              GROUP BY $this
+            }
+            # Trigger a violation if the number of dimensions does not match valueRank.
+            #
+            # Each ValueRank constrains the ArrayDimensions length differently, because
+            # Part 3 5.6.2 ties ArrayDimensions to the Value, not to ValueRank: "The
+            # number of elements shall be equal to the number of dimensions of the
+            # Value. This Attribute shall be null if the Value is not an array."
+            # Combined with the ValueRank definitions in the same clause, the only
+            # statically checkable constraints are:
+            #
+            #   n >= 1  the Value is an array of n dimensions  -> exactly n
+            #   -1      "The value is not an array"            -> none (must be null)
+            #   -3      scalar or a one dimensional array      -> at most 1
+            #   -2      "scalar or an array with any number
+            #            of dimensions"                        -> unconstrained
+            #    0      "an array with one or more dimensions" -> unconstrained (>= 1,
+            #                                                     and n is not fixed by
+            #                                                     the declaration)
+            #
+            # So -2 and 0 impose no length this rule can test, and must not be folded in
+            # with -1: for -2 an array Value of any rank is legal, and for 0 the Value
+            # IS an array, so rejecting its ArrayDimensions rejects what the spec asks
+            # for. Likewise do not fold -3 back in -- that rejects the legal
+            # ValueRank="-3" ArrayDimensions="0" form used by OPC UA DI's WarningValues
+            # (ns=1;i=472). tests/validation/rankValueTest.ttl pins every branch:
+            # i=24 (-1, must be flagged), i=22/i=23 (-3, one legal / two not),
+            # i=5 and i=25 (-2) and i=6 (0), which must all pass.
+  			    FILTER ( (?valueRank > 0 && ?count != ?valueRank)
+                     || (?valueRank = -1 && ?count > 0)
+                     || (?valueRank = -3 && ?count > 1) )
+          }
+        """ ;
+    ] ;
+    # SPARQL constraint: find valueRanks > 0 without arrayDimensions.
+    sh:sparql [
+        sh:message "The node {?this} has valueRank {?valueRank} without arrayDimension." ;
+        sh:select """
+          PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+          PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+          PREFIX base: <https://industryfusion.github.io/contexts/ontology/v0/base/>
+          PREFIX opcua: <http://opcfoundation.org/UA/>
+          PREFIX uardf: <http://opcfoundation.org/rdf/uacore#>
+
+          SELECT $this ?valueRank WHERE {
+            # Retrieve the node's valueRank; default to -1 if not defined.
+            OPTIONAL { $this base:hasValueRank ?actualValueRank . }
+            BIND( COALESCE(?actualValueRank, -1) AS ?valueRank ) .  
+            # Get the ArrayDimensions list.
+            OPTIONAL{
+              $this base:hasArrayDimensions ?arrayDimensions .
+            }
+            # Trigger a violation if the number of dimensions does not match valueRank.
+            FILTER ( ?valueRank > 0 && ! bound(?arrayDimensions) )
+          }
+        """ ;
+    ] .
+
+# Recursive shape to validate an RDF list structure.
+base:RdfListShape a sh:NodeShape ;
+    sh:or (
+        [ a sh:NodeShape ;
+          sh:hasValue rdf:nil
+        ]
+        [ a sh:NodeShape ;
+          sh:property [
+              sh:path ( [ sh:zeroOrMorePath rdf:rest ] rdf:first ) ;
+              sh:datatype xsd:integer ;
+              sh:minInclusive 0;
+          ]
+        ]
+    ) .

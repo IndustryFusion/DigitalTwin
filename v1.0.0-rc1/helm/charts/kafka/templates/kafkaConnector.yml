@@ -1,0 +1,112 @@
+{{- $name := printf "%s.%s.%s" .Values.db.dbUser .Values.clusterSvcName .Values.db.secretPostfix -}}
+{{- $secret := (lookup "v1" "Secret" .Release.Namespace $name) -}}
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: entity-table-connector
+  labels:
+    strimzi.io/cluster: {{ .Values.kafkaConnectConfig.name }}
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  # A task that failed, as after an outage of the database, is restarted by
+  # Strimzi at its next reconciliation and then after 2, 6, 12 … minutes
+  # (#1516). Kafka Connect leaves it failed otherwise.
+  autoRestart:
+    enabled: true
+  config:
+    snapshot.mode: {{ .Values.kafka.connect.snapshotMode }}
+    {{- with .Values.kafka.connect.snapshotModeName }}
+    snapshot.mode.custom.name: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.kafka.connect.heartbeatIntervalMs }}
+    heartbeat.interval.ms: {{ .Values.kafka.connect.heartbeatIntervalMs | quote }}
+    heartbeat.action.query: "UPDATE public.{{ .Values.kafka.connect.heartbeatTable }} SET at = now() WHERE id = 1"
+    topic.heartbeat.prefix: __debezium-heartbeat
+    {{- end }}
+    database.hostname: {{ .Values.clusterSvcName | quote }}
+    database.port: {{ .Values.db.svcPort | quote }}
+    database.user: {{ .Values.db.dbUser | quote }}
+    {{ if $secret }}
+    database.password: {{ $secret.data.password | b64dec | quote }}
+    {{ else }}
+    database.password: "password not found in secrets"
+    {{ end }}
+    database.dbname: {{ .Values.db.scorpioDb | quote}}
+    # The prefix of the topic names, <prefix>.<schema>.<table>, and of the
+    # offsets (database.server.name before Debezium 2.0, #976).
+    topic.prefix: {{ .Values.kafka.connect.debeziumTopicPrefix | quote }}
+    # The default, stated: the Patroni slots are decoderbufs slots too.
+    plugin.name: decoderbufs
+    table.include.list: {{ .Values.kafka.connect.tableIncludeList | quote }}
+    # Bound the snapshot's heap use; see kafka.connect.producerBufferMemory.
+    producer.override.buffer.memory: {{ .Values.kafka.connect.producerBufferMemory | default "2097152" | quote }}
+    max.queue.size: {{ .Values.kafka.connect.maxQueueSize | default "2048" | quote }}
+    max.batch.size: {{ .Values.kafka.connect.maxBatchSize | default "512" | quote }}
+    key.converter: "org.apache.kafka.connect.json.JsonConverter"
+    value.converter: "org.apache.kafka.connect.json.JsonConverter"
+    key.converter.schemas.enable: "false"
+    value.converter.schemas.enable: "false"
+---
+{{- $canLookup := not (empty (lookup "v1" "Namespace" "" "kube-system")) -}}
+{{- $secName := trim (required "Set .Values.flink.db.replicationUserSecret" .Values.flink.db.replicationUserSecret) -}}
+{{- $sec := lookup "v1" "Secret" .Release.Namespace $secName -}}
+{{- if and $canLookup (not $sec) -}}
+  {{- fail (printf "Secret %q not found in %s" $secName .Release.Namespace) -}}
+{{- end -}}
+
+apiVersion: kafka.strimzi.io/v1beta2
+kind: KafkaConnector
+metadata:
+  name: rdf-table-connector
+  labels:
+    strimzi.io/cluster: {{ .Values.kafkaConnectConfig.name }}
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1
+  # A task that failed, as after an outage of the database, is restarted by
+  # Strimzi at its next reconciliation and then after 2, 6, 12 … minutes
+  # (#1516). Kafka Connect leaves it failed otherwise.
+  autoRestart:
+    enabled: true
+  config:
+    snapshot.mode: {{ .Values.kafka.connect.snapshotMode }}
+    {{- with .Values.kafka.connect.snapshotModeName }}
+    snapshot.mode.custom.name: {{ . | quote }}
+    {{- end }}
+    {{- if .Values.kafka.connect.heartbeatIntervalMs }}
+    heartbeat.interval.ms: {{ .Values.kafka.connect.heartbeatIntervalMs | quote }}
+    heartbeat.action.query: "UPDATE public.{{ .Values.kafka.connect.heartbeatTable }} SET at = now() WHERE id = 1"
+    topic.heartbeat.prefix: __debezium-heartbeat
+    {{- end }}
+    database.hostname: {{ .Values.clusterSvcName | quote }}
+    database.port: {{ .Values.db.svcPort | quote }}
+    database.user: {{ .Values.flink.db.replicationUser | quote}}
+    database.password: '{{ (dig "data" "password" "" $sec | b64dec | default "PLACEHOLDER") }}'
+    database.dbname: {{ .Values.flink.db.name | quote }}
+    topic.prefix: {{ .Values.kafka.connect.rdfTopicPrefix | quote }}
+    plugin.name: decoderbufs
+    table.include.list: {{ .Values.kafka.connect.rdfTable | quote }}
+    slot.name : {{ .Values.kafka.connect.rdfSlotName | quote }}
+    # Bound the snapshot's heap use; see kafka.connect.producerBufferMemory.
+    # Without it a large knowledge (OPC UA pumps: 219,500 triples) runs the
+    # worker out of memory on every snapshot and is never fully re-sent.
+    producer.override.buffer.memory: {{ .Values.kafka.connect.producerBufferMemory | default "2097152" | quote }}
+    max.queue.size: {{ .Values.kafka.connect.maxQueueSize | default "2048" | quote }}
+    max.batch.size: {{ .Values.kafka.connect.maxBatchSize | default "512" | quote }}
+    key.converter: "org.apache.kafka.connect.json.JsonConverter"
+    value.converter: "org.apache.kafka.connect.json.JsonConverter"
+    key.converter.schemas.enable: "false"
+    value.converter.schemas.enable: "false"
+    # --- rename topic by removing the schema, e.g. iff.public.rdf  -> iff.rdf
+    transforms: Reroute, unwrap
+    transforms.Reroute.type: io.debezium.transforms.ByLogicalTableRouter
+    transforms.Reroute.topic.regex: "(.*)\\.public\\.(.*)"
+    transforms.Reroute.topic.replacement: "$1.$2"
+    # — only pass through the `after` object —
+    transforms.unwrap.type: io.debezium.transforms.ExtractNewRecordState
+    # A deleted row is dropped, delete event and tombstone alike, as Debezium
+    # 1.x did by default. The default of 3.2 and later would emit a record
+    # whose value is the JSON text null (#976).
+    transforms.unwrap.delete.tombstone.handling.mode: drop
+    transforms.Reroute.key.enforce.uniqueness: "false"

@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Flink area: facts, tables, the topics and their consumers. */
+/* Health: the cluster left, Kafka right; one above the other on a narrow screen. */
+.flink__top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4, 1rem); align-items: start; }
+@media (max-width: 64rem) { .flink__top { grid-template-columns: minmax(0, 1fr); } }
+.flink__details > summary { cursor: pointer; }
+.flink__job-action { margin-top: 0.25rem; }
+.flink__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3, 0.75rem); margin: 0; }
+.flink__facts dt { color: var(--color-text-muted, inherit); font-size: 0.85em; }
+.flink__facts dd { margin: 0; font-weight: 600; }
+.flink__pods, .flink__topics, .flink__consumers, .flink__problems { list-style: none; margin: 0; padding: 0; }
+.flink__pods li + li, .flink__consumers li + li { margin-top: 0.25rem; }
+.flink__summary { justify-content: space-between; align-items: flex-start; }
+.flink__id { font-size: 0.8em; overflow-wrap: anywhere; }
+.flink__vertex { font-weight: normal; overflow-wrap: anywhere; }
+.flink__topics { display: grid; gap: 0.75rem; }
+.flink__topic { border-top: 1px solid var(--color-border, #ddd); padding-top: 0.5rem; }
+.flink__topic-head { justify-content: space-between; flex-wrap: wrap; }
+.flink__consumer { flex-wrap: wrap; }
+.flink__lag { margin-left: auto; font-variant-numeric: tabular-nums; }
+.flink__vertices-row > td { background: var(--color-surface-sunken, transparent); }
+/* Row headers name jobs, TaskManagers and vertices as Flink spells them: no table-header casing. */
+.flink th[scope="row"] { text-transform: none; letter-spacing: normal; font-size: inherit; color: inherit; }
+
+/* KMS packages */
+.flink__subheading { font-size: var(--font-size-md, 1rem); margin: var(--space-2, 0.5rem) 0 0; }
+.flink__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1, 0.25rem); }
+.flink__log { max-height: 16rem; overflow: auto; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; }
+.flink__error { color: var(--color-danger, #b42318); }
+
+/* Logs: a job's exceptions, the history of KMS actions. */
+.flink__exception { overflow-wrap: anywhere; font-weight: 600; }

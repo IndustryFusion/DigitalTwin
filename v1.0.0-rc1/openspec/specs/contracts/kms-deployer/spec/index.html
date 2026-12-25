@@ -1,0 +1,9578 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The manual of the IndustryFusion Process Data Twin and XANA">
+      
+      
+      
+      
+        <link rel="prev" href="../../context-broker/spec/">
+      
+      
+        <link rel="next" href="../../kms-package/spec/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>kms-deployer - IndustryFusion Process Data Twin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#contractskms-deployer-specification" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../../../.." title="IndustryFusion Process Data Twin" class="md-header__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            IndustryFusion Process Data Twin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              kms-deployer
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/introduction/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Introduction
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/getting-started/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/modelling/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Modelling guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/operations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/xana/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  XANA
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../../../../docs/reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture and background
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/development/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/release/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Release notes and legal
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../../.." title="IndustryFusion Process Data Twin" class="md-nav__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    IndustryFusion Process Data Twin
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/introduction/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Introduction
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The project
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture at a glance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/getting-started/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/getting-started/k3d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on k3d
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/dataservice/opcua-pump-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/getting-started/first-alert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first alert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/simple-example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA machine to digital twin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/opcua-package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From an OPC UA nodeset to a package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/docs/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing validation rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/datamodel/Tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The semantic data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/ontology-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ontology validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/virtual-type-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/fiware/mqtt-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/tutorials/xana-diagnosis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnosis with XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/modelling/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modelling guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modelling guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The example package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/example/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Package examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/SemForge-SDK/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The KMS package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing SemForge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/vscode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge for VS Code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/shacl2flink/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation (SHACL and SPARQL)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Validation (SHACL and SPARQL)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/docs/supported-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/datamodel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/contexts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON-LD contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/opcua/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_9" id="__nav_4_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/mapping-concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/building-companion-specifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion specifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/IffMappingsCompanionSpec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IFF mapping companion spec
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/validation-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/operations/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/operations/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/operations/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment in detail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup on a server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/oep-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Edge Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/portable-hw-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable hardware
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/kms-deployer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploying packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/scorpio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/fuseki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/postgres/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postgres
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/flink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_14" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_14" id="__nav_5_14_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recipes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Recipes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-keycloak-realm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Keycloak realm
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-scorpio-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Scorpio database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-timescaledb-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the TimescaleDB database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/restart-core-sql-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Restart the core SQL services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/xana/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    XANA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What XANA is
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operator interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/frontend/docs/data-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI data interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../xana/backend/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent and diagnosis
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agent and diagnosis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/backend/agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostic agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../xana/rag-tool-microservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documents (RAG)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_8" id="__nav_6_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documents (RAG)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/RAG-TOOL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/how-to-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/ingestion-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ingestion service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/retrieval-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateway (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing to XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/SBOM/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA's SBOM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_2" id="__nav_7_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/dataservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_3" id="__nav_7_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../NgsildAgent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IoT agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../KafkaBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kafka bridges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../KafkaBridge/mqttBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../FlinkSqlServicesOperator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL operator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../FlinkSqlGateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../wiki/API/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interfaces
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_4" id="__nav_7_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Interfaces
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../Fuseki/fuseki-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/fiware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FIWARE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7_5" id="__nav_7_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specifications
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specifications
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_1" id="__nav_7_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts between components
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts between components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../alert-forwarding/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-forwarding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../context-broker/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-deployer
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-deployer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Purpose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-job-with-a-target-and-an-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A Job with a target and an action
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A Job with a target and an action">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deploying-a-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deploying a validation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-undeploying-a-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Undeploying a validation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-invalid-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Invalid parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-importing-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Importing a model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-is-an-archive-verified-before-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package is an archive verified before use
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package is an archive verified before use">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-tampered-archive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A tampered archive
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-valid-archive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A valid archive
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-from-an-authenticated-in-cluster-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package from an authenticated in-cluster URL
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package from an authenticated in-cluster URL">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-url-outside-the-cluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A URL outside the cluster
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-digest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another digest
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-token-the-server-sees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The token the server sees
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-redirect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A redirect
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-copied-into-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package copied into the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package copied into the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-copied-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Copied in
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-nothing-copied" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Nothing copied
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-result-in-the-termination-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The result in the termination message
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The result in the termination message">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-read-from-the-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Read from the pod
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-result-fits-in-4096-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The result fits in 4096 bytes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The result fits in 4096 bytes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-long-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A long message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run-of-a-large-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run of a large model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Exit codes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Exit codes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failed-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failed step
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-nothing-to-import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Nothing to import
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-steps-in-the-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Steps in the log
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Steps in the log">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-following-a-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Following a deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-one-deploy-per-target-at-a-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: One deploy per target at a time
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: One deploy per target at a time">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-second-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A second caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-different-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Different targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-stale-lease-is-taken-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A stale Lease is taken over
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A stale Lease is taken over">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-holder-died" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The holder died
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-two-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Two at once
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-least-privilege-rights-of-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Least-privilege rights of the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Least-privilege rights of the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-the-deployer-may-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What the deployer may not do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-rights-of-a-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The rights of a caller
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The rights of a caller">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-a-caller-may-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What a caller may read
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-job-of-the-deployer-runs-only-as-its-template-defines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A Job of the deployer runs only as its template defines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A Job of the deployer runs only as its template defines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another image
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-serviceaccount" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another ServiceAccount
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-job-from-the-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A Job from the template
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-what-is-deployed-is-readable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: What is deployed is readable
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: What is deployed is readable">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-after-a-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: After a deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-who-asked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Who asked
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Who asked">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-guis-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A GUI's user
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-make-deploys-through-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: make deploys through the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: make deploys through the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-make-flink-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: make flink-deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-e2e-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The e2e files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-import-with-make" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model import with make
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-without-the-chart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Without the chart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-same-content-the-same-digest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The same content, the same digest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The same content, the same digest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-packed-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Packed twice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-changed-since-it-was-packed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Changed since it was packed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-dry-run-of-what-is-deployed-answers-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A dry run of what is deployed answers at once
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A dry run of what is deployed answers at once">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run-of-what-is-deployed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run of what is deployed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-image-or-setting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another image or setting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-real-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A real deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-jobs-resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The Job's resources
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The Job&#39;s resources">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-busy-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A busy node
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-deploy-says-when-the-validation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A deploy says when the validation runs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A deploy says when the validation runs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-new-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A new package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-unchanged-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An unchanged package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-while-it-catches-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure while it catches up
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-resyncs-steps-say-when-they-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The resync's steps say when they ran
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The resync&#39;s steps say when they ran">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-new-package_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A new package
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-package-is-prepared-when-it-is-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A package is prepared when it is verified
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A package is prepared when it is verified">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-is-uploaded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package is uploaded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rejected-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rejected package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-build-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The build fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-deploy-uses-only-its-own-prepared-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A deploy uses only its own prepared build
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A deploy uses only its own prepared build">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-prepared-package-is-deployed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A prepared package is deployed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-anything-does-not-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Anything does not match
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-current-build-key-can-be-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The current build key can be read
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The current build key can be read">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-image-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The image changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-image-updated-without-the-chart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An image updated without the chart
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-stale-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A stale key
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-prepared-package-says-what-its-deploy-would-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A prepared package says what its deploy would do
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A prepared package says what its deploy would do">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-deployed-package-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The deployed package again
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another package
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../kms-package/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../opcua-live-data/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-live-data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../platform-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../typed-literals/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    typed-literals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_2" id="__nav_7_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helm and deployment
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Helm and deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/change-capture/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    change-capture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/context-broker-egress/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker-egress
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/high-throughput-profile/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    high-throughput-profile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-account-console/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-account-console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-realm-security/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-realm-security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-upgrade/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/platform-watchdog/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-watchdog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_3" id="__nav_7_5_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS deployer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    KMS deployer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../kms-deployer/model-import/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_4" id="__nav_7_5_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SHACL to Flink
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SHACL to Flink
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/aggregate-horizon/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    aggregate-horizon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/alert-resync/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-resync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/attribute-instances/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    attribute-instances
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/literal-datatypes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    literal-datatypes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/node-shapes-across-relationships/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    node-shapes-across-relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/package-build/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/shared-join-chain/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    shared-join-chain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/sparql-compilation/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/sparql-expressions/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-expressions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/validation-deployment/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/validation-state/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_5" id="__nav_7_5_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/enumerations/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    enumerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/instance-coverage/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/instance-declaration-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-declaration-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/kms-packaging/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-packaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/member-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    member-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/nodeset-ontology/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nodeset-ontology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/properties/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    properties
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/rulesets/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    rulesets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/type-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    type-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_6" id="__nav_7_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge SDK
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge SDK
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/components/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/components-editor/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components-editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/editor-layout/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    editor-layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/entity-copy/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/entity-graph/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/entity-removal/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-removal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/model-numbers/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-numbers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/nested-node-results/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nested-node-results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/package-compaction/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-compaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/package-history/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/package-tools/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/pinned-and-recent/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pinned-and-recent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/sparql-deployable/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-deployable
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/sparql-message/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-message
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/switched-off-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    switched-off-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/test-cases/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    test-cases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/value-types/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    value-types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../semforge-sdk/view-search/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    view-search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_7" id="__nav_7_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataservice
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Dataservice
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../dataservice/opcua-getting-started/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-getting-started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_8" id="__nav_7_5_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ci/project-manual/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    project-manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ci/pull-request-tests/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pull-request-tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_9" id="__nav_7_5_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../spec-driven-workflow/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec-driven-workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture and background
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture and background
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/semantic_bridge_transformation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA semantic bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/owl_to_virtualtypes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA to OWL virtual types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/virtual_type_explosion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/files/Multi-tenancy_Concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-tenancy concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/bug-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream bug reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../AGENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instructions for coding agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/bats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BATS tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/context-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker contract test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/opcua-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA chain test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/implementation-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge implementation plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/release/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes and legal
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release notes and legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../RELEASE-NOTES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licences of the images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Purpose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-job-with-a-target-and-an-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A Job with a target and an action
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A Job with a target and an action">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deploying-a-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deploying a validation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-undeploying-a-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Undeploying a validation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-invalid-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Invalid parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-importing-a-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Importing a model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-is-an-archive-verified-before-use" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package is an archive verified before use
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package is an archive verified before use">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-tampered-archive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A tampered archive
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-valid-archive" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A valid archive
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-from-an-authenticated-in-cluster-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package from an authenticated in-cluster URL
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package from an authenticated in-cluster URL">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-url-outside-the-cluster" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A URL outside the cluster
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-digest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another digest
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-token-the-server-sees" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The token the server sees
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-redirect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A redirect
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-package-copied-into-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The package copied into the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The package copied into the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-copied-in" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Copied in
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-nothing-copied" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Nothing copied
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-result-in-the-termination-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The result in the termination message
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The result in the termination message">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-read-from-the-pod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Read from the pod
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-result-fits-in-4096-bytes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The result fits in 4096 bytes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The result fits in 4096 bytes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-long-message" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A long message
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run-of-a-large-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run of a large model
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-exit-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Exit codes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Exit codes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failed-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failed step
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-nothing-to-import" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Nothing to import
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-steps-in-the-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Steps in the log
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Steps in the log">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-following-a-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Following a deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-one-deploy-per-target-at-a-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: One deploy per target at a time
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: One deploy per target at a time">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-second-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A second caller
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-different-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Different targets
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-stale-lease-is-taken-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A stale Lease is taken over
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A stale Lease is taken over">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-holder-died" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The holder died
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-two-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Two at once
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-least-privilege-rights-of-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Least-privilege rights of the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Least-privilege rights of the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-the-deployer-may-not-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What the deployer may not do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-rights-of-a-caller" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The rights of a caller
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The rights of a caller">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-a-caller-may-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What a caller may read
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-job-of-the-deployer-runs-only-as-its-template-defines" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A Job of the deployer runs only as its template defines
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A Job of the deployer runs only as its template defines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another image
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-serviceaccount" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another ServiceAccount
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-job-from-the-template" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A Job from the template
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-what-is-deployed-is-readable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: What is deployed is readable
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: What is deployed is readable">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-after-a-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: After a deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-who-asked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Who asked
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Who asked">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-guis-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A GUI's user
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-make-deploys-through-the-job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: make deploys through the Job
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: make deploys through the Job">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-make-flink-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: make flink-deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-e2e-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The e2e files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-import-with-make" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model import with make
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-without-the-chart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Without the chart
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-same-content-the-same-digest" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The same content, the same digest
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The same content, the same digest">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-packed-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Packed twice
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-changed-since-it-was-packed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Changed since it was packed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-dry-run-of-what-is-deployed-answers-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A dry run of what is deployed answers at once
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A dry run of what is deployed answers at once">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run-of-what-is-deployed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run of what is deployed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-image-or-setting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another image or setting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-real-deploy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A real deploy
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-jobs-resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The Job's resources
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The Job&#39;s resources">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-busy-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A busy node
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-deploy-says-when-the-validation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A deploy says when the validation runs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A deploy says when the validation runs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-new-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A new package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-unchanged-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An unchanged package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-dry-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A dry run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-while-it-catches-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure while it catches up
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-resyncs-steps-say-when-they-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The resync's steps say when they ran
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The resync&#39;s steps say when they ran">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-new-package_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A new package
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-package-is-prepared-when-it-is-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A package is prepared when it is verified
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A package is prepared when it is verified">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-is-uploaded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package is uploaded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rejected-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rejected package
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-build-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The build fails
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-deploy-uses-only-its-own-prepared-build" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A deploy uses only its own prepared build
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A deploy uses only its own prepared build">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-prepared-package-is-deployed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A prepared package is deployed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-anything-does-not-match" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Anything does not match
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-current-build-key-can-be-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The current build key can be read
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The current build key can be read">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-image-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The image changes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-image-updated-without-the-chart" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An image updated without the chart
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-stale-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A stale key
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-prepared-package-says-what-its-deploy-would-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A prepared package says what its deploy would do
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A prepared package says what its deploy would do">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-deployed-package-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The deployed package again
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-package" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another package
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="contractskms-deployer-specification">contracts/kms-deployer Specification<a class="headerlink" href="#contractskms-deployer-specification" title="Permanent link">&para;</a></h1>
+<h2 id="purpose">Purpose<a class="headerlink" href="#purpose" title="Permanent link">&para;</a></h2>
+<p>Defines the KMS deployer: the one way a KMS package is deployed to or undeployed from the platform as a validation, or its main model imported into the context broker, as a Kubernetes Job that make, CI and a GUI backend start alike. It fixes how a caller hands over the package, the parameters, the result, the logs and exit codes, that one run per target is active at a time, and the rights of the Job and of its callers.</p>
+<h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
+<h3 id="requirement-a-job-with-a-target-and-an-action">Requirement: A Job with a target and an action<a class="headerlink" href="#requirement-a-job-with-a-target-and-an-action" title="Permanent link">&para;</a></h3>
+<p>The platform SHALL provide a Job template, in the ConfigMap <code>kms-deployer-job</code> of the platform's namespace, that runs the KMS deployer image with a target, an action of that target and an optional dry run. The target <code>validation</code> SHALL take <code>deploy</code> (replace the validation by the package) or <code>undeploy</code> (no package); the target <code>model</code> SHALL take only <code>import</code> (<code>kms-deployer/model-import</code>).</p>
+<h4 id="scenario-deploying-a-validation">Scenario: Deploying a validation<a class="headerlink" href="#scenario-deploying-a-validation" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job made from the template runs with target <code>validation</code>, action <code>deploy</code> and a valid package</li>
+<li><strong>THEN</strong> the validation of that package is deployed as <code>make flink-deploy</code> deployed it before this change, including the Fuseki graphs, the Kafka Connect restart and the deploy check, and the Job succeeds</li>
+</ul>
+<h4 id="scenario-undeploying-a-validation">Scenario: Undeploying a validation<a class="headerlink" href="#scenario-undeploying-a-validation" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job runs with target <code>validation</code> and action <code>undeploy</code></li>
+<li><strong>THEN</strong> the validation is undeployed as <code>make flink-undeploy</code> undeployed it before this change, and the Job succeeds</li>
+</ul>
+<h4 id="scenario-invalid-parameters">Scenario: Invalid parameters<a class="headerlink" href="#scenario-invalid-parameters" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job runs with an unknown target, an action its target does not take (the model with <code>deploy</code> or <code>undeploy</code>, the validation with <code>import</code>), a package together with <code>undeploy</code>, or <code>deploy</code> or <code>import</code> without a package</li>
+<li><strong>THEN</strong> it exits with code 2, its result has outcome <code>invalid</code> and names the parameter, and nothing in the cluster has changed</li>
+</ul>
+<h4 id="scenario-importing-a-model">Scenario: Importing a model<a class="headerlink" href="#scenario-importing-a-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job made from the template runs with target <code>model</code>, action <code>import</code> and a valid package</li>
+<li><strong>THEN</strong> the package's main model is in the broker as <code>kms-deployer/model-import</code> defines, and the Job succeeds</li>
+</ul>
+<h3 id="requirement-the-package-is-an-archive-verified-before-use">Requirement: The package is an archive verified before use<a class="headerlink" href="#requirement-the-package-is-an-archive-verified-before-use" title="Permanent link">&para;</a></h3>
+<p>The package SHALL be handed over as a <code>.kms.zip</code> archive of <code>contracts/kms-package</code>. The Job SHALL verify it as that contract requires before using any of it, SHALL report its name, version and package digest, and SHALL refuse a package whose format it does not implement.</p>
+<h4 id="scenario-a-tampered-archive">Scenario: A tampered archive<a class="headerlink" href="#scenario-a-tampered-archive" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the Job is given an archive in which one member was changed after packing</li>
+<li><strong>THEN</strong> it exits with code 3, its result has outcome <code>rejected</code> and names the member, and nothing in the cluster has changed</li>
+</ul>
+<h4 id="scenario-a-valid-archive">Scenario: A valid archive<a class="headerlink" href="#scenario-a-valid-archive" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the Job is given a valid archive</li>
+<li><strong>THEN</strong> its result names the package's name, version and package digest</li>
+</ul>
+<h3 id="requirement-the-package-from-an-authenticated-in-cluster-url">Requirement: The package from an authenticated in-cluster URL<a class="headerlink" href="#requirement-the-package-from-an-authenticated-in-cluster-url" title="Permanent link">&para;</a></h3>
+<p>With the source <code>url</code>, the Job SHALL fetch the archive only from a service in the cluster, given by a service name or a name ending in <code>.svc</code> or <code>.svc.cluster.local</code>. It SHALL follow no redirect, SHALL require the expected package digest as a parameter, and SHALL reject an archive with another digest. It SHALL send its own ServiceAccount token, issued for the audience <code>kms-deployer-package</code> and valid for at most 600 s, as a bearer token.</p>
+<h4 id="scenario-a-url-outside-the-cluster">Scenario: A URL outside the cluster<a class="headerlink" href="#scenario-a-url-outside-the-cluster" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the Job runs with a <code>PACKAGE_URL</code> whose host is a public name or an IP address</li>
+<li><strong>THEN</strong> it exits with code 2 before any connection is made, and its result names the URL as not in the cluster</li>
+</ul>
+<h4 id="scenario-another-digest">Scenario: Another digest<a class="headerlink" href="#scenario-another-digest" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the archive served at the URL has a package digest other than <code>PACKAGE_DIGEST</code></li>
+<li><strong>THEN</strong> the Job exits with code 3, its result says the digests differ, and nothing in the cluster has changed</li>
+</ul>
+<h4 id="scenario-the-token-the-server-sees">Scenario: The token the server sees<a class="headerlink" href="#scenario-the-token-the-server-sees" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the Job fetches the archive from a test server in the cluster</li>
+<li><strong>THEN</strong> the request carries a bearer token that a TokenReview with audience <code>kms-deployer-package</code> accepts as the ServiceAccount <code>kms-deployer</code> of the platform's namespace, and that expires at most 600 s after it was issued</li>
+</ul>
+<h4 id="scenario-a-redirect">Scenario: A redirect<a class="headerlink" href="#scenario-a-redirect" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the server answers the fetch with a redirect</li>
+<li><strong>THEN</strong> the Job does not follow it, exits with code 3, and nothing in the cluster has changed</li>
+</ul>
+<h3 id="requirement-the-package-copied-into-the-job">Requirement: The package copied into the Job<a class="headerlink" href="#requirement-the-package-copied-into-the-job" title="Permanent link">&para;</a></h3>
+<p>With the source <code>copy</code>, the Job SHALL wait for the archive and a completion marker in its package directory for a time limit, and SHALL exit with code 3 if they do not arrive in time.</p>
+<h4 id="scenario-copied-in">Scenario: Copied in<a class="headerlink" href="#scenario-copied-in" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller copies an archive and then the marker into the waiting Job's pod</li>
+<li><strong>THEN</strong> the Job proceeds with that archive</li>
+</ul>
+<h4 id="scenario-nothing-copied">Scenario: Nothing copied<a class="headerlink" href="#scenario-nothing-copied" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> no marker arrives within the time limit</li>
+<li><strong>THEN</strong> the Job exits with code 3 and its result says that no package arrived</li>
+</ul>
+<h3 id="requirement-the-result-in-the-termination-message">Requirement: The result in the termination message<a class="headerlink" href="#requirement-the-result-in-the-termination-message" title="Permanent link">&para;</a></h3>
+<p>The Job SHALL write its result as one JSON object to its container's termination message. It SHALL hold the contract version, the target, the action, the dry run flag, the outcome, the package's name, version and digest, who asked for the run, the failed step if any, a message, the counts of the target, and for <code>busy</code> the Lease holder. It SHALL hold no list of entities, keys or triples. The complete result SHALL also be the last line of the log, after <code>kms-deployer result:</code>.</p>
+<h4 id="scenario-read-from-the-pod">Scenario: Read from the pod<a class="headerlink" href="#scenario-read-from-the-pod" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job has ended with any exit code other than a kill of its container</li>
+<li><strong>THEN</strong> the pod's container status holds a termination message that parses as JSON and has the fields of the contract, and its outcome matches the exit code</li>
+</ul>
+<h3 id="requirement-the-result-fits-in-4096-bytes">Requirement: The result fits in 4096 bytes<a class="headerlink" href="#requirement-the-result-fits-in-4096-bytes" title="Permanent link">&para;</a></h3>
+<p>The result in the termination message SHALL be at most 4096 bytes in UTF-8. If it would be longer, the Job SHALL shorten the message first, then the package's name and version, and then who asked, until it fits, and SHALL set <code>truncated</code> to true, while the log line keeps the complete result.</p>
+<h4 id="scenario-a-long-message">Scenario: A long message<a class="headerlink" href="#scenario-a-long-message" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a step fails with an error text of 10000 bytes</li>
+<li><strong>THEN</strong> the termination message is at most 4096 bytes, parses as JSON, has <code>truncated</code> true, and the last log line holds the complete error text</li>
+</ul>
+<h4 id="scenario-a-dry-run-of-a-large-model">Scenario: A dry run of a large model<a class="headerlink" href="#scenario-a-dry-run-of-a-large-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a dry run of the model target concerns 50000 entities</li>
+<li><strong>THEN</strong> the termination message holds only the counts, and the log lists the entity ids per class</li>
+</ul>
+<h3 id="requirement-exit-codes">Requirement: Exit codes<a class="headerlink" href="#requirement-exit-codes" title="Permanent link">&para;</a></h3>
+<p>The Job SHALL exit with 0 for <code>succeeded</code>, 1 for <code>failed</code>, 2 for <code>invalid</code>, 3 for <code>rejected</code>, 4 for <code>busy</code> and 5 for <code>precondition</code>. For every code other than 0 and 1, nothing in the cluster SHALL have changed. The Job SHALL NOT be retried by Kubernetes.</p>
+<h4 id="scenario-a-failed-step">Scenario: A failed step<a class="headerlink" href="#scenario-a-failed-step" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a step of the deploy fails</li>
+<li><strong>THEN</strong> the Job exits with code 1, its result names the step, and the Job has no second pod</li>
+</ul>
+<h4 id="scenario-nothing-to-import">Scenario: Nothing to import<a class="headerlink" href="#scenario-nothing-to-import" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a Job imports a package that has no main model</li>
+<li><strong>THEN</strong> it exits with code 5, outcome <code>precondition</code>, and nothing has changed</li>
+</ul>
+<h3 id="requirement-steps-in-the-log">Requirement: Steps in the log<a class="headerlink" href="#requirement-steps-in-the-log" title="Permanent link">&para;</a></h3>
+<p>The Job SHALL log the start and the end of each of its steps, with the step's name, its outcome and a UTC timestamp, in a form a caller can follow while the Job runs.</p>
+<h4 id="scenario-following-a-deploy">Scenario: Following a deploy<a class="headerlink" href="#scenario-following-a-deploy" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller follows the log of a running validation deploy</li>
+<li><strong>THEN</strong> it sees, in order, the start and end of fetching, verifying, building and deploying the package, each with a timestamp, before the result line</li>
+</ul>
+<h3 id="requirement-one-deploy-per-target-at-a-time">Requirement: One deploy per target at a time<a class="headerlink" href="#requirement-one-deploy-per-target-at-a-time" title="Permanent link">&para;</a></h3>
+<p>A Job SHALL hold its target's Lease from before it fetches the package until it ends, renewing it while it runs. A Job that finds the Lease held by another Job whose pod runs and whose Lease has not expired SHALL change nothing and exit with code 4, naming the holder and since when it holds the Lease. The two targets SHALL have separate Leases.</p>
+<h4 id="scenario-a-second-caller">Scenario: A second caller<a class="headerlink" href="#scenario-a-second-caller" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a validation deploy runs and a second validation deploy Job starts</li>
+<li><strong>THEN</strong> the second Job exits with code 4 within its first minute, its result names the first Job as holder, and the first deploy completes unaffected</li>
+</ul>
+<h4 id="scenario-different-targets">Scenario: Different targets<a class="headerlink" href="#scenario-different-targets" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a model import starts while a validation deploy runs</li>
+<li><strong>THEN</strong> both run and complete</li>
+</ul>
+<h3 id="requirement-a-stale-lease-is-taken-over">Requirement: A stale Lease is taken over<a class="headerlink" href="#requirement-a-stale-lease-is-taken-over" title="Permanent link">&para;</a></h3>
+<p>A Job SHALL take over a Lease whose holder's pod is gone or not running, or whose renewal has expired, and SHALL report whom it took over from. Two Jobs taking over the same Lease at once SHALL result in exactly one holder.</p>
+<h4 id="scenario-the-holder-died">Scenario: The holder died<a class="headerlink" href="#scenario-the-holder-died" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a validation deploy's pod is deleted mid-deploy and a new validation deploy Job starts</li>
+<li><strong>THEN</strong> the new Job takes over the Lease without waiting for its expiry, reports the dead Job as the one it took over from, and completes the deploy; the validation is then that of the new Job's package</li>
+</ul>
+<h4 id="scenario-two-at-once">Scenario: Two at once<a class="headerlink" href="#scenario-two-at-once" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> two Jobs start at the same moment while the Lease is free or stale</li>
+<li><strong>THEN</strong> exactly one of them deploys and the other exits with code 4</li>
+</ul>
+<h3 id="requirement-least-privilege-rights-of-the-job">Requirement: Least-privilege rights of the Job<a class="headerlink" href="#requirement-least-privilege-rights-of-the-job" title="Permanent link">&para;</a></h3>
+<p>The Job SHALL run as the ServiceAccount <code>kms-deployer</code>, whose rights SHALL be namespaced to the platform's namespace and limited to what the deploy needs. It SHALL NOT have rights on cluster-scoped resources, on other namespaces, to port-forward, or to exec into pods other than the Postgres and Kafka broker pods of the platform.</p>
+<h4 id="scenario-what-the-deployer-may-not-do">Scenario: What the deployer may not do<a class="headerlink" href="#scenario-what-the-deployer-may-not-do" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the rights of the ServiceAccount <code>kms-deployer</code> are checked</li>
+<li><strong>THEN</strong> it may not list namespaces, create ClusterRoles, read Secrets of another namespace, port-forward, or exec into the Scorpio pod</li>
+</ul>
+<h3 id="requirement-the-rights-of-a-caller">Requirement: The rights of a caller<a class="headerlink" href="#requirement-the-rights-of-a-caller" title="Permanent link">&para;</a></h3>
+<p>The platform SHALL provide a Role for callers that allows creating, reading, watching and deleting Jobs, reading their pods and logs, reading the Job template, what is deployed and the prepared builds' ConfigMap <code>kms-deployer-prepared</code>, and reading the Leases, and nothing else; it SHALL NOT write any ConfigMap.</p>
+<h4 id="scenario-what-a-caller-may-read">Scenario: What a caller may read<a class="headerlink" href="#scenario-what-a-caller-may-read" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the rights of a ServiceAccount bound to the caller Role are checked</li>
+<li><strong>THEN</strong> it may get <code>kms-deployer-job</code>, <code>shacl-validation-fingerprint</code> and <code>kms-deployer-prepared</code>, and may not update or delete any of them, nor read Secrets</li>
+</ul>
+<h3 id="requirement-a-job-of-the-deployer-runs-only-as-its-template-defines">Requirement: A Job of the deployer runs only as its template defines<a class="headerlink" href="#requirement-a-job-of-the-deployer-runs-only-as-its-template-defines" title="Permanent link">&para;</a></h3>
+<p>A Job or Pod that runs as <code>kms-deployer</code> SHALL be admitted only with the template's image, command and volumes, without host paths, privileges or further containers. A Job created by a caller SHALL be admitted only if it runs as <code>kms-deployer</code>.</p>
+<h4 id="scenario-another-image">Scenario: Another image<a class="headerlink" href="#scenario-another-image" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller creates a Job that runs as <code>kms-deployer</code> with another image</li>
+<li><strong>THEN</strong> the cluster refuses the Job</li>
+</ul>
+<h4 id="scenario-another-serviceaccount">Scenario: Another ServiceAccount<a class="headerlink" href="#scenario-another-serviceaccount" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller creates a Job that runs as another ServiceAccount of the namespace</li>
+<li><strong>THEN</strong> the cluster refuses the Job</li>
+</ul>
+<h4 id="scenario-a-job-from-the-template">Scenario: A Job from the template<a class="headerlink" href="#scenario-a-job-from-the-template" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller creates a Job from the template with its own parameters and name</li>
+<li><strong>THEN</strong> the cluster admits it</li>
+</ul>
+<h3 id="requirement-what-is-deployed-is-readable">Requirement: What is deployed is readable<a class="headerlink" href="#requirement-what-is-deployed-is-readable" title="Permanent link">&para;</a></h3>
+<p>A caller SHALL be able to read, without starting a Job, which package the validation holds: its name, version and package digest, in the ConfigMap <code>shacl-validation-fingerprint</code>. The model import keeps no such state.</p>
+<h4 id="scenario-after-a-deploy">Scenario: After a deploy<a class="headerlink" href="#scenario-after-a-deploy" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a package was deployed as validation</li>
+<li><strong>THEN</strong> the ConfigMap <code>shacl-validation-fingerprint</code> names the package with its digest</li>
+</ul>
+<h3 id="requirement-who-asked">Requirement: Who asked<a class="headerlink" href="#requirement-who-asked" title="Permanent link">&para;</a></h3>
+<p>A caller SHALL say who asked for a run in the container's environment variable <code>REQUESTED_BY</code>, and in no other way. The Job SHALL log it at its start and SHALL report it in its result. <code>make</code> SHALL pass the caller's <code>REQUESTED_BY</code>, or <code>make@&lt;host&gt;</code> when it is unset.</p>
+<h4 id="scenario-a-guis-user">Scenario: A GUI's user<a class="headerlink" href="#scenario-a-guis-user" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a caller starts a Job with <code>REQUESTED_BY</code> set to a user's name</li>
+<li><strong>THEN</strong> the Job's log names that user at its start, and its result's <code>requestedBy</code> is that name</li>
+</ul>
+<h3 id="requirement-make-deploys-through-the-job">Requirement: make deploys through the Job<a class="headerlink" href="#requirement-make-deploys-through-the-job" title="Permanent link">&para;</a></h3>
+<p><code>make flink-deploy</code> and <code>make flink-undeploy</code> SHALL run the Job, with the package or the separate SHACL, knowledge and model files they deploy, and with the build settings they honour. They SHALL show the Job's log and SHALL exit with the Job's exit code.</p>
+<h4 id="scenario-make-flink-deploy">Scenario: make flink-deploy<a class="headerlink" href="#scenario-make-flink-deploy" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> <code>make flink-deploy KMS=&lt;package&gt;</code> runs</li>
+<li><strong>THEN</strong> a Job of the deployer ran the validation deploy of that package, its log was shown, and make exits with the Job's exit code</li>
+</ul>
+<h4 id="scenario-the-e2e-files">Scenario: The e2e files<a class="headerlink" href="#scenario-the-e2e-files" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> an e2e target runs <code>make flink-deploy</code> with separate SHACL, knowledge and model files</li>
+<li><strong>THEN</strong> the Job deploys exactly those files</li>
+</ul>
+<h4 id="scenario-a-model-import-with-make">Scenario: A model import with make<a class="headerlink" href="#scenario-a-model-import-with-make" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> <code>kms_deployer_run.sh model import &lt;package&gt;</code> runs</li>
+<li><strong>THEN</strong> a Job of the deployer imported that package's main model, with the package copied in as for a validation deploy</li>
+</ul>
+<h4 id="scenario-without-the-chart">Scenario: Without the chart<a class="headerlink" href="#scenario-without-the-chart" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> <code>make flink-deploy</code> runs on a cluster without the deployer's Job template</li>
+<li><strong>THEN</strong> it exits with a non-zero status and says that the kms-deployer chart must be installed, and nothing has changed</li>
+</ul>
+<h3 id="requirement-the-same-content-the-same-digest">Requirement: The same content, the same digest<a class="headerlink" href="#requirement-the-same-content-the-same-digest" title="Permanent link">&para;</a></h3>
+<p>The archive that <code>make</code> packs for the Job SHALL depend only on the package's content: the same members with the same bytes SHALL give the same archive bytes and the same package digest, whatever the files' times, modes, owners or order on disk. When the package directory holds a <code>SHA256SUMS</code> that its members no longer match (a released package unpacked and changed since), packing SHALL say so, naming the package's name and version, both digests and the members that differ, and SHALL go on.</p>
+<h4 id="scenario-packed-twice">Scenario: Packed twice<a class="headerlink" href="#scenario-packed-twice" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the same package content is packed twice, from two directories whose files have other times and modes</li>
+<li><strong>THEN</strong> both archives are byte-identical and have the same package digest</li>
+</ul>
+<h4 id="scenario-changed-since-it-was-packed">Scenario: Changed since it was packed<a class="headerlink" href="#scenario-changed-since-it-was-packed" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a package directory unpacked from version 0.1.1 has a changed <code>shacl.ttl</code> and is packed</li>
+<li><strong>THEN</strong> packing warns that the package 0.1.1 was packed with the digest of its <code>SHA256SUMS</code> and now has another, names <code>shacl.ttl</code>, and the archive has the new digest</li>
+</ul>
+<h3 id="requirement-a-dry-run-of-what-is-deployed-answers-at-once">Requirement: A dry run of what is deployed answers at once<a class="headerlink" href="#requirement-a-dry-run-of-what-is-deployed-answers-at-once" title="Permanent link">&para;</a></h3>
+<p>A dry run of a validation deploy SHALL answer <code>unchanged</code> without a build when the package's digest is the deployed package's, the build key is the one kept with it, and the kept job runs with all its tasks. The build key SHALL name the image's build inputs and the settings that change the build. A deploy SHALL keep its build key beside the fingerprint. The result's validation SHALL say whether it came from this cache. Anything else, and every real deploy, SHALL build as without it.</p>
+<h4 id="scenario-a-dry-run-of-what-is-deployed">Scenario: A dry run of what is deployed<a class="headerlink" href="#scenario-a-dry-run-of-what-is-deployed" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a dry run deploys the package that is deployed, with an image of the same build inputs and the same build settings, and its job runs with all its tasks</li>
+<li><strong>THEN</strong> the result says <code>unchanged</code> with <code>cached: true</code>, and nothing was built, rendered or changed</li>
+</ul>
+<h4 id="scenario-another-image-or-setting">Scenario: Another image or setting<a class="headerlink" href="#scenario-another-image-or-setting" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a dry run deploys the deployed package with an image built from other inputs, or another <code>SPARQL_ENGINE</code></li>
+<li><strong>THEN</strong> it builds, and the result says <code>cached: false</code></li>
+</ul>
+<h4 id="scenario-a-real-deploy">Scenario: A real deploy<a class="headerlink" href="#scenario-a-real-deploy" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the deployed package is deployed again for real</li>
+<li><strong>THEN</strong> it builds and re-applies as before, and keeps its build key</li>
+</ul>
+<h3 id="requirement-the-jobs-resources">Requirement: The Job's resources<a class="headerlink" href="#requirement-the-jobs-resources" title="Permanent link">&para;</a></h3>
+<p>The Job SHALL request one CPU and may use two by default, with the memory as before; an environment of the platform MAY set other resources.</p>
+<h4 id="scenario-a-busy-node">Scenario: A busy node<a class="headerlink" href="#scenario-a-busy-node" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the chart is installed without other resources</li>
+<li><strong>THEN</strong> the Job template requests one CPU, limits it to two, requests 512Mi and limits 2Gi</li>
+</ul>
+<h3 id="requirement-a-deploy-says-when-the-validation-runs">Requirement: A deploy says when the validation runs<a class="headerlink" href="#requirement-a-deploy-says-when-the-validation-runs" title="Permanent link">&para;</a></h3>
+<p>A real validation deploy SHALL log <code>&lt;UTC time&gt; kms-deployer progress: {json}</code> with <code>phase: "catching-up"</code>, <code>validation: "running"</code>, the Flink job id and the step numbers once the validation's job runs the package, before the re-snapshot; then the phases <code>snapshots-done</code>, <code>consumers-quiet</code> and <code>alerts-posted</code> alike. Lease, result and exit code SHALL stay those of the whole deploy. A dry run SHALL log no progress line.</p>
+<h4 id="scenario-a-new-package">Scenario: A new package<a class="headerlink" href="#scenario-a-new-package" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a new package replaces the validation</li>
+<li><strong>THEN</strong> the progress line with <code>catching-up</code> and the new job's id follows the step that started the new job and precedes the re-snapshot, and the phases follow in their order</li>
+</ul>
+<h4 id="scenario-an-unchanged-package">Scenario: An unchanged package<a class="headerlink" href="#scenario-an-unchanged-package" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the deployed package is deployed again for real</li>
+<li><strong>THEN</strong> the <code>catching-up</code> line names the running job and follows the reset of Core Services</li>
+</ul>
+<h4 id="scenario-a-dry-run">Scenario: A dry run<a class="headerlink" href="#scenario-a-dry-run" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a dry run deploys a package</li>
+<li><strong>THEN</strong> its log has no progress line</li>
+</ul>
+<h4 id="scenario-a-failure-while-it-catches-up">Scenario: A failure while it catches up<a class="headerlink" href="#scenario-a-failure-while-it-catches-up" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the re-snapshot fails after the <code>catching-up</code> line</li>
+<li><strong>THEN</strong> the deploy fails, and the Lease was held until then</li>
+</ul>
+<h3 id="requirement-the-resyncs-steps-say-when-they-ran">Requirement: The resync's steps say when they ran<a class="headerlink" href="#requirement-the-resyncs-steps-say-when-they-ran" title="Permanent link">&para;</a></h3>
+<p>Every step of the resync SHALL end with the time it began and ended, and the steps that reset Core Services and install a package SHALL say when their parts ended.</p>
+<h4 id="scenario-a-new-package_1">Scenario: A new package<a class="headerlink" href="#scenario-a-new-package_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the resync installs a new package</li>
+<li><strong>THEN</strong> each step's <code>took</code> line names its start and end, and the restart of Core Services, its new job, the install and the removal of knowledge each have a time</li>
+</ul>
+<h3 id="requirement-a-package-is-prepared-when-it-is-verified">Requirement: A package is prepared when it is verified<a class="headerlink" href="#requirement-a-package-is-prepared-when-it-is-verified" title="Permanent link">&para;</a></h3>
+<p>A Job with <code>TARGET=package ACTION=verify</code> SHALL check the package without a Lease and refuse <code>DRY_RUN=true</code>. With <code>PREPARED_URL</code>, a package that verifies SHALL be built once, stored at <code>PREPARED_URL</code> with the Job's projected token and its build key, and recorded with its SHA-256 and size in the ConfigMap <code>kms-deployer-prepared</code>, which only the deployer writes. The result SHALL carry <code>prepared</code>, <code>prepareMessage</code> and <code>build</code>. A build that fails SHALL NOT reject the package.</p>
+<h4 id="scenario-a-package-is-uploaded">Scenario: A package is uploaded<a class="headerlink" href="#scenario-a-package-is-uploaded" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a valid package is verified with a <code>PREPARED_URL</code></li>
+<li><strong>THEN</strong> the build is stored and recorded under the package digest, and the result says <code>prepared: true</code> with the build key</li>
+</ul>
+<h4 id="scenario-a-rejected-package">Scenario: A rejected package<a class="headerlink" href="#scenario-a-rejected-package" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a package that does not verify is verified</li>
+<li><strong>THEN</strong> the Job exits 3, and nothing is built, stored or recorded</li>
+</ul>
+<h4 id="scenario-the-build-fails">Scenario: The build fails<a class="headerlink" href="#scenario-the-build-fails" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the build or the upload of a valid package fails</li>
+<li><strong>THEN</strong> the Job exits 0, the result says <code>prepared: false</code> and why, and nothing is recorded</li>
+</ul>
+<h3 id="requirement-a-deploy-uses-only-its-own-prepared-build">Requirement: A deploy uses only its own prepared build<a class="headerlink" href="#requirement-a-deploy-uses-only-its-own-prepared-build" title="Permanent link">&para;</a></h3>
+<p>A validation deploy or dry run with <code>PREPARED_URL</code> SHALL use a stored build only when the deployer's record for its <code>PACKAGE_DIGEST</code> names the Job's build key, and the download carries that key and has the recorded size and SHA-256; then it SHALL neither fetch, check, assemble nor build. Otherwise it SHALL say why and build as without it. <code>make flink-deploy</code> SHALL build as before.</p>
+<h4 id="scenario-a-prepared-package-is-deployed">Scenario: A prepared package is deployed<a class="headerlink" href="#scenario-a-prepared-package-is-deployed" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a package prepared by this image with these build settings is deployed</li>
+<li><strong>THEN</strong> the deploy reads the stored build, the package is not fetched, and the result says <code>prepared: true</code></li>
+</ul>
+<h4 id="scenario-anything-does-not-match">Scenario: Anything does not match<a class="headerlink" href="#scenario-anything-does-not-match" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the stored build was changed, is missing, is not recorded, or was built by another image or with other settings</li>
+<li><strong>THEN</strong> the log says that the prepared build is not usable and why, and the deploy builds as before</li>
+</ul>
+<h3 id="requirement-the-current-build-key-can-be-read">Requirement: The current build key can be read<a class="headerlink" href="#requirement-the-current-build-key-can-be-read" title="Permanent link">&para;</a></h3>
+<p>The ConfigMap <code>kms-deployer-prepared</code> SHALL hold the current build key under <code>build</code>: a hook Job SHALL record it after every install or upgrade of the deployer's chart, every Job of the deployer SHALL record its own at its start, and <code>make kms-deployer-build-key</code> SHALL run a Job that only records it, for an image updated without the chart. The chart's documentation SHALL say that such an update needs it. A caller SHALL be able to read the ConfigMap and not to write it.</p>
+<h4 id="scenario-the-image-changes">Scenario: The image changes<a class="headerlink" href="#scenario-the-image-changes" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the deployer's chart is upgraded, or a Job runs on an image of other build inputs</li>
+<li><strong>THEN</strong> <code>build</code> names the new key, and a caller sees that the packages prepared before are outdated</li>
+</ul>
+<h4 id="scenario-an-image-updated-without-the-chart">Scenario: An image updated without the chart<a class="headerlink" href="#scenario-an-image-updated-without-the-chart" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>GIVEN</strong> the deployer's image was pushed again under the same tag, from other build inputs, and the chart was not upgraded</li>
+<li><strong>WHEN</strong> <code>make kms-deployer-build-key</code> runs</li>
+<li><strong>THEN</strong> a Job of the new image records its key under <code>build</code>, exits 0 with outcome <code>succeeded</code> and the key in its result, takes no Lease and changes nothing else</li>
+</ul>
+<h4 id="scenario-a-stale-key">Scenario: A stale key<a class="headerlink" href="#scenario-a-stale-key" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>GIVEN</strong> <code>build</code> still names the key of an earlier image</li>
+<li><strong>WHEN</strong> a package prepared under that key is deployed by a Job of the new image</li>
+<li><strong>THEN</strong> the deploy does not use the prepared build, says why, and builds as without it</li>
+</ul>
+<h3 id="requirement-a-prepared-package-says-what-its-deploy-would-do">Requirement: A prepared package says what its deploy would do<a class="headerlink" href="#requirement-a-prepared-package-says-what-its-deploy-would-do" title="Permanent link">&para;</a></h3>
+<p>The entry of a prepared package in <code>kms-deployer-prepared</code> SHALL hold <code>fingerprint</code>, the validation fingerprint its deploy computes; a build without one SHALL NOT be prepared. With the entry's <code>build</code> the current key, a caller SHALL read a deploy as unchanged when this equals the kept fingerprint, and as a replace otherwise, without a Job. The deploy SHALL still decide on its own.</p>
+<h4 id="scenario-the-deployed-package-again">Scenario: The deployed package again<a class="headerlink" href="#scenario-the-deployed-package-again" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the deployed package is prepared again with the current build key</li>
+<li><strong>THEN</strong> its entry's <code>fingerprint</code> equals the kept one, and its deploy, while the job runs, answers <code>unchanged</code></li>
+</ul>
+<h4 id="scenario-another-package">Scenario: Another package<a class="headerlink" href="#scenario-another-package" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a package with other shapes, knowledge or tables is prepared</li>
+<li><strong>THEN</strong> its entry's <code>fingerprint</code> differs from the kept one, and its deploy replaces the validation</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      XANA chapter: main at f219b7f, not released
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

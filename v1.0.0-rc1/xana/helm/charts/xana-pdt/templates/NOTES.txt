@@ -1,0 +1,38 @@
+XANA AI PDT is installed in namespace {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+
+UI: http{{ if .Values.ingress.tlsSecret }}s{{ end }}://{{ .Values.ingress.host }}/
+{{- end }}
+
+Check the connections:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "xana-pdt.backend" . }} -- \
+    python -c "import httpx; print(httpx.get('http://localhost:8000/api/diagnostics?fresh=true').text)"
+{{- $r := include "xana-pdt.resolved" . | fromJson }}
+{{- if eq $r.database.source "given" }}
+
+The database credentials were given at install time (DATABASE_USERNAME and DATABASE_PASSWORD) and are kept in
+Secret {{ include "xana-pdt.databaseSecret" . }}. After a password change on the platform, give them again and apply.
+{{- else if eq $r.database.source "lookup" }}
+
+The database credentials were read from Secret {{ $r.database.secret }} in namespace {{ $r.database.namespace }} and are kept
+in Secret {{ include "xana-pdt.databaseSecret" . }}. After a password change on the platform, apply again.
+{{- end }}
+{{- range $r.lookedUp }}
+{{ .variable }} was read from key {{ .key }} of Secret {{ .secret }} in namespace {{ .namespace }}.
+{{- end }}
+{{- range $variable, $problem := $r.problems }}
+{{ $variable }} wasn't read: {{ $problem }}.
+{{- end }}
+{{- if .Values.backend.config.KEYCLOAK_URL }}
+
+Sign-in is on: each operator signs in with their own session, and the API refuses requests without one.
+Operators sign in on Keycloak's page through the client {{ .Values.backend.config.KEYCLOAK_OPERATOR_CLIENT_ID }}, which must accept the
+redirect address {{ $r.publicUrl }}/api/auth/callback and the post-logout address {{ $r.publicUrl }}/.
+{{- with $r.serviceClientId }}
+Machine events and live updates use the platform's service client {{ . }}.
+{{- end }}
+{{- with $r.serviceClientOff }}
+Machine events and live updates are off until the platform has the client {{ $.Values.backend.defaultServiceClientId }}
+(Secret keycloak-client-secret-xana, key CLIENT_SECRET): {{ . }}. Or set keycloakServiceClientId and its secret.
+{{- end }}
+{{- end }}

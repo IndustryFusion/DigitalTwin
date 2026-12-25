@@ -1,0 +1,26 @@
+# Cases in this directory are expected to CONFORM to the rule EURange.
+examples:
+  - path: inside.jsonld
+    description: A value inside its range.
+    expect: valid
+  - path: on-the-bounds.jsonld
+    description: Both bounds belong to the range.
+    expect: valid
+  - path: low-bound-missing.jsonld
+    description: No Low, so that side is open.
+    expect: valid
+  - path: empty-range.jsonld
+    description: An empty range is not judged.
+    expect: valid
+  - path: low-above-high.jsonld
+    description: Low above High is not judged.
+    expect: valid
+  - path: text-value.jsonld
+    description: A value that is no number is not judged.
+    expect: valid
+  - path: no-range.jsonld
+    description: An attribute without EURange is not judged.
+    expect: valid
+  - path: sub-variable-inside.jsonld
+    description: The variable of a variable inside its range; the variable has none.
+    expect: valid

@@ -1,0 +1,9707 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The manual of the IndustryFusion Process Data Twin and XANA">
+      
+      
+      
+      
+        <link rel="prev" href="../../switched-off-shapes/spec/">
+      
+      
+        <link rel="next" href="../../value-types/spec/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>test-cases - IndustryFusion Process Data Twin</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#semforge-sdktest-cases-specification" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../../../.." title="IndustryFusion Process Data Twin" class="md-header__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            IndustryFusion Process Data Twin
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              test-cases
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dark mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/introduction/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Introduction
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/getting-started/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/modelling/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Modelling guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/operations/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/xana/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  XANA
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../../../../docs/reference/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture and background
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/development/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../../../docs/release/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Release notes and legal
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../../.." title="IndustryFusion Process Data Twin" class="md-nav__button md-logo" aria-label="IndustryFusion Process Data Twin" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    IndustryFusion Process Data Twin
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/IndustryFusion/DigitalTwin" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/introduction/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Introduction
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Introduction
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The project
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture at a glance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/introduction/glossary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/getting-started/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/getting-started/k3d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install on k3d
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/dataservice/opcua-pump-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/getting-started/first-alert/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    A first alert
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/tutorials/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/simple-example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA machine to digital twin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/opcua-package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    From an OPC UA nodeset to a package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/docs/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Writing validation rules
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/datamodel/Tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The semantic data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/ontology-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ontology validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/virtual-type-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/fiware/mqtt-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT notifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/tutorials/xana-diagnosis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnosis with XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/modelling/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modelling guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Modelling guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/example/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The example package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/kms/example/examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Package examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/SemForge-SDK/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The KMS package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installing SemForge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/vscode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge for VS Code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documentation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/shacl2flink/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation (SHACL and SPARQL)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_6" id="__nav_4_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Validation (SHACL and SPARQL)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/docs/supported-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported features
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/datamodel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/contexts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON-LD contexts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/opcua/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4_9" id="__nav_4_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/mapping-concept/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mapping concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/building-companion-specifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion specifications
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/IffMappingsCompanionSpec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IFF mapping companion spec
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/validation-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/docs/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/operations/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations guide
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/operations/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../docs/operations/upgrade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment in detail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup on a server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Setup overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/oep-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Open Edge Platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/setup/portable-hw-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Portable hardware
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/kms-deployer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploying packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/scorpio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/fuseki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/postgres/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postgres
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../helm/charts/flink/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_14" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_14" id="__nav_5_14_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Recipes
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_14_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_14">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Recipes
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-keycloak-realm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Keycloak realm
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-scorpio-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the Scorpio database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/reset-timescaledb-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reset the TimescaleDB database
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/recipes/restart-core-sql-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Restart the core SQL services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/xana/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    XANA
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    What XANA is
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System design
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operator interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/frontend/docs/data-interface/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI data interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../xana/backend/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent and diagnosis
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_7" id="__nav_6_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Agent and diagnosis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/backend/agent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Diagnostic agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../xana/rag-tool-microservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Documents (RAG)
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_8" id="__nav_6_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Documents (RAG)
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/RAG-TOOL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG tool
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/how-to-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to run
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/docs/kubernetes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/ingestion-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ingestion service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/retrieval-service/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval service
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/rag-tool-microservice/mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gateway (MCP)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/helm/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing to XANA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../xana/SBOM/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    XANA's SBOM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_2" id="__nav_7_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Commands
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/docs/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../semantic-model/dataservice/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Components
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_3" id="__nav_7_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../NgsildAgent/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IoT agent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../KafkaBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kafka bridges
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../KafkaBridge/mqttBridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MQTT bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../FlinkSqlServicesOperator/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL operator
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../FlinkSqlGateway/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flink SQL gateway
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../wiki/API/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interfaces
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_4" id="__nav_7_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Interfaces
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../Fuseki/fuseki-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fuseki API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/fiware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FIWARE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7_5" id="__nav_7_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specifications
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Specifications
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_1" id="__nav_7_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contracts between components
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Contracts between components
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/alert-forwarding/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-forwarding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/context-broker/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/kms-deployer/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-deployer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/kms-package/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/opcua-live-data/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-live-data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/platform-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../contracts/typed-literals/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    typed-literals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_2" id="__nav_7_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Helm and deployment
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Helm and deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/change-capture/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    change-capture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/context-broker-egress/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    context-broker-egress
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/high-throughput-profile/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    high-throughput-profile
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-account-console/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-account-console
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-realm-security/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-realm-security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/keycloak-upgrade/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    keycloak-upgrade
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../helm/platform-watchdog/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    platform-watchdog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_3" id="__nav_7_5_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KMS deployer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    KMS deployer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../kms-deployer/model-import/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_4" id="__nav_7_5_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SHACL to Flink
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SHACL to Flink
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/aggregate-horizon/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    aggregate-horizon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/alert-resync/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    alert-resync
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/attribute-instances/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    attribute-instances
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/literal-datatypes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    literal-datatypes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/node-shapes-across-relationships/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    node-shapes-across-relationships
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/package-build/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-build
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/shared-join-chain/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    shared-join-chain
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/sparql-compilation/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/sparql-expressions/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-expressions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/validation-deployment/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../shacl2flink/validation-state/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    validation-state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_5" id="__nav_7_5_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA tools
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    OPC UA tools
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/enumerations/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    enumerations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/instance-coverage/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-coverage
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/instance-declaration-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    instance-declaration-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/kms-packaging/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    kms-packaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/member-identity/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    member-identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/nodeset-ontology/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nodeset-ontology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/properties/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    properties
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/rulesets/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    rulesets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/type-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    type-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../opcua/unit-codes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    unit-codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_6" id="__nav_7_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge SDK
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    SemForge SDK
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../components/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../components-editor/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    components-editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor-layout/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    editor-layout
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../entity-copy/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-copy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../entity-graph/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../entity-removal/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    entity-removal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../model-numbers/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    model-numbers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../nested-node-results/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    nested-node-results
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../package-compaction/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-compaction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../package-history/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-history
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../package-tools/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    package-tools
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../pinned-and-recent/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pinned-and-recent
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sparql-deployable/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-deployable
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sparql-message/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    sparql-message
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../switched-off-shapes/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    switched-off-shapes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    test-cases
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    test-cases
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Purpose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-case-offers-the-whole-main-model-as-a-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test case offers the whole main model as a start
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test case offers the whole main model as a start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-with-a-main-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package with a main model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-without-a-main-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package without a main model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-suggested-name-is-free" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The suggested name is free
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-case-holds-the-documents-of-all-model-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The case holds the documents of all model files
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The case holds the documents of all model files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-of-several-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model of several files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-case-is-a-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The case is a snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-relative-context-names-the-same-file-from-the-case" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A relative context names the same file from the case
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A relative context names the same file from the case">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-with-a-relative-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model with a relative context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-ids-shared-by-model-files-are-named" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Ids shared by model files are named
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Ids shared by model files are named">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-model-files-that-share-an-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Model files that share an id
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-case-is-declared-and-run-as-the-other-starts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The case is declared and run as the other starts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The case is declared and run as the other starts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-from-a-conforming-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case from a conforming model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-after-declaring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure after declaring
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-description-says-what-the-case-still-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The description says what the case still needs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The description says what the case still needs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-bad-case-from-a-conforming-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A bad case from a conforming model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-from-a-violating-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case from a violating model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-description-given" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A description given
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-description-is-neutral-until-the-run-decides" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The description is neutral until the run decides
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The description is neutral until the run decides">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-that-fails-for-another-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case that fails for another reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-asks-whether-the-attribute-should-conform-or-fail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test asks whether the attribute should conform or fail
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test asks whether the attribute should conform or fail">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-attribute-with-a-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An attribute with a list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-failing-test-starts-from-valid-data-without-a-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A failing test starts from valid data without a reason
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A failing test starts from valid data without a reason">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-written-and-failing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Written and failing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-finished" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Finished
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-broken-but-without-a-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Broken but without a reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-conforming-test-uses-a-value-the-list-allows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A conforming test uses a value the list allows
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A conforming test uses a value the list allows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-lists-of-each-kind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Lists of each kind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-value-picker-offers-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The value picker offers the list
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The value picker offers the list">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-picked-from-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Picked from the list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-test-case-page-says-when-a-reason-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The test case page says when a reason is missing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The test case page says when a reason is missing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-no-reason-yet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: No reason yet
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-any-constraint-that-judges-the-case-can-be-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Any constraint that judges the case can be asserted
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Any constraint that judges the case can be asserted">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-reason-named-before-it-fires" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A reason named before it fires
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-already-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Already asserted
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-every-assert-can-be-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Every assert can be removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Every assert can be removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-last-assert-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The last assert removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-tests-about-an-attribute-are-listed-with-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The tests about an attribute are listed with it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The tests about an attribute are listed with it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failing-test-in-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failing test in the list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deleted-from-the-attribute-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deleted from the attribute editor
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-deleting-a-case-is-a-visible-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Deleting a case is a visible action
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Deleting a case is a visible action">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deleted-from-the-type-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deleted from the type page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-is-offered-for-a-sparql-query" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test is offered for a SPARQL query
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test is offered for a SPARQL query">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-constraint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A constraint
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rule
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-answered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not answered
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-that-should-conform-starts-empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test that should conform starts empty
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test that should conform starts empty">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-written-empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Written empty
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-silent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Silent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-that-should-fail-starts-empty-and-unasserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test that should fail starts empty and unasserted
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test that should fail starts empty and unasserted">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-firing-yet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not firing yet
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-firing-not-yet-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Firing, not yet asserted
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-made-to-fire" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Made to fire
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-test-started-from-a-scene-is-about-an-entity-of-the-pages-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A test started from a scene is about an entity of the page's type
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A test started from a scene is about an entity of the page&#39;s type">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-query-of-several-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A query of several types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-type-without-entities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A type without entities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-an-entity-of-the-model-points-at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What an entity of the model points at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-out-of-the-querys-reach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Out of the query's reach
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-test-started-from-a-scene-is-declared-as-before" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A test started from a scene is declared as before
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A test started from a scene is declared as before">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-asserted-from-the-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Asserted from the start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-no-scene-asked-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: No scene asked for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-keeps-what-a-relative-context-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test keeps what a relative context names
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test keeps what a relative context names">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-from-a-model-with-a-relative-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: From a model with a relative context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-is-run-once-and-written-whole" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test is run once and written whole
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test is run once and written whole">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The outcome
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-after-declaring_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure after declaring
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-name-that-is-taken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A name that is taken
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-case-of-a-shape-page-asks-what-the-case-should-show" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New case of a shape page asks what the case should show
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New case of a shape page asks what the case should show">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-asked-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Asked first
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-should-fail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Should fail
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-should-conform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Should conform
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-answered_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not answered
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-from-the-shape-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: From the shape page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-case-offers-an-empty-file-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test case offers an empty file first
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test case offers an empty file first">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The first start
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-tests-evaluate-the-platforms-json-function" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Tests evaluate the platform's JSON function
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Tests evaluate the platform&#39;s JSON function">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rule-sets-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rule set's examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-bound-that-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A bound that is missing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-sparql-constraint-about-an-attribute-is-reported-for-its-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A SPARQL constraint about an attribute is reported for its entity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A SPARQL constraint about an attribute is reported for its entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-variable-of-a-variable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A variable of a variable
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Coverage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-two-attributes-out-of-range" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Two attributes out of range
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-constraint-of-the-shape" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another constraint of the shape
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../value-types/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    value-types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../view-search/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    view-search
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_7" id="__nav_7_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataservice
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Dataservice
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../dataservice/opcua-getting-started/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    opcua-getting-started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_8" id="__nav_7_5_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    CI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ci/project-manual/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    project-manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../ci/pull-request-tests/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pull-request-tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_5_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_7_5_9" id="__nav_7_5_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_7_5_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_5_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Workflow
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../spec-driven-workflow/spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec-driven-workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/architecture/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture and background
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture and background
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/manifest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge manifest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/semantic_bridge_transformation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA semantic bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/owl_to_virtualtypes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA to OWL virtual types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/opcua/virtual_type_explosion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Virtual type accounting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../wiki/files/Multi-tenancy_Concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multi-tenancy concept
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/shacl2flink/bug-reports/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream bug reports
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/development/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_9" id="__nav_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../AGENTS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instructions for coding agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/bats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BATS tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/context-broker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Context broker contract test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../test/opcua-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OPC UA chain test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../semantic-model/SemForge-SDK/implementation-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SemForge implementation plan
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../../../docs/release/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes and legal
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_10" id="__nav_10_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Release notes and legal
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../RELEASE-NOTES/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../images/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Licences of the images
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Purpose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirements
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-case-offers-the-whole-main-model-as-a-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test case offers the whole main model as a start
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test case offers the whole main model as a start">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-with-a-main-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package with a main model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-package-without-a-main-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A package without a main model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-suggested-name-is-free" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The suggested name is free
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-case-holds-the-documents-of-all-model-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The case holds the documents of all model files
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The case holds the documents of all model files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-of-several-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model of several files
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-case-is-a-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The case is a snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-relative-context-names-the-same-file-from-the-case" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A relative context names the same file from the case
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A relative context names the same file from the case">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-model-with-a-relative-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A model with a relative context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-ids-shared-by-model-files-are-named" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Ids shared by model files are named
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Ids shared by model files are named">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-model-files-that-share-an-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Model files that share an id
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-case-is-declared-and-run-as-the-other-starts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The case is declared and run as the other starts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The case is declared and run as the other starts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-from-a-conforming-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case from a conforming model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-after-declaring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure after declaring
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-description-says-what-the-case-still-needs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The description says what the case still needs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The description says what the case still needs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-bad-case-from-a-conforming-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A bad case from a conforming model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-from-a-violating-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case from a violating model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-description-given" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A description given
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-description-is-neutral-until-the-run-decides" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The description is neutral until the run decides
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The description is neutral until the run decides">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-good-case-that-fails-for-another-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A good case that fails for another reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-asks-whether-the-attribute-should-conform-or-fail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test asks whether the attribute should conform or fail
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test asks whether the attribute should conform or fail">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-an-attribute-with-a-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: An attribute with a list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-failing-test-starts-from-valid-data-without-a-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A failing test starts from valid data without a reason
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A failing test starts from valid data without a reason">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-written-and-failing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Written and failing
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-finished" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Finished
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-broken-but-without-a-reason" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Broken but without a reason
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-conforming-test-uses-a-value-the-list-allows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A conforming test uses a value the list allows
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A conforming test uses a value the list allows">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-lists-of-each-kind" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Lists of each kind
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-value-picker-offers-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The value picker offers the list
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The value picker offers the list">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-picked-from-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Picked from the list
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-test-case-page-says-when-a-reason-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The test case page says when a reason is missing
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The test case page says when a reason is missing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-no-reason-yet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: No reason yet
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-any-constraint-that-judges-the-case-can-be-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Any constraint that judges the case can be asserted
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Any constraint that judges the case can be asserted">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-reason-named-before-it-fires" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A reason named before it fires
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-already-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Already asserted
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-every-assert-can-be-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Every assert can be removed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Every assert can be removed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-last-assert-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The last assert removed
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-the-tests-about-an-attribute-are-listed-with-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: The tests about an attribute are listed with it
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: The tests about an attribute are listed with it">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failing-test-in-the-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failing test in the list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deleted-from-the-attribute-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deleted from the attribute editor
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-deleting-a-case-is-a-visible-action" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Deleting a case is a visible action
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Deleting a case is a visible action">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-deleted-from-the-type-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Deleted from the type page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-is-offered-for-a-sparql-query" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test is offered for a SPARQL query
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test is offered for a SPARQL query">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-constraint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A constraint
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rule
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-answered" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not answered
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-that-should-conform-starts-empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test that should conform starts empty
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test that should conform starts empty">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-written-empty" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Written empty
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-silent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Silent
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-that-should-fail-starts-empty-and-unasserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test that should fail starts empty and unasserted
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test that should fail starts empty and unasserted">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-firing-yet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not firing yet
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-firing-not-yet-asserted" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Firing, not yet asserted
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-made-to-fire" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Made to fire
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-test-started-from-a-scene-is-about-an-entity-of-the-pages-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A test started from a scene is about an entity of the page's type
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A test started from a scene is about an entity of the page&#39;s type">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-query-of-several-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A query of several types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-type-without-entities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A type without entities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-what-an-entity-of-the-model-points-at" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: What an entity of the model points at
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-out-of-the-querys-reach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Out of the query's reach
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-test-started-from-a-scene-is-declared-as-before" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A test started from a scene is declared as before
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A test started from a scene is declared as before">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-asserted-from-the-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Asserted from the start
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-no-scene-asked-for" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: No scene asked for
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-keeps-what-a-relative-context-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test keeps what a relative context names
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test keeps what a relative context names">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-from-a-model-with-a-relative-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: From a model with a relative context
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-querys-test-is-run-once-and-written-whole" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A query's test is run once and written whole
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A query&#39;s test is run once and written whole">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The outcome
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-failure-after-declaring_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A failure after declaring
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-name-that-is-taken" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A name that is taken
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-case-of-a-shape-page-asks-what-the-case-should-show" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New case of a shape page asks what the case should show
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New case of a shape page asks what the case should show">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-asked-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Asked first
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-should-fail" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Should fail
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-should-conform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Should conform
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-not-answered_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Not answered
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-from-the-shape-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: From the shape page
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-new-test-case-offers-an-empty-file-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: New test case offers an empty file first
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: New test case offers an empty file first">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-the-first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: The first start
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-tests-evaluate-the-platforms-json-function" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: Tests evaluate the platform's JSON function
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: Tests evaluate the platform&#39;s JSON function">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-rule-sets-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A rule set's examples
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-bound-that-is-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A bound that is missing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requirement-a-sparql-constraint-about-an-attribute-is-reported-for-its-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Requirement: A SPARQL constraint about an attribute is reported for its entity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Requirement: A SPARQL constraint about an attribute is reported for its entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#scenario-a-variable-of-a-variable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: A variable of a variable
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-coverage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Coverage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-two-attributes-out-of-range" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Two attributes out of range
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scenario-another-constraint-of-the-shape" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scenario: Another constraint of the shape
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="semforge-sdktest-cases-specification">semforge-sdk/test-cases Specification<a class="headerlink" href="#semforge-sdktest-cases-specification" title="Permanent link">&para;</a></h1>
+<h2 id="purpose">Purpose<a class="headerlink" href="#purpose" title="Permanent link">&para;</a></h2>
+<p>Defines SemForge's test cases: how New test case… starts one from the whole
+main model of a package (what the new case file holds, how it is declared and
+run, and what its description says, so that a case can vary the model's scene
+without changing the model), and when a case that should fail passes: only
+once what fires is asserted as its reason, which an author names, adds and
+removes in the editor, for a list as for a single value.</p>
+<h2 id="requirements">Requirements<a class="headerlink" href="#requirements" title="Permanent link">&para;</a></h2>
+<h3 id="requirement-new-test-case-offers-the-whole-main-model-as-a-start">Requirement: New test case offers the whole main model as a start<a class="headerlink" href="#requirement-new-test-case-offers-the-whole-main-model-as-a-start" title="Permanent link">&para;</a></h3>
+<p>New test case… SHALL offer <strong>The whole main model</strong> as a start, beside a copy of a case, an entity of the model, a new entity of a type and an empty file, whenever the package has a main model. It SHALL NOT be offered for a package without a main model, and choosing it SHALL ask for nothing more than the case's name. The name suggested SHALL be one no case or file in the target folder has: <code>whole-model</code>, else <code>whole-model-2</code>, <code>whole-model-3</code> and so on.</p>
+<h4 id="scenario-a-package-with-a-main-model">Scenario: A package with a main model<a class="headerlink" href="#scenario-a-package-with-a-main-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs New test case… in a package with a main model and has chosen a suite and whether the case should conform or violate</li>
+<li><strong>THEN</strong> the starts offered include The whole main model, which names the model's file, or the number of its files</li>
+</ul>
+<h4 id="scenario-a-package-without-a-main-model">Scenario: A package without a main model<a class="headerlink" href="#scenario-a-package-without-a-main-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs New test case… in a package whose main model has no file</li>
+<li><strong>THEN</strong> The whole main model is not offered, and a request for that start is refused with a message saying the package has no main model</li>
+</ul>
+<h4 id="scenario-the-suggested-name-is-free">Scenario: The suggested name is free<a class="headerlink" href="#scenario-the-suggested-name-is-free" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the target folder already has <code>whole-model.jsonld</code> and <code>whole-model-2.jsonld</code></li>
+<li><strong>THEN</strong> the name suggested is <code>whole-model-3</code></li>
+</ul>
+<h3 id="requirement-the-case-holds-the-documents-of-all-model-files">Requirement: The case holds the documents of all model files<a class="headerlink" href="#requirement-the-case-holds-the-documents-of-all-model-files" title="Permanent link">&para;</a></h3>
+<p>A case started from the whole main model SHALL hold, written into its own file, every document of every file of the main model, unchanged except for its context (below) and in the order the package loads them. The case SHALL include no model file. Editing the case SHALL NOT change any model file, and later edits of the model SHALL NOT change the case.</p>
+<h4 id="scenario-a-model-of-several-files">Scenario: A model of several files<a class="headerlink" href="#scenario-a-model-of-several-files" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case is started from the whole main model of a package whose model is two files</li>
+<li><strong>THEN</strong> the case file holds the documents of the first file followed by those of the second, and its declaration has no include</li>
+</ul>
+<h4 id="scenario-the-case-is-a-snapshot">Scenario: The case is a snapshot<a class="headerlink" href="#scenario-the-case-is-a-snapshot" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case is started from the whole main model, and afterwards the model file and the case file are each edited</li>
+<li><strong>THEN</strong> the case keeps its content when the model changes, and the model keeps its content when the case changes</li>
+</ul>
+<h3 id="requirement-a-relative-context-names-the-same-file-from-the-case">Requirement: A relative context names the same file from the case<a class="headerlink" href="#requirement-a-relative-context-names-the-same-file-from-the-case" title="Permanent link">&para;</a></h3>
+<p>In a case started from the whole main model, a relative <code>@context</code> (a string, or an entry of an <code>@context</code> list) SHALL be rewritten to name the same file from the case's folder. URLs, absolute paths and inline context objects SHALL be kept as written.</p>
+<h4 id="scenario-a-model-with-a-relative-context">Scenario: A model with a relative context<a class="headerlink" href="#scenario-a-model-with-a-relative-context" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the model's documents name <code>"@context": "context.jsonld"</code> at the package root, and a case is started from the whole main model in <code>examples/&lt;suite&gt;/good/</code></li>
+<li><strong>THEN</strong> the case's documents name <code>../../../context.jsonld</code>, the case loads, and the model keeps <code>context.jsonld</code></li>
+</ul>
+<h3 id="requirement-ids-shared-by-model-files-are-named">Requirement: Ids shared by model files are named<a class="headerlink" href="#requirement-ids-shared-by-model-files-are-named" title="Permanent link">&para;</a></h3>
+<p>When more than one model file defines the same id, a case started from the whole main model SHALL hold each definition, and the editor's message after writing SHALL name those ids.</p>
+<h4 id="scenario-model-files-that-share-an-id">Scenario: Model files that share an id<a class="headerlink" href="#scenario-model-files-that-share-an-id" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> two model files both define the entity <code>urn:x:1</code> and a case is started from the whole main model</li>
+<li><strong>THEN</strong> the case holds both definitions, and the message after writing names <code>urn:x:1</code> as defined by more than one model file</li>
+</ul>
+<h3 id="requirement-the-case-is-declared-and-run-as-the-other-starts">Requirement: The case is declared and run as the other starts<a class="headerlink" href="#requirement-the-case-is-declared-and-run-as-the-other-starts" title="Permanent link">&para;</a></h3>
+<p>A case started from the whole main model SHALL be written to the chosen suite's <code>good/</code> folder and declared there with <code>expect: valid</code> when it should conform, or to <code>bad/</code> and declared with <code>expect: invalid</code> when it should violate, and run once; its case page SHALL open with the outcome. The case file SHALL be written whole or not at all, and when anything fails after it is written and before the outcome is reported, the file and its declaration SHALL be removed again.</p>
+<h4 id="scenario-a-good-case-from-a-conforming-model">Scenario: A good case from a conforming model<a class="headerlink" href="#scenario-a-good-case-from-a-conforming-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case that should conform is started from the whole main model of a model that conforms</li>
+<li><strong>THEN</strong> it is declared <code>expect: valid</code> in the suite's <code>good/expectations.yaml</code>, it passes, and its description says it was started from the whole main model, which conforms, as a snapshot</li>
+</ul>
+<h4 id="scenario-a-failure-after-declaring">Scenario: A failure after declaring<a class="headerlink" href="#scenario-a-failure-after-declaring" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the run after declaring the case fails with an error</li>
+<li><strong>THEN</strong> neither the case file nor its declaration remains, and the suite's <code>expectations.yaml</code> is as it was before</li>
+</ul>
+<h3 id="requirement-the-description-says-what-the-case-still-needs">Requirement: The description says what the case still needs<a class="headerlink" href="#requirement-the-description-says-what-the-case-still-needs" title="Permanent link">&para;</a></h3>
+<p>When no description is given, the declaration of a case started from the whole main model SHALL say that it was started from the whole main model and whether that model conformed. For a bad case from a conforming model it SHALL say that the case fails until its data is edited; for a good case from a violating model, that it fails until its data conforms; for a bad case from a violating model, that the model violates already. A description given SHALL be kept as given.</p>
+<h4 id="scenario-a-bad-case-from-a-conforming-model">Scenario: A bad case from a conforming model<a class="headerlink" href="#scenario-a-bad-case-from-a-conforming-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case that should violate is started from the whole main model of a model that conforms</li>
+<li><strong>THEN</strong> it is declared <code>expect: invalid</code>, it fails with no violation, and its description says the model conforms and the case fails until its data is edited</li>
+</ul>
+<h4 id="scenario-a-good-case-from-a-violating-model">Scenario: A good case from a violating model<a class="headerlink" href="#scenario-a-good-case-from-a-violating-model" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case that should conform is started from the whole main model of a model that violates</li>
+<li><strong>THEN</strong> it fails, its description says the model violates and the case fails until its data is edited so it conforms, and the editor's message says it still violates as the main model does</li>
+</ul>
+<h4 id="scenario-a-description-given">Scenario: A description given<a class="headerlink" href="#scenario-a-description-given" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case is started from the whole main model with a description given</li>
+<li><strong>THEN</strong> its declaration carries that description unchanged</li>
+</ul>
+<h3 id="requirement-the-description-is-neutral-until-the-run-decides">Requirement: The description is neutral until the run decides<a class="headerlink" href="#requirement-the-description-is-neutral-until-the-run-decides" title="Permanent link">&para;</a></h3>
+<p>Until its one run has decided, and when the case does not load, the description of a case started from the whole main model SHALL be "Started from the whole main model."</p>
+<h4 id="scenario-a-good-case-that-fails-for-another-reason">Scenario: A good case that fails for another reason<a class="headerlink" href="#scenario-a-good-case-that-fails-for-another-reason" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a case that should conform is started from the whole main model and fails without a violation, for example because it does not load</li>
+<li><strong>THEN</strong> the editor's message says it does not pass yet and lists its failures, and its description stays "Started from the whole main model."</li>
+</ul>
+<h3 id="requirement-new-test-asks-whether-the-attribute-should-conform-or-fail">Requirement: New test asks whether the attribute should conform or fail<a class="headerlink" href="#requirement-new-test-asks-whether-the-attribute-should-conform-or-fail" title="Permanent link">&para;</a></h3>
+<p>New test… of an attribute SHALL offer exactly two kinds of test, whatever constraints the attribute has: one that should conform and one that should fail. It SHALL then ask only for the case's name, suggesting one.</p>
+<h4 id="scenario-an-attribute-with-a-list">Scenario: An attribute with a list<a class="headerlink" href="#scenario-an-attribute-with-a-list" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs New test… on an attribute whose value has an <code>sh:in</code> list</li>
+<li><strong>THEN</strong> the two kinds Should conform and Should fail are offered, and nothing else</li>
+</ul>
+<h3 id="requirement-a-failing-test-starts-from-valid-data-without-a-reason">Requirement: A failing test starts from valid data without a reason<a class="headerlink" href="#requirement-a-failing-test-starts-from-valid-data-without-a-reason" title="Permanent link">&para;</a></h3>
+<p>A test that should fail SHALL be written with the same data as one that should conform, declared <code>expect: invalid</code> in its suite's <code>bad/</code> folder without an assert, and run once. It SHALL fail, its description SHALL say that it fails until its data is edited and that is asserted, and its case page SHALL open.</p>
+<h4 id="scenario-written-and-failing">Scenario: Written and failing<a class="headerlink" href="#scenario-written-and-failing" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user writes a test that should fail for an attribute with an <code>sh:in</code> list</li>
+<li><strong>THEN</strong> the case's value is one the list allows, the case asserts nothing, and it fails</li>
+</ul>
+<h4 id="scenario-finished">Scenario: Finished<a class="headerlink" href="#scenario-finished" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the value of that case is changed to one outside the list, and the <code>sh:in</code> constraint that then fires is asserted on the case page</li>
+<li><strong>THEN</strong> the case passes</li>
+</ul>
+<h4 id="scenario-broken-but-without-a-reason">Scenario: Broken but without a reason<a class="headerlink" href="#scenario-broken-but-without-a-reason" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the value of that case is changed to one outside the list and nothing is asserted</li>
+<li><strong>THEN</strong> the case still fails, and the only failure says that it asserts nothing</li>
+</ul>
+<h3 id="requirement-a-conforming-test-uses-a-value-the-list-allows">Requirement: A conforming test uses a value the list allows<a class="headerlink" href="#requirement-a-conforming-test-uses-a-value-the-list-allows" title="Permanent link">&para;</a></h3>
+<p>A test that should conform, written for an attribute whose value has an <code>sh:in</code> list and that no scene provides, SHALL carry a value of that list in the form that compares equal to it: text, number, boolean, typed literal or IRI.</p>
+<h4 id="scenario-lists-of-each-kind">Scenario: Lists of each kind<a class="headerlink" href="#scenario-lists-of-each-kind" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should conform is written for an attribute with the list <code>"red", "green"</code>, <code>1, 2</code>, <code>20.5, 21.5</code> or <code>true</code>, with or without the matching datatype</li>
+<li><strong>THEN</strong> the case passes</li>
+</ul>
+<h3 id="requirement-the-value-picker-offers-the-list">Requirement: The value picker offers the list<a class="headerlink" href="#requirement-the-value-picker-offers-the-list" title="Permanent link">&para;</a></h3>
+<p>Editing the value of an attribute with an <code>sh:in</code> list in a case SHALL offer the items of the list, each written so that it compares equal to the list's item, and SHALL accept any other value typed.</p>
+<h4 id="scenario-picked-from-the-list">Scenario: Picked from the list<a class="headerlink" href="#scenario-picked-from-the-list" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the value of an attribute with the list <code>"1", "true"</code> is edited and the item <code>1</code> is picked</li>
+<li><strong>THEN</strong> the text <code>1</code> is written and the list is not violated</li>
+</ul>
+<h3 id="requirement-the-test-case-page-says-when-a-reason-is-missing">Requirement: The test case page says when a reason is missing<a class="headerlink" href="#requirement-the-test-case-page-says-when-a-reason-is-missing" title="Permanent link">&para;</a></h3>
+<p>The page of a case that expects a violation and asserts nothing SHALL say that the case fails because it has no reason yet, and how to name one.</p>
+<h4 id="scenario-no-reason-yet">Scenario: No reason yet<a class="headerlink" href="#scenario-no-reason-yet" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the page of an invalid case without asserts is opened</li>
+<li><strong>THEN</strong> it says that the case has no reason yet and fails</li>
+</ul>
+<h3 id="requirement-any-constraint-that-judges-the-case-can-be-asserted">Requirement: Any constraint that judges the case can be asserted<a class="headerlink" href="#requirement-any-constraint-that-judges-the-case-can-be-asserted" title="Permanent link">&para;</a></h3>
+<p>The test case page of an invalid case SHALL offer to add an assert, chosen from every constraint the validation judged one of the case's entities by and the case does not assert yet, those that fire first. A constraint that holds now SHALL be offered too; asserted, the case fails until it fires.</p>
+<h4 id="scenario-a-reason-named-before-it-fires">Scenario: A reason named before it fires<a class="headerlink" href="#scenario-a-reason-named-before-it-fires" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> an assert is added for a constraint that holds in the case</li>
+<li><strong>THEN</strong> the case fails until its data is edited so that the constraint fires, and passes then</li>
+</ul>
+<h4 id="scenario-already-asserted">Scenario: Already asserted<a class="headerlink" href="#scenario-already-asserted" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a constraint is asserted on an entity of the case</li>
+<li><strong>THEN</strong> it is not offered for that entity again</li>
+</ul>
+<h3 id="requirement-every-assert-can-be-removed">Requirement: Every assert can be removed<a class="headerlink" href="#requirement-every-assert-can-be-removed" title="Permanent link">&para;</a></h3>
+<p>The test case page SHALL offer to remove each assert of the case.</p>
+<h4 id="scenario-the-last-assert-removed">Scenario: The last assert removed<a class="headerlink" href="#scenario-the-last-assert-removed" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the only assert of a passing invalid case is removed on its page</li>
+<li><strong>THEN</strong> the case asserts nothing and fails</li>
+</ul>
+<h3 id="requirement-the-tests-about-an-attribute-are-listed-with-it">Requirement: The tests about an attribute are listed with it<a class="headerlink" href="#requirement-the-tests-about-an-attribute-are-listed-with-it" title="Permanent link">&para;</a></h3>
+<p>The attribute editor SHALL list the test cases about its attribute in the shape that declares it: those in which one of its constraints fires or is asserted, and those that have the attribute. Each entry SHALL say whether the case passes and what it asserts or what fires, open the case's page, and offer to delete the case. The list SHALL follow a validation run that ends while the editor is open, without redrawing the rest of the editor.</p>
+<h4 id="scenario-a-failing-test-in-the-list">Scenario: A failing test in the list<a class="headerlink" href="#scenario-a-failing-test-in-the-list" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should fail was written for an attribute and its validation has run</li>
+<li><strong>THEN</strong> the attribute editor lists it as failing, and cases without the attribute are not listed</li>
+</ul>
+<h4 id="scenario-deleted-from-the-attribute-editor">Scenario: Deleted from the attribute editor<a class="headerlink" href="#scenario-deleted-from-the-attribute-editor" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user deletes a listed case and confirms</li>
+<li><strong>THEN</strong> its file and its declaration are gone</li>
+</ul>
+<h3 id="requirement-deleting-a-case-is-a-visible-action">Requirement: Deleting a case is a visible action<a class="headerlink" href="#requirement-deleting-a-case-is-a-visible-action" title="Permanent link">&para;</a></h3>
+<p>The test case page SHALL show Clone, Rename and Delete as buttons, and the case lists of the type and shape pages SHALL offer Delete on each case. Each SHALL ask before deleting, as the case's context menu does.</p>
+<h4 id="scenario-deleted-from-the-type-page">Scenario: Deleted from the type page<a class="headerlink" href="#scenario-deleted-from-the-type-page" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs Delete on a case in the type page's list and confirms</li>
+<li><strong>THEN</strong> the case's file and its declaration are gone</li>
+</ul>
+<h3 id="requirement-new-test-is-offered-for-a-sparql-query">Requirement: New test is offered for a SPARQL query<a class="headerlink" href="#requirement-new-test-is-offered-for-a-sparql-query" title="Permanent link">&para;</a></h3>
+<p>The menu of a SPARQL constraint's row on a type page SHALL offer New test…, which offers exactly two kinds of test: one that should conform and one that should fail. It SHALL then ask only for the case's name, suggesting one no case in the target folder has. The menu of a SPARQL rule's row SHALL NOT offer it.</p>
+<h4 id="scenario-a-constraint">Scenario: A constraint<a class="headerlink" href="#scenario-a-constraint" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user opens the menu of a SPARQL constraint on a type page and picks New test…</li>
+<li><strong>THEN</strong> Should conform and Should fail are offered and nothing else, and the name suggested is free</li>
+</ul>
+<h4 id="scenario-a-rule">Scenario: A rule<a class="headerlink" href="#scenario-a-rule" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user opens the menu of a SPARQL rule on a type page</li>
+<li><strong>THEN</strong> New test… is not offered</li>
+</ul>
+<h4 id="scenario-not-answered">Scenario: Not answered<a class="headerlink" href="#scenario-not-answered" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> either question is left without an answer</li>
+<li><strong>THEN</strong> nothing is written</li>
+</ul>
+<h3 id="requirement-a-querys-test-that-should-conform-starts-empty">Requirement: A query's test that should conform starts empty<a class="headerlink" href="#requirement-a-querys-test-that-should-conform-starts-empty" title="Permanent link">&para;</a></h3>
+<p>A test of a query that should conform SHALL be written to the <code>good/</code> folder of the shape's suite and declared <code>expect: valid</code> without an assert, its file holding no document: the entities it needs are pasted into it from the main model. Its description and the message after writing SHALL say that it starts empty and that the query must stay silent on what is pasted.</p>
+<h4 id="scenario-written-empty">Scenario: Written empty<a class="headerlink" href="#scenario-written-empty" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should conform is written for a query of the type Filter</li>
+<li><strong>THEN</strong> its file holds no document, it is declared <code>expect: valid</code> without an assert, and the message says that its entities are pasted from Main</li>
+</ul>
+<h4 id="scenario-silent">Scenario: Silent<a class="headerlink" href="#scenario-silent" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> entities the query holds on are pasted into that case</li>
+<li><strong>THEN</strong> the case passes, and the query's shape page lists it as a case in which the query was evaluated and did not fire</li>
+</ul>
+<h3 id="requirement-a-querys-test-that-should-fail-starts-empty-and-unasserted">Requirement: A query's test that should fail starts empty and unasserted<a class="headerlink" href="#requirement-a-querys-test-that-should-fail-starts-empty-and-unasserted" title="Permanent link">&para;</a></h3>
+<p>A test of a query that should fail SHALL be written to the <code>bad/</code> folder of the shape's suite and declared <code>expect: invalid</code> without an assert, its file holding no document. It SHALL fail as unfinished until its data makes the query fire and that firing is asserted (Assert it on its case page). Its description and the message after writing SHALL say that it starts empty, that its entities are pasted from Main and edited until the query fires, and that it fails until then.</p>
+<h4 id="scenario-not-firing-yet">Scenario: Not firing yet<a class="headerlink" href="#scenario-not-firing-yet" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should fail is written</li>
+<li><strong>THEN</strong> its file holds no document, the case fails, its page shows no assert, and the message says what to paste and that the case fails until the query fires</li>
+</ul>
+<h4 id="scenario-firing-not-yet-asserted">Scenario: Firing, not yet asserted<a class="headerlink" href="#scenario-firing-not-yet-asserted" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> entities are pasted into that case and edited so that the query fires, and nothing is asserted</li>
+<li><strong>THEN</strong> the case still fails, as one whose reason is missing</li>
+</ul>
+<h4 id="scenario-made-to-fire">Scenario: Made to fire<a class="headerlink" href="#scenario-made-to-fire" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the query fires in that case and that firing is asserted</li>
+<li><strong>THEN</strong> the case passes</li>
+</ul>
+<h3 id="requirement-a-test-started-from-a-scene-is-about-an-entity-of-the-pages-type">Requirement: A test started from a scene is about an entity of the page's type<a class="headerlink" href="#requirement-a-test-started-from-a-scene-is-about-an-entity-of-the-pages-type" title="Permanent link">&para;</a></h3>
+<p>A test of a query started from a scene (<code>scene: copy</code> in <code>semforge/newCase</code>) SHALL be about an entity of the page's type, or of a type below it, that the query is evaluated on: from a case, else from the main model with the model's entities it points at, else a new entity of the type with a valid value for each required attribute. When the query is not evaluated on the new one either, it SHALL be refused with a message that says so, and nothing SHALL be written.</p>
+<h4 id="scenario-a-query-of-several-types">Scenario: A query of several types<a class="headerlink" href="#scenario-a-query-of-several-types" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test is started from a scene for a query that reaches entities of the types Cutter and Plasmacutter, on the page of Plasmacutter</li>
+<li><strong>THEN</strong> the case has a Plasmacutter, and the test is about it</li>
+</ul>
+<h4 id="scenario-a-type-without-entities">Scenario: A type without entities<a class="headerlink" href="#scenario-a-type-without-entities" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test is started from a scene and neither a case nor the model has an entity of the page's type</li>
+<li><strong>THEN</strong> the case has a new entity of it, and the test is about that one</li>
+</ul>
+<h4 id="scenario-what-an-entity-of-the-model-points-at">Scenario: What an entity of the model points at<a class="headerlink" href="#scenario-what-an-entity-of-the-model-points-at" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test is started from a scene that comes from the main model and its entity points at another entity of the model</li>
+<li><strong>THEN</strong> the case has both</li>
+</ul>
+<h4 id="scenario-out-of-the-querys-reach">Scenario: Out of the query's reach<a class="headerlink" href="#scenario-out-of-the-querys-reach" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test is started from a scene and the query is evaluated on no entity of the type, a new one included</li>
+<li><strong>THEN</strong> the test is refused, and no file is written or changed</li>
+</ul>
+<h3 id="requirement-a-test-started-from-a-scene-is-declared-as-before">Requirement: A test started from a scene is declared as before<a class="headerlink" href="#requirement-a-test-started-from-a-scene-is-declared-as-before" title="Permanent link">&para;</a></h3>
+<p>A test that should conform started from a scene SHALL NOT start from a case that is expected to violate; a test that should fail started from a scene SHALL assert that the query fires on that entity, and SHALL fail until it does. Without <code>scene</code>, a request SHALL start the test empty.</p>
+<h4 id="scenario-asserted-from-the-start">Scenario: Asserted from the start<a class="headerlink" href="#scenario-asserted-from-the-start" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should fail is started from a scene the query holds on</li>
+<li><strong>THEN</strong> the case fails, its page shows the one assert naming that entity, and once its data makes the query fire on it the case passes</li>
+</ul>
+<h4 id="scenario-no-scene-asked-for">Scenario: No scene asked for<a class="headerlink" href="#scenario-no-scene-asked-for" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a request for a test of a query names no <code>scene</code></li>
+<li><strong>THEN</strong> the test is written empty</li>
+</ul>
+<h3 id="requirement-a-querys-test-keeps-what-a-relative-context-names">Requirement: A query's test keeps what a relative context names<a class="headerlink" href="#requirement-a-querys-test-keeps-what-a-relative-context-names" title="Permanent link">&para;</a></h3>
+<p>In a test of a query, and in a case New case… of a shape page writes, a relative <code>@context</code> of a copied or new document (a string, or an entry of an <code>@context</code> list) SHALL be rewritten to name the same file from the case's folder, whether the document comes from a case in another folder, from the main model or is a new entity. URLs, absolute paths and inline context objects SHALL be kept as written, and the documents copied from SHALL be unchanged.</p>
+<h4 id="scenario-from-a-model-with-a-relative-context">Scenario: From a model with a relative context<a class="headerlink" href="#scenario-from-a-model-with-a-relative-context" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the model's documents name <code>"@context": "context.jsonld"</code> at the package root, and a test of a query is written from the model into <code>examples/&lt;suite&gt;/good/</code></li>
+<li><strong>THEN</strong> the case's documents name <code>../../../context.jsonld</code>, the query is evaluated on the case's entity, and the model keeps <code>context.jsonld</code></li>
+</ul>
+<h3 id="requirement-a-querys-test-is-run-once-and-written-whole">Requirement: A query's test is run once and written whole<a class="headerlink" href="#requirement-a-querys-test-is-run-once-and-written-whole" title="Permanent link">&para;</a></h3>
+<p>A test of a query SHALL be run once, its case page SHALL open, and the message SHALL say whether it passes. When anything fails after the case was written and before its outcome is known, the case and its declaration SHALL be removed again. A name that is taken SHALL be refused.</p>
+<h4 id="scenario-the-outcome">Scenario: The outcome<a class="headerlink" href="#scenario-the-outcome" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test that should conform is written and something of its scene violates</li>
+<li><strong>THEN</strong> the message says that it does not pass, and why</li>
+</ul>
+<h4 id="scenario-a-failure-after-declaring_1">Scenario: A failure after declaring<a class="headerlink" href="#scenario-a-failure-after-declaring_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the run after declaring the case fails with an error</li>
+<li><strong>THEN</strong> neither the case file nor its declaration remains, and the suite's <code>expectations.yaml</code> is as it was before</li>
+</ul>
+<h4 id="scenario-a-name-that-is-taken">Scenario: A name that is taken<a class="headerlink" href="#scenario-a-name-that-is-taken" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the name given is one of a case in the target folder</li>
+<li><strong>THEN</strong> the test is refused, and that case is unchanged</li>
+</ul>
+<h3 id="requirement-new-case-of-a-shape-page-asks-what-the-case-should-show">Requirement: New case of a shape page asks what the case should show<a class="headerlink" href="#requirement-new-case-of-a-shape-page-asks-what-the-case-should-show" title="Permanent link">&para;</a></h3>
+<p>New case… of a shape page SHALL first ask whether the case should conform or fail, offering exactly Should conform and Should fail in the words New test… of a type page uses, then only the case's name, suggesting one no case in the folder the answer picks (<code>good/</code> or <code>bad/</code>) has. It SHALL write the case as a query's test that should conform, or should fail, is written: empty, and declared without an assert. A shape without a SPARQL constraint, or one without a target, SHALL be refused as before.</p>
+<h4 id="scenario-asked-first">Scenario: Asked first<a class="headerlink" href="#scenario-asked-first" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs New case… on a shape page</li>
+<li><strong>THEN</strong> Should conform and Should fail are offered and nothing else, before the name</li>
+</ul>
+<h4 id="scenario-should-fail">Scenario: Should fail<a class="headerlink" href="#scenario-should-fail" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user answers Should fail and gives a name</li>
+<li><strong>THEN</strong> the case is written empty into the shape suite's <code>bad/</code> folder and declared <code>expect: invalid</code> without an assert</li>
+</ul>
+<h4 id="scenario-should-conform">Scenario: Should conform<a class="headerlink" href="#scenario-should-conform" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user answers Should conform and gives a name</li>
+<li><strong>THEN</strong> the case is written empty into the shape suite's <code>good/</code> folder and declared <code>expect: valid</code></li>
+</ul>
+<h4 id="scenario-not-answered_1">Scenario: Not answered<a class="headerlink" href="#scenario-not-answered_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> either question is left without an answer</li>
+<li><strong>THEN</strong> nothing is written</li>
+</ul>
+<h4 id="scenario-from-the-shape-page">Scenario: From the shape page<a class="headerlink" href="#scenario-from-the-shape-page" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> New case… is run on the page of a shape that no entity of a case or the model reaches</li>
+<li><strong>THEN</strong> the case is written empty all the same: what reaches it is what will be pasted</li>
+</ul>
+<h3 id="requirement-new-test-case-offers-an-empty-file-first">Requirement: New test case offers an empty file first<a class="headerlink" href="#requirement-new-test-case-offers-an-empty-file-first" title="Permanent link">&para;</a></h3>
+<p>New test case… SHALL list An empty file first among its starts, saying that its entities are pasted from Main, before a copy of a case, the whole main model, an entity of the model and a new entity of a type.</p>
+<h4 id="scenario-the-first-start">Scenario: The first start<a class="headerlink" href="#scenario-the-first-start" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> the user runs New test case… and has chosen a suite and whether the case should conform or violate</li>
+<li><strong>THEN</strong> An empty file is the first start offered</li>
+</ul>
+<h3 id="requirement-tests-evaluate-the-platforms-json-function">Requirement: Tests evaluate the platform's JSON function<a class="headerlink" href="#requirement-tests-evaluate-the-platforms-json-function" title="Permanent link">&para;</a></h3>
+<p>When the SemForge SDK runs a package's tests, validates a package, or runs a test case, its SPARQL evaluation SHALL know <code>ifn:jsonNumber</code> (namespace <code>https://industry-fusion.com/functions/v0.9/</code>) and SHALL give the results shacl2flink specifies for it, so that a rule using it judges the same in SemForge as on the platform.</p>
+<h4 id="scenario-a-rule-sets-examples">Scenario: A rule set's examples<a class="headerlink" href="#scenario-a-rule-sets-examples" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> <code>semforge verify --tests</code> runs the examples of <code>uarules-core</code>, whose rule <code>EURange</code> reads its bounds with <code>ifn:jsonNumber</code></li>
+<li><strong>THEN</strong> every example meets its expectations</li>
+</ul>
+<h4 id="scenario-a-bound-that-is-missing">Scenario: A bound that is missing<a class="headerlink" href="#scenario-a-bound-that-is-missing" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a test case holds an attribute whose <code>EURange</code> has <code>xsd:High</code> 400.0 and no <code>xsd:Low</code>, and the value -1000.0</li>
+<li><strong>THEN</strong> the rule does not fire in the test run</li>
+</ul>
+<h3 id="requirement-a-sparql-constraint-about-an-attribute-is-reported-for-its-entity">Requirement: A SPARQL constraint about an attribute is reported for its entity<a class="headerlink" href="#requirement-a-sparql-constraint-about-an-attribute-is-reported-for-its-entity" title="Permanent link">&para;</a></h3>
+<p>When a shape with <code>sh:targetSubjectsOf</code> has a SPARQL constraint, SemForge SHALL report its results as the platform alerts them: for the entity that holds the attribute (pySHACL's focus node, a blank node), as the node shape's constraint (<code>&lt;shape&gt;/SPARQLConstraintComponent</code>), violated when one of the entity's attributes is a solution and conformant otherwise.</p>
+<h4 id="scenario-a-variable-of-a-variable">Scenario: A variable of a variable<a class="headerlink" href="#scenario-a-variable-of-a-variable" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> an example holds an entity whose sub-attribute carries an <code>EURange</code> and is out of range, and asserts <code>uarules:EURange/SPARQLConstraintComponent</code> on the entity</li>
+<li><strong>THEN</strong> the example meets its expectation, and no result names a blank node or an attribute of the rule</li>
+</ul>
+<h4 id="scenario-coverage">Scenario: Coverage<a class="headerlink" href="#scenario-coverage" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a rule set's examples hold no entity whose attributes are all in range</li>
+<li><strong>THEN</strong> the coverage report names the rule as without a conforming example</li>
+</ul>
+<h4 id="scenario-two-attributes-out-of-range">Scenario: Two attributes out of range<a class="headerlink" href="#scenario-two-attributes-out-of-range" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> two attributes of one entity are out of their <code>EURange</code></li>
+<li><strong>THEN</strong> SemForge reports one violated result for the entity and the constraint, its message naming both</li>
+</ul>
+<h4 id="scenario-another-constraint-of-the-shape">Scenario: Another constraint of the shape<a class="headerlink" href="#scenario-another-constraint-of-the-shape" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>WHEN</strong> a shape with <code>sh:targetSubjectsOf</code> also has an <code>sh:property</code> constraint</li>
+<li><strong>THEN</strong> its results and its expected constraints are the entity's too, and the report is complete</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      XANA chapter: main at f219b7f, not released
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

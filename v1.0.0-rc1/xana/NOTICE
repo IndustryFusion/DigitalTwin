@@ -1,0 +1,28 @@
+IndustryFusion XANA-AI-PDT
+Copyright 2026 IndustryFusion Foundation
+
+This product includes software developed by the
+IndustryFusion Foundation (https://industry-fusion.org).
+
+Portions Copyright 2026 Intel Corporation.
+
+The third-party software, with its copyright notices and license texts, is
+listed in THIRD-PARTY-LICENSES.md.
+
+The RAG tool (rag-tool-microservice, helm/charts/rag-tool, sbom) has this
+notice of its own:
+
+RAG Tool
+Copyright (C) 2026 Intel Corporation
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository contains no third-party source code. The container images built
+from it install third-party open-source packages at build time, each under its
+own license. These are listed, with their licenses, in SBOM.md, and as
+machine-readable CycloneDX SBOMs in sbom/*.cdx.json. The license texts ship
+inside each installed package's metadata (site-packages/*.dist-info/).
+
+The ingestion service downloads Docling model weights from Hugging Face at
+runtime (docling-project/docling-layout-heron: Apache-2.0;
+docling-project/docling-models: CDLA-Permissive-2.0 / Apache-2.0).

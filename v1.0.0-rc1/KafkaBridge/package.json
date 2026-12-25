@@ -1,0 +1,73 @@
+{
+  "name": "mylib",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --exit --lines 80",
+    "lint": "./node_modules/.bin/eslint {alerta,debeziumBridge,mqttBridge,ngsildUpdates}/*.js  ./lib/*.js ./test/*.js ./lib/*/*.js"
+  },
+  "author": "Marcel Wagner",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "body-parser": "^1.20.9",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.4.1",
+    "jsonschema": "^1.4.1",
+    "jwk-to-pem": "file:shims/jwk-to-pem",
+    "kafkajs": "^1.16.0",
+    "keycloak-connect": "^26.1.1",
+    "mqtt": "^5.3.0",
+    "openid-client": "^5.1.2",
+    "pg": "^8.2.1",
+    "redis": "^4.6.11",
+    "sequelize": "^6.5.0",
+    "underscore": "^1.13.1",
+    "winston": "^3.8.1"
+  },
+  "devDependencies": {
+    "chai": "^4.3.6",
+    "eslint": "^7.32.0",
+    "eslint-config-standard": "^16.0.3",
+    "eslint-plugin-import": "^2.25.4",
+    "eslint-plugin-node": "^11.1.0",
+    "eslint-plugin-promise": "^5.2.0",
+    "mocha": "^11.7.5",
+    "nyc": "^18.0.0",
+    "rewire": "^6.0.0",
+    "sinon": "^13.0.2"
+  },
+  "overrides": {
+    "serialize-javascript": "7.1.4",
+    "@eslint/eslintrc": {
+      "js-yaml": "3.15.2"
+    },
+    "@istanbuljs/load-nyc-config": {
+      "js-yaml": "3.15.2"
+    },
+    "eslint": {
+      "js-yaml": "3.15.2"
+    },
+    "mocha": {
+      "js-yaml": "4.3.2"
+    },
+    "fast-uri": "3.1.9",
+    "sequelize": {
+      "uuid": "11.1.1"
+    },
+    "@babel/core": "7.29.6",
+    "jwk-to-pem": "$jwk-to-pem",
+    "adm-zip": "0.6.1",
+    "basic-ftp": "6.2.6",
+    "follow-redirects": "1.16.3",
+    "qs": "6.16.1",
+    "ip-address": "10.7.6",
+    "minimatch@>=7.0.0 <11.0.1": "11.0.10",
+    "glob@>=9.0.0 <14.0.2": "14.0.6",
+    "diff@>=6.0.0 <8.0.3": "8.0.4",
+    "minimatch@>=11.0.1 <11.0.10": "11.0.10",
+    "rimraf@<4": {
+      "glob": "14.0.6"
+    }
+  }
+}

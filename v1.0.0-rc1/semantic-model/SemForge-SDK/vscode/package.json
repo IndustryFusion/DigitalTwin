@@ -1,0 +1,2002 @@
+{
+  "name": "semforge",
+  "displayName": "SemForge",
+  "description": "Semantic modelling for NGSI-LD, OWL and SHACL: validation, coverage and navigation across a SemForge package.",
+  "version": "0.2.0",
+  "publisher": "industryfusion",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onView:semforgeProject",
+    "onView:semforgeConstraints",
+    "onView:semforgeShapes",
+    "onView:semforgeModel",
+    "onView:semforgeKnowledge",
+    "workspaceContains:**/shacl.ttl",
+    "workspaceContains:**/model-instance.jsonld",
+    "onLanguage:turtle"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "turtle",
+        "aliases": [
+          "Turtle",
+          "RDF Turtle"
+        ],
+        "extensions": [
+          ".ttl"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "sparql",
+        "aliases": [
+          "SPARQL"
+        ],
+        "extensions": [
+          ".rq",
+          ".sparql"
+        ],
+        "configuration": "./language/sparql.language-configuration.json"
+      }
+    ],
+    "configuration": {
+      "title": "SemForge",
+      "properties": {
+        "semforge.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python interpreter with semforge installed. Empty: the SemForge-SDK's venv found upwards from the opened folder, then the Python of the semforge on the PATH (uv tool install, pipx), then 'python3'."
+        },
+        "semforge.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace the communication between VS Code and the SemForge language server."
+        },
+        "semforge.trees.detail": {
+          "type": "string",
+          "enum": [
+            "summary",
+            "full"
+          ],
+          "default": "summary",
+          "enumDescriptions": [
+            "One row per attribute, said in the type page's words (\"required · one · → Filter\"); details and edits on the type page.",
+            "Every SHACL parameter as its own row, editable in place."
+          ],
+          "description": "How much the trees show: Entities & Test Cases, and in SemForge Details, Constraints by Type and Knowledge."
+        },
+        "semforge.trees.click": {
+          "type": "string",
+          "enum": [
+            "page",
+            "source"
+          ],
+          "default": "page",
+          "enumDescriptions": [
+            "A click opens the row's page (entity type, test case) in one reused tab; the .ttl/.jsonld is a right-click away (\"Open source\").",
+            "A click moves the .ttl/.jsonld editor to the row, as before."
+          ],
+          "description": "What a click on a row in the trees opens: Entities & Test Cases, and in SemForge Details, Constraints by Type and Knowledge."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "semforge.selectPackage",
+        "title": "Select package",
+        "category": "SemForge",
+        "icon": "$(package)"
+      },
+      {
+        "command": "semforge.newProject",
+        "title": "New project…",
+        "icon": "$(file-directory-create)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.initPackage",
+        "title": "Create a package in this folder",
+        "icon": "$(new-folder)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.restart",
+        "title": "Restart language server",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.revalidate",
+        "title": "Revalidate package",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.editConstraint",
+        "title": "Edit constraint",
+        "icon": "$(edit)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeConstraint",
+        "title": "Remove constraint",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.refreshTree",
+        "title": "Refresh constraints",
+        "icon": "$(refresh)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newAttribute",
+        "title": "New attribute…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newSubAttribute",
+        "title": "New sub-attribute…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.deleteAttribute",
+        "title": "Delete attribute…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addAttributeConstraint",
+        "title": "Add attribute to shape",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.goToDefinition",
+        "title": "Go to definition",
+        "icon": "$(go-to-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.overrideHere",
+        "title": "Declare on this type",
+        "icon": "$(arrow-down)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.editValue",
+        "title": "Edit value",
+        "icon": "$(edit)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.refreshModel",
+        "title": "Refresh entities & test cases",
+        "icon": "$(refresh)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addObservation",
+        "title": "Add observation",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addInstance",
+        "title": "Add instance (another datasetId)…",
+        "icon": "$(layers)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.findUnit",
+        "title": "Find unit…",
+        "icon": "$(search)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newUnit",
+        "title": "New unit…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.setUnitCode",
+        "title": "Unit…",
+        "icon": "$(symbol-ruler)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.setObservedAt",
+        "title": "Timestamp (observedAt)…",
+        "icon": "$(clock)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.sortObservations",
+        "title": "Sort observations by time",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.setDatasetId",
+        "title": "Change datasetId…",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addAttribute",
+        "title": "Add attribute",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addSubAttribute",
+        "title": "Add sub-attribute",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addEntity",
+        "title": "Add entity",
+        "icon": "$(new-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.doctor",
+        "title": "Doctor (diagnose setup)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.goToShape",
+        "title": "Show the SHACL rule for this attribute",
+        "icon": "$(law)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.goToShapeSource",
+        "title": "Open the SHACL rule for this attribute in .ttl",
+        "icon": "$(go-to-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.refreshKnowledge",
+        "title": "Refresh knowledge",
+        "icon": "$(refresh)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.showShapeForClass",
+        "title": "Go to the shape for this class",
+        "icon": "$(law)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.menu",
+        "title": "Menu",
+        "category": "SemForge",
+        "icon": "$(package)"
+      },
+      {
+        "command": "semforge.editSetting",
+        "title": "Change this setting",
+        "category": "SemForge",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "semforge.refreshProject",
+        "title": "Refresh package",
+        "category": "SemForge",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "semforge.addNamespace",
+        "title": "Define a namespace prefix",
+        "category": "SemForge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "semforge.removeNamespace",
+        "title": "Remove this namespace prefix",
+        "category": "SemForge",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "semforge.deleteProject",
+        "title": "Delete project…",
+        "category": "SemForge",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "semforge.removeUse",
+        "title": "Remove this use",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.rescan",
+        "title": "Rescan (ignore the cache)",
+        "icon": "$(refresh)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.deleteCache",
+        "title": "Delete cache…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openTypePage",
+        "title": "Open entity type page",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openCasePage",
+        "title": "Open test case page",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openSparqlBench",
+        "title": "Open in SPARQL workbench",
+        "icon": "$(beaker)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeSparqlQuery",
+        "title": "Remove SPARQL constraint…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addSparqlConstraint",
+        "title": "Add SPARQL constraint…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newSuite",
+        "title": "New suite…",
+        "icon": "$(new-folder)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newEntityType",
+        "title": "New entity type…",
+        "icon": "$(symbol-class)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addTypeAttribute",
+        "title": "Add attribute…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newSubtype",
+        "title": "New subtype…",
+        "icon": "$(type-hierarchy-sub)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openModelPage",
+        "title": "Open the Main model page",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openHealthPage",
+        "title": "Open package health",
+        "icon": "$(pulse)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clickPackageRow",
+        "title": "Open this row",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clickTypesRow",
+        "title": "Open this row",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clickShapesRow",
+        "title": "Open this row",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clickEntitiesRow",
+        "title": "Open this row",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clickKnowledgeRow",
+        "title": "Open this row",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openPackagePage",
+        "title": "Open package settings",
+        "icon": "$(settings-gear)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openSource",
+        "title": "Open source",
+        "icon": "$(go-to-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openShapePage",
+        "title": "Open shape page",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openVocabularyPage",
+        "title": "Open vocabulary page",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newVocabularyClass",
+        "title": "New vocabulary class…",
+        "icon": "$(symbol-enum)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newAttributeTest",
+        "title": "New test for this attribute…",
+        "icon": "$(beaker)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newTestCase",
+        "title": "New test case…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.refreshShapes",
+        "title": "Refresh shapes",
+        "icon": "$(refresh)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.newShape",
+        "title": "New shape…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.mergeShape",
+        "title": "Merge into…",
+        "icon": "$(merge)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.renameShape",
+        "title": "Rename…",
+        "icon": "$(edit)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.deleteShape",
+        "title": "Delete…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.renameTestCase",
+        "title": "Rename…",
+        "icon": "$(edit)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.cloneTestCase",
+        "title": "Clone…",
+        "icon": "$(copy)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.deleteTestCase",
+        "title": "Delete…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.deleteSuite",
+        "title": "Delete…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.setValueType",
+        "title": "Type of the value…",
+        "icon": "$(symbol-numeric)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeEntity",
+        "title": "Remove entity…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeSubtree",
+        "title": "Remove with subtree…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeCaseValue",
+        "title": "Remove…",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.linkSeverityClass",
+        "title": "Declare a kind of sh:Severity",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.renameSuite",
+        "title": "Rename…",
+        "icon": "$(edit)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.sparqlApply",
+        "title": "Apply the query (SPARQL workbench)",
+        "icon": "$(play)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.sparqlInspect",
+        "title": "Inspect the query (SPARQL workbench)",
+        "icon": "$(debug-alt)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.showDetails",
+        "title": "Show details",
+        "category": "SemForge",
+        "icon": "$(layout-sidebar-right)"
+      },
+      {
+        "command": "semforge.hideDetails",
+        "title": "Hide details",
+        "category": "SemForge",
+        "icon": "$(close)"
+      },
+      {
+        "command": "semforge.about.project",
+        "title": "This package: its settings, its health and what it is made of. A row opens the package page.",
+        "category": "SemForge",
+        "icon": "$(info)"
+      },
+      {
+        "command": "semforge.about.model",
+        "title": "The data: the Main model’s entities, then the test cases that prove the constraints. A row opens the Main page or its case page.",
+        "category": "SemForge",
+        "icon": "$(info)"
+      },
+      {
+        "command": "semforge.about.constraints",
+        "title": "Every entity type, with what its shapes require of each attribute — its own and inherited ones together. A type opens its type page.",
+        "category": "SemForge",
+        "icon": "$(info)"
+      },
+      {
+        "command": "semforge.about.shapes",
+        "title": "The SHACL shapes as written, one row per shape with what it targets. A shape opens its shape page.",
+        "category": "SemForge",
+        "icon": "$(info)"
+      },
+      {
+        "command": "semforge.about.knowledge",
+        "title": "What the terms mean: entity types, attributes, value lists and units, from the knowledge files. A row opens its type or vocabulary page.",
+        "category": "SemForge",
+        "icon": "$(info)"
+      },
+      {
+        "command": "semforge.search",
+        "title": "Search…",
+        "icon": "$(search)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.clearSearch",
+        "title": "Clear the search",
+        "icon": "$(search-stop)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.openHere",
+        "title": "Open in SemForge",
+        "icon": "$(preview)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.bookmarks",
+        "title": "Pinned and recent…",
+        "icon": "$(bookmark)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.pin",
+        "title": "Pin or unpin",
+        "icon": "$(star-empty)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.pinPage",
+        "title": "Pin this page",
+        "icon": "$(star-empty)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.unpinPage",
+        "title": "Unpin this page",
+        "icon": "$(star-full)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.undo",
+        "title": "Undo last change",
+        "icon": "$(discard)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.redo",
+        "title": "Redo",
+        "icon": "$(redo)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.history",
+        "title": "History…",
+        "icon": "$(history)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.copyEntity",
+        "title": "Copy entity",
+        "icon": "$(copy)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.copySubtree",
+        "title": "Copy with subtree",
+        "icon": "$(type-hierarchy-sub)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.pasteEntity",
+        "title": "Paste entity",
+        "icon": "$(clippy)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.revealInGraph",
+        "title": "Reveal in graph view",
+        "icon": "$(type-hierarchy)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.revealRowInGraph",
+        "title": "Reveal in graph view",
+        "icon": "$(type-hierarchy)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.addComponent",
+        "title": "Add component…",
+        "icon": "$(add)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.updateComponent",
+        "title": "Update component…",
+        "icon": "$(sync)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeComponent",
+        "title": "Remove component",
+        "icon": "$(trash)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.removeOverride",
+        "title": "Remove override",
+        "icon": "$(discard)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.showSwitchedOff",
+        "title": "Show what switched it off",
+        "icon": "$(go-to-file)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.switchOn",
+        "title": "Switch on",
+        "icon": "$(debug-start)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.assemblePackage",
+        "title": "Assemble into one package…",
+        "icon": "$(archive)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.hideComponents",
+        "title": "Hide components",
+        "icon": "$(filter)",
+        "category": "SemForge"
+      },
+      {
+        "command": "semforge.showComponents",
+        "title": "Show components",
+        "icon": "$(filter-filled)",
+        "category": "SemForge"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "semforge",
+          "title": "SemForge",
+          "icon": "resources/semforge.svg"
+        },
+        {
+          "id": "semforgeDetails",
+          "title": "SemForge Details",
+          "icon": "resources/semforge-details.svg"
+        }
+      ]
+    },
+    "views": {
+      "semforge": [
+        {
+          "id": "semforgeProject",
+          "name": "Package",
+          "contextualTitle": "SemForge"
+        },
+        {
+          "id": "semforgeModel",
+          "name": "Entities & Test Cases",
+          "contextualTitle": "SemForge"
+        }
+      ],
+      "semforgeDetails": [
+        {
+          "id": "semforgeConstraints",
+          "name": "Constraints by Type",
+          "contextualTitle": "SemForge Details",
+          "when": "semforge.details"
+        },
+        {
+          "id": "semforgeShapes",
+          "name": "SHACL Shapes as Written",
+          "contextualTitle": "SemForge Details",
+          "when": "semforge.details"
+        },
+        {
+          "id": "semforgeKnowledge",
+          "name": "Knowledge (Ontology)",
+          "contextualTitle": "SemForge Details",
+          "when": "semforge.details"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "semforge.newEntityType",
+          "when": "view == semforgeConstraints",
+          "group": "navigation@0"
+        },
+        {
+          "command": "semforge.refreshTree",
+          "when": "view == semforgeConstraints",
+          "group": "9_refresh@1"
+        },
+        {
+          "command": "semforge.refreshShapes",
+          "when": "view == semforgeShapes",
+          "group": "9_refresh@1"
+        },
+        {
+          "command": "semforge.newShape",
+          "when": "view == semforgeShapes",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.refreshModel",
+          "when": "view == semforgeModel",
+          "group": "9_refresh@1"
+        },
+        {
+          "command": "semforge.newTestCase",
+          "when": "view == semforgeModel",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.undo",
+          "when": "view == semforgeModel && semforge.canUndo",
+          "group": "navigation@2"
+        },
+        {
+          "command": "semforge.redo",
+          "when": "view == semforgeModel && semforge.canRedo",
+          "group": "navigation@3"
+        },
+        {
+          "command": "semforge.history",
+          "when": "view == semforgeModel",
+          "group": "9_refresh@2"
+        },
+        {
+          "command": "semforge.refreshKnowledge",
+          "when": "view == semforgeKnowledge",
+          "group": "9_refresh@1"
+        },
+        {
+          "command": "semforge.refreshProject",
+          "when": "view == semforgeProject",
+          "group": "9_refresh@1"
+        },
+        {
+          "command": "semforge.selectPackage",
+          "when": "view == semforgeProject",
+          "group": "navigation@0"
+        },
+        {
+          "submenu": "semforge.project",
+          "when": "view == semforgeProject",
+          "group": "navigation@9"
+        },
+        {
+          "command": "semforge.newAttribute",
+          "when": "view == semforgeKnowledge",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.openHealthPage",
+          "when": "view == semforgeProject",
+          "group": "1_pages@1"
+        },
+        {
+          "command": "semforge.openPackagePage",
+          "when": "view == semforgeProject",
+          "group": "1_pages@2"
+        },
+        {
+          "command": "semforge.newVocabularyClass",
+          "when": "view == semforgeKnowledge",
+          "group": "1_vocabulary@1"
+        },
+        {
+          "command": "semforge.about.project",
+          "when": "view == semforgeProject",
+          "group": "navigation@8"
+        },
+        {
+          "command": "semforge.about.model",
+          "when": "view == semforgeModel",
+          "group": "navigation@8"
+        },
+        {
+          "command": "semforge.about.constraints",
+          "when": "view == semforgeConstraints",
+          "group": "navigation@8"
+        },
+        {
+          "command": "semforge.about.shapes",
+          "when": "view == semforgeShapes",
+          "group": "navigation@8"
+        },
+        {
+          "command": "semforge.about.knowledge",
+          "when": "view == semforgeKnowledge",
+          "group": "navigation@8"
+        },
+        {
+          "command": "semforge.showDetails",
+          "when": "view == semforgeProject && !semforge.details",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.hideDetails",
+          "when": "view == semforgeConstraints",
+          "group": "9_refresh@9"
+        },
+        {
+          "command": "semforge.hideDetails",
+          "when": "view == semforgeShapes",
+          "group": "9_refresh@9"
+        },
+        {
+          "command": "semforge.hideDetails",
+          "when": "view == semforgeKnowledge",
+          "group": "9_refresh@9"
+        },
+        {
+          "command": "semforge.search",
+          "when": "view == semforgeModel",
+          "group": "navigation@3"
+        },
+        {
+          "command": "semforge.clearSearch",
+          "when": "view == semforgeModel && semforge.searching",
+          "group": "navigation@4"
+        },
+        {
+          "command": "semforge.search",
+          "when": "view == semforgeConstraints",
+          "group": "navigation@3"
+        },
+        {
+          "command": "semforge.clearSearch",
+          "when": "view == semforgeConstraints && semforge.searching",
+          "group": "navigation@4"
+        },
+        {
+          "command": "semforge.search",
+          "when": "view == semforgeShapes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "semforge.clearSearch",
+          "when": "view == semforgeShapes && semforge.searching",
+          "group": "navigation@4"
+        },
+        {
+          "command": "semforge.search",
+          "when": "view == semforgeKnowledge",
+          "group": "navigation@3"
+        },
+        {
+          "command": "semforge.clearSearch",
+          "when": "view == semforgeKnowledge && semforge.searching",
+          "group": "navigation@4"
+        },
+        {
+          "command": "semforge.bookmarks",
+          "when": "view == semforgeModel",
+          "group": "1_pages@1"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeModel && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeModel && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeConstraints && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeConstraints && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeShapes && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeShapes && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.hideComponents",
+          "when": "view == semforgeKnowledge && semforge.hasComponents && !semforge.hideComponents",
+          "group": "navigation@7"
+        },
+        {
+          "command": "semforge.showComponents",
+          "when": "view == semforgeKnowledge && semforge.hasComponents && semforge.hideComponents",
+          "group": "navigation@7"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "semforge.openSparqlBench",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.addSparqlConstraint",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "1_add@3"
+        },
+        {
+          "command": "semforge.editConstraint",
+          "when": "view == semforgeConstraints && viewItem == editable",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.editConstraint",
+          "when": "view == semforgeConstraints && viewItem == editable && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.removeConstraint",
+          "when": "view == semforgeConstraints && viewItem == editable",
+          "group": "2_row@2"
+        },
+        {
+          "command": "semforge.removeConstraint",
+          "when": "view == semforgeConstraints && viewItem == editable && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.addAttributeConstraint",
+          "when": "view == semforgeConstraints && viewItem == shape",
+          "group": "2_row@3"
+        },
+        {
+          "command": "semforge.addAttributeConstraint",
+          "when": "view == semforgeConstraints && viewItem == shape && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.goToDefinition",
+          "when": "view == semforgeConstraints && viewItem == inherited",
+          "group": "2_row@4"
+        },
+        {
+          "command": "semforge.goToDefinition",
+          "when": "view == semforgeConstraints && viewItem == inherited && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.overrideHere",
+          "when": "view == semforgeConstraints && viewItem == inherited",
+          "group": "2_row@5"
+        },
+        {
+          "command": "semforge.overrideHere",
+          "when": "view == semforgeConstraints && viewItem == inherited && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.addAttribute",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
+          "group": "2_row@6"
+        },
+        {
+          "command": "semforge.addAttribute",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/ && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.addEntity",
+          "when": "view == semforgeModel && viewItem == example",
+          "group": "2_row@7"
+        },
+        {
+          "command": "semforge.addEntity",
+          "when": "view == semforgeModel && viewItem == example && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.goToShape",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef|attributeReadOnly|attributeReadOnlyRef)$/",
+          "group": "2_row@8"
+        },
+        {
+          "command": "semforge.goToShapeSource",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef|attributeReadOnly|attributeReadOnlyRef)$/",
+          "group": "2_row@9"
+        },
+        {
+          "command": "semforge.goToShape",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef|attributeReadOnly|attributeReadOnlyRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@0"
+        },
+        {
+          "command": "semforge.showShapeForClass",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape)$/",
+          "group": "2_row@9"
+        },
+        {
+          "command": "semforge.showShapeForClass",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape)$/ && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef)$/",
+          "group": "2_row@10"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@1"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@11"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@1"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/",
+          "group": "2_row@12"
+        },
+        {
+          "command": "semforge.editValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@1"
+        },
+        {
+          "command": "semforge.addObservation",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@13"
+        },
+        {
+          "command": "semforge.addObservation",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@2"
+        },
+        {
+          "command": "semforge.addObservation",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/",
+          "group": "2_row@14"
+        },
+        {
+          "command": "semforge.addInstance",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@15"
+        },
+        {
+          "command": "semforge.setUnitCode",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@17"
+        },
+        {
+          "command": "semforge.setObservedAt",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@18"
+        },
+        {
+          "command": "semforge.setObservedAt",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef)$/",
+          "group": "2_row@18"
+        },
+        {
+          "command": "semforge.setUnitCode",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/",
+          "group": "2_row@17"
+        },
+        {
+          "command": "semforge.addInstance",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/",
+          "group": "2_row@15"
+        },
+        {
+          "command": "semforge.setDatasetId",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleDataset|exampleDatasetRef)$/",
+          "group": "2_row@16"
+        },
+        {
+          "command": "semforge.setDatasetId",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/",
+          "group": "2_row@16"
+        },
+        {
+          "command": "semforge.addObservation",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleSeries|exampleSeriesRef)$/ && config.semforge.trees.detail == full",
+          "group": "inline@2"
+        },
+        {
+          "command": "semforge.editSetting",
+          "when": "view == semforgeProject && viewItem == setting",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.showShapeForClass",
+          "when": "view == semforgeKnowledge && viewItem == attributeWithShape",
+          "group": "2_row@15"
+        },
+        {
+          "command": "semforge.showShapeForClass",
+          "when": "view == semforgeKnowledge && viewItem == attributeWithShape && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.addNamespace",
+          "when": "view == semforgeProject && viewItem == namespaces",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.removeNamespace",
+          "when": "view == semforgeProject && viewItem == namespaceEntry",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.deleteProject",
+          "when": "view == semforgeProject && viewItem == project",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.deleteAttribute",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(attribute|attributeWithShape)$/",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "semforge.deleteAttribute",
+          "when": "view == semforgeConstraints && viewItem == attribute",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "semforge.addAttributeConstraint",
+          "when": "view == semforgeConstraints && viewItem == attribute",
+          "group": "2_row@16"
+        },
+        {
+          "command": "semforge.addAttributeConstraint",
+          "when": "view == semforgeConstraints && viewItem == attribute && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.addSubAttribute",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef)$/",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.newSubAttribute",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(attribute|attributeWithShape)$/ && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.newSubAttribute",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(attribute|attributeWithShape)$/",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.rescan",
+          "when": "view == semforgeProject && viewItem == cache",
+          "group": "inline@1"
+        },
+        {
+          "command": "semforge.deleteCache",
+          "when": "view == semforgeProject && viewItem == cache",
+          "group": "inline@2"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeConstraints && viewItem == type",
+          "group": "2_row@17"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeConstraints && viewItem == type && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape)$/",
+          "group": "2_row@18"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape)$/ && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
+          "group": "1_add@2"
+        },
+        {
+          "command": "semforge.openTypePage",
+          "when": "view == semforgeConstraints && viewItem =~ /^(shape|attribute|inherited)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.openCasePage",
+          "when": "view == semforgeModel && viewItem == example",
+          "group": "2_row@19"
+        },
+        {
+          "command": "semforge.openCasePage",
+          "when": "view == semforgeModel && viewItem == example && config.semforge.trees.detail == full",
+          "group": "inline@0"
+        },
+        {
+          "command": "semforge.openSource",
+          "when": "view =~ /^semforge(Constraints|Shapes|Model|Knowledge)$/",
+          "group": "navigation@0"
+        },
+        {
+          "command": "semforge.revealRowInGraph",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity|violation)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.revealRowInGraph",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(usage|instance)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.openShapePage",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.openShapePage",
+          "when": "view == semforgeConstraints && viewItem =~ /^(shape|rule)$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "semforge.newVocabularyClass",
+          "when": "view == semforgeKnowledge && viewItem == vocabularyGroup",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.newUnit",
+          "when": "view == semforgeKnowledge && viewItem == units && config.semforge.trees.detail == full",
+          "group": "inline@1"
+        },
+        {
+          "command": "semforge.findUnit",
+          "when": "view == semforgeKnowledge && viewItem == units && config.semforge.trees.detail == full",
+          "group": "inline@2"
+        },
+        {
+          "command": "semforge.newUnit",
+          "when": "view == semforgeKnowledge && viewItem == units",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.findUnit",
+          "when": "view == semforgeKnowledge && viewItem == units",
+          "group": "1_add@2"
+        },
+        {
+          "command": "semforge.openVocabularyPage",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape)$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "semforge.newAttributeTest",
+          "when": "view == semforgeConstraints && viewItem =~ /^(attribute|inherited)$/",
+          "group": "1_add@0"
+        },
+        {
+          "command": "semforge.newShape",
+          "when": "view == semforgeConstraints && viewItem == type",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.addTypeAttribute",
+          "when": "view == semforgeConstraints && viewItem == type",
+          "group": "1_add@0"
+        },
+        {
+          "command": "semforge.newSubtype",
+          "when": "view == semforgeConstraints && viewItem == type",
+          "group": "1_add@2"
+        },
+        {
+          "command": "semforge.newSuite",
+          "when": "view == semforgeModel && viewItem == testsGroup",
+          "group": "1_add@0"
+        },
+        {
+          "command": "semforge.newTestCase",
+          "when": "view == semforgeModel && viewItem == testsGroup",
+          "group": "1_add@1"
+        },
+        {
+          "command": "semforge.newSuite",
+          "when": "view == semforgeModel && viewItem == testsGroup && config.semforge.trees.detail == full",
+          "group": "inline@0"
+        },
+        {
+          "command": "semforge.newTestCase",
+          "when": "view == semforgeModel && viewItem == suite",
+          "group": "1_add@0"
+        },
+        {
+          "command": "semforge.mergeShape",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "semforge.renameShape",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "2_edit@0"
+        },
+        {
+          "command": "semforge.renameShape",
+          "when": "view == semforgeConstraints && viewItem =~ /^(shape|rule)$/",
+          "group": "2_edit@0"
+        },
+        {
+          "command": "semforge.deleteShape",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.deleteShape",
+          "when": "view == semforgeConstraints && viewItem =~ /^(shape|rule)$/",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.renameSuite",
+          "when": "view == semforgeModel && viewItem == suite",
+          "group": "2_edit@0"
+        },
+        {
+          "command": "semforge.renameTestCase",
+          "when": "view == semforgeModel && viewItem == example",
+          "group": "2_edit@0"
+        },
+        {
+          "command": "semforge.cloneTestCase",
+          "when": "view == semforgeModel && viewItem == example",
+          "group": "1_add@0"
+        },
+        {
+          "command": "semforge.deleteTestCase",
+          "when": "view == semforgeModel && viewItem == example",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.deleteSuite",
+          "when": "view == semforgeModel && viewItem == suite",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.removeEntity",
+          "when": "view == semforgeModel && viewItem == entity",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.removeSubtree",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|exampleEditableRef|exampleDatasetRef|exampleSeriesRef|attributeReadOnlyRef)$/",
+          "group": "2_edit@10"
+        },
+        {
+          "command": "semforge.removeCaseValue",
+          "when": "view == semforgeModel && viewItem =~ /^(exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef|attributeReadOnly|attributeReadOnlyRef)$/",
+          "group": "2_edit@9"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity|example|violation)$/",
+          "group": "0_open@6"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "view == semforgeConstraints && viewItem =~ /^(type|attribute|rule|shape|inherited|editable)$/",
+          "group": "0_open@6"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "view == semforgeShapes && viewItem =~ /^(shape|rule)$/",
+          "group": "0_open@6"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "view == semforgeKnowledge && viewItem =~ /^(class|classWithShape|usage|instance)$/",
+          "group": "0_open@6"
+        },
+        {
+          "command": "semforge.copyEntity",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
+          "group": "2_edit@1"
+        },
+        {
+          "command": "semforge.copySubtree",
+          "when": "view == semforgeModel && viewItem =~ /^(entity|componentEntity)$/",
+          "group": "2_edit@2"
+        },
+        {
+          "command": "semforge.pasteEntity",
+          "when": "view == semforgeModel && viewItem =~ /^(example|entity|include|type|exampleEditable|exampleEditableRef|exampleDataset|exampleDatasetRef|exampleSeries|exampleSeriesRef|attributeReadOnly|attributeReadOnlyRef)$/ && semforge.canPaste",
+          "group": "2_edit@3"
+        },
+        {
+          "command": "semforge.addComponent",
+          "when": "view == semforgeProject && viewItem == components",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.assemblePackage",
+          "when": "view == semforgeProject && viewItem == components",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.updateComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.updateComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "1_row@1"
+        },
+        {
+          "command": "semforge.removeComponent",
+          "when": "view == semforgeProject && viewItem == component",
+          "group": "9_danger@1"
+        },
+        {
+          "command": "semforge.removeOverride",
+          "when": "view == semforgeProject && viewItem == override",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "view == semforgeConstraints && viewItem =~ /^(switchedOff|switchedOffCanSwitchOn)$/",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeConstraints && viewItem == switchedOffCanSwitchOn && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeConstraints && viewItem == switchedOffCanSwitchOn",
+          "group": "2_row@2"
+        },
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "view == semforgeShapes && viewItem =~ /^(switchedOff|switchedOffCanSwitchOn)$/",
+          "group": "2_row@1"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeShapes && viewItem == switchedOffCanSwitchOn && config.semforge.trees.detail == full",
+          "group": "inline"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "view == semforgeShapes && viewItem == switchedOffCanSwitchOn",
+          "group": "2_row@2"
+        }
+      ],
+      "semforge.project": [
+        {
+          "command": "semforge.newProject",
+          "group": "1_new@1"
+        },
+        {
+          "command": "semforge.initPackage",
+          "group": "1_new@2"
+        },
+        {
+          "command": "semforge.doctor",
+          "group": "9_help@1"
+        },
+        {
+          "command": "semforge.deleteProject",
+          "group": "8_danger@1"
+        },
+        {
+          "command": "semforge.addComponent",
+          "group": "2_components@1"
+        },
+        {
+          "command": "semforge.assemblePackage",
+          "group": "2_components@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "semforge.project",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@30"
+        },
+        {
+          "submenu": "semforge.model",
+          "when": "!explorerResourceIsFolder && (resourceExtname == .ttl || resourceExtname == .jsonld)",
+          "group": "navigation@30"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "semforge.model",
+          "when": "resourceExtname == .ttl || resourceExtname == .jsonld",
+          "group": "navigation@90"
+        },
+        {
+          "command": "semforge.openHere",
+          "when": "resourceExtname == .ttl || resourceExtname == .jsonld || resourceFilename == expectations.yaml",
+          "group": "navigation@89"
+        }
+      ],
+      "semforge.model": [
+        {
+          "command": "semforge.newAttribute",
+          "group": "1_model@1"
+        },
+        {
+          "command": "semforge.deleteAttribute",
+          "group": "1_model@2"
+        },
+        {
+          "command": "semforge.revalidate",
+          "group": "8_check@1"
+        },
+        {
+          "command": "semforge.doctor",
+          "group": "9_help@1"
+        },
+        {
+          "command": "semforge.rescan",
+          "group": "8_check@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "semforge.showSwitchedOff",
+          "when": "false"
+        },
+        {
+          "command": "semforge.switchOn",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clickPackageRow",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clickTypesRow",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clickShapesRow",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clickEntitiesRow",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clickKnowledgeRow",
+          "when": "false"
+        },
+        {
+          "command": "semforge.removeSparqlQuery",
+          "when": "false"
+        },
+        {
+          "command": "semforge.removeUse",
+          "when": "false"
+        },
+        {
+          "command": "semforge.openSource",
+          "when": "false"
+        },
+        {
+          "command": "semforge.newAttributeTest",
+          "when": "false"
+        },
+        {
+          "command": "semforge.mergeShape",
+          "when": "false"
+        },
+        {
+          "command": "semforge.renameShape",
+          "when": "false"
+        },
+        {
+          "command": "semforge.deleteShape",
+          "when": "false"
+        },
+        {
+          "command": "semforge.renameTestCase",
+          "when": "false"
+        },
+        {
+          "command": "semforge.cloneTestCase",
+          "when": "false"
+        },
+        {
+          "command": "semforge.deleteTestCase",
+          "when": "false"
+        },
+        {
+          "command": "semforge.deleteSuite",
+          "when": "false"
+        },
+        {
+          "command": "semforge.setValueType",
+          "when": "false"
+        },
+        {
+          "command": "semforge.removeEntity",
+          "when": "false"
+        },
+        {
+          "command": "semforge.removeSubtree",
+          "when": "false"
+        },
+        {
+          "command": "semforge.removeCaseValue",
+          "when": "false"
+        },
+        {
+          "command": "semforge.linkSeverityClass",
+          "when": "false"
+        },
+        {
+          "command": "semforge.renameSuite",
+          "when": "false"
+        },
+        {
+          "command": "semforge.sparqlApply",
+          "when": "resourceScheme == semforge-sparql"
+        },
+        {
+          "command": "semforge.sparqlInspect",
+          "when": "resourceScheme == semforge-sparql"
+        },
+        {
+          "command": "semforge.about.project",
+          "when": "false"
+        },
+        {
+          "command": "semforge.about.model",
+          "when": "false"
+        },
+        {
+          "command": "semforge.about.constraints",
+          "when": "false"
+        },
+        {
+          "command": "semforge.about.shapes",
+          "when": "false"
+        },
+        {
+          "command": "semforge.about.knowledge",
+          "when": "false"
+        },
+        {
+          "command": "semforge.clearSearch",
+          "when": "semforge.searching"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "false"
+        },
+        {
+          "command": "semforge.unpinPage",
+          "when": "false"
+        },
+        {
+          "command": "semforge.pinPage",
+          "when": "activeWebviewPanelId =~ /^semforge(TypePage|ShapePage|CasePage|VocabularyPage|SparqlBench)$/"
+        },
+        {
+          "command": "semforge.copyEntity",
+          "when": "false"
+        },
+        {
+          "command": "semforge.copySubtree",
+          "when": "false"
+        },
+        {
+          "command": "semforge.pasteEntity",
+          "when": "false"
+        },
+        {
+          "command": "semforge.revealInGraph",
+          "when": "false"
+        },
+        {
+          "command": "semforge.revealRowInGraph",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "semforge.sparqlApply",
+          "when": "resourceScheme == semforge-sparql",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.sparqlInspect",
+          "when": "resourceScheme == semforge-sparql",
+          "group": "navigation@2"
+        },
+        {
+          "command": "semforge.openHere",
+          "when": "resourceExtname == .ttl || resourceExtname == .jsonld || resourceFilename == expectations.yaml",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.pinPage",
+          "when": "activeWebviewPanelId =~ /^semforge(TypePage|ShapePage|CasePage|VocabularyPage|SparqlBench)$/ && !semforge.pagePinned",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.unpinPage",
+          "when": "activeWebviewPanelId =~ /^semforge(TypePage|ShapePage|CasePage|VocabularyPage|SparqlBench)$/ && semforge.pagePinned",
+          "group": "navigation@1"
+        },
+        {
+          "command": "semforge.bookmarks",
+          "when": "activeWebviewPanelId =~ /^semforge(TypePage|ShapePage|CasePage|VocabularyPage|SparqlBench)$/",
+          "group": "navigation@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "semforge.revealInGraph",
+          "when": "webviewSection == 'semforgeEntity'",
+          "group": "1_reveal@1"
+        },
+        {
+          "command": "semforge.copyEntity",
+          "when": "webviewSection == 'semforgeEntity'",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "semforge.copySubtree",
+          "when": "webviewSection == 'semforgeEntity'",
+          "group": "2_copy@2"
+        },
+        {
+          "command": "semforge.pin",
+          "when": "webviewSection == 'semforgeEntity'"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "semforgeProject",
+        "contents": "No SemForge package in this folder.\n\nA package is knowledge (the ontology), constraints (SHACL over the NGSI-LD encoding) and the model (a scratchpad plus the example suite).\n[New project…](command:semforge.newProject)\n[Create a package here](command:semforge.initPackage)\n[Run the doctor](command:semforge.doctor)"
+      },
+      {
+        "view": "semforgeConstraints",
+        "contents": "No SemForge package in this folder.\n[Create a package here](command:semforge.initPackage)\n[Run the doctor](command:semforge.doctor)"
+      },
+      {
+        "view": "semforgeShapes",
+        "contents": "No SemForge package in this folder.\n[Create a package here](command:semforge.initPackage)\n[Run the doctor](command:semforge.doctor)"
+      },
+      {
+        "view": "semforgeModel",
+        "contents": "No SemForge package in this folder.\n[Create a package here](command:semforge.initPackage)\n[Run the doctor](command:semforge.doctor)"
+      },
+      {
+        "view": "semforgeKnowledge",
+        "contents": "No SemForge package in this folder.\n[Create a package here](command:semforge.initPackage)\n[Run the doctor](command:semforge.doctor)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "semforge.project",
+        "label": "SemForge",
+        "icon": "$(file-directory-create)"
+      },
+      {
+        "id": "semforge.model",
+        "label": "SemForge",
+        "icon": "$(symbol-field)"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sparql",
+        "scopeName": "source.sparql",
+        "path": "./syntaxes/sparql.tmLanguage.json"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "semforge.undo",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "focusedView =~ /^semforge/ && !inputFocus"
+      },
+      {
+        "command": "semforge.redo",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "focusedView =~ /^semforge/ && !inputFocus"
+      },
+      {
+        "command": "semforge.redo",
+        "key": "ctrl+y",
+        "mac": "cmd+y",
+        "when": "focusedView =~ /^semforge/ && !inputFocus"
+      },
+      {
+        "command": "semforge.sparqlApply",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus && resourceScheme == semforge-sparql"
+      },
+      {
+        "command": "semforge.sparqlInspect",
+        "key": "ctrl+shift+enter",
+        "mac": "cmd+shift+enter",
+        "when": "editorTextFocus && resourceScheme == semforge-sparql"
+      },
+      {
+        "command": "semforge.search",
+        "key": "ctrl+alt+f",
+        "mac": "cmd+alt+f",
+        "when": "!editorTextFocus"
+      },
+      {
+        "command": "semforge.bookmarks",
+        "key": "ctrl+alt+b",
+        "mac": "cmd+alt+b",
+        "when": "focusedView =~ /^semforge/ || activeWebviewPanelId =~ /^semforge/"
+      },
+      {
+        "command": "semforge.copyEntity",
+        "key": "ctrl+c",
+        "mac": "cmd+c",
+        "when": "focusedView == semforgeModel && listFocus && !inputFocus"
+      },
+      {
+        "command": "semforge.copySubtree",
+        "key": "ctrl+shift+c",
+        "mac": "cmd+shift+c",
+        "when": "focusedView == semforgeModel && listFocus && !inputFocus"
+      },
+      {
+        "command": "semforge.pasteEntity",
+        "key": "ctrl+v",
+        "mac": "cmd+v",
+        "when": "focusedView == semforgeModel && listFocus && !inputFocus"
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "scripts": {
+    "test:unit": "node --test --test-force-exit test/unit/*.test.js",
+    "test:e2e": "node test/e2e/run.js"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.75.0",
+    "@vscode/test-electron": "^3.1.0",
+    "mocha": "^12.0.3"
+  },
+  "overrides": {
+    "serialize-javascript": "7.1.4",
+    "minimatch@>=7.0.0 <11.0.1": "11.0.10",
+    "glob@>=9.0.0 <14.0.2": "14.0.6",
+    "minimatch@>=11.0.1 <11.0.10": "11.0.10"
+  }
+}

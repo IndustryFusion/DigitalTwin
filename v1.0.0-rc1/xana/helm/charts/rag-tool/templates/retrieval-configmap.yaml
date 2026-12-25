@@ -1,0 +1,18 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.retrieval.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rag-tool.fullname" . }}-retrieval
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" . | nindent 4 }}
+    app.kubernetes.io/component: retrieval
+data:
+  {{- range $key, $value := .Values.retrieval.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

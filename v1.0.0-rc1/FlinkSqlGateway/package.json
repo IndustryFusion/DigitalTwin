@@ -1,0 +1,63 @@
+{
+  "name": "simple-flink-sql-gateway",
+  "version": "0.1.0",
+  "description": "Simple SQL gateway to submit SQL instructions to Flink as sidecar",
+  "main": "gateway.js",
+  "directories": {
+    "lib": "lib"
+  },
+  "dependencies": {
+    "child-process": "^1.0.2",
+    "express": "^4.22.3",
+    "jszip": "^3.10.1",
+    "winston": "^3.8.1",
+    "express-rate-limit": "^7.4.1"
+  },
+  "devDependencies": {
+    "chai": "^4.3.6",
+    "eslint": "^7.32.0",
+    "eslint-config-standard": "^16.0.3",
+    "eslint-plugin-import": "^2.25.4",
+    "eslint-plugin-node": "^11.1.0",
+    "eslint-plugin-promise": "^5.2.0",
+    "install": "^0.13.0",
+    "mocha": "^11.7.5",
+    "nyc": "^18.0.0",
+    "rewire": "^6.0.0"
+  },
+  "scripts": {
+    "test": "./node_modules/.bin/nyc --check-coverage ./node_modules/.bin/mocha --exit --lines 80",
+    "lint": "./node_modules/.bin/eslint *.js ./lib/*.js ./test/*.js"
+  },
+  "author": "Marcel Wagner",
+  "license": "Apache-2.0",
+  "overrides": {
+    "serialize-javascript": "7.1.4",
+    "@eslint/eslintrc": {
+      "js-yaml": "3.15.2"
+    },
+    "@istanbuljs/load-nyc-config": {
+      "js-yaml": "3.15.2"
+    },
+    "eslint": {
+      "js-yaml": "3.15.2"
+    },
+    "mocha": {
+      "js-yaml": "4.3.2"
+    },
+    "fast-uri": "3.1.9",
+    "qs": "6.16.1",
+    "minimatch@>=7.0.0 <11.0.1": "11.0.10",
+    "glob@>=9.0.0 <14.0.2": "14.0.6",
+    "diff@>=6.0.0 <8.0.3": "8.0.4",
+    "body-parser": "1.20.9",
+    "minimatch@<4": {
+      "brace-expansion": "1.1.21"
+    },
+    "ajv@<6.14.0": "6.15.0",
+    "minimatch@>=11.0.1 <11.0.10": "11.0.10",
+    "rimraf@<4": {
+      "glob": "14.0.6"
+    }
+  }
+}

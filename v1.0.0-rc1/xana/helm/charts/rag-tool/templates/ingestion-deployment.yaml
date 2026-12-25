@@ -1,0 +1,117 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.ingestion.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rag-tool.fullname" . }}-ingestion
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion
+spec:
+  replicas: {{ .Values.ingestion.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "rag-tool.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ingestion
+  template:
+    metadata:
+      labels:
+        {{- include "rag-tool.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ingestion
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/ingestion-configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/ingestion-secret.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ingestion
+          image: {{ include "rag-tool.image" (dict "image" .Values.ingestion.image "root" .) | quote }}
+          imagePullPolicy: {{ .Values.ingestion.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "rag-tool.fullname" . }}-ingestion
+            - secretRef:
+                name: {{ include "rag-tool.fullname" . }}-ingestion
+          env:
+            {{- if .Values.auth.enabled }}
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rag-tool.authSecretName" . }}
+                  key: API_KEY
+            - name: API_READ_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rag-tool.authSecretName" . }}
+                  key: API_READ_KEY
+                  optional: true
+            {{- else }}
+            - name: AUTH_DISABLED
+              value: "true"
+            {{- end }}
+          {{- if or .Values.proxy.httpProxy .Values.proxy.httpsProxy }}
+            - name: HTTP_PROXY
+              value: {{ .Values.proxy.httpProxy | quote }}
+            - name: HTTPS_PROXY
+              value: {{ .Values.proxy.httpsProxy | quote }}
+            - name: NO_PROXY
+              value: {{ .Values.proxy.noProxy | quote }}
+            - name: http_proxy
+              value: {{ .Values.proxy.httpProxy | quote }}
+            - name: https_proxy
+              value: {{ .Values.proxy.httpsProxy | quote }}
+            - name: no_proxy
+              value: {{ .Values.proxy.noProxy | quote }}
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.ingestion.resources | nindent 12 }}
+          volumeMounts:
+            # Writable scratch on a read-only root filesystem: uploads/tiktoken
+            # cache under /tmp, model caches (docling, torch) under $HOME.
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/appuser
+            {{- if .Values.ingestion.hfCachePvc }}
+            - name: hf-cache
+              mountPath: /home/appuser/.cache/huggingface
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: home
+          emptyDir: {}
+        {{- if .Values.ingestion.hfCachePvc }}
+        - name: hf-cache
+          persistentVolumeClaim:
+            claimName: {{ .Values.ingestion.hfCachePvc }}
+        {{- end }}
+{{- end }}

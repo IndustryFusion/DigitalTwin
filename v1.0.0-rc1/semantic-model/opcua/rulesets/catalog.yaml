@@ -1,0 +1,14 @@
+# The catalogue of prepared rule sets (openspec change gh-1300-opcua-rulesets).
+#
+# Each entry maps the namespace URI of a companion specification to the
+# directory of its rule set, the rule set's version (the one its kms.yaml
+# declares; check_rulesets.py fails on a difference), and the versions of the
+# specification it supports, as MAJOR.MINOR of the model version nodeset2owl.py
+# records (owl:versionInfo). owl2kms.py holds a rule set in every package whose
+# knowledge contains its specification.
+rulesets:
+  - namespace: http://opcfoundation.org/UA/
+    ruleset: core
+    version: 1.0.0
+    supports:
+      - "1.05"

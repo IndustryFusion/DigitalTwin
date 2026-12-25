@@ -1,0 +1,57 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "xana-pdt.backend" . }}
+  labels: {{- include "xana-pdt.labels" . | nindent 4 }}
+data:
+  BACKEND_HOST: "0.0.0.0"
+  BACKEND_PORT: "8000"
+  PLATFORM_NAMESPACE: {{ .Values.platformNamespace | quote }}
+  KMS_DEPLOY_ENABLED: {{ ternary "true" "false" (.Values.kmsDeploy.enabled | default false) | quote }}
+  {{- if .Values.kmsDeploy.enabled }}
+  KMS_PACKAGE_BASE_URL: {{ printf "http://%s.%s.svc.cluster.local:8000" (include "xana-pdt.backend" .) .Release.Namespace | quote }}
+  KMS_ADMIN_ROLE: {{ .Values.kmsDeploy.adminRole | quote }}
+  KMS_IMPORT_ROLE: {{ .Values.kmsDeploy.importRole | quote }}
+  KMS_DEPLOYER_SERVICE_ACCOUNT: {{ .Values.kmsDeploy.deployerServiceAccount | quote }}
+  KMS_JOB_TEMPLATE: {{ .Values.kmsDeploy.jobTemplate | quote }}
+  {{- end }}
+  {{- with (.Values.ragTool | default dict).gatewayUrl }}
+  RAG_GATEWAY_URL: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.backend.postgresCredential.caSecret }}
+  POSTGRES_SSLROOTCERT: {{ include "xana-pdt.databaseCaPath" . | quote }}
+  {{- end }}
+  {{- $r := include "xana-pdt.resolved" . | fromJson }}
+  {{- $signInOnly := list "KEYCLOAK_OPERATOR_CLIENT_ID" "KEYCLOAK_PUBLIC_URL" }}
+  {{- range $key, $value := .Values.backend.config }}
+  {{- if and (or $r.userAdmin (ne $key "KEYCLOAK_USER_ADMIN_CLIENT_ID")) (or $r.signIn (not (has $key $signInOnly))) (ne $key "PUBLIC_URL") }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+  {{- end }}
+  {{- with $r.publicUrl }}
+  PUBLIC_URL: {{ . | quote }}
+  {{- end }}
+  {{- /* Plain http to Keycloak, allowed with allowHttp only (the checks stop the render otherwise). */}}
+  {{- $c := .Values.backend.config | default dict }}
+  {{- $httpKeycloak := or (hasPrefix "http://" (lower ($c.KEYCLOAK_URL | default "" | toString))) (hasPrefix "http://" (lower ($c.KEYCLOAK_PUBLIC_URL | default "" | toString))) }}
+  {{- if and $r.signIn .Values.allowHttp $httpKeycloak }}
+  KEYCLOAK_ALLOW_HTTP: "true"
+  {{- end }}
+  {{- with (include "xana-pdt.resolved" . | fromJson).serviceClientId }}
+  KEYCLOAK_SERVICE_CLIENT_ID: {{ . | quote }}
+  {{- end }}

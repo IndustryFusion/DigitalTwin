@@ -1,0 +1,18 @@
+{{/*
+Copyright (C) 2026 Intel Corporation
+SPDX-License-Identifier: Apache-2.0
+*/}}
+{{- if .Values.ingestion.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rag-tool.fullname" . }}-ingestion
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rag-tool.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion
+data:
+  {{- range $key, $value := .Values.ingestion.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}

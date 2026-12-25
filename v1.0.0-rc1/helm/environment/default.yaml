@@ -1,0 +1,161 @@
+ingressType: traefik # traefik or nginx
+
+alerta:
+  externalPath: / # note: must end with /
+  externalHostname: alerta.local
+keycloak:
+  adminName: admin
+  externalAuthService:   # put here the *external* keycloak name, i.e. through ingress
+    protocol: "http:"
+    domainname: keycloak.local
+    path: /auth/ # keycloak internal, do not change
+  ifric:
+    companyId: "urn:ifric:ifx-eur-com-own-42ced491-b35d-41f7-9949-fcbb5fa4dcd9"
+    factoryId: "urn:ifric:ifx-eur-loc-fac-bd063b72-8748-461f-888d-3ea75058f205"
+  # XANA-AI-PDT of a local platform (its ingressHost xana.local) signs operators in
+  # through the client xana-operator; other environments set their XANA's URIs
+  xanaOperator:
+    redirectUris:
+      - http://xana.local/api/auth/callback
+    postLogoutRedirectUris:
+      - http://xana.local/
+    # XANA runs without TLS locally; every other environment needs https
+    allowHttpRedirectUris: true
+  # the default users (factory-admin, factory-reader, kms-deployer-user) for the
+  # local platform's tests and first steps; off in every other environment
+  defaultUsers:
+    enabled: true
+
+db:
+  pvSize: 1Gi
+  podInstances: 1
+  backupBucket: db-backup
+  backupNum: "5"
+  cloneEnabled: false
+
+scorpio:
+  externalHostname: ngsild.local
+  externalProtocol: "http:"
+  externalPath: / # note: must end with /
+  heap_min:
+    Xms: "-Xms64M"
+    Xmx: "-Xmx64M"
+  heap_main:
+    Xms: "-Xms64M"
+    Xmx: "-Xmx64M"
+  hpa:
+    enabled: false
+  resources_min:
+    limits:
+      cpu: 100m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  resources_main:
+    limits:
+      cpu: 1
+      memory: 1024Mi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+
+certmanager:
+  secret: selfsigned-cert-tls
+  issuer: letsencrypt-self
+
+flink:
+  taskmanagers: 1
+  jobmanager: 1
+  defaultParalellism: 1
+  bucket: flink
+
+objectStore:
+  enabled: true
+  storageSize: 10G
+
+kafka:
+  storage:
+    type: persistent-claim
+    size: 5Gi
+  zookeeper:
+    replicas: 1
+    storage:
+      type: persistent-claim
+      size: 1Gi
+  resources:
+    requests:
+      memory: 400Mi
+      cpu: 200m
+    limits:
+      memory: 800Mi
+      cpu: 500m
+  jvmOptions:
+    "-Xmx": "400m"
+  name: my-cluster
+  config:
+    logRetentionHours: 24
+
+kafkaBridge:
+  debezium:
+    replicaCount: 1
+    listenTopicRetention: 3600000
+    entityTopicRetention: 3600000
+    attributesTopicRetention: 3600000
+  alerta:
+    replicaCount: 1
+    bulkTopicRetention: 300000
+    listenTopicRetention: 3600000
+  ngsildUpdates:
+    replicaCount: 1
+    tokenRefreshInterval: 200
+    listenTopicRetention: 3600000
+  timescaledb:
+    postgresPort: 5432
+    replicaCount: 1
+    tokenRefreshInterval: 200
+    listenTopicRetention: 3600000
+
+velero:
+  backupBucket: velero-backup
+  region: de
+
+redis:
+  storage:
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 100Mi
+    limits:
+      cpu: 50m
+      memory: 100Mi
+
+emqx:
+  externalHostname: mqtt.local
+  resources:
+   requests:
+     memory: "256Mi"
+     cpu: "250m"
+   limits:
+     memory: "512Mi"
+     cpu: "500m"
+
+pgrest:
+  externalPath: / # note: must end with /
+  externalHostname: pgrest.local
+  dbPool: 10 # note: must not be more than max_connections in Postgres DB, default is 10
+
+fuseki:
+  externalHostname: fuseki.local
+  storage:
+    size: 5Gi
+  realms:
+    - iff
+
+# The ServiceAccounts that may start the KMS deployer Job (openspec
+# gh-1328-kms-deployer): the XANA-AI-PDT backend of a local platform.
+kmsDeployer:
+  callers:
+    - name: xana-pdt-backend
+      namespace: xana-pdt

@@ -1,0 +1,1068 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: platform-watchdog
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: platform-watchdog
+rules:
+- apiGroups: [""]
+  resources: ["pods", "pods/log"]
+  verbs: ["get", "list"]
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["platform-watchdog-state"]
+  verbs: ["get", "patch"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list"]
+- apiGroups: ["industry-fusion.com"]
+  resources: ["beamsqlstatementsets"]
+  verbs: ["get", "list"]
+- apiGroups: ["flink.apache.org"]
+  resources: ["flinksessionjobs"]
+  verbs: ["get"]
+- apiGroups: ["kafka.strimzi.io"]
+  resources: ["kafkaconnectors"]
+  verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: platform-watchdog
+subjects:
+- kind: ServiceAccount
+  name: platform-watchdog
+  namespace: {{.Release.Namespace}}
+roleRef:
+  kind: Role
+  name: platform-watchdog
+  apiGroup: rbac.authorization.k8s.io
+---
+# What the watchdog has seen across runs: the last complete Debezium refresh
+# per connector, when the validation state was last emptied, and a latched
+# inconsistency. The watchdog patches its data; the chart only creates it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-watchdog-state
+  annotations:
+    helm.sh/resource-policy: keep
+data: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-watchdog-script
+data:
+  watchdog.sh: |
+    #!/bin/bash
+    #
+    # Watch the conditions under which the streaming validation pipeline can
+    # silently produce WRONG results, and raise them as Alerta alerts. The
+    # bridges heartbeat through Kafka, so this watchdog deliberately posts
+    # straight to the Alerta HTTP service instead -- it must not depend on
+    # any component it watches (kubectl image ships no curl, hence /dev/tcp).
+    #
+    # The consistency check is a CORRECTNESS condition, not hygiene. The
+    # validation dedups its views in state that expires after the deployed
+    # state TTL, ahead of joins whose state is pinned. Every key must reach
+    # the job again before its state expires; the Debezium refresh (a
+    # re-snapshot, triggered by the kafka-connect-restart cron every ttl/2)
+    # does that for all keys at once. A key that is fed again after its state
+    # expired enters the pinned join as a second row: counts too high and
+    # alerts that never clear. No refresh removes such a row.
+    #
+    # So the check follows the refreshes that COMPLETED (from the Debezium
+    # log, per connector), not the pod age: a task that failed, a snapshot
+    # that died halfway or a restarter that did not run all leave the pods
+    # young. Flink checkpointing is disabled on this platform, so every
+    # restart of the job (failover, JobManager restart, redeploy) empties the
+    # state; the first complete refresh after it rebuilds it from the truth.
+    #
+    #   INCONSISTENT  a key went longer than the TTL without a complete
+    #                 refresh while the job had state: latched (timeout 0)
+    #                 until the state is emptied; only a fresh job repairs
+    #                 it (make shacl-resync REPLACE=fresh).
+    #   REBUILDING    the state was emptied and the first complete refresh
+    #                 has not come yet: a refresh repairs it.
+    #   LATE          a refresh is overdue, the window is still open: a
+    #                 refresh now avoids the inconsistency.
+    #
+    # A resync of the SHACL alerts (make shacl-resync in shacl2flink) marks
+    # itself in the watchdog's ConfigMap (resync_since, resync_step,
+    # resync_deadline, resync_failed). While it is marked, the watchdog
+    # reports it instead of rebuilding, late, unknown or consistent; only a
+    # kept inconsistency comes first. The watchdog never writes those marks.
+
+    LC_ALL=C
+    NAMESPACE="${NAMESPACE:?}"
+    ALERTA_HOST="${ALERTA_HOST:?}"
+    ALERTA_PORT="${ALERTA_PORT:?}"
+    ALERTA_API_KEY="${ALERTA_API_KEY:?}"
+    ENVIRONMENT="${ENVIRONMENT:-Development}"
+    FALLBACK_TTL="${FALLBACK_TTL:-3600 s}"
+    STATE_CONFIGMAP="${STATE_CONFIGMAP:-platform-watchdog-state}"
+    CORE_SERVICES="${CORE_SERVICES:-core-services-job}"
+    NOW="${WATCHDOG_NOW:-$(date +%s)}"
+    STATEMENTSET="${STATEMENTSET:-shacl-validation}"
+    BRIDGES="${BRIDGES:-mqtt-bridge alerta-bridge ngsild-updates-bridge debezium-bridge timescaledb-bridge}"
+    FLINK_HOST="${FLINK_HOST:-flink-jobmanager-rest}"
+    FLINK_PORT="${FLINK_PORT:-8081}"
+    CONNECTORS="${CONNECTORS:-entity-table-connector rdf-table-connector}"
+
+    # usage: parse_duration "10d" -> 864000 ; parse_duration "3600 s" -> 3600
+    parse_duration() {
+      local input="$1" value unit seconds
+      if [[ $input =~ ^[[:space:]]*([0-9]+)[[:space:]]*([dDhHmMsS])?[[:space:]]*$ ]]; then
+        value="${BASH_REMATCH[1]}"
+        unit="${BASH_REMATCH[2],,}"  # may be empty
+        case "${unit:-s}" in
+          d) seconds=$(( value * 86400 )) ;;
+          h) seconds=$(( value * 3600 )) ;;
+          m) seconds=$(( value * 60 )) ;;
+          s|'') seconds=$(( value )) ;;
+          *) echo "error: unit must be d/h/m/s" >&2; return 1 ;;
+        esac
+        echo "$seconds"
+      else
+        echo "error: expected <int>[unit] with unit in {d,h,m,s}, e.g. 10m or 42" >&2
+        return 1
+      fi
+    }
+
+    alerta_send() {
+      local payload="$1" status
+      local req
+      req=$(printf 'POST /api/alert HTTP/1.1\r\nHost: %s\r\nAuthorization: Key %s\r\nContent-Type: application/json\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' \
+            "$ALERTA_HOST" "$ALERTA_API_KEY" "${#payload}" "$payload")
+      status=$(timeout 10 bash -c \
+        'exec 3<>"/dev/tcp/$1/$2" || exit 1; printf "%s" "$3" >&3; read -r _ code _ <&3; echo "$code"' \
+        _ "$ALERTA_HOST" "$ALERTA_PORT" "$req" 2>/dev/null)
+      if [ -z "$status" ]; then
+        echo "WARN: alerta unreachable at ${ALERTA_HOST}:${ALERTA_PORT}" >&2
+        return 1
+      fi
+      case "$status" in
+        2*) return 0 ;;
+        *) echo "WARN: alerta returned HTTP $status" >&2; return 1 ;;
+      esac
+    }
+
+    # jq_e <arguments>...: jq -e on stdin, where an empty input is a failure. jq
+    # 1.6, the one of this image, calls it a success.
+    jq_e() {
+      local input
+      input=$(cat)
+      [ -n "$input" ] && jq -e "$@" <<<"$input" 2>/dev/null
+    }
+
+    # http_get <host> <port> <path>: the response body, empty when unreachable.
+    http_get() {
+      timeout 10 bash -c \
+        'exec 3<>"/dev/tcp/$1/$2" || exit 1; printf "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" "$3" "$1" >&3; sed "1,/^\r$/d" <&3' \
+        _ "$1" "$2" "$3" 2>/dev/null
+    }
+
+    # A run starts in a new pod, and Flink's NetworkPolicy may admit a new pod
+    # only a moment after its start (#1607): wait for the first connection, for
+    # at most FLINK_WAIT_S seconds. A Flink that does not answer is judged below.
+    wait_for_flink() {
+      local n=0
+      until timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$FLINK_HOST" "$FLINK_PORT" 2>/dev/null; do
+        [ "$n" -lt "${FLINK_WAIT_S:-10}" ] || return 0
+        sleep 1
+        n=$(( n + 1 ))
+      done
+    }
+    wait_for_flink
+
+    # post_alert <severity> <resource> <event> <value> <text> [<timeout>]
+    # severity "normal" clears an earlier alert with the same resource+event.
+    # A timeout of 0 keeps the alert until it is cleared.
+    post_alert() {
+      local sev="$1" res="$2" event="$3" value="$4" text="$5" timeout="${6:-}" payload extra=""
+      [ -n "$timeout" ] && extra=$(printf ',"timeout":%d' "$timeout")
+      payload=$(printf '{"resource":"%s","event":"%s","environment":"%s","severity":"%s","service":["System"],"origin":"platform-watchdog","value":"%s","text":"%s"%s}' \
+        "$res" "$event" "$ENVIRONMENT" "$sev" "$value" "$text" "$extra")
+      echo "[$sev] $res/$event: $value"
+      alerta_send "$payload" || ALERTA_FAILURES=$(( ALERTA_FAILURES + 1 ))
+    }
+    # Alerta is the watchdog's only channel: an alert it does not accept reaches no one, also the one that
+    # would say so. The run reports it outside Alerta instead: CRITICAL in its log and a failed Job (#1233).
+    ALERTA_FAILURES=0
+
+    # --- check 0: no job may be in a restart loop (gh-1405). Between two
+    # restarts Flink reports such a job as RUNNING, like a healthy one; its
+    # exception history has one entry for each failover.
+    RESTART_LOOP_FAILOVERS="${RESTART_LOOP_FAILOVERS:-3}"
+    RESTART_LOOP_SECONDS=$(parse_duration "${RESTART_LOOP_WINDOW:-10m}") || exit 1
+
+    # loop_verdict <job id>: "<verdict>|<state>|<failovers>|<cause>", nothing
+    # when Flink does not answer fully. The verdicts:
+    #   loop     often enough within a window, and no whole window RUNNING since
+    #   running  RUNNING for a whole window without a failover
+    #   stopped  cancelled or finished, which happens only on purpose
+    #   open     none of these: what was reported before still holds
+    # The cause is the deepest one, without what would break the alert's JSON.
+    loop_verdict() {
+      jq -rn --slurpfile job <(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1") \
+         --slurpfile exceptions <(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/exceptions?maxExceptions=1000") \
+         --argjson now "$NOW" --argjson window "$RESTART_LOOP_SECONDS" --argjson often "$RESTART_LOOP_FAILOVERS" '
+        ($window * 1000) as $w | ($now * 1000) as $t
+        | $job[0].state as $state | $job[0].timestamps.RUNNING as $since
+        | $exceptions[0].exceptionHistory.entries as $entries
+        | select($state != null and $since != null and $entries != null)
+        | ($entries | sort_by(.timestamp)) as $e
+        | (reduce $e[].timestamp as $f ({last: 0, recent: [], loop: false};
+             (if $f - .last >= $w then .loop = false else . end)
+             | .recent = [(.recent[] | select($f - . < $w)), $f]
+             | .loop = (.loop or (.recent | length) >= $often)
+             | .last = $f)) as $h
+        | (if $state == "CANCELED" or $state == "FINISHED" then "stopped"
+           elif $state == "RUNNING" and $t - $since >= $w and $t - $h.last >= $w then "running"
+           elif $h.loop then "loop" else "open" end) as $verdict
+        | ($h.recent | length) as $n
+        | ($e | last | .stacktrace // .exceptionName // "unknown" | split("\n")
+           | (map(select(startswith("Caused by: "))) | last | .[11:]?) // .[0]
+           | gsub("[\"\\\\[:cntrl:]]"; " ") | .[0:300]) as $cause
+        | "\($verdict)|\($state)|\(if $n >= 16 and $n == ($e | length) then "at least " else "" end)\($n)|\($cause)"' 2>/dev/null
+    }
+
+    # check_loop <resource> <kind> <job id>: posts RestartLoop for a job, and
+    # sets LOOP when it is in one. Without a timeout: a loop is over when the
+    # job runs, not when time passes.
+    # JOB_GONE says of a resource that its job was removed or stopped on
+    # purpose: what was wrong with the job is over then.
+    declare -A JOB_GONE
+    check_loop() {
+      local res="$1" kind="$2" job="$3" state count cause err window="$(( RESTART_LOOP_SECONDS / 60 )) min"
+      LOOP=""
+      if [ -z "$job" ]; then
+        # only "not found" means removed; without an answer nothing is known
+        err=$(kubectl -n "$NAMESPACE" get "$kind" "$res" -o name 2>&1 >/dev/null)
+        if [[ "$err" == *NotFound* ]]; then
+          JOB_GONE[$res]=removed
+          post_alert normal "$res" RestartLoop "removed" "The job ${res} was removed."
+        fi
+        return
+      fi
+      IFS='|' read -r LOOP state count cause <<<"$(loop_verdict "$job")"
+      case "$LOOP" in
+        loop)
+          post_alert critical "$res" RestartLoop "${count} restarts in ${window}" \
+            "RESTART LOOP: the Flink job ${res} (${job}) failed over ${count} times within ${window} and is ${state} now. It does no useful work while this lasts, and a refresh or a resync does not help. Newest cause: ${cause}. Fix the cause and deploy the job again; the JobManager's log has the whole stack trace. This alert closes when the job has run for ${window} without a failover." 0
+          return ;;
+        running)
+          post_alert normal "$res" RestartLoop "running" \
+            "The Flink job ${res} has run for at least ${window} without a failover." ;;
+        stopped)
+          JOB_GONE[$res]=stopped
+          post_alert normal "$res" RestartLoop "stopped" "The Flink job ${res} was stopped: it is ${state}." ;;
+      esac
+      LOOP=""
+    }
+    CORE_JOB=$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" \
+        -o jsonpath='{.status.jobStatus.jobId}' 2>/dev/null)
+    check_loop "$CORE_SERVICES" flinksessionjob "$CORE_JOB"
+    CORE_LOOP="$LOOP"
+    VALIDATION_JOB=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.status.job_id}' 2>/dev/null)
+    check_loop "$STATEMENTSET" beamsqlstatementsets "$VALIDATION_JOB"
+    VALIDATION_LOOP="$LOOP"
+
+    # --- check 1: the validation state must be consistent (see the top).
+    SQLSETTINGS=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.spec.sqlsettings}' 2>/dev/null)
+    TTL_RAW=$(grep -o '"table.exec.state.ttl":"[^"]*"' <<<"$SQLSETTINGS" | head -1 | cut -d'"' -f4)
+    # A statementset without a state TTL keeps its state until the job is
+    # replaced: nothing expires, so no refresh window can be missed and the
+    # watchdog never latches an inconsistency or reports a refresh as late.
+    # A state emptied without a checkpoint still needs one complete refresh,
+    # and that is still reported as rebuilding.
+    # A long gap in its runs still makes it observe anew (GAP_LIMIT below).
+    NO_TTL=""
+    if [ -n "$SQLSETTINGS" ] && [ -z "$TTL_RAW" ]; then
+      NO_TTL=true
+      echo "the statementset has no state ttl: its state does not expire"
+      # far beyond any run: every window comparison below stays open
+      TTL_RAW="3153600000 s"
+    elif [ -z "$TTL_RAW" ]; then
+      TTL_RAW="$FALLBACK_TTL"
+      echo "statementset not readable, falling back to helm value $TTL_RAW"
+    fi
+    TTL_SECONDS=$(parse_duration "$TTL_RAW") || exit 1
+    # Past ttl/2 plus two cron slots the restarter should have refreshed.
+    LATE=$(( TTL_SECONDS / 2 + 240 ))
+
+    fmt() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+
+    # The consistency is judged only with full knowledge: the watchdog's own
+    # memory, the job from Flink, and per connector a complete refresh since
+    # it began observing. Without one of them it reports what it can't know
+    # and never raises or clears an inconsistency on a guess.
+    judge_consistency() {
+      # The watchdog's memory across runs, as a flat JSON object of strings.
+      STATE_JSON=$(kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null \
+        | jq -c '.data // {}' 2>/dev/null)
+      if [ -z "$STATE_JSON" ]; then
+        echo "WARN: configmap ${STATE_CONFIGMAP} not readable: the consistency is not judged" >&2
+        post_alert warning platform-watchdog WatchdogState "kept state not readable" \
+          "The platform watchdog can't read its ConfigMap ${STATE_CONFIGMAP}, so it does not judge the consistency of the validation until it can; ValidationConsistency stays as it was."
+        return
+      fi
+      NEW_STATE="$STATE_JSON"
+      sget() { jq -r --arg k "$1" '.[$k] // empty' <<<"$NEW_STATE"; }
+      sset() { NEW_STATE=$(jq -c --arg k "$1" --arg v "$2" '.[$k] = $v' <<<"$NEW_STATE"); }
+      sdel() { NEW_STATE=$(jq -c --arg k "$1" 'del(.[$k])' <<<"$NEW_STATE"); }
+      # The resync's marks are left out: the resync may change them while
+      # this run is in progress.
+      own() { jq -c 'with_entries(select(.key | startswith("resync_") | not))' <<<"$1"; }
+      persist() {  # keys dropped from the state go out as null: a merge patch keeps the others
+        local old new
+        old=$(own "$STATE_JSON")
+        new=$(own "$NEW_STATE")
+        if [ "$new" = "$old" ] || kubectl -n "$NAMESPACE" patch configmap "$STATE_CONFIGMAP" --type merge \
+            -p "$(jq -c --argjson old "$old" '{data: (($old | with_entries(.value = null)) + .)}' <<<"$new")" >/dev/null; then
+          post_alert normal platform-watchdog WatchdogState "kept state readable" \
+            "The platform watchdog reads and keeps its state."
+        else
+          # without its memory no window can be measured across runs
+          echo "WARN: could not keep the findings in ${STATE_CONFIGMAP}" >&2
+          post_alert warning platform-watchdog WatchdogState "kept state not writable" \
+            "The platform watchdog can't write its ConfigMap ${STATE_CONFIGMAP}, so it can't measure a refresh window across runs and can't raise an inconsistency until it can."
+        fi
+      }
+      observe_anew() {  # the refreshes seen so far can't be judged: start as on a first run
+        local k
+        for k in $(jq -r 'keys[] | select(endswith(".start") or endswith(".done"))' <<<"$NEW_STATE"); do sdel "$k"; done
+        sset observing_since "$NOW"
+      }
+      # The state must be writable, too: without its memory no window can be
+      # measured across runs. The run's time is written first.
+      LAST_RUN=$(sget last_run)
+      if ! kubectl -n "$NAMESPACE" patch configmap "$STATE_CONFIGMAP" --type merge \
+          -p "$(jq -nc --arg t "$NOW" '{data: {last_run: $t}}')" >/dev/null 2>&1; then
+        echo "WARN: configmap ${STATE_CONFIGMAP} not writable: the consistency is not judged" >&2
+        post_alert warning platform-watchdog WatchdogState "kept state not writable" \
+          "The platform watchdog can't write its ConfigMap ${STATE_CONFIGMAP}, so it does not judge the consistency of the validation until it can; ValidationConsistency stays as it was."
+        return
+      fi
+      STATE_JSON=$(jq -c --arg t "$NOW" '. + {last_run: $t}' <<<"$STATE_JSON")
+      NEW_STATE="$STATE_JSON"
+      [ -z "$(sget observing_since)" ] && sset observing_since "$NOW"
+      # Without a run, or without knowledge, for longer than a quarter of the
+      # TTL, a Connect pod and its log may have come and gone unseen; a
+      # shorter span is like a skipped run. Without a state TTL nothing
+      # expires, but a refresh can still pass unseen: the limit is a quarter
+      # of the helm value flink.ttl then.
+      if [ -n "$NO_TTL" ]; then
+        GAP_BASE=$(parse_duration "$FALLBACK_TTL") || exit 1
+      else
+        GAP_BASE=$TTL_SECONDS
+      fi
+      GAP_LIMIT="${RUN_GAP:-$(( GAP_BASE / 4 ))}"
+      if [ -n "$LAST_RUN" ] && [ $(( NOW - LAST_RUN )) -gt "$GAP_LIMIT" ]; then
+        echo "no run since $(fmt "$LAST_RUN"): the refreshes in between are unknown, observing anew"
+        observe_anew
+      fi
+
+      # 1a. When was the validation state last emptied? A job's start, a
+      # failover and a JobManager restart all empty it unless a checkpoint
+      # was restored. An answer counts only when it is one: an empty or an
+      # error body ({"errors": [...]}) is none.
+      RESET=""
+      RESET_CAUSE=""
+      UNKNOWN_CAUSE="the statementset reports no job"
+      JOB_ID=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+          -o jsonpath='{.status.job_id}' 2>/dev/null)
+      if [ -n "$JOB_ID" ]; then
+        UNKNOWN_CAUSE="Flink does not answer for the job ${JOB_ID}"
+        START_MS=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$JOB_ID" | jq -r '."start-time" // empty' 2>/dev/null)
+        COMPLETED=""
+        RESTORED_MS=""
+        LAST_FAILOVER_MS=""
+        CHECKPOINTS_JSON=""
+        if [ -n "$START_MS" ]; then
+          CHECKPOINTS_JSON=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$JOB_ID/checkpoints")
+          COMPLETED=$(jq -e 'select(.counts) | .counts.completed // 0' <<<"$CHECKPOINTS_JSON" 2>/dev/null)
+          RESTORED_MS=$(jq -e 'select(.counts) | .latest.restored.restore_timestamp // 0' <<<"$CHECKPOINTS_JSON" 2>/dev/null)
+          LAST_FAILOVER_MS=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$JOB_ID/exceptions?maxExceptions=1000" \
+            | jq -e 'select(.exceptionHistory) | [.exceptionHistory.entries[]?.timestamp] | max // 0' 2>/dev/null)
+        fi
+        if [[ "$START_MS" =~ ^[0-9]+$ && "$COMPLETED" =~ ^[0-9]+$ && "$RESTORED_MS" =~ ^[0-9]+$ && "$LAST_FAILOVER_MS" =~ ^[0-9]+$ ]]; then
+          RESET=$(( START_MS / 1000 ))
+          RESET_CAUSE="the job ${JOB_ID} started"
+          # a start from a checkpoint keeps its state: the reset before stays
+          if [ "$RESTORED_MS" -ge "$START_MS" ] && [ -n "$(sget reset)" ]; then
+            RESET=$(sget reset)
+            RESET_CAUSE=$(sget reset_cause)
+          fi
+          if [ "$LAST_FAILOVER_MS" -gt "$START_MS" ] && [ "$RESTORED_MS" -lt "$LAST_FAILOVER_MS" ]; then
+            RESET=$(( LAST_FAILOVER_MS / 1000 ))
+            RESET_CAUSE="the job ${JOB_ID} failed over and restarted without a checkpoint"
+          fi
+          # A JobManager restart relaunches the job from its HA metadata,
+          # with no state but a checkpoint's.
+          # Without the JobManager's start the job is not fully known.
+          if JM_PODS=$(kubectl -n "$NAMESPACE" get pods -l app=flink-deployment,component=jobmanager \
+              -o jsonpath='{range .items[*]}{.status.containerStatuses[?(@.name=="flink-main-container")].state.running.startedAt}{"\n"}{end}' 2>/dev/null) \
+              && JM_STARTED=$(sort <<<"$JM_PODS" | tail -1) && [ -n "$JM_STARTED" ]; then
+            JM=$(date -u -d "$JM_STARTED" +%s)
+            if [ "$JM" -gt "$RESET" ] && [ $(( RESTORED_MS / 1000 )) -lt "$JM" ]; then
+              RESET=$JM
+              RESET_CAUSE="the Flink JobManager restarted and relaunched the job ${JOB_ID} without a checkpoint"
+            fi
+          else
+            RESET=""
+            UNKNOWN_CAUSE="the start of the Flink JobManager can't be read"
+          fi
+        fi
+      fi
+
+      REPAIR="Repair: run make shacl-resync REPLACE=fresh in semantic-model/shacl2flink, which stops the ${STATEMENTSET} job, empties its topics, closes the open alerts of service SHACL Validator, restarts Core Services (${CORE_SERVICES}) without state, starts the job and waits until a complete refresh has been processed, which raises the real violations again."
+      inconsistent() {  # inconsistent <restore note>
+        post_alert critical "$STATEMENTSET" ValidationConsistency "inconsistent since $(fmt "$(sget latch_deadline)")" \
+          "INCONSISTENT -- FRESH VALIDATION JOB REQUIRED. $(sget latch_reason). Keys whose state expired were fed again as new rows, so the pinned join state holds duplicates: counts too high and alerts that never clear. No refresh can remove them. ${REPAIR} $1 This alert stays until the validation state has been emptied." 0
+      }
+
+      # A resync, from its marks: critical when it failed or its time limit
+      # passed, a warning while it runs. Succeeds when it posted. The marks
+      # are read again right before the post: a resync that began while
+      # this run judged must not be overwritten by a "consistent" from the
+      # state read before it. A mark goes into the alert's JSON as text: no
+      # quotes, no backslashes, no control characters.
+      MARKS="$STATE_JSON"
+      mark() { jq -j --arg k "$1" '.[$k] // empty' <<<"$MARKS" | tr '\t\n\r"\134' "   '/" | tr -d '\000-\037\177'; }
+      resync_report() {
+        local since step deadline failed fresh
+        if fresh=$(kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null | jq_e -c '.data // {}'); then
+          MARKS="$fresh"
+        fi
+        since=$(mark resync_since)
+        step=$(mark resync_step)
+        deadline=$(mark resync_deadline)
+        failed=$(mark resync_failed)
+        [ -n "${since}${failed}" ] || return 1
+        step=${step:-unknown}
+        if [[ "$failed" =~ ^([0-9]+)\ (.*)$ ]]; then
+          post_alert critical "$STATEMENTSET" ValidationConsistency "resync failed" \
+            "RESYNC FAILED in step ${step} at $(fmt "${BASH_REMATCH[1]}"): ${BASH_REMATCH[2]}" 0
+        elif [ -n "$failed" ]; then
+          post_alert critical "$STATEMENTSET" ValidationConsistency "resync failed" \
+            "RESYNC FAILED in step ${step}: ${failed}" 0
+        elif [[ "$deadline" =~ ^[0-9]+$ ]] && [ "$NOW" -gt "$deadline" ]; then
+          post_alert critical "$STATEMENTSET" ValidationConsistency "resync failed" \
+            "RESYNC FAILED in step ${step}: the resync did not complete in time, its time limit passed at $(fmt "$deadline"). The SHACL alerts may be incomplete or stale; run make shacl-resync again." 0
+        elif [[ "$since" =~ ^[0-9]+$ ]]; then
+          post_alert warning "$STATEMENTSET" ValidationConsistency "resync in progress" \
+            "DEGRADED -- RESYNC IN PROGRESS since $(fmt "$since"), step ${step}: the SHACL alerts are incomplete until the resync has completed."
+        else
+          post_alert warning "$STATEMENTSET" ValidationConsistency "resync in progress" \
+            "DEGRADED -- RESYNC IN PROGRESS, step ${step}: the SHACL alerts are incomplete until the resync has completed."
+        fi
+      }
+
+      # A refresh can't help a job that keeps restarting, so none is asked
+      # for. The state is judged from its last failover once the job runs.
+      if [ -n "$VALIDATION_LOOP" ]; then
+        if [ -n "$(sget latch_reason)" ]; then
+          inconsistent "The consistency can't be checked again now: the job restarts again and again (RestartLoop)."
+        elif ! resync_report; then
+          post_alert warning "$STATEMENTSET" ValidationConsistency "job restarts again and again" \
+            "The consistency of the validation can't be assessed: the job ${JOB_ID} restarts again and again, see the alert RestartLoop. It is judged again once the job runs."
+        fi
+        persist
+        return
+      fi
+
+      # 1b. The complete refreshes come from the Debezium log of the Connect
+      # pods; a failed read of the pods or a log is no answer either.
+      declare -A CONNECT_LOG
+      if [ -n "$RESET" ]; then
+        if CONNECT_LIST=$(kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=kafka-connect \
+            -o jsonpath='{range .items[*]}{.metadata.name} {.status.containerStatuses[0].state.running.startedAt}{"\n"}{end}' 2>/dev/null); then
+          CONNECT_PODS=""
+          while read -r name started; do
+            # a pod still starting has no log yet, and no refresh in it
+            if [ -z "$name" ] || [ -z "$started" ]; then continue; fi
+            CONNECT_PODS="${CONNECT_PODS} pod/${name}"
+            if ! CONNECT_LOG[pod/$name]=$(kubectl -n "$NAMESPACE" logs "pod/$name" 2>/dev/null); then
+              RESET=""
+              UNKNOWN_CAUSE="the log of ${name} can't be read"
+            fi
+          done <<<"$CONNECT_LIST"
+        else
+          RESET=""
+          UNKNOWN_CAUSE="the Connect pods can't be listed"
+        fi
+      fi
+
+      # Without the job nothing is judged; a kept inconsistency stays, and
+      # once the job can be read again the watchdog observes anew.
+      if [ -z "$RESET" ]; then
+        [ -z "$(sget job_unknown)" ] && sset job_unknown "$NOW"
+        if [ -n "$(sget latch_reason)" ]; then
+          inconsistent "The consistency can't be checked again now: ${UNKNOWN_CAUSE}."
+        elif resync_report; then
+          :
+        else
+          post_alert warning "$STATEMENTSET" ValidationConsistency "unknown" \
+            "The consistency of the validation can't be assessed: ${UNKNOWN_CAUSE}. No inconsistency is raised or ended until the job can be read."
+        fi
+        persist
+        return
+      fi
+      if [ -n "$(sget job_unknown)" ]; then
+        if [ $(( NOW - $(sget job_unknown) )) -gt "$GAP_LIMIT" ]; then
+          echo "the job or the Connect logs could not be read since $(fmt "$(sget job_unknown)"): observing anew"
+          observe_anew
+        fi
+        sdel job_unknown
+      fi
+      OBSERVING_SINCE=$(sget observing_since)
+      sset reset "$RESET"
+      sset reset_cause "$RESET_CAUSE"
+      if [ "$COMPLETED" -gt 0 ]; then
+        CHECKPOINT_NOTE="The job takes checkpoints (${COMPLETED} completed)."
+      else
+        CHECKPOINT_NOTE="No checkpoint can restore the state: checkpointing is disabled for this job (none was ever completed)."
+      fi
+
+      # A latched inconsistency ends when the state is emptied after it.
+      LATCH_RESET=$(sget latch_reset)
+      if [ -n "$LATCH_RESET" ] && [ "$RESET" -gt "$LATCH_RESET" ]; then
+        echo "inconsistency of $(fmt "$(sget latch_at)") ended: state emptied at $(fmt "$RESET")"
+        for k in latch_reset latch_at latch_reason latch_deadline; do sdel "$k"; done
+      fi
+      latch() {  # latch <reason> <deadline>: the moment the state went stale
+        [ -n "$(sget latch_reset)" ] && return
+        sset latch_reset "$RESET"
+        sset latch_at "$NOW"
+        sset latch_reason "$1"
+        sset latch_deadline "$2"
+      }
+      later() { if [ "$1" -gt "$2" ]; then echo "$1"; else echo "$2"; fi; }
+
+      # "Snapshot step 1 - Preparing" starts a refresh, "Snapshot ended with
+      # SnapshotResult [status=COMPLETED" ends it; per connector by its MDC,
+      # paired within each pod's log, the latest end of all pods.
+      last_refresh() {  # last_refresh <connector>: "<start>|<end>"
+        local p
+        for p in $CONNECT_PODS; do
+          grep -F "[${1}|task-" <<<"${CONNECT_LOG[$p]}" | awk '
+            /Snapshot step 1 - Preparing/ { s = $1 " " $2 }
+            /Snapshot ended with SnapshotResult \[status=COMPLETED/ { if (s != "") last = $1 " " $2 "|" s }
+            END { if (last != "") print last }'
+        done | sed 's/,[0-9]*//g' | sort | tail -1 | awk -F'|' '{ print $2 "|" $1 }'
+      }
+      REBUILDING=""
+      UNSEEN=""
+      LATE_LIST=""
+      FRESH_LIST=""
+      for c in $CONNECTORS; do
+        PAIR=$(last_refresh "$c")
+        if [ -n "$PAIR" ]; then
+          S=$(date -u -d "${PAIR%%|*}" +%s)
+          E=$(date -u -d "${PAIR#*|}" +%s)
+          DONE=$(sget "${c}.done")
+          if [ -z "$DONE" ] || [ "$E" -gt "$DONE" ]; then
+            PREV=$(sget "${c}.start")
+            sset "${c}.start" "$S"
+            sset "${c}.done" "$E"
+            # The keys this refresh fed were last fed by the previous one, or
+            # not at all since the state was emptied; nothing before the
+            # watchdog observed is taken as a gap.
+            if [ -n "$PREV" ] && [ "$PREV" -ge "$RESET" ]; then REF=$PREV; else REF=$RESET; fi
+            REF=$(later "$REF" "$OBSERVING_SINCE")
+            if [ "$S" -gt "$RESET" ] && [ $(( E - REF )) -gt "$TTL_SECONDS" ]; then
+              latch "${c}: no complete refresh from $(fmt "$REF") until $(fmt "$E"), $(( E - REF ))s, longer than the state TTL of ${TTL_SECONDS}s" "$(( REF + TTL_SECONDS ))"
+            fi
+          fi
+        fi
+        LAST=$(sget "${c}.start")
+        if [ -n "$LAST" ] && [ "$LAST" -ge "$RESET" ]; then
+          FROM=$(later "$LAST" "$OBSERVING_SINCE")
+          if [ $(( NOW - FROM )) -gt "$TTL_SECONDS" ]; then
+            latch "${c}: no complete refresh since $(fmt "$FROM"), $(( NOW - FROM ))s, longer than the state TTL of ${TTL_SECONDS}s" "$(( FROM + TTL_SECONDS ))"
+          elif [ $(( NOW - FROM )) -gt "$LATE" ]; then
+            LATE_LIST="${LATE_LIST}${LATE_LIST:+, }${c} (last complete refresh $(fmt "$LAST"), window closes $(fmt $(( FROM + TTL_SECONDS ))))"
+          else
+            FRESH_LIST="${FRESH_LIST}${FRESH_LIST:+, }${c} $(fmt "$LAST")"
+          fi
+        elif [ "$RESET" -ge "$OBSERVING_SINCE" ]; then
+          # Nothing refreshed since the state was emptied: keys fed live in
+          # the meantime expire like any other.
+          if [ $(( NOW - RESET )) -gt "$TTL_SECONDS" ]; then
+            latch "${c}: no complete refresh since the state was emptied at $(fmt "$RESET"), longer than the state TTL of ${TTL_SECONDS}s" "$(( RESET + TTL_SECONDS ))"
+          fi
+          REBUILDING="${REBUILDING}${REBUILDING:+, }${c}"
+        else
+          # No complete refresh seen since the watchdog began observing, after
+          # the state was emptied: not assessed until a TTL has passed.
+          if [ $(( NOW - OBSERVING_SINCE )) -gt "$TTL_SECONDS" ]; then
+            latch "${c}: no complete refresh seen since $(fmt "$OBSERVING_SINCE"), $(( NOW - OBSERVING_SINCE ))s, longer than the state TTL of ${TTL_SECONDS}s" "$(( OBSERVING_SINCE + TTL_SECONDS ))"
+          fi
+          UNSEEN="${UNSEEN}${UNSEEN:+, }${c}"
+        fi
+      done
+
+      # 1c. Report, with the checkpoint that could bring a consistent state back.
+      if [ -n "$(sget latch_reason)" ]; then
+        RESTORE_NOTE="$CHECKPOINT_NOTE"
+        if [ "$COMPLETED" -gt 0 ]; then
+          CANDIDATE=$(jq -r --argjson before "$(( $(sget latch_deadline) * 1000 ))" \
+            '[.history[]? | select(.status == "COMPLETED" and .latest_ack_timestamp < $before)] | max_by(.latest_ack_timestamp) // empty
+             | "#\(.id) completed at \(.latest_ack_timestamp / 1000 | floor | todate) (\(.external_path // "not retained"))"' <<<"$CHECKPOINTS_JSON" 2>/dev/null)
+          if [ -n "$CANDIDATE" ]; then
+            RESTORE_NOTE="Instead of the resync, restoring checkpoint ${CANDIDATE}, taken before the state went stale, brings a consistent state back, if it is retained and the topics still hold the records since."
+          else
+            RESTORE_NOTE="No checkpoint in Flink's recent checkpoint history was taken before the state went stale; a retained older one could still restore a consistent state."
+          fi
+        fi
+        inconsistent "$RESTORE_NOTE"
+      elif resync_report; then
+        :
+      elif [ -n "$REBUILDING" ] && [ -n "$NO_TTL" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
+          "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect within minutes when the job's state was emptied after the newest Connect pod was created, and restarting kafka-connect (make restart-connect in shacl2flink) does it now."
+      elif [ -n "$UNSEEN" ] && [ -n "$NO_TTL" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "no refresh seen yet" \
+          "NOT ASSESSED YET: no complete refresh of ${UNSEEN} seen since the watchdog began observing at $(fmt "$OBSERVING_SINCE"), and the state was emptied before that. The state has no TTL, so no periodic refresh comes: the kafka-connect-restart cronjob restarts kafka-connect when the job's state was emptied after the newest Connect pod was created, and restarting kafka-connect refreshes now."
+      elif [ -n "$REBUILDING" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "rebuilding since $(fmt "$RESET")" \
+          "REBUILDING -- REFRESH REQUIRED. The validation state was emptied at $(fmt "$RESET"): ${RESET_CAUSE}. ${CHECKPOINT_NOTE} No complete refresh of ${REBUILDING} since, so the validation is incomplete. It is consistent again after the first complete Debezium refresh; the kafka-connect-restart cron triggers one by $(fmt $(( RESET + TTL_SECONDS / 2 ))), restarting kafka-connect does it now. Without one by $(fmt $(( RESET + TTL_SECONDS ))) the state becomes inconsistent and needs a resync with a fresh job."
+      elif [ -n "$UNSEEN" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "no refresh seen yet" \
+          "NOT ASSESSED YET: no complete refresh of ${UNSEEN} seen since the watchdog began observing at $(fmt "$OBSERVING_SINCE"). Restarting kafka-connect refreshes now; without a complete refresh by $(fmt $(( OBSERVING_SINCE + TTL_SECONDS ))) the state is inconsistent and needs a resync with a fresh job."
+      elif [ -n "$LATE_LIST" ]; then
+        post_alert warning "$STATEMENTSET" ValidationConsistency "refresh late" \
+          "REFRESH LATE: ${LATE_LIST}. The kafka-connect-restart cron should have refreshed by ttl/2 ($(( TTL_SECONDS / 2 ))s). Restart kafka-connect before the window closes; after that the state is inconsistent and needs a resync with a fresh job."
+      else
+        post_alert normal "$STATEMENTSET" ValidationConsistency "consistent" \
+          "The validation state is consistent: emptied at $(fmt "$RESET") (${RESET_CAUSE}), complete refreshes since: ${FRESH_LIST}."
+      fi
+      persist
+    }
+    judge_consistency
+
+    # --- check 2: the validation statementset itself must be RUNNING.
+    SS_STATE=$(kubectl -n "$NAMESPACE" get beamsqlstatementsets "$STATEMENTSET" \
+        -o jsonpath='{.status.state}' 2>/dev/null)
+    if [ -z "$SS_STATE" ]; then
+      post_alert critical "$STATEMENTSET" StatementsetState "not found" \
+        "The ${STATEMENTSET} statementset is missing or reports no state: no SHACL validation is running."
+    elif [ "$SS_STATE" != "RUNNING" ]; then
+      post_alert critical "$STATEMENTSET" StatementsetState "$SS_STATE" \
+        "The ${STATEMENTSET} statementset is in state ${SS_STATE}: SHACL validation is not running and constraint alerts are not being produced."
+    else
+      post_alert normal "$STATEMENTSET" StatementsetState "RUNNING" \
+        "The ${STATEMENTSET} statementset is running."
+    fi
+
+    # --- check 3: bridge deployments must be Ready. A bridge pod can stay
+    # Running while its Kafka consumer is dead, but every incident so far
+    # (mqtt auth outage, alerta silent consumer) surfaced as not-Ready.
+    # The MQTT bridge is the exception: it has to be Ready without Kafka, as
+    # EMQX authenticates its clients through it, so its log is asked (gh-1499).
+    # The log's two lines are pinned in KafkaBridge/test.
+    no_kafka_producer() {
+      local pod last
+      for pod in $(kubectl -n "$NAMESPACE" get pods -l app=mqtt-bridge -o name 2>/dev/null); do
+        last=$(kubectl -n "$NAMESPACE" logs "$pod" --since=180s 2>/dev/null \
+          | grep -E 'Could not connect Kafka producer|Kafka SparkplugB metric producer connected' | tail -1)
+        [[ "$last" == *"Could not connect"* ]] && return 0
+      done
+      return 1
+    }
+    for d in $BRIDGES; do
+      REPL=$(kubectl -n "$NAMESPACE" get deployment "$d" \
+          -o jsonpath='{.spec.replicas} {.status.readyReplicas}' 2>/dev/null)
+      if [ -z "$REPL" ]; then
+        post_alert warning "$d" BridgeHealth "not found" \
+          "Deployment ${d} was not found."
+        continue
+      fi
+      desired=${REPL%% *}
+      ready=${REPL#* }
+      [ "$ready" = "$REPL" ] && ready=""
+      ready=${ready:-0}
+      if [ "$desired" -eq 0 ]; then
+        post_alert warning "$d" BridgeHealth "scaled to zero" \
+          "Bridge ${d} is scaled to zero replicas: deliberate, but its data path is down until it is scaled back up."
+      elif [ "$ready" -eq 0 ]; then
+        post_alert critical "$d" BridgeHealth "0/${desired} ready" \
+          "Bridge ${d} has no ready pods: its data path is down."
+      elif [ "$d" = mqtt-bridge ] && no_kafka_producer; then
+        post_alert critical "$d" BridgeHealth "no Kafka producer" \
+          "Bridge ${d} can't connect to Kafka: values from devices don't reach the platform. MQTT clients can still sign in. The bridge keeps trying and restarts itself after a while; check the Kafka brokers."
+      elif [ "$ready" -lt "$desired" ]; then
+        post_alert warning "$d" BridgeHealth "${ready}/${desired} ready" \
+          "Bridge ${d} is degraded (${ready}/${desired} pods ready)."
+      else
+        post_alert normal "$d" BridgeHealth "${ready}/${desired} ready" \
+          "Bridge ${d} is healthy."
+      fi
+    done
+
+    # --- check 4: the Debezium connectors that feed the validation must run.
+    # Read from the KafkaConnector status, as Strimzi's network policy
+    # keeps the Connect REST API to the operator.
+    # heartbeat_failing <connector>: its last failed heartbeat of the last
+    # three minutes, from the Connect log. The task stays RUNNING then, but
+    # after a restart in a quiet database its snapshot waits (openspec
+    # gh-1518-connect-keeps-deletions).
+    heartbeat_failing() {
+      local pod
+      for pod in $(kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=kafka-connect -o name 2>/dev/null); do
+        kubectl -n "$NAMESPACE" logs "$pod" --since=180s 2>/dev/null | grep -F "[${1}|task-" | grep -F "Could not execute heartbeat action"
+      done | tail -1
+    }
+    for c in $CONNECTORS; do
+      # stderr apart: a kubectl warning there must not spoil the JSON
+      CONNECTOR_ERR=$(mktemp)
+      CONNECTOR_JSON=$(kubectl -n "$NAMESPACE" get kafkaconnectors "$c" -o json 2>"$CONNECTOR_ERR")
+      CONNECTOR_STDERR=$(cat "$CONNECTOR_ERR")
+      rm -f "$CONNECTOR_ERR"
+      STATES=$(jq -r '[.status.connectorStatus.connector.state // "UNKNOWN"] + [.status.connectorStatus.tasks[]?.state] | join(" ")' <<<"$CONNECTOR_JSON" 2>/dev/null)
+      if [ -z "$STATES" ] && [[ "$CONNECTOR_STDERR" == *NotFound* ]]; then
+        post_alert warning "$c" ConnectorState "not found" \
+          "KafkaConnector ${c} was not found."
+      elif [ -z "$STATES" ]; then
+        # any other failure to read it says nothing about the connector
+        echo "KafkaConnector ${c} not readable, ConnectorState not posted"
+      elif tr ' ' '\n' <<<"$STATES" | grep -q -v '^RUNNING$' || [ "$(wc -w <<<"$STATES")" -lt 2 ]; then
+        if [ -n "$NO_TTL" ]; then
+          CONNECTOR_ADVICE="The kafka-connect-restart cronjob restarts kafka-connect while a connector or task is FAILED or UNASSIGNED, once its pod is older than 5 minutes; the restart re-snapshots, so the validation catches up. If it stays down, check the kafka-connect pods and the connector's configuration."
+        else
+          CONNECTOR_ADVICE="The kafka-connect-restart cronjob restarts it; if it stays down longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted."
+        fi
+        post_alert critical "$c" ConnectorState "$STATES" \
+          "Debezium connector ${c} is not running (connector and tasks: ${STATES}): changes in the platform no longer reach the validation. ${CONNECTOR_ADVICE}"
+      elif HEARTBEAT=$(heartbeat_failing "$c") && [ -n "$HEARTBEAT" ]; then
+        post_alert critical "$c" ConnectorState "heartbeat failing" \
+          "Debezium connector ${c} runs, but its heartbeat fails ($(grep -oE 'Error: [0-9A-Z]+' <<<"$HEARTBEAT" | head -1)): after a restart in a quiet database its snapshot waits, and the validation gets no refresh. Its table debezium_heartbeat is missing or not writable; the Job debezium-heartbeat-tables of the kafka release creates it (helmfile apply)."
+      else
+        post_alert normal "$c" ConnectorState "$STATES" \
+          "Debezium connector ${c} is running."
+      fi
+    done
+
+    # --- check 5: kafka-connect must have a running pod: without one nothing
+    # captures the platform's changes and no refresh can come. A pod the
+    # restarter has just replaced is starting, not missing, and a moment
+    # without any pod is looked at once more.
+    CONNECT_GRACE="${CONNECT_GRACE:-300}"
+    CONNECT_RECHECK_S="${CONNECT_RECHECK_S:-20}"
+    connect_state() {  # prints running, starting, none or unreadable
+      local list name created started state=none
+      list=$(kubectl -n "$NAMESPACE" get pods -l app.kubernetes.io/instance=kafka-connect \
+          -o jsonpath='{range .items[*]}{.metadata.name} {.metadata.creationTimestamp} {.status.containerStatuses[0].state.running.startedAt}{"\n"}{end}' 2>/dev/null) \
+        || { echo unreadable; return; }
+      while read -r name created started; do
+        if [ -z "$name" ]; then continue; fi
+        if [ -n "$started" ]; then echo running; return; fi
+        if [ -n "$created" ] && [ $(( NOW - $(date -u -d "$created" +%s) )) -lt "$CONNECT_GRACE" ]; then state=starting; fi
+      done <<<"$list"
+      echo "$state"
+    }
+    CONNECT=$(connect_state)
+    if [ "$CONNECT" = none ]; then
+      sleep "$CONNECT_RECHECK_S"
+      CONNECT=$(connect_state)
+    fi
+    case "$CONNECT" in
+      running|starting)
+        post_alert normal kafka-connect ConnectPods "$CONNECT" \
+          "Kafka Connect has a ${CONNECT} pod." ;;
+      none)
+        if [ -n "$NO_TTL" ]; then
+          CONNECT_ADVICE="Check the kafka-connect pods. The state has no TTL, so nothing expires meanwhile: a running pod re-snapshots when it starts, and the validation catches up."
+        else
+          CONNECT_ADVICE="Check the kafka-connect pods; if this lasts longer than the state TTL (${TTL_SECONDS}s) the validation system must be restarted."
+        fi
+        post_alert critical kafka-connect ConnectPods "no running pod" \
+          "Kafka Connect has no running pod: the Debezium connectors capture no changes and no refresh can come. ${CONNECT_ADVICE}" ;;
+      *)
+        echo "kafka-connect pods not readable, ConnectPods not posted" ;;
+    esac
+
+    # --- check 6: Core Services must run (gh-1504): without it no alert of the
+    # validation reaches Alerta and none closes. Flink says since when a job is
+    # in its state; an upgrade, a failover and a start get CORE_GRACE.
+    CORE_GRACE=300
+    jobmanager_age() {  # seconds since the JobManager started, or fails
+      local pods started
+      pods=$(kubectl -n "$NAMESPACE" get pods -l app=flink-deployment,component=jobmanager \
+        -o jsonpath='{range .items[*]}{.status.containerStatuses[?(@.name=="flink-main-container")].state.running.startedAt}{"\n"}{end}' 2>/dev/null) || return 1
+      started=$(sort <<<"$pods" | tail -1)
+      [ -n "$started" ] && echo $(( NOW - $(date -u -d "$started" +%s) ))
+    }
+    resync_runs() {  # marked as running, and its time limit has not passed
+      kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null | jq_e --argjson now "$NOW" '.data
+        | (.resync_since // "") != "" and (.resync_failed // "") == "" and ((.resync_deadline // "0" | tonumber? // 0) as $d | $d == 0 or $now <= $d)' >/dev/null 2>&1
+    }
+    core_services_down() {  # core_services_down <value> <what is wrong>
+      post_alert critical "$CORE_SERVICES" CoreServicesState "$1" \
+        "Core Services ${2}. It turns the results of the validation into alerts: until it runs again no alerts of the validation are raised or closed. Deploy the sql-core release again (helmfile apply), or restart the job by its FlinkSessionJob ${CORE_SERVICES}."
+    }
+    unknown_to_flink() { jq_e '.errors | tostring | test("NotFoundException|not found")' >/dev/null <<<"$1"; }
+    check_core_services() {
+      local json err created answer state since age
+      if resync_runs; then
+        echo "a resync is running, CoreServicesState not posted"
+        return
+      fi
+      err=$(mktemp)
+      if ! json=$(kubectl -n "$NAMESPACE" get flinksessionjob "$CORE_SERVICES" -o json 2>"$err"); then
+        if grep -q NotFound "$err"; then
+          core_services_down "missing" "is missing: its FlinkSessionJob ${CORE_SERVICES} does not exist"
+        fi
+        rm -f "$err"
+        return
+      fi
+      rm -f "$err"
+      if [ -z "$CORE_JOB" ]; then
+        created=$(date -u -d "$(jq -r '.metadata.creationTimestamp' <<<"$json")" +%s) || return
+        if [ $(( NOW - created )) -gt "$CORE_GRACE" ]; then
+          core_services_down "no job" "has no Flink job since its FlinkSessionJob was created at $(fmt "$created")"
+        fi
+        return
+      fi
+      answer=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${CORE_JOB}")
+      if unknown_to_flink "$answer"; then
+        # a JobManager that has just started knows its jobs only after a while
+        if ! age=$(jobmanager_age) || [ "$age" -le "$CORE_GRACE" ]; then return; fi
+        sleep "${FLINK_RECHECK_S:-20}"
+        if unknown_to_flink "$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${CORE_JOB}")"; then
+          core_services_down "unknown to Flink" "does not run: Flink does not know its job ${CORE_JOB}"
+        fi
+        return
+      fi
+      state=$(jq -r '.state // empty' <<<"$answer" 2>/dev/null)
+      if [ "$state" = RUNNING ]; then
+        post_alert normal "$CORE_SERVICES" CoreServicesState "RUNNING" "Core Services is running."
+      elif [ -n "$state" ]; then
+        since=$(jq -r '(.timestamps[.state] // empty) / 1000 | floor' <<<"$answer" 2>/dev/null)
+        if [ -n "$since" ] && [ $(( NOW - since )) -gt "$CORE_GRACE" ]; then
+          core_services_down "$state" "is not running: its job ${CORE_JOB} is ${state} since $(fmt "$since")"
+        fi
+      fi
+    }
+    check_core_services
+
+    # --- check 7: every Kafka source of the two jobs must read while its
+    # partition holds records (gh-1245): a source that never read again after a
+    # restore froze the alerts for an hour while every task was RUNNING. The
+    # job's position comes from Flink, what the partitions hold from the Kafka
+    # tools, which ran before this container (OFFSETS_DIR).
+    # A source that has read nothing reports -1, also when there is nothing to
+    # read: after a start at the end of the topic, or a restore. The end the
+    # partition had when that was first seen is its position then.
+    OFFSETS_DIR="${OFFSETS_DIR:-/offsets}"
+    STALL_SECONDS=$(parse_duration "${SOURCE_STALL_SPAN:-10m}") || exit 1
+
+    # source_positions <job id> <job json>: "<vertex>/<metric>=<value>" per line
+    source_positions() {
+      local vid ids answer
+      for vid in $(jq -r '.vertices[]? | select((.name // "Source") | test("Source")) | .id' <<<"$2"); do
+        ids=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/vertices/${vid}/metrics" \
+          | jq_e -r '[.[].id | select(test("\\.KafkaSourceReader\\.topic\\..+\\.partition\\.[0-9]+\\.currentOffset$"))] | join(",")') || return 1
+        [ -n "$ids" ] || continue
+        answer=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/$1/vertices/${vid}/metrics?get=${ids}") || return 1
+        jq_e -r --arg v "$vid" '.[] | "\($v)/\(.id)=\(.value)"' <<<"$answer" || return 1
+      done
+    }
+
+    # check_sources <resource> <job id> <restart loop or empty>
+    check_sources() {
+      local res="$1" job="$2" loop="$3" json state age positions kept result stalled text
+      if [ -n "${JOB_GONE[$res]}" ]; then
+        post_alert normal "$res" SourceProgress "${JOB_GONE[$res]}" "The job ${res} was ${JOB_GONE[$res]}."
+        return
+      fi
+      [ -n "$job" ] || return
+      unknown() {  # what can't be read is named, a stall reported before stays as it was
+        post_alert warning "$res" SourcesUnknown "$1 not readable" \
+          "Whether the Kafka sources of ${res} read can't be assessed: $2."
+      }
+      json=$(http_get "$FLINK_HOST" "$FLINK_PORT" "/jobs/${job}")
+      state=$(jq -r '.state // empty' <<<"$json" 2>/dev/null)
+      if [ -z "$state" ]; then
+        unknown positions "Flink does not answer for the job ${job}"
+        return
+      fi
+      age=$(( NOW - $(jq -r '(.timestamps[.state] // 0) / 1000 | floor' <<<"$json") ))
+      if [ "$state" != RUNNING ] || ! positions=$(source_positions "$job" "$json") || [ -z "$positions" ]; then
+        # a job that has just started reports its sources after a while
+        if [ "$age" -gt 300 ]; then unknown positions "Flink reports no positions for the job ${job}, which is ${state}"; fi
+        return
+      fi
+      if [ ! -s "${OFFSETS_DIR}/start" ] || [ ! -s "${OFFSETS_DIR}/end" ]; then
+        unknown offsets "Kafka did not answer what its topics hold"
+        return
+      fi
+      if ! kept=$(kubectl -n "$NAMESPACE" get configmap "$STATE_CONFIGMAP" -o json 2>/dev/null \
+          | jq_e -c --arg k "sources.${res}" '.data[$k] // "{}" | fromjson'); then
+        echo "configmap ${STATE_CONFIGMAP} not readable: the sources of ${res} are not judged" >&2
+        return
+      fi
+      # p: per source and partition the next offset to read (n), since when it
+      # stayed while records waited (s), and the end taken for a -1 (b). After
+      # a pause of the watchdog longer than the span every partition gets a
+      # whole span again: its records may have come just now.
+      result=$(jq -Rnc --arg job "$job" --argjson now "$NOW" --argjson span "$STALL_SECONDS" --argjson kept "$kept" \
+          --rawfile starts "${OFFSETS_DIR}/start" --rawfile ends "${OFFSETS_DIR}/end" '
+        def name: gsub("[ .:,]"; "_");
+        def offsets: split("\n") | map(select(test("^.+:[0-9]+:[0-9]+$")) | capture("^(?<t>.+):(?<p>[0-9]+):(?<o>[0-9]+)$"))
+          | map({key: "\(.t | name)|\(.p)", value: {t, o: (.o | tonumber)}}) | from_entries;
+        ($starts | offsets) as $s | ($ends | offsets) as $e
+        | (if $kept.job == $job then $kept.p else {} end) as $old
+        | ($kept.job == $job and $now - ($kept.at // 0) < $span) as $steady
+        | [inputs | capture("^(?<id>.+\\.topic\\.(?<t>.+)\\.partition\\.(?<p>[0-9]+)\\.currentOffset)=(?<v>.*)$")
+            | "\(.t | name)|\(.p)" as $k | select($e[$k])
+            | $old[.id] as $was | $e[$k].o as $to | ((.v | tonumber? // -1) | floor) as $cur
+            | (if $cur < 0 then $was.b // $to else null end) as $base
+            | (if $cur < 0 then $base else $cur + 1 end) as $next
+            | ($to - ([$next, ($s[$k].o // 0)] | max)) as $left
+            | (if $steady and $was and $was.n == $next and $left > 0 then $was.s else $now end) as $since
+            | {id, topic: $e[$k].t, partition: .p, cur: $cur, left: $left, stalled: ($left > 0 and $now - $since > $span), since: $since,
+               keep: {n: $next, s: $since, b: $base}}]
+        | {state: {job: $job, at: $now, p: (map({key: .id, value: .keep}) | from_entries)},
+           stalled: map(select(.stalled))}' <<<"$positions" 2>/dev/null)
+      if [ -z "$result" ]; then
+        echo "the sources of ${res} could not be judged" >&2
+        return
+      fi
+      kubectl -n "$NAMESPACE" patch configmap "$STATE_CONFIGMAP" --type merge \
+        -p "$(jq -c --arg k "sources.${res}" '{data: {($k): (.state | tostring)}}' <<<"$result")" >/dev/null \
+        || echo "WARN: could not keep the positions of ${res} in ${STATE_CONFIGMAP}" >&2
+      post_alert normal "$res" SourcesUnknown "readable" "The Kafka sources of ${res} can be assessed."
+      stalled=$(jq -r '.stalled | length' <<<"$result")
+      if [ "$stalled" -eq 0 ]; then
+        post_alert normal "$res" SourceProgress "reading" "Every Kafka source of ${res} reads, or has nothing to read."
+        return
+      fi
+      text=$(jq -r '.stalled as $all | [$all[:5][] | "\(.topic) partition \(.partition): read \(if .cur < 0 then "nothing" else "to offset \(.cur)" end), \(.left) records wait, since \(.since | todate)"] | join("; ")
+        + (if ($all | length) > 5 then "; and \(($all | length) - 5) more" else "" end)' <<<"$result")
+      [ -z "$loop" ] || text="${text}. The job restarts again and again, see the alert RestartLoop: that is why it does not read"
+      post_alert critical "$res" SourceProgress "${stalled} partition$([ "$stalled" -eq 1 ] || echo s) not read" \
+        "SOURCE STALLED: the Flink job ${res} (${job}) is ${state}, but has stopped reading: ${text}. Alerts that depend on these records are frozen. Repair: restart the job, for the validation with make shacl-resync REPLACE=fresh in semantic-model/shacl2flink. This alert closes when the source reads again." 0
+    }
+    check_sources "$STATEMENTSET" "$VALIDATION_JOB" "$VALIDATION_LOOP"
+    check_sources "$CORE_SERVICES" "$CORE_JOB" "$CORE_LOOP"
+
+    # The pod-age check ResyncRecency is replaced by ValidationConsistency and
+    # ConnectPods; an alert of it left open from before the upgrade is closed.
+    post_alert normal kafka-connect ResyncRecency "replaced" \
+      "Replaced by ValidationConsistency and ConnectPods."
+
+    if [ "$ALERTA_FAILURES" -gt 0 ]; then
+      echo "CRITICAL: alerta did not accept ${ALERTA_FAILURES} alert(s) of this run: the platform's alerts are not delivered. Check the alerta pod; GET /api/config must answer 200." >&2
+      exit 1
+    fi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: platform-watchdog
+spec:
+  # same cadence as the kafka-connect restarter: cheap when healthy, and a
+  # resync overdue by a full TTL must not wait long to become visible.
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      # A failed run (Alerta not accepting alerts, #1233) is a failed Job, kept by failedJobsHistoryLimit. It is not
+      # retried: the next run comes in 2 minutes anyway, and retries under concurrencyPolicy Forbid would hold it back.
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            # Flink's NetworkPolicy lets it in at the REST service (#1607).
+            flink-access: rest
+        spec:
+          volumes:
+          - name: script-volume
+            configMap:
+              name: platform-watchdog-script
+          - name: offsets
+            emptyDir: {}
+          serviceAccountName: platform-watchdog
+          restartPolicy: Never
+          initContainers:
+            # What each partition holds, for the check of the sources: kubectl's
+            # image has no Kafka tools. It never fails the run: without Kafka
+            # the other checks matter most, and the watchdog says what it
+            # could not read. The image is the one the brokers run, but never
+            # in their pod: a Java tool beside a broker can cost it its memory.
+            # Measured with 60 partitions: 3 s of CPU and 75 MiB for both reads,
+            # 6 s at the CPU limit. The JVM flags save a third of the CPU.
+            - name: kafka-offsets
+              image: {{ .Values.externalRegistry2 }}/{{ .Values.kafka.toolsImage }}
+              volumeMounts:
+              - name: offsets
+                mountPath: /offsets
+              command: ["/bin/bash", "-c"]
+              args:
+              - |
+                read_offsets() {  # read_offsets <file> <time>
+                  timeout 40 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server "$KAFKA_BOOTSTRAP" \
+                    --exclude-internal-topics --time "$2" > "/offsets/$1.new" && mv "/offsets/$1.new" "/offsets/$1"
+                }
+                read_offsets start -2 && read_offsets end -1
+                exit 0
+              env:
+              - name: KAFKA_BOOTSTRAP
+                value: {{ .Values.kafka.bootstrapServer | quote }}
+              - name: KAFKA_HEAP_OPTS
+                value: "-Xmx64M"
+              - name: KAFKA_JVM_PERFORMANCE_OPTS
+                value: "-XX:+UseSerialGC -XX:TieredStopAtLevel=1"
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 96Mi
+                limits:
+                  cpu: 500m
+                  memory: 192Mi
+          containers:
+            - name: watchdog
+              image: {{ .Values.externalRegistry }}/bitnamilegacy/kubectl:1.28-debian-11
+              volumeMounts:
+              - name: script-volume
+                mountPath: /scripts
+              - name: offsets
+                mountPath: /offsets
+              command: ["/bin/bash", "/scripts/watchdog.sh"]
+              env:
+              - name: NAMESPACE
+                value: {{ .Release.Namespace }}
+              - name: ALERTA_HOST
+                value: {{ .Values.alerta.internalService | quote }}
+              - name: ALERTA_PORT
+                value: {{ .Values.alerta.internalPort | quote }}
+              - name: ENVIRONMENT
+                value: {{ .Values.alerta.alertEnvironment | default "Development" | quote }}
+              - name: FALLBACK_TTL
+                value: {{ .Values.flink.ttl | quote }}
+              - name: SOURCE_STALL_SPAN
+                value: {{ .Values.watchdog.sourceStallSpan | quote }}
+              - name: RESTART_LOOP_FAILOVERS
+                value: {{ .Values.watchdog.restartLoop.failovers | quote }}
+              - name: RESTART_LOOP_WINDOW
+                value: {{ .Values.watchdog.restartLoop.window | quote }}
+              - name: FLINK_HOST
+                value: "flink-jobmanager-rest"
+              - name: FLINK_PORT
+                value: "8081"
+              - name: ALERTA_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: alerta
+                    key: alerta-admin-key

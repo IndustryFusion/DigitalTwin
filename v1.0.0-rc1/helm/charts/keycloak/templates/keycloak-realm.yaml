@@ -1,0 +1,1202 @@
+{{- $alertasecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-alerta-ui") -}}
+{{- $mqttbrokersecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-mqtt-broker") -}}
+{{- $fusionbackendsecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-fusion-backend") -}}
+{{- $ngsildupdatessecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-ngsild-updates") -}}
+{{- $realmusersecret := (lookup "v1" "Secret" .Release.Namespace "credential-iff-realm-user-iff") -}}
+{{- $fusekisecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-fuseki") -}}
+{{- $kmsdeployersecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-kms-deployer") -}}
+{{- $xanasecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana") -}}
+{{- $xanauseradminsecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana-user-admin") -}}
+{{- $xanaoperatorsecret := (lookup "v1" "Secret" .Release.Namespace "keycloak-client-secret-xana-operator") -}}
+{{- $defaultUsers := include "keycloak.defaultUsers" . | fromJsonArray -}}
+{{- $operatorScope := include "keycloak.xanaOperatorScope" . | fromJson -}}
+{{- $operator := .Values.keycloak.xanaOperator -}}
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: iff-keycloak-realm-import
+  labels:
+    app: sso
+spec:
+  keycloakCRName: keycloak
+  realm:
+    id: {{ .Values.keycloak.alerta.realm | quote }}
+    realm: {{ .Values.keycloak.alerta.realm | quote }}
+    enabled: true
+    revokeRefreshToken: false
+    refreshTokenMaxReuse: 0
+    accessTokenLifespan: 300
+    accessTokenLifespanForImplicitFlow: 900
+    # keycloak.realmSecurity (openspec helm/keycloak-realm-security); the Job
+    # keycloak-xana-identity sets the same values on an existing realm
+    {{- $security := .Values.keycloak.realmSecurity }}
+    ssoSessionIdleTimeout: {{ $security.sessions.ssoSessionIdleTimeout | int64 }}
+    ssoSessionMaxLifespan: {{ $security.sessions.ssoSessionMaxLifespan | int64 }}
+    rememberMe: false
+    ssoSessionIdleTimeoutRememberMe: 0
+    ssoSessionMaxLifespanRememberMe: 0
+    offlineSessionIdleTimeout: {{ $security.offlineSessions.idleTimeout | int64 }}
+    offlineSessionMaxLifespanEnabled: true
+    offlineSessionMaxLifespan: {{ $security.offlineSessions.deviceMaxLifespan | int64 }}
+    clientSessionIdleTimeout: 0
+    clientSessionMaxLifespan: 0
+    clientOfflineSessionIdleTimeout: 0
+    clientOfflineSessionMaxLifespan: 0
+    accessCodeLifespan: 60
+    accessCodeLifespanUserAction: 300
+    accessCodeLifespanLogin: 1800
+    actionTokenGeneratedByAdminLifespan: 43200
+    actionTokenGeneratedByUserLifespan: 300
+    sslRequired: external
+    loginTheme: fusion
+    accountTheme: fusion
+    eventsListeners:
+      - jboss-logging
+    eventsEnabled: {{ $security.events.enabled }}
+    eventsExpiration: {{ $security.events.expirationSeconds | int64 }}
+    enabledEventTypes: {{ $security.events.types | toJson }}
+    adminEventsEnabled: {{ $security.events.adminEnabled }}
+    adminEventsDetailsEnabled: {{ $security.events.adminEventsDetailsEnabled }}
+    # admin events are kept as long as this realm attribute says (Keycloak's jpa store)
+    attributes:
+      adminEventsExpiration: {{ $security.events.adminEventsExpiration | int64 | quote }}
+    bruteForceProtected: {{ $security.bruteForce.enabled }}
+    permanentLockout: {{ $security.bruteForce.permanentLockout }}
+    failureFactor: {{ $security.bruteForce.failureFactor | int64 }}
+    waitIncrementSeconds: {{ $security.bruteForce.waitIncrementSeconds | int64 }}
+    maxFailureWaitSeconds: {{ $security.bruteForce.maxFailureWaitSeconds | int64 }}
+    maxDeltaTimeSeconds: {{ $security.bruteForce.maxDeltaTimeSeconds | int64 }}
+    quickLoginCheckMilliSeconds: {{ $security.bruteForce.quickLoginCheckMilliSeconds | int64 }}
+    minimumQuickLoginWaitSeconds: {{ $security.bruteForce.minimumQuickLoginWaitSeconds | int64 }}
+    maxTemporaryLockouts: {{ $security.bruteForce.maxTemporaryLockouts | int64 }}
+    displayName: "Basic Realm for Alerta and Scorpio"
+    # every client a later administrator creates gets basic, and with it sub
+    defaultDefaultClientScopes:
+      - basic
+    clientScopes:
+      # Keycloak's own scope basic, which an import that lists its client scopes has to
+      # name itself: since Keycloak 25 only its mapper puts the user's id (sub) into tokens
+      # (openspec contracts/platform-identity). The Job keycloak-xana-identity adds it to
+      # an existing realm.
+      - name: basic
+        description: OpenID Connect scope for add all basic claims to the token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "false"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - name: sub
+            protocol: openid-connect
+            protocolMapper: oidc-sub-mapper
+            consentRequired: false
+            config:
+              access.token.claim: "true"
+              introspection.token.claim: "true"
+      # Keycloak's admin API accepts only tokens with this scope (since 26.8.2). Keycloak
+      # creates it by itself, but after the clients, so a client can name it only if the
+      # import declares it, as Keycloak does. It grants no right.
+      - name: kc-admin-api
+        description: Grants access to the Keycloak Admin REST API by adding its required audience to the token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - name: admin-api-audience
+            protocol: openid-connect
+            protocolMapper: oidc-admin-api-audience-mapper
+            consentRequired: false
+            config:
+              access.token.claim: "true"
+              introspection.token.claim: "true"
+              lightweight.claim: "true"
+      - id: b697f384-0390-4f5e-80b8-2a6bc3f07c96
+        name: pgrest_role
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "true"
+        protocolMappers:
+        - id: ae6a1615-aa60-4816-9e59-2be65429ed2b
+          name: pgrest_role_claim
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-claim-mapper
+          consentRequired: false
+          config:
+            claim.value: {{ .Values.db.dbReaderUser }}
+            userinfo.token.claim: "true"
+            id.token.claim: "true"
+            access.token.claim: "true"
+            claim.name: role
+            jsonType.label: String
+            access.tokenResponse.claim: "false"
+      - id: a3e864e7-8641-46a2-a52f-0cb23d8bb936
+        name: gateway
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - id: 0adfc4f7-ceef-43d4-8ded-7bca05f61671
+            name: gateway mapper
+            protocol: openid-connect
+            protocolMapper: script-gateway-mapper.js
+            consentRequired: false
+            config:
+              id.token.claim: 'true'
+              access.token.claim: 'true'
+              claim.name: gateway
+              jsonType.label: String
+              userinfo.token.claim: 'true'
+      - id: 89b2c144-b41e-4739-b006-8941e5d3875a
+        name: device_id
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "true"
+        protocolMappers:
+          - id: 1e31bc10-f51c-47d1-a45e-08056adb27b9
+            name: Device ID Mapper
+            protocol: openid-connect
+            protocolMapper: script-deviceid-mapper.js
+            consentRequired: false
+            config:
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: "device_id"
+              multivalued: "false"
+              userinfo.token.claim: "true"
+      - id: 674b4aac-397d-46bb-84ac-3594408a5e6c
+        name: subdevice_ids
+        description: ''
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: 'true'
+          display.on.consent.screen: 'true'
+          gui.order: ''
+          consent.screen.text: ''
+        protocolMappers:
+        - id: ce7158c1-88c2-42ec-9b44-bf44f092fb86
+          name: subdeviceids
+          protocol: openid-connect
+          protocolMapper: script-subdeviceids-mapper.js
+          consentRequired: false
+          config:
+            multivalued: 'false'
+            userinfo.token.claim: 'true'
+            id.token.claim: 'true'
+            access.token.claim: 'true'
+            claim.name: subdevice_ids
+            jsonType.label: String
+      - id: 36d973cc-4c8c-4dad-b6b7-a56eb9c75e57
+        name: if-company
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: 'true'
+          display.on.consent.screen: 'false'
+        protocolMappers:
+          - id: 8db9ff17-ec38-4883-8a63-602c672d7e76
+            name: IF Company ID Mapper
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              id.token.claim: 'true'
+              access.token.claim: 'true'
+              userinfo.token.claim: 'true'
+              claim.name: IF_COMPANY
+              jsonType.label: long
+      - id: 5ed16465-f532-4fd1-a697-b9f66d6160ac
+        name: mqtt-broker
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: 'true'
+          display.on.consent.screen: 'false'
+        protocolMappers:
+          - id: 1ba18a0a-d3bf-4cf3-847a-d7416c4afe09
+            name: mqtt-broker
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            consentRequired: false
+            config:
+              included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+              id.token.claim: 'false'
+              access.token.claim: 'true'
+              userinfo.token.claim: 'false'
+      - id: f88fa5e5-05b2-4214-94ba-89c0de3de3c1
+        name: web-origins
+        description: OpenID Connect scope for add allowed web origins to the access token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: 'false'
+          display.on.consent.screen: 'false'
+          consent.screen.text: ''
+        protocolMappers:
+          - id: 15f985fb-3949-4f58-a343-5e417934f992
+            name: allowed web origins
+            protocol: openid-connect
+            protocolMapper: oidc-allowed-origins-mapper
+            consentRequired: false
+            config: {}
+      - name: factory-admin
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+        protocolMappers:
+        - name: factory-admin-mapper
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-role-mapper
+          config:
+            role: {{ .Values.keycloak.ngsildUpdates.serviceRole }}
+      - name: profile
+        description: 'OpenID Connect built-in scope: profile'
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "true"
+          consent.screen.text: ${profileScopeConsentText}
+        protocolMappers:
+          - id: 37de5bd3-e78f-497e-89e3-20e96e15e200
+            name: birthdate
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: birthdate
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: birthdate
+              jsonType.label: String
+          - id: 3e6e7501-4868-4c5c-b9a2-4e5715c5da1b
+            name: locale
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: locale
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: locale
+              jsonType.label: String
+          - id: aef2997b-7954-4758-bd51-9869e321f03a
+            name: website
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: website
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: website
+              jsonType.label: String
+          - id: 182af694-a6d3-4117-8886-4cbe920052c5
+            name: middle name
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: middleName
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: middle_name
+              jsonType.label: String
+          - id: f4f72077-b028-4c1a-9c5b-e2fe4a16a212
+            name: nickname
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: nickname
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: nickname
+              jsonType.label: String
+          - id: 0809097b-c31d-4730-af8b-ac0eba043eb9
+            name: zoneinfo
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: zoneinfo
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: zoneinfo
+              jsonType.label: String
+          - id: 42947f4a-5cdb-4ddd-a6a5-e47f6b6c0ed9
+            name: updated at
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: updatedAt
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: updated_at
+              jsonType.label: String
+          - id: 9b30ede3-621d-460e-98d7-170c6f367dce
+            name: family name
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: lastName
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: family_name
+              jsonType.label: String
+          - id: 1a9a0ea5-e915-4d7f-85a5-315c1c7f5e43
+            name: username
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: username
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: preferred_username
+              jsonType.label: String
+          - id: 5e356c98-95ef-4e18-82ba-f8a248e5caf2
+            name: given name
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: firstName
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: given_name
+              jsonType.label: String
+          - id: 249c2a24-85fb-4886-ba1d-dfd13a60b874
+            name: profile
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: profile
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: profile
+              jsonType.label: String
+          - id: 869abe14-d993-46e1-b640-f59eec12495b
+            name: gender
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: gender
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: gender
+              jsonType.label: String
+          - id: 30ef574e-6c0a-4ebe-971d-443b997456a3
+            name: full name
+            protocol: openid-connect
+            protocolMapper: oidc-full-name-mapper
+            consentRequired: false
+            config:
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+          - id: fc41fb8a-54ae-41ae-a37d-0fa4fe773a7f
+            name: picture
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: picture
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: picture
+              jsonType.label: String
+      - id: 69ad66ac-8ba9-402e-8bba-8ea55a996fe3
+        name: roles
+        description: OpenID Connect scope for add user roles to the access token
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "false"
+          display.on.consent.screen: "true"
+          consent.screen.text: ${rolesScopeConsentText}
+        protocolMappers:
+          - id: f9317de0-427b-48e1-bfe2-17a9bca48883
+            name: realm roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-realm-role-mapper
+            consentRequired: false
+            config:
+              user.attribute: foo
+              access.token.claim: "true"
+              claim.name: realm_access.roles
+              jsonType.label: String
+              multivalued: "true"
+          - id: 14f23054-f9a0-41d3-8b52-db912afa6a58
+            name: audience resolve
+            protocol: openid-connect
+            protocolMapper: oidc-audience-resolve-mapper
+            consentRequired: false
+            config: {}
+          - id: 1bec7a6b-6796-4a93-96a7-7a6f33ec6c89
+            name: client roles
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-client-role-mapper
+            consentRequired: false
+            config:
+              user.attribute: foo
+              access.token.claim: "true"
+              claim.name: resource_access.${client_id}.roles
+              jsonType.label: String
+              multivalued: "true"
+      - id: 21090fa7-b6e1-40d2-8ed9-2811301a0bb8
+        name: offline_access
+        description: 'OpenID Connect built-in scope: offline_access'
+        protocol: openid-connect
+        attributes:
+          consent.screen.text: ${offlineAccessScopeConsentText}
+          display.on.consent.screen: "true"
+      - id: a89645b1-4070-476e-9a6e-a4b0b294953c
+        name: email
+        description: 'OpenID Connect built-in scope: email'
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "true"
+          consent.screen.text: ${emailScopeConsentText}
+        protocolMappers:
+          - id: 55d2750e-7107-4d26-bf36-73517cb6fcff
+            name: email verified
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: emailVerified
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: email_verified
+              jsonType.label: boolean
+          - id: b4a95f4c-99d5-45ea-a1bb-453d0baaf44f
+            name: email
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-property-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: "true"
+              user.attribute: email
+              id.token.claim: "true"
+              access.token.claim: "true"
+              claim.name: email
+              jsonType.label: String
+    clients:
+      - id: edfd038b-51b5-4487-b669-e4c4922d582b
+        clientId: realm-management
+        name: "${client_realm-management}"
+        surrogateAuthRequired: false
+        enabled: true
+        alwaysDisplayInConsole: false
+        clientAuthenticatorType: client-secret
+        redirectUris: []
+        webOrigins: []
+        notBefore: 0
+        bearerOnly: true
+        consentRequired: false
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        authorizationServicesEnabled: true
+        publicClient: false
+        frontchannelLogout: false
+        protocol: openid-connect
+        attributes: {}
+        authenticationFlowBindingOverrides: {}
+        fullScopeAllowed: false
+        nodeReRegistrationTimeout: 0
+        defaultClientScopes: []
+        optionalClientScopes: []
+        authorizationSettings:
+          allowRemoteResourceManagement: false
+          policyEnforcementMode: ENFORCING
+          resources:
+          - name: client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: Client
+            ownerManagedAccess: false
+            attributes: {}
+            _id: be2ed202-4cfa-49f9-91cf-a622bc1207d5
+            uris: []
+            scopes:
+            - name: view
+            - name: map-roles-client-scope
+            - name: configure
+            - name: map-roles
+            - name: manage
+            - name: token-exchange
+            - name: map-roles-composite
+          policies:
+          - id: ccd1cdfb-7cfe-4eb2-883d-a1d398a0d91e
+            name: manage.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["manage"]'
+          - id: 3aff4bff-26d2-4bba-b3fd-3594a2ed634c
+            name: configure.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["configure"]'
+          - id: cf5677e1-b2a4-42cb-bf3e-d2683bebe68b
+            name: view.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["view"]'
+          - id: e5997dce-d90f-4ca2-9ed4-12ddcf9b2a18
+            name: map-roles.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["map-roles"]'
+          - id: 81c268c3-6f1d-427e-9c3e-103bbe0c900e
+            name: map-roles-client-scope.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["map-roles-client-scope"]'
+          - id: bb5b7bb5-30b6-4788-89d0-52c1f4b97382
+            name: map-roles-composite.permission.client.a79bc0de-5c9f-4149-adb8-842f53bad7f1
+            type: scope
+            logic: POSITIVE
+            decisionStrategy: UNANIMOUS
+            config:
+              resources: '["client.resource.a79bc0de-5c9f-4149-adb8-842f53bad7f1"]'
+              scopes: '["map-roles-composite"]'
+          scopes:
+          - id: b363e45e-f6ee-417f-b4a4-9e91f384fbf4
+            name: manage
+          - id: 38b93805-5f24-4b2b-b65a-240b053c72bb
+            name: view
+          - id: 8e20ae57-d134-471a-ab6d-1102c7a7b15e
+            name: map-roles
+          - id: f732e02c-9cb1-400c-9b22-b80d13d48b40
+            name: map-roles-client-scope
+          - id: d5fc5994-9b7d-4cbf-945a-561251cde839
+            name: map-roles-composite
+          - id: '090a6a3b-79d8-4775-8622-967510e5b412'
+            name: configure
+          - id: 67fdf044-dbe4-4746-80a2-ff2e750aec29
+            name: token-exchange
+          decisionStrategy: UNANIMOUS
+      - id: a79bc0de-5c9f-4149-adb8-842f53bad7f1
+        clientId: device
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: true
+        defaultClientScopes:
+          - basic
+          - mqtt-broker
+          - device_id
+          - offline_access
+          - type
+          - gateway
+          - subdevice_ids
+      - id: 31c8cc5a-9df2-4606-927a-4aeda07c1e56
+        clientId: {{ .Values.keycloak.alerta.client }}
+        publicClient: False
+        standardFlowEnabled: True
+        redirectUris: 
+        {{- range .Values.keycloak.alerta.redirectUris}}
+        - {{.}}
+        {{- end }}
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+        - basic
+        {{- range .Values.keycloak.alerta.defaultClientScopes}}
+        - {{.}}
+        {{- end }}
+        {{ if $alertasecret }}
+        secret: {{ $alertasecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.alerta.clientSecret }}
+        {{ end }}
+      - id: c77ee348-a359-4198-8c18-d0110577c00a
+        clientId: {{ .Values.keycloak.scorpio.client }}
+        publicClient: True
+        directAccessGrantsEnabled: True
+        standardFlowEnabled: True
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+        - basic
+        {{- range .Values.keycloak.alerta.defaultClientScopes}}
+        - {{.}}
+        {{- end }}
+        protocolMappers:
+        - name: mqtt-broker-audience
+          protocol: openid-connect
+          protocolMapper: oidc-audience-mapper
+          config:
+            included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+            access.token.claim: "true"
+            id.token.claim: "false"
+        {{- if .Values.keycloak.ifric.companyId }}
+        - name: ifric_company_id
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-claim-mapper
+          config:
+            claim.value: {{ .Values.keycloak.ifric.companyId | quote }}
+            userinfo.token.claim: "true"
+            id.token.claim: "true"
+            access.token.claim: "true"
+            claim.name: ifric_company_id
+            jsonType.label: String
+            access.tokenResponse.claim: "false"
+        {{- end }}
+        {{- if .Values.keycloak.ifric.factoryId }}
+        - name: ifric_factory_id
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-claim-mapper
+          config:
+            claim.value: {{ .Values.keycloak.ifric.factoryId | quote }}
+            userinfo.token.claim: "true"
+            id.token.claim: "true"
+            access.token.claim: "true"
+            claim.name: ifric_factory_id
+            jsonType.label: String
+            access.tokenResponse.claim: "false"
+        {{- end }}
+      - id: 2057e003-9e81-44fb-929d-4511ce2c7e33
+        clientId: {{ .Values.keycloak.ngsildUpdates.client }}
+        publicClient: False
+        serviceAccountsEnabled: True
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+          - basic
+          - roles
+          - factory-admin
+          - type
+          - offline_access
+        {{ if $ngsildupdatessecret }}
+        secret: {{ $ngsildupdatessecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.ngsildUpdates.clientSecret }}
+        {{ end }}
+      - id: 3c9f1a52-6d0e-4b7a-9e15-0a8d2f4c7b61
+        clientId: {{ .Values.keycloak.kmsDeployer.client }}
+        publicClient: False
+        serviceAccountsEnabled: True
+        defaultClientScopes:
+          - basic
+          - roles
+          - factory-admin
+          - type
+        {{ if $kmsdeployersecret }}
+        secret: {{ $kmsdeployersecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.kmsDeployer.clientSecret }}
+        {{ end }}
+      # XANA-AI-PDT's clients (openspec gh-1414-keycloak-xana-user-management): service
+      # accounts only. xana has no factory-admin scope: it reads as Factory-Reader and
+      # subscribes as Subscriber, and changes no entity.
+      - id: 7d2e4b18-3f6a-4c9e-8b1d-2a5f6e7c8d90
+        clientId: {{ .Values.keycloak.xana.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        defaultClientScopes:
+          - basic
+          - roles
+          - type
+        # the MQTT bridge accepts only tokens for its client, as scorpio's are
+        protocolMappers:
+        - name: mqtt-broker-audience
+          protocol: openid-connect
+          protocolMapper: oidc-audience-mapper
+          config:
+            included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+            access.token.claim: "true"
+            id.token.claim: "false"
+        {{ if $xanasecret }}
+        secret: {{ $xanasecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.xana.clientSecret }}
+        {{ end }}
+      - id: 9a1c3e5f-7b2d-4e6f-a8c0-1b3d5f7a9c2e
+        clientId: {{ .Values.keycloak.xanaUserAdmin.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        standardFlowEnabled: false
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        defaultClientScopes:
+          - basic
+          - kc-admin-api
+          - roles
+        {{ if $xanauseradminsecret }}
+        secret: {{ $xanauseradminsecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.xanaUserAdmin.clientSecret }}
+        {{ end }}
+      # XANA signs operators in here: authorization code flow with PKCE S256, only to
+      # the configured redirect URIs; tokens with the claims of scorpio's (same default
+      # scopes but offline_access, same mappers) and only the platform's roles
+      # (fullScopeAllowed false, scope mappings below), never an offline token. The Job
+      # keycloak-xana-identity sets the same settings on an existing realm.
+      - id: 5b8d2f4a-9c1e-4d7b-a3f6-0e2c4b6d8f13
+        clientId: {{ $operator.client }}
+        {{- range $k, $v := include "keycloak.xanaOperatorSettings" . | fromJson }}
+        {{ $k }}: {{ $v | toJson }}
+        {{- end }}
+        defaultClientScopes: {{ include "keycloak.xanaOperatorDefaultScopes" . }}
+        optionalClientScopes: []
+        protocolMappers:
+        - name: mqtt-broker-audience
+          protocol: openid-connect
+          protocolMapper: oidc-audience-mapper
+          config:
+            included.client.audience: {{ .Values.keycloak.oisp.mqttBroker.client }}
+            access.token.claim: "true"
+            id.token.claim: "false"
+        # the user's id as "sub": Keycloak 25 adds it only through its client scope
+        # basic, which a realm imported before Keycloak 25 doesn't have; XANA names
+        # the operator by it (the record of user management, "not the caller")
+        - name: sub
+          protocol: openid-connect
+          protocolMapper: oidc-sub-mapper
+          config:
+            access.token.claim: "true"
+            introspection.token.claim: "true"
+        {{- range $name := list "ifric_company_id" "ifric_factory_id" }}
+        {{- $value := ternary $.Values.keycloak.ifric.companyId $.Values.keycloak.ifric.factoryId (eq $name "ifric_company_id") }}
+        {{- if $value }}
+        - name: {{ $name }}
+          protocol: openid-connect
+          protocolMapper: oidc-hardcoded-claim-mapper
+          config:
+            claim.value: {{ $value | quote }}
+            userinfo.token.claim: "true"
+            id.token.claim: "true"
+            access.token.claim: "true"
+            claim.name: {{ $name }}
+            jsonType.label: String
+            access.tokenResponse.claim: "false"
+        {{- end }}
+        {{- end }}
+        {{ if $xanaoperatorsecret }}
+        secret: {{ $xanaoperatorsecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ $operator.clientSecret }}
+        {{ end }}
+      - id: 56707dab-c91b-4c6e-99b8-718b29d7506d
+        clientId: {{ .Values.keycloak.oisp.mqttBroker.client }}
+        publicClient: false
+        directAccessGrantsEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+          - basic
+          - role_list
+          - profile
+          - roles
+          - type
+          - email
+          - web-origins
+          - offline_access
+        {{ if $mqttbrokersecret }}
+        secret: {{ $mqttbrokersecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.oisp.mqttBroker.clientSecret }}
+        {{ end }}
+      - id: e306ad59-af6f-4047-a62b-6f014129eb02
+        clientId: {{ .Values.keycloak.oisp.fusionBackend.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        authorizationServicesEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+          - basic
+          - offline_access
+          - profile
+          - role_list
+          - roles
+          - if-company
+          - type
+          - email
+          - web-origins
+        {{ if $fusionbackendsecret }}
+        secret: {{ $fusionbackendsecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret:  {{ .Values.keycloak.oisp.fusionBackend.clientSecret }}
+        {{ end }}
+      - id: 9bc22f4d-c6d6-4dec-9620-a02a33dc19af
+        clientId: {{ .Values.keycloak.oisp.fusionFrontend.client }}
+        rootUrl: https://platform.industry-fusion.com/fusionfrontend
+        baseUrl: "/"
+        redirectUris:
+          - "/*"
+        webOrigins:
+          - https://platform.industry-fusion.com/fusionfrontend
+        publicClient: true
+        protocolMappers:
+          - id: 7bc91536-6249-429a-81f9-7e84e4c0c58c
+            name: IF_COMPANY
+            protocol: openid-connect
+            protocolMapper: oidc-usermodel-attribute-mapper
+            consentRequired: false
+            config:
+              userinfo.token.claim: 'true'
+              user.attribute: IF_COMPANY
+              id.token.claim: 'true'
+              access.token.claim: 'true'
+              claim.name: IF_COMPANY
+              jsonType.label: long
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+          - basic
+          - offline_access
+          - role_list
+          - profile
+          - roles
+          - type
+          - if-company
+          - email
+          - web-origins
+          - offline_access
+        optionalClientScopes:
+          - gateway
+      - id: fa4e9a3b-1c2d-4e5f-8a7b-6c5d4e3f2a1b
+        clientId: {{ .Values.keycloak.fuseki.client }}
+        publicClient: false
+        serviceAccountsEnabled: true
+        directAccessGrantsEnabled: true
+        attributes:
+          client.offline.session.max.lifespan: {{ $security.offlineSessions.maxLifespan | int64 | quote }}
+        defaultClientScopes:
+          - basic
+          - roles
+          - offline_access
+        {{ if $fusekisecret }}
+        secret: {{ $fusekisecret.data.CLIENT_SECRET | b64dec }}
+        {{ else }}
+        secret: {{ .Values.keycloak.fuseki.clientSecret }}
+        {{ end }}
+      # Keycloak's account console. Keycloak creates both clients itself, unless an import
+      # names account; then it has to name both, with the roles of account. The console's
+      # token carries the right to see the account, for every user, and can never carry
+      # another: with manage-account its button "Sign out all devices" would end the
+      # sign-ins of the user's machines too.
+      - clientId: account
+        name: "${client_account}"
+        rootUrl: "${authBaseUrl}"
+        baseUrl: /realms/{{ .Values.keycloak.alerta.realm }}/account/
+        redirectUris:
+          - /realms/{{ .Values.keycloak.alerta.realm }}/account/*
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        fullScopeAllowed: false
+        protocol: openid-connect
+        attributes:
+          post.logout.redirect.uris: "+"
+        defaultRoles:
+          - view-profile
+        defaultClientScopes:
+          - basic
+        optionalClientScopes: []
+      - clientId: account-console
+        name: "${client_account-console}"
+        rootUrl: "${authBaseUrl}"
+        baseUrl: /realms/{{ .Values.keycloak.alerta.realm }}/account/
+        redirectUris:
+          - /realms/{{ .Values.keycloak.alerta.realm }}/account/*
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        fullScopeAllowed: false
+        protocol: openid-connect
+        attributes:
+          post.logout.redirect.uris: "+"
+          pkce.code.challenge.method: S256
+        protocolMappers:
+          - name: audience resolve
+            protocol: openid-connect
+            protocolMapper: oidc-audience-resolve-mapper
+            config: {}
+          - name: view-profile
+            protocol: openid-connect
+            protocolMapper: oidc-hardcoded-role-mapper
+            config:
+              role: account.view-profile
+        defaultClientScopes:
+          - basic
+          - roles
+          - profile
+        optionalClientScopes: []
+    roles:
+      realm:
+        - name: kms-admin
+          description: "May deploy and undeploy KMS packages (XANA: KMS deployer)"
+        - name: Tenant-Admin
+          description: "Manages the realm's users in XANA; gives no data rights by itself"
+      
+      client:
+        # as Keycloak creates them (see the client account)
+        account:
+          - name: view-profile
+            clientRole: true
+          - name: manage-account
+            clientRole: true
+            composite: true
+            composites:
+              client:
+                account:
+                  - manage-account-links
+          - name: manage-account-links
+            clientRole: true
+          - name: view-applications
+            clientRole: true
+          - name: view-consent
+            clientRole: true
+          - name: manage-consent
+            clientRole: true
+            composite: true
+            composites:
+              client:
+                account:
+                  - view-consent
+          - name: view-groups
+            clientRole: true
+          - name: delete-account
+            clientRole: true
+        {{ .Values.keycloak.scorpio.client }}: 
+          - id: 57adefda-7cd3-4519-80d2-8336b82c5488
+            name: "Factory-Admin"
+            clientRole: true
+          - id: 5bf75888-79d1-4b25-8b88-acdbe197bf3e
+            name: "Factory-Writer"
+            clientRole: true
+          - id: 72162ebf-2816-43a1-8df0-2d2e9380a7d6
+            name: "Factory-Reader"
+            clientRole: true
+          - id: 3b9d7f21-6c4e-4a8b-9e2f-5d1a7c3e8b46
+            name: "Subscriber"
+            description: "May create, update and delete the broker's subscriptions; changes no entity"
+            clientRole: true
+        {{ .Values.keycloak.oisp.fusionBackend.client }}:
+          - id: 4294f9fb-010a-4e15-bad5-acbf9d928692
+            name: FLEET_MANAGER
+            clientRole: true
+          - id: '09d46ef8-df01-459e-ab10-76979376154e'
+            name: ECOSYSTEM_MANAGER
+            clientRole: true
+          - id: 794fbb83-b749-4827-a4e6-b989f057b71d
+            name: FACTORY_MANAGER
+            clientRole: true
+          - id: 617d3f63-7067-4da6-b8aa-8cfe8a9a926f
+            name: uma_protection
+            clientRole: true
+        {{ .Values.keycloak.fuseki.client }}:
+          - id: fd1a2b3c-4d5e-6f7a-8b9c-0d1e2f3a4b5c
+            name: "Factory-Admin"
+            clientRole: true
+          - id: fe2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+            name: "Factory-Reader"
+            clientRole: true
+    defaultRoles:
+      - uma_authorization
+      - offline_access
+    users:
+      - id: 542f92bb-6f7c-485c-bb21-8e3da1eb1d87
+        username: {{ .Values.keycloak.realmTestUser.username }}
+        firstName: "John"
+        lastName: "Doe"
+        email: "user@example.com"
+        enabled: True
+        emailVerified: False
+        credentials:
+          - type: "password"
+            {{ if $realmusersecret }}
+            value: {{ $realmusersecret.data.password | b64dec }}
+            {{ else }}
+            value: {{ .Values.keycloak.realmTestUser.password }}
+            {{ end }}
+        realmRoles:
+          - offline_access
+        clientRoles:
+          realm-management:
+            - "manage-users"
+          {{ .Values.keycloak.scorpio.client }}:
+            - Factory-Admin
+          {{ .Values.keycloak.fuseki.client }}:
+            - Factory-Admin
+      # the default users and the tenant admin (keycloak.defaultUsers,
+      # keycloak.tenantAdmin), with the passwords of their Secrets
+      {{- range $u := $defaultUsers }}
+      {{- $usersecret := (lookup "v1" "Secret" $.Release.Namespace (printf "credential-iff-%s" $u.username)) }}
+      {{- /* a Secret whose password was emptied (tenant-admin's used one-time password) creates no user */}}
+      {{- if or (not $usersecret) ($usersecret.data.password) }}
+      - username: {{ $u.username }}
+        firstName: {{ $u.firstName | quote }}
+        lastName: {{ $u.lastName | quote }}
+        email: {{ printf "%s@example.com" $u.username | quote }}
+        emailVerified: true
+        enabled: true
+        {{- if $u.temporary }}
+        requiredActions:
+          - UPDATE_PASSWORD
+        {{- end }}
+        credentials:
+          - type: password
+            temporary: {{ $u.temporary }}
+            {{- if $usersecret }}
+            value: {{ $usersecret.data.password | b64dec | quote }}
+            {{- else }}
+            value: {{ $u.password | quote }}
+            {{- end }}
+        realmRoles: {{ $u.realmRoles | toJson }}
+        {{- if $u.clientRoles }}
+        clientRoles: {{ $u.clientRoles | toJson }}
+        {{- end }}
+      {{- end }}
+      {{- end }}
+      - id: 2c4e6a8b-0d1f-4a3c-9e5b-7d9f1b3d5a7c
+        username: service-account-{{ .Values.keycloak.xana.client }}
+        enabled: true
+        serviceAccountClientId: {{ .Values.keycloak.xana.client }}
+        credentials: []
+        # exactly the realm's default role and these client roles; the Job keeps it so
+        realmRoles:
+          - default-roles-{{ .Values.keycloak.alerta.realm }}
+        clientRoles:
+          {{ .Values.keycloak.scorpio.client }}:
+            - Factory-Reader
+            - Subscriber
+      - id: 4e6a8c0d-2f1b-4c5e-8a7d-9b1f3d5c7e9a
+        username: service-account-{{ .Values.keycloak.xanaUserAdmin.client }}
+        enabled: true
+        serviceAccountClientId: {{ .Values.keycloak.xanaUserAdmin.client }}
+        credentials: []
+        # manage-users and nothing else: view-clients would read every client's secret
+        # (Keycloak 25); XANA finds the roles it gives through the user's available
+        # role mappings. The Job keeps exactly these roles.
+        realmRoles:
+          - default-roles-{{ .Values.keycloak.alerta.realm }}
+        clientRoles:
+          realm-management:
+            - manage-users
+      - id: fd4e5f6a-7b8c-9def-0123-456789abcdef
+        username: service-account-fuseki
+        enabled: true
+        totp: false
+        emailVerified: false
+        serviceAccountClientId: {{ .Values.keycloak.fuseki.client }}
+        credentials: []
+        realmRoles:
+          - uma_authorization
+          - offline_access
+        clientRoles:
+          account:
+            - view-profile
+            - manage-account
+          {{ .Values.keycloak.fuseki.client }}:
+            - Factory-Admin
+      - id: 8a561605-7b80-44b8-aa65-4368e292a60f
+        username: service-account-fusion-backend
+        createdTimestamp: 1614222112374
+        enabled: true
+        totp: false
+        emailVerified: false
+        serviceAccountClientId: {{ .Values.keycloak.oisp.fusionBackend.client }}
+        credentials: []
+        realmRoles:
+          - uma_authorization
+          - offline_access
+        clientRoles:
+          account:
+            - view-profile
+            - manage-account
+          {{ .Values.keycloak.oisp.fusionBackend.client }}:
+            - uma_protection
+      - id: d5c1fe02-043a-4a62-ba0f-d3260bf4d9a7
+        username: service-account-realm-management
+        createdTimestamp: 1576086685765
+        enabled: true
+        totp: false
+        emailVerified: false
+        email: service-account-realm-management@placeholder.org
+        serviceAccountClientId: realm-management
+        credentials: []
+        realmRoles:
+          - uma_authorization
+          - offline_access
+        clientRoles:
+          realm-management:
+            - uma_protection
+          account:
+            - view-profile
+            - manage-account
+    # what users may do with their own account (openspec helm/keycloak-account-console)
+    components:
+      org.keycloak.userprofile.UserProfileProvider:
+        - providerId: declarative-user-profile
+          config:
+            kc.user.profile.config:
+              - {{ include "keycloak.userProfile" . | quote }}
+    # an import that names actions has to name them all
+    requiredActions:
+      {{- $off := include "keycloak.accountActions" . | fromJson }}
+      {{- $names := include "keycloak.actionNames" . | fromJson }}
+      {{- $priority := 10 }}
+      {{- range $alias := list "UPDATE_PASSWORD" "UPDATE_PROFILE" "VERIFY_EMAIL" "CONFIGURE_TOTP" "CONFIGURE_RECOVERY_AUTHN_CODES" "webauthn-register" "webauthn-register-passwordless" "delete_credential" "delete_account" "idp_link" "TERMS_AND_CONDITIONS" "VERIFY_PROFILE" "update_user_locale" }}
+      - alias: {{ $alias }}
+        name: {{ get $names $alias }}
+        providerId: {{ $alias }}
+        enabled: {{ if hasKey $off $alias }}{{ get $off $alias }}{{ else }}{{ ne $alias "TERMS_AND_CONDITIONS" }}{{ end }}
+        defaultAction: false
+        priority: {{ $priority }}
+        config: {}
+      {{- $priority = add $priority 10 }}
+      {{- end }}
+    scopeMappings:
+      - clientScope: offline_access
+        roles:
+          - offline_access
+      - client: {{ $operator.client }}
+        roles: {{ $operatorScope.realm | toJson }}
+    clientScopeMappings:
+      account:
+        - client: account-console
+          roles:
+            - view-profile
+      {{- range $c, $roles := omit $operatorScope "realm" }}
+      {{ $c }}:
+        - client: {{ $operator.client }}
+          roles: {{ $roles | toJson }}
+      {{- end }}

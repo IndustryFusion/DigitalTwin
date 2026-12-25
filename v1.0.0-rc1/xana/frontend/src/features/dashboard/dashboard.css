@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.dashboard-grid { align-items: start; }
+/* A grid item no narrower than its longest word would push past its column into the next tile (#214). */
+.dashboard-grid > * { min-width: 0; }
+
+.tile__figure { font-size: var(--text-sm); color: var(--text-muted); }
+.tile__figure strong { font-size: var(--text-xl); color: var(--text); margin-right: var(--space-1); }
+
+.tile__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tile__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.tile__item:first-child { border-top: 0; }
+.tile__item > * { min-width: 0; }
+.tile__type {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile__count { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+/* A title and a badge: the badge goes below when the tile is too narrow for both. */
+.tile__item--toned { flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding-left: var(--space-2); padding-right: var(--space-2); border-radius: var(--radius); }
+
+.tile__item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tile__item--toned .tile__item-main { flex: 1 1 12rem; }
+.tile__item--toned .badge { flex: none; }
+/* A long ID breaks anywhere rather than running over the badge and out of the tile. */
+.tile__item-main .row { min-width: 0; }
+.tile__item-main :is(.entity-ref, .entity-ref__link) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+.tile__item-title {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile__chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tile__levels { gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); }
+.tile__levels .level--elevated { font-weight: 600; }

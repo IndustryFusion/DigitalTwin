@@ -1,0 +1,53 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+[tool.poetry]
+name = "ingestion-service"
+version = "0.1.0"
+description = "Ingestion microservice (PDF/DOCX/Markdown -> pgvector) for the RAG tool"
+readme = "README.md"
+authors = []
+packages = [{ include = "src" }, { include = "common_lib" }]
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.14"
+fastapi = ">=0.133.0,<1.0.0"
+uvicorn = { version = "^0.32.0", extras = ["standard"] }
+pydantic = "^2.13.4"
+pydantic-settings = "^2.6.0"
+requests = "^2.32.3"
+pg8000 = "^1.31.0"
+pdfplumber = "^0.11.0"
+# PDF rendering + embedded-image extraction (Apache-2.0 / BSD-3). Replaces
+# PyMuPDF, which is AGPL-3.0 and incompatible with this Apache-2.0 project.
+pypdfium2 = ">=4.30.0,<6"
+# Layout-aware text blocks; already pulled in by pdfplumber, pinned there.
+"pdfminer.six" = "*"
+pillow = ">=13.0.0"
+tiktoken = "^0.8.0"
+# Structured (section/subsection-aware) pipeline converter for PDF/DOCX/
+# PPTX/HTML — a core (required) dependency, not an optional install group.
+docling = "^2.0.0"
+# Force CPU-only torch (docling's transitive dep for layout/table-structure
+# models + OCR backends) — the default PyPI wheel pulls in the full CUDA
+# runtime (~4.5GB of unused nvidia/triton libs) even though this service
+# never runs on a GPU.
+torch = { version = "*", source = "pytorch-cpu" }
+torchvision = { version = "*", source = "pytorch-cpu" }
+
+[[tool.poetry.source]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+priority = "explicit"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0.3"
+# Generates the synthetic PDF fixture in the integration test (BSD-3).
+reportlab = "^4.2.0"
+
+[tool.poetry.scripts]
+ingestion-service = "src.main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

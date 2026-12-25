@@ -1,0 +1,220 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+#
+# RAG Tool — Microservice split (ingestion / retrieval / mcp).
+#
+# This tool hosts NO models — embedding, reranker and VLM are all
+# bring-your-own HTTP endpoints (self-hosted or a cloud API), configured via
+# env vars below. pgvector is also bring-your-own by default; an optional
+# bundled container is included for local/dev convenience only, behind the
+# "bundled-db" profile:
+#   docker compose --profile bundled-db up --build
+#
+# Two independently deployable services own the RAG logic:
+#   ingestion-service : parses/chunks documents, writes to pgvector
+#   retrieval-service  : embeds queries, searches pgvector, reranks, answers
+#   mcp                : FastMCP tool gateway the orchestrator talks to
+#
+# Build/run a component alone, e.g.:
+#   docker build -f ingestion-service/Dockerfile -t ingestion-service .
+
+services:
+  # Optional local/dev database. Only starts with `--profile bundled-db`.
+  pgvector:
+    image: pgvector/pgvector:0.8.1-pg16
+    profiles: ["bundled-db"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-rag}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [rag-net]
+
+  # Optional local/dev object store for original ingested files (bring-your-
+  # own in production — set SEAWEEDFS_FILER_URL to point elsewhere instead).
+  # Only starts with `--profile bundled-storage`; disabled by default via
+  # ENABLE_SEAWEEDFS=false on ingestion-service.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.52
+    profiles: ["bundled-storage"]
+    command: "server -dir=/data -filer -master.volumeSizeLimitMB=1024"
+    volumes:
+      - seaweeddata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:8888/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [rag-net]
+
+  ingestion-service:
+    build:
+      context: .
+      dockerfile: ingestion-service/Dockerfile
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        no_proxy: ${no_proxy:-}
+    image: ingestion-service:latest
+    environment:
+      PG_CONNECTION_STRING: ${PG_CONNECTION_STRING:?set PG_CONNECTION_STRING to your pgvector-enabled Postgres DSN}
+      INDEX_NAME: ${INDEX_NAME:-multimodal_rag}
+
+      # --- API authentication (see .env.example) ---
+      API_KEY: ${RAG_API_KEY:?set RAG_API_KEY, e.g. openssl rand -hex 32}
+      API_READ_KEY: ${RAG_API_READ_KEY:-}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      # Server-side path ingestion is off unless this names a directory
+      # (mount it into the container); only files inside it can be ingested.
+      INGEST_ALLOWED_DIR: ${INGEST_ALLOWED_DIR:-}
+
+      # --- Original-file storage (bring-your-own SeaweedFS, optional) ---
+      # Set ENABLE_SEAWEEDFS=true (and SEAWEEDFS_FILER_URL if not using the
+      # bundled `seaweedfs` service above) to keep original ingested files.
+      ENABLE_SEAWEEDFS: ${ENABLE_SEAWEEDFS:-false}
+      SEAWEEDFS_FILER_URL: ${SEAWEEDFS_FILER_URL:-http://seaweedfs:8888}
+      SEAWEEDFS_BASE_PATH: ${SEAWEEDFS_BASE_PATH:-/rag-ingestion}
+
+
+      # --- Embedding endpoint (bring-your-own: self-hosted or a cloud API) ---
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_ENDPOINT: ${EMBEDDING_ENDPOINT:-}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME:-qwen3-vl-embedding}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      CLOUD_EMBEDDING_ENDPOINT: ${CLOUD_EMBEDDING_ENDPOINT:-https://openai.inference.de-txl.ionos.com/v1/embeddings}
+      CLOUD_EMBEDDING_MODEL_NAME: ${CLOUD_EMBEDDING_MODEL_NAME:-}
+      CLOUD_EMBEDDING_API_KEY: ${CLOUD_EMBEDDING_API_KEY:-}
+
+      # --- VLM endpoint (bring-your-own: self-hosted or a cloud API) ---
+      # Used here for figure/table captioning during ingestion.
+      VLM_PROVIDER: ${VLM_PROVIDER:-local}
+      VLM_ENDPOINT: ${VLM_ENDPOINT:-}
+      VLM_MODEL_NAME: ${VLM_MODEL_NAME:-Qwen/Qwen3-VL}
+      VLM_API_KEY: ${VLM_API_KEY:-}
+      CLOUD_VLM_ENDPOINT: ${CLOUD_VLM_ENDPOINT:-https://openai.inference.de-txl.ionos.com/v1/chat/completions}
+      CLOUD_VLM_MODEL_NAME: ${CLOUD_VLM_MODEL_NAME:-}
+      CLOUD_VLM_API_KEY: ${CLOUD_VLM_API_KEY:-}
+      VLM_REASONING_EFFORT: ${VLM_REASONING_EFFORT:-}
+      ENABLE_VLM_CAPTIONING: ${ENABLE_VLM_CAPTIONING:-true}
+
+      ENABLE_STRUCTURED_PIPELINE: ${ENABLE_STRUCTURED_PIPELINE:-true}
+      STRUCTURED_INDEX_NAME: ${STRUCTURED_INDEX_NAME:-multimodal_rag_structured}
+      STRUCTURED_CONVERTER: ${STRUCTURED_CONVERTER:-docling}
+
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${NO_PROXY:-}
+      http_proxy: ${http_proxy:-}
+      https_proxy: ${https_proxy:-}
+      no_proxy: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${no_proxy:-}
+    # Internal service: not published on the host. For direct access during
+    # dev use `docker compose exec` or a local compose override.
+    networks: [rag-net]
+
+  retrieval-service:
+    build:
+      context: .
+      dockerfile: retrieval-service/Dockerfile
+    image: retrieval-service:latest
+    environment:
+      PG_CONNECTION_STRING: ${PG_CONNECTION_STRING:?set PG_CONNECTION_STRING to your pgvector-enabled Postgres DSN}
+      INDEX_NAME: ${INDEX_NAME:-multimodal_rag}
+      # Tables are created by ingestion-service; this one can use a read-only role.
+      PG_MANAGE_SCHEMA: ${RETRIEVAL_PG_MANAGE_SCHEMA:-false}
+
+      # --- API authentication (see .env.example) ---
+      API_KEY: ${RAG_API_KEY:?set RAG_API_KEY, e.g. openssl rand -hex 32}
+      API_READ_KEY: ${RAG_API_READ_KEY:-}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+
+      # --- Embedding endpoint (bring-your-own: self-hosted or a cloud API) ---
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local}
+      EMBEDDING_ENDPOINT: ${EMBEDDING_ENDPOINT:-}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME:-qwen3-vl-embedding}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      CLOUD_EMBEDDING_ENDPOINT: ${CLOUD_EMBEDDING_ENDPOINT:-https://openai.inference.de-txl.ionos.com/v1/embeddings}
+      CLOUD_EMBEDDING_MODEL_NAME: ${CLOUD_EMBEDDING_MODEL_NAME:-}
+      CLOUD_EMBEDDING_API_KEY: ${CLOUD_EMBEDDING_API_KEY:-}
+
+      # --- Reranker endpoint (bring-your-own: self-hosted or a cloud API) ---
+      # Optional stage — disable with ENABLE_RERANKER=false.
+      RERANKER_PROVIDER: ${RERANKER_PROVIDER:-local}
+      ENABLE_RERANKER: ${ENABLE_RERANKER:-true}
+      RERANKER_ENDPOINT: ${RERANKER_ENDPOINT:-}
+      RERANKER_MODEL_NAME: ${RERANKER_MODEL_NAME:-qwen3-vl-reranker}
+      RERANKER_API_KEY: ${RERANKER_API_KEY:-}
+      CLOUD_RERANKER_ENDPOINT: ${CLOUD_RERANKER_ENDPOINT:-https://openai.inference.de-txl.ionos.com/v1/rerank}
+      CLOUD_RERANKER_MODEL_NAME: ${CLOUD_RERANKER_MODEL_NAME:-Qwen/Qwen3-VL-Reranker-8B}
+      CLOUD_RERANKER_API_KEY: ${CLOUD_RERANKER_API_KEY:-}
+
+      # --- VLM endpoint (bring-your-own: self-hosted or a cloud API) ---
+      # Used here for final grounded-answer generation.
+      VLM_PROVIDER: ${VLM_PROVIDER:-local}
+      VLM_ENDPOINT: ${VLM_ENDPOINT:-}
+      VLM_MODEL_NAME: ${VLM_MODEL_NAME:-Qwen/Qwen3-VL}
+      VLM_API_KEY: ${VLM_API_KEY:-}
+      CLOUD_VLM_ENDPOINT: ${CLOUD_VLM_ENDPOINT:-https://openai.inference.de-txl.ionos.com/v1/chat/completions}
+      CLOUD_VLM_MODEL_NAME: ${CLOUD_VLM_MODEL_NAME:-}
+      CLOUD_VLM_API_KEY: ${CLOUD_VLM_API_KEY:-}
+      VLM_REASONING_EFFORT: ${VLM_REASONING_EFFORT:-}
+
+      ENABLE_STRUCTURED_PIPELINE: ${ENABLE_STRUCTURED_PIPELINE:-true}
+      STRUCTURED_INDEX_NAME: ${STRUCTURED_INDEX_NAME:-multimodal_rag_structured}
+
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${NO_PROXY:-}
+      http_proxy: ${http_proxy:-}
+      https_proxy: ${https_proxy:-}
+      no_proxy: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${no_proxy:-}
+    networks: [rag-net]
+
+  mcp:
+    build:
+      context: ./mcp
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        no_proxy: ${no_proxy:-}
+    image: rag-mcp:latest
+    depends_on:
+      ingestion-service:
+        condition: service_healthy
+      retrieval-service:
+        condition: service_healthy
+    environment:
+      INGESTION_SERVICE_URL: ${INGESTION_SERVICE_URL:-http://ingestion-service:8000}
+      RETRIEVAL_SERVICE_URL: ${RETRIEVAL_SERVICE_URL:-http://retrieval-service:8000}
+      SERVICE_API_KEY: ${RAG_API_KEY:?set RAG_API_KEY, e.g. openssl rand -hex 32}
+      # Bearer tokens MCP clients send (Authorization: Bearer <key>): all tools,
+      # or query and list tools only.
+      MCP_API_KEY: ${MCP_API_KEY:?set MCP_API_KEY, e.g. openssl rand -hex 32}
+      MCP_READ_API_KEY: ${MCP_READ_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${NO_PROXY:-}
+      http_proxy: ${http_proxy:-}
+      https_proxy: ${https_proxy:-}
+      no_proxy: pgvector,ingestion-service,retrieval-service,mcp,localhost,127.0.0.1,${no_proxy:-}
+    # Published on the host loopback only, like the other services; the tool
+    # is internal-only and is not meant to be reachable from other machines.
+    ports:
+      - "127.0.0.1:${MCP_PORT:-9800}:8000"
+    networks: [rag-net]
+
+volumes:
+  pgdata:
+  seaweeddata:
+
+networks:
+  rag-net:
+    driver: bridge

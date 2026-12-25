@@ -1,0 +1,47 @@
+mainVersion: v1.0.0-rc1
+mainRepo: ibn40
+mainRegistry: docker.io
+namespace: iff
+pullSecretCredentials: regcred
+externalRegistry: docker.io
+externalRegistry2: quay.io
+externalRegistry3: registry.opensource.zalan.do
+externalRegistry4: ghcr.io
+
+db:
+  teamId: acid
+  clusterSvcPostfix: cluster
+  svcPort: "5432"
+  dbUser: "ngb"
+  dbReaderUser: "dbreader"
+
+ontology:
+  baseUri: https://industryfusion.github.io/contexts/staging/example/v0.1/
+
+kafkaBridge:
+  hashlength: 24
+
+flink:
+  # The default time horizon of the SPARQL aggregates over attribute history
+  # (an xsd:duration; a rule's ifa:horizon overrides it). Read by shacl2flink
+  # when it generates the job, so a change needs a rebuild of the job.
+  aggregateHorizon: PT24H
+  # The most versions of one attribute instance such an aggregate counts
+  # within the horizon (the newest); the window state of an instance holds
+  # at most this many versions. auto = table.exec.mini-batch.size / 10 of the
+  # job (1000 / 10 = 100): a new version re-emits about 2 x this many rows per
+  # window, which must fit into one mini-batch so the unchanged ones cancel.
+  # An explicit integer overrides it.
+  aggregateVersions: auto
+  db:
+    name: flink
+    schema: public
+    user: nbg
+    replicationUser: flink_repl_user
+    writeUser: flink_writer_user
+    replicationUserSecret: flink-repl-user.acid-cluster.credentials.postgresql.acid.zalan.do
+    rdfSlotName: rdf_slot
+    constraintSlotName: constraint_slot
+    constraintCombinationSlotName: constraint_combination_slot
+emqx:
+  imageVersion: 5.8.8

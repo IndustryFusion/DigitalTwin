@@ -1,0 +1,752 @@
+mainVersion: {{ .StateValues.mainVersion }}
+mainRepo: {{ .StateValues.mainRepo }}
+mainRegistry: {{ .StateValues.mainRegistry }}
+namespace: {{ .StateValues.namespace }}
+pullSecretCredentials: {{ .StateValues.pullSecretCredentials }}
+externalRegistry: {{ .StateValues.externalRegistry }}
+externalRegistry2: {{ .StateValues.externalRegistry2 }}
+externalRegistry3: {{ .StateValues.externalRegistry3 }}
+externalRegistry4: {{ .StateValues.externalRegistry4 }}
+
+ingressType: {{ .StateValues.ingressType }}
+dbpassword: {{ .StateValues.dbpassword }}
+dbReaderPassword: {{ .StateValues.dbReaderPassword }}
+clusterSvcName: {{ .StateValues.db.teamId -}}-{{- .StateValues.db.clusterSvcPostfix }}
+clusterExternalSvcName: {{ .StateValues.db.teamId -}}-{{- .StateValues.db.clusterSvcPostfix }}.{{ .StateValues.namespace }}.svc.cluster.local
+objectStoreSecretKey: {{ .StateValues.objectStoreSecretKey }}
+alertaClientSecret: {{ .StateValues.alertaClientSecret }}
+
+
+db:
+  teamId: {{ .StateValues.db.teamId }}
+  clusterSvcPostfix: {{ .StateValues.db.clusterSvcPostfix }}
+  svcPort: {{ .StateValues.db.svcPort }}
+  pvSize: {{ .StateValues.db.pvSize }}
+  podInstances: {{ .StateValues.db.podInstances }}
+  alertaDb: monitoring
+  dbUser: {{ .StateValues.db.dbUser }}
+  dbReaderUser: {{ .StateValues.db.dbReaderUser }}
+  scorpioDb: ngb
+  timescaleDb: tsdb
+  timescaleEntityTable: entities
+  timescaleAttributeTable: attributes
+  ragDb: rag
+  secretPostfix: credentials.postgresql.acid.zalan.do
+  backupBucket: {{ .StateValues.db.backupBucket }}
+  backupNum: {{ .StateValues.db.backupNum }}
+  backupSchedule: {{- if hasKey .Values.db "backupSchedule" }}{{ .Values.db.backupSchedule }}{{- else }} '00 00 * * *' {{- end }}
+  cloneEnabled: {{- if hasKey .Values.db "cloneEnabled" }} {{ .Values.db.cloneEnabled }} {{- else }} false {{- end }}
+  cloneTimeStamp: {{- if hasKey .Values.db "timeStamp" }}{{ .Values.db.timeStamp }}{{- else }} '{{ now | date "2006-01-02T15:04:05+00:00" }}' {{ end }}
+
+
+scorpio:
+  tag: 3.0.0-SNAPSHOT
+  externalHostname: {{ .StateValues.scorpio.externalHostname }}
+  externalProtocol: {{ .StateValues.scorpio.externalProtocol | quote }}
+  externalPath: {{ .StateValues.scorpio.externalPath }}
+  internalHostname: scorpio-all-in-one-runner
+  internalPort: 9090
+  internalProtocol: "http:"
+  heap_min:
+    Xms: "-Xms64M"
+    Xmx: "-Xmx64M"
+  heap_main:
+    Xms: "-Xms64M"
+    Xmx: "-Xmx64M"
+  hpa:
+    enabled: false
+  resources_min:
+    limits:
+      cpu: 100m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  resources_main:
+    limits:
+      memory: 512Mi
+    requests:
+      cpu: 200m
+      memory: 256Mi
+
+# Where the context broker may connect to (charts/scorpio/README.md "Egress").
+# An environment sets its cluster's ranges and its notification targets in
+# scorpio.egressPolicy; what it leaves out comes from the chart.
+aaio:
+  egressPolicy: {{ .StateValues | get "scorpio.egressPolicy" dict | toJson }}
+
+certmanager:
+  secret: {{ .StateValues.certmanager.secret }}
+  issuer: {{ .StateValues.certmanager.issuer }}
+
+# When Core Services forwards an alert of iff.alerts.bulk to Alerta: once no
+# record of it came for quietMilliseconds, at the latest maximumWaitMilliseconds
+# after the first record that waits; the newest state goes out. A state shorter
+# than the quiet time never reaches Alerta. Below four times
+# flink.miniBatchLatencyMilliseconds, alerts close and reopen when values are
+# sent again unchanged; rendering then prints a warning
+# (check-alert-timing.sh). RESYNC_QUIET of the resync has to be longer than the
+# maximum wait.
+alertForwarding:
+  quietMilliseconds: {{ .StateValues | get "alertForwarding.quietMilliseconds" 500 }}
+  maximumWaitMilliseconds: {{ .StateValues | get "alertForwarding.maximumWaitMilliseconds" 10000 }}
+  # How far back Core Services reads iff.alerts.bulk when it starts: an outage
+  # of it up to this long loses no alert. Every alert that changed in that time
+  # is posted once more, and one that was closed by hand in it opens again.
+  # kafkaBridge.alerta.bulkTopicRetention has to be longer.
+  lookBackMilliseconds: {{ .StateValues | get "alertForwarding.lookBackMilliseconds" 600000 }}
+
+# A Flink job that failed over this often within the window is in a restart
+# loop: the platform watchdog raises RestartLoop, and the Kafka Connect
+# restarter leaves the job alone until a window has passed without a failover.
+watchdog:
+  restartLoop:
+    failovers: 3
+    window: 10m
+  # How long a Kafka source of the validation or of Core Services may stay at
+  # its position while records wait, until the watchdog raises SourceProgress.
+  sourceStallSpan: 10m
+
+flink:
+  imageTag: 1.16.1
+  clusterId: iff
+  taskmanagers: 1
+  jobmanager: 1
+  sqlClientPort: 9000
+  # Who reaches Flink in the cluster (#1607; helm/charts/flink/README.md): the
+  # platform's own components, and these clients of the REST service. XANA's
+  # backend, which shows the jobs, is one by default.
+  networkPolicy:
+    enabled: true
+    clients:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
+  bucket: {{ .StateValues.flink.bucket }}
+  haDir: recovery
+  checkpointDir: checkpoints
+  # The checkpoint interval of the validation job: with rocksdb only when it
+  # is built with CHECKPOINT=true (incremental), with hashmap always (full
+  # checkpoints, so the highthroughput profile sets 60 s).
+  checkpointInterval: {{ .StateValues | get "flink.checkpointInterval" "30 s" }}
+  savepointDir: savepoints
+  defaultParalellism: {{ .StateValues.flink.defaultParalellism }}
+  # The state backend of the validation job, picked when the shacl chart is
+  # rendered: rocksdb (the default; stable with little memory) or hashmap (the
+  # opt-in highthroughput profile, environment/highthroughput.yaml; state on
+  # the TaskManager heap). See README.md, "High-throughput profile".
+  stateBackend: {{ .StateValues | get "flink.stateBackend" "rocksdb" }}
+  # The parallelism of the validation job; the other jobs keep
+  # defaultParalellism.
+  validationParallelism: {{ .StateValues | get "flink.validationParallelism" .StateValues.flink.defaultParalellism }}
+  # How long the validation job collects changes before it processes them
+  # (table.exec.mini-batch.allow-latency). Shorter: verdicts come sooner and a
+  # wrong one, written when a batch ends between the withdrawal and the
+  # addition of a value sent again, is corrected sooner; but more CPU
+  # (helm/README.md, Timing of Alerts). Keep
+  # alertForwarding.quietMilliseconds at least four times as long.
+  miniBatchLatencyMilliseconds: {{ .StateValues | get "flink.miniBatchLatencyMilliseconds" 100 }}
+  # How long the validation job holds a record at most before it hands it to
+  # the next operator (execution.buffer-timeout.interval; Flink's default
+  # is 100). 0 hands every record on at once: verdicts come sooner, for more
+  # CPU. Don't set a few milliseconds: 5 took nearly a core when idle.
+  networkBufferTimeoutMilliseconds: {{ .StateValues | get "flink.networkBufferTimeoutMilliseconds" 0 }}
+  # The TaskManagers. Flink starts one per slots-many slots the jobs need
+  # (native Kubernetes), so with one slot each it starts one per parallel
+  # instance of every job: the core services (1) plus validationParallelism.
+  # memory is the TaskManager's process size, cpu its request; the limit is
+  # cpu x cpuLimitFactor. managedMemory empty keeps Flink's share (0.4 of the
+  # Flink memory), which RocksDB needs; HashMap uses next to none of it.
+  taskmanager:
+    slots: {{ .StateValues | get "flink.taskmanager.slots" 3 }}
+    memory: {{ .StateValues | get "flink.taskmanager.memory" "2500m" | quote }}
+    cpu: {{ .StateValues | get "flink.taskmanager.cpu" 1 }}
+    cpuLimitFactor: {{ .StateValues | get "flink.taskmanager.cpuLimitFactor" "1.0" | quote }}
+    managedMemory: {{ .StateValues | get "flink.taskmanager.managedMemory" "" | quote }}
+  alertWindow: '0.5'
+  alertDelay: '0.001'
+  ngsildUpdateWindow: '0.001'
+  attributeInsertWindow: '0.001'
+  jobmanagerCacheSize: 2Gi
+  taskmanagerCacheSize: 10Gi
+  # Period of the kafka-connect-restart cron (a Debezium re-snapshot every
+  # ttl/2), and only for a validation statementset that still sets
+  # table.exec.state.ttl. The generated job sets none: its views are live-only,
+  # deletes retract their state, and nothing expires, so the cron finds no
+  # state ttl and does nothing. The platform watchdog uses this value only
+  # when it cannot read the statementset.
+  ttl: "3600 s"
+  coreTtl: "86400 s"
+  db:
+    name: {{ .StateValues.flink.db.name }}
+    schema: {{ .StateValues.flink.db.schema }}
+    writeUser: {{ .StateValues.flink.db.writeUser }}
+    replicationUser: {{ .StateValues.flink.db.replicationUser }}
+    replicationUserSecret: {{ .StateValues.flink.db.replicationUserSecret }}
+    rdfSlotName: {{ .StateValues.flink.db.rdfSlotName }}
+    constraintSlotName: {{ .StateValues.flink.db.constraintSlotName }}
+    constraintCombinationSlotName: {{ .StateValues.flink.db.constraintCombinationSlotName }}
+
+
+# The platform's built-in S3 object store (SeaweedFS, see charts/seaweedfs).
+# `enabled: false` removes it entirely and points every S3 client at whatever
+# external endpoint the s3 block below describes.
+objectStore:
+  enabled: {{ .StateValues.objectStore.enabled }}
+  storageSize: {{ .StateValues.objectStore.storageSize }}
+  serviceName: seaweedfs
+  # SeaweedFS answers /healthz with 200 on the S3 port without credentials,
+  # which is what the wait-for-objectstore init containers probe.
+  healthPath: /healthz
+  # chrislusf/ is the project's own Docker Hub namespace, not a third-party
+  # rebuild: it is described as "official seaweedfs docker builds", has ~24M
+  # pulls, and is pushed by the SeaweedFS author on every release. There is no
+  # seaweedfs/seaweedfs on Docker Hub (404) - the personal namespace is a
+  # historical artifact of the repo being registered in 2016. ghcr.io's
+  # seaweedfs/seaweedfs is the OCI-packaged Helm chart
+  # (application/vnd.cncf.helm.config.v1+json), not a container image, so it is
+  # not an alternative source. This tag is also the only multi-arch one
+  # (386/amd64/arm64/arm-v7), which the arm64 edge nodes need.
+  image: chrislusf/seaweedfs:4.46
+  # Created by SeaweedFS itself at startup via -bucket, so no chart needs a
+  # bucket-creation job.
+  buckets:
+    - {{ .StateValues.flink.bucket }}
+    - {{ .StateValues.db.backupBucket }}
+    - {{ .StateValues.velero.backupBucket }}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+
+s3:
+  {{- $s3 := dict "" }}
+  {{- $protocol := "http" }}
+  {{- if (hasKey .StateValues "s3") }}{{- $s3 = .StateValues.s3 }}{{- end }}
+  protocol: {{ if (hasKey $s3 "protocol") }}{{ quote $s3.protocol }}{{- else }} http {{- end }}
+  endpoint: {{ if (hasKey $s3 "endpoint") }}{{ quote $s3.endpoint }}{{- else }} seaweedfs.{{ .StateValues.namespace}}.svc.cluster.local {{- end }}
+  userAccessKey: {{ if (hasKey $s3 "userAccessKey") }}{{ quote $s3.userAccessKey }}{{- else }} iff {{- end }}
+  userSecretKey: {{ if (hasKey $s3 "userSecretKey") }}{{ quote $s3.userSecretKey }}{{- else }} "{{ .StateValues.objectStoreSecretKey }}" {{- end }}
+  # Self-hosted S3 is addressed path-style; real AWS is not. This used to be
+  # derived from "is the built-in store enabled", which silently forced the
+  # wrong mode on anyone pointing the platform at another self-hosted endpoint.
+  pathStyle: {{ if (hasKey $s3 "pathStyle") }}{{ $s3.pathStyle }}{{- else }}{{ .StateValues.objectStore.enabled }}{{- end }}
+
+alerta:
+  externalHostname: {{ .StateValues.alerta.externalHostname }}
+  externalPath: {{ .StateValues.alerta.externalPath }}
+  adminUser: admin
+  internalService: alerta
+  internalPort: 8080
+  internalProtocol: "http:"
+  # apiKey: {{ .StateValues.alertaApiKey }}
+  adminPassword: {{ .StateValues.alertaAdminPassword }}
+  adminKey: {{ .StateValues.alertaAdminKey }}
+  kafkaResumeTimeout: 2000
+  heartbeatInterval: 1000
+  heartbeatDelay: 2000
+  requestTimeout: 2000
+  image:
+    repository: alerta/alerta-web
+    tag: 9.0.4
+    pullPolicy: Always
+
+kafka:
+  name: my-cluster
+  resources:
+{{ .StateValues.kafka.resources | toYaml | indent 4 }}
+  jvmOptions:
+{{ .StateValues.kafka.jvmOptions | toYaml | indent 4 }}
+  bootstrapServer: my-cluster-kafka-bootstrap:9092
+  # The image the brokers run (STRIMZI_VERSION in env.sh), for jobs that need
+  # the Kafka tools.
+  toolsImage: strimzi/kafka:0.45.1-kafka-3.9.0
+  storage:
+    type: persistent-claim
+    size: {{ .StateValues.kafka.storage.size }}
+  zookeeper:
+    replicas: 1
+    storage:
+      type: persistent-claim
+      size: {{ .StateValues.kafka.zookeeper.storage.size }}
+  connect:
+    debeziumTopicPrefix: iff.ngsild
+    tableIncludeList: public.entity$
+    image: debezium-postgresql-connector
+    # A complete snapshot at every start, after the changes the replication
+    # slot kept while Connect was down: Debezium's "always" skipped those
+    # (openspec gh-1518-connect-keeps-deletions). The snapshotter is in the
+    # connector image. Back to "always" for a rollback, with snapshotModeName empty.
+    snapshotMode: custom
+    snapshotModeName: always_from_slot
+    # With always_from_slot the catch-up after a restart ends only when the
+    # database writes again: every heartbeatIntervalMs the connector updates
+    # one row of debezium_heartbeat (created by the Job heartbeat-tables), so
+    # a quiet database still gets its snapshot. The heartbeat records go to
+    # __debezium-heartbeat.<prefix>, kept for an hour.
+    heartbeatIntervalMs: 5000
+    heartbeatTable: debezium_heartbeat
+    restartAfter: 43200
+    rdfSlotName: rdf_slot
+    rdfTable: public.rdf
+    rdfTopicPrefix: iff
+    rdfTopicName: iff.rdf
+    # iff.rdf is compacted (charts/kafka/templates/rdf-topic.yaml): its open
+    # segment rolls hourly, so it can be compacted, and a tombstone stays a day.
+    rdfTopicSegmentMs: 3600000
+    rdfTopicDeleteRetentionMs: 86400000
+    # Heap of the kafka-connect worker, shared by both Debezium connectors.
+    heap: 128M
+    # Bound what a snapshot holds in memory, independent of the table size.
+    #
+    # Debezium streams a snapshot through a cursor; it does not load the
+    # table. What fills the heap is the stretch between reading and Kafka
+    # acknowledging: Connect keeps every record it handed to the producer
+    # (SourceRecord, Struct, offset map) until the ack arrives, and the
+    # producer bounds that only by SERIALIZED bytes (buffer.memory, 32 MB by
+    # default). A 170-byte rdf triple weighs ~10x that on the heap, so 32 MB
+    # of pending sends is ~40k records and more than the 128 MB worker has.
+    # Measured on the OPC UA pumps knowledge (219,500 triples): every rdf
+    # snapshot died with OutOfMemoryError after ~75k records, the task stayed
+    # FAILED until the next restart, and the knowledge was never fully
+    # re-snapshotted -- which a job that emptied its state relies on to
+    # validate what exists.
+    #
+    # Off-cluster, same image, same heap, real table (live heap after GC):
+    #   defaults                          OOM after ~76k records, 125 MB
+    #   buffer 2 MB                       complete, 51 MB (4x table: 53 MB)
+    #   buffer 2 MB + queue 2048/512      complete, 44 MB (4x table: 44 MB, 14 s)
+    # The peak no longer grows with the table, and the snapshot is faster.
+    # max.queue.size.in.bytes is not used: on Debezium 1.8.1 it failed the
+    # task with a NullPointerException in ChangeEventQueue.drainRecords
+    # (DBZ-6104, fixed in 2.1.4); the count bounds above are what was measured.
+    #
+    # buffer.memory must stay above the producer's max.request.size (1 MB),
+    # or a single large record cannot be sent at all.
+    producerBufferMemory: "2097152"
+    maxQueueSize: "2048"
+    maxBatchSize: "512"
+  config:
+    logRetentionHours: {{ .StateValues.kafka.config.logRetentionHours }}
+
+kafkaBridge:
+  hashlength: {{ .StateValues.kafkaBridge.hashlength }}
+  flink:
+    constraintTopic:
+      replicaCount: 1
+      topicName: "iff.ngsild.flink.constraint_table"
+      objectName: "iff.ngsild.flink.constraint-table"
+      listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+      listenTopicCompression: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicCompression" }} {{ .StateValues.kafkaBridge.debezium.listenTopicCompression}}
+                            {{- else }} uncompressed
+                            {{- end }}
+    constraintTriggerTopic:
+      replicaCount: 1
+      objectName: "iff.ngsild.flink.constraint-trigger-table"
+      topicName: "iff.ngsild.flink.constraint_trigger_table"
+      listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+      listenTopicCompression: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicCompression" }} {{ .StateValues.kafkaBridge.debezium.listenTopicCompression}}
+                            {{- else }} uncompressed
+                            {{- end }}
+    constraintCombinationTopic:
+      replicaCount: 1
+      topicName: "iff.ngsild.flink.constraint_combination_table"
+      objectName: "iff.ngsild.flink.constraint-combination-table"
+      listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+      listenTopicCompression: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicCompression" }} {{ .StateValues.kafkaBridge.debezium.listenTopicCompression}}
+                            {{- else }} uncompressed
+                            {{- end }}
+  debezium:
+    replicaCount: 1
+    listenTopic: "iff.ngsild.public.entity"
+    listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+    listenTopicCompression: {{- if hasKey .StateValues.kafkaBridge.debezium "listenTopicCompression" }} {{ .StateValues.kafkaBridge.debezium.listenTopicCompression}}
+                            {{- else }} uncompressed
+                            {{- end }}
+    entityTopicPrefix: "iff.ngsild.entities"
+    entityTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "entityTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.entityTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+    attributesTopic: "iff.ngsild.attributes"
+    entitiesTopic: "iff.ngsild.entities"
+    attributesTopicRetention: {{- if hasKey .StateValues.kafkaBridge.debezium "attributesTopicRetention" }} {{ .StateValues.kafkaBridge.debezium.attributesTopicRetention | quote}}
+                              {{- else }} "3600000"
+                              {{- end }}
+    attributesTopicCompression: {{- if hasKey .StateValues.kafkaBridge.debezium "attributesTopicCompression" }} {{ .StateValues.kafkaBridge.debezium.attributesTopicCompression}}
+                                {{- else }} uncompressed
+                                {{- end }}
+    rdf:
+      topic: iff.rdf
+  alerta:
+    replicaCount: 1
+    listenTopic: "iff.alerts"
+    bulkTopic: "iff.alerts.bulk"
+    # Longer than the time Core Services reads back when it starts
+    # (alertForwarding.lookBackMilliseconds) by 5 minutes.
+    bulkTopicRetention: {{ add (.StateValues | get "alertForwarding.lookBackMilliseconds" 600000) 300000 | quote }}
+    listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.alerta "listenTopicRetention" }} {{ .StateValues.kafkaBridge.alerta.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+  ngsildUpdates:
+    replicaCount: 1
+    tokenRefreshInterval: 200
+    listenTopic: "iff.ngsild-updates"
+    listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.ngsildUpdates "listenTopicRetention" }} {{ .StateValues.kafkaBridge.ngsildUpdates.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+  mqtt:
+    replicaCount: 1
+    attributesTopic: "iff.ngsild.attributes"
+    
+  timescaledb:
+    postgresPort: {{ .StateValues.kafkaBridge.timescaledb.postgresPort }}
+    replicaCount: 1
+    tokenRefreshInterval: 200
+    listenTopic: "iff.ngsild.attributes"
+    listenTopicRetention: {{- if hasKey .StateValues.kafkaBridge.timescaledb "listenTopicRetention" }} {{ .StateValues.kafkaBridge.ngsildUpdates.listenTopicRetention | quote}}
+                          {{- else }} "3600000"
+                          {{- end }}
+
+keycloak:
+  adminName: admin
+  adminPassword: {{ .StateValues.keycloakpassword }}
+  externalAuthService: # put here the *external* keycloak name, i.e. through ingress
+    protocol: {{ .StateValues.keycloak.externalAuthService.protocol | quote }}
+    domainname: {{ .StateValues.keycloak.externalAuthService.domainname | quote }}
+    path: {{ .StateValues.keycloak.externalAuthService.path | quote }}
+  internalAuthService: 
+    name: keycloak-service
+    port: 8080
+    path: /auth
+  oisp:
+    frontendUrl: http://frontend.oisp.svc.cluster.local:4004
+    frontend:
+      client: oisp-frontend
+      clientSecret: {{ .StateValues.oispFrontendClientSecret }}
+    mqttBroker:
+      client: mqtt-broker
+      clientSecret: {{ .StateValues.mqttBrokerClientSecret }}
+    fusionBackend:
+      client: fusion-backend
+      clientSecret: {{ .StateValues.fusionBackendClientSecret }}
+    fusionFrontend:
+      client: fusion-frontend
+  alerta:
+    clientSecret: {{ .StateValues.alertaClientSecret }}
+    realm: iff
+    client: alerta-ui
+    redirectUris:
+    - http://{{ .StateValues.alerta.externalHostname }}{{ .StateValues.alerta.externalPath }}*
+    - https://{{ .StateValues.alerta.externalHostname }}{{ .StateValues.alerta.externalPath }}*
+    defaultClientScopes:
+    - oisp-frontend
+    - accounts
+    - offline_access
+    - openid
+    - profile
+    - email
+    - type
+    - roles
+    - pgrest_role
+  scorpio:
+    realm: iff
+    client: scorpio
+  ifric:
+    companyId: {{ .StateValues.keycloak.ifric.companyId | default "" | quote }}
+    factoryId: {{ .StateValues.keycloak.ifric.factoryId | default "" | quote }}
+  ngsildUpdates:
+    clientSecret: {{ .StateValues.ngsildUpdatesClientSecret }}
+    realm: iff
+    client: ngsild-updates
+    # the role the realm's factory-admin client scope maps; the kms-deployer
+    # client gets it through that scope too
+    serviceRole: scorpio.Factory-Admin
+  # The KMS deployer's own client (openspec gh-1328-kms-deployer): writes the
+  # main model to the broker as Factory-Admin (the factory-admin scope).
+  kmsDeployer:
+    clientSecret: {{ .StateValues.kmsDeployerClientSecret }}
+    realm: iff
+    client: kms-deployer
+  # XANA-AI-PDT's clients (openspec gh-1414-keycloak-xana-user-management,
+  # contracts/platform-identity): xana reads the factory's data for automatic
+  # runs (scorpio Factory-Reader); xana-user-admin manages the realm's users.
+  xana:
+    clientSecret: {{ .StateValues.xanaClientSecret }}
+    realm: iff
+    client: xana
+  xanaUserAdmin:
+    clientSecret: {{ .StateValues.xanaUserAdminClientSecret }}
+    realm: iff
+    client: xana-user-admin
+  # XANA's operator sign-in (openspec gh-1414-keycloak-xana-user-management): authorization
+  # code flow with PKCE S256, only to these redirect URIs (no wildcards). The local
+  # environment sets XANA's xana.local; elsewhere set them in the state values, or
+  # no operator can sign in through the client.
+  xanaOperator:
+    clientSecret: {{ .StateValues.xanaOperatorClientSecret }}
+    realm: iff
+    client: {{ .StateValues | get "keycloak.xanaOperator.client" "xana-operator" }}
+    redirectUris: {{ .StateValues | get "keycloak.xanaOperator.redirectUris" (list) | toJson }}
+    postLogoutRedirectUris: {{ .StateValues | get "keycloak.xanaOperator.postLogoutRedirectUris" (list) | toJson }}
+    # The rendering fails on a URI that is relative, has a wildcard or a fragment, on
+    # a post-logout URI "+", and on plain http unless this is true (only the local
+    # environment sets it, for http://xana.local).
+    allowHttpRedirectUris: {{ .StateValues | get "keycloak.xanaOperator.allowHttpRedirectUris" false }}
+    # The login theme of the client's sign-in pages (client attribute login_theme):
+    # xana looks like XANA (Keycloak/themes/theme/xana); empty: the realm's fusion.
+    # Every other client keeps the realm's theme.
+    loginTheme: {{ .StateValues | get "keycloak.xanaOperator.loginTheme" "xana" | quote }}
+  # A user for each operator role (factory-admin, factory-reader, kms-deployer-user),
+  # each with a generated permanent password in its Secret credential-iff-<username>.
+  # Off by default: only the local environment (environment/default.yaml) turns
+  # them on, so that no other platform gets standing Factory-Admin passwords.
+  defaultUsers:
+    enabled: {{ .StateValues | get "keycloak.defaultUsers.enabled" false }}
+    factoryAdmin:
+      password: {{ .StateValues.keycloakFactoryAdminPassword }}
+    factoryReader:
+      password: {{ .StateValues.keycloakFactoryReaderPassword }}
+    kmsDeployerUser:
+      password: {{ .StateValues.keycloakKmsDeployerUserPassword }}
+  # The first superuser tenant-admin (only Tenant-Admin), with a generated one-time
+  # password in the Secret credential-iff-tenant-admin; the upgrade Job empties the
+  # Secret's password once tenant-admin has set an own one.
+  tenantAdmin:
+    enabled: {{ .StateValues | get "keycloak.tenantAdmin.enabled" true }}
+    password: {{ .StateValues.keycloakTenantAdminPassword }}
+  # What users may do with their own account (openspec helm/keycloak-account-console): change
+  # their password, and set up the second factors and passkeys listed here, of CONFIGURE_TOTP,
+  # CONFIGURE_RECOVERY_AUTHN_CODES, webauthn-register and webauthn-register-passwordless.
+  # A user with a second factor cannot onboard a device (README.md, Own account).
+  account:
+    secondFactors: {{ .StateValues | get "keycloak.account.secondFactors" list | toJson }}
+  # Security settings of the realm (openspec gh-1414-keycloak-xana-user-management,
+  # helm/keycloak-realm-security): set by the realm import on a new realm and by
+  # the post-upgrade Job keycloak-xana-identity on an existing one, so a value
+  # changed here reaches the realm on the next upgrade. Override any of them in
+  # the state values (keycloak.realmSecurity.…).
+  realmSecurity:
+    events:
+      enabled: {{ .StateValues | get "keycloak.realmSecurity.events.enabled" true }}
+      expirationSeconds: {{ .StateValues | get "keycloak.realmSecurity.events.expirationSeconds" 2592000 }}
+      # Keycloak 25 event types; successful REFRESH_TOKEN, CODE_TO_TOKEN and
+      # CLIENT_LOGIN are left out: devices and services make them every few minutes
+      types: {{ .StateValues | get "keycloak.realmSecurity.events.types" (list "LOGIN" "LOGIN_ERROR" "LOGOUT" "LOGOUT_ERROR" "CODE_TO_TOKEN_ERROR" "REFRESH_TOKEN_ERROR" "CLIENT_LOGIN_ERROR" "UPDATE_PASSWORD" "UPDATE_PASSWORD_ERROR" "RESET_PASSWORD" "RESET_PASSWORD_ERROR" "SEND_RESET_PASSWORD" "UPDATE_EMAIL" "UPDATE_PROFILE" "UPDATE_TOTP" "REMOVE_TOTP" "EXECUTE_ACTIONS" "IMPERSONATE" "DELETE_ACCOUNT") | toJson }}
+      adminEnabled: {{ .StateValues | get "keycloak.realmSecurity.events.adminEnabled" true }}
+      # with details an admin event holds the request's representation, so that a role
+      # mapping's event names the role; Keycloak strips passwords and client secrets
+      # from it (a regenerated client secret is the exception, see helm/README.md)
+      adminEventsDetailsEnabled: {{ .StateValues | get "keycloak.realmSecurity.events.adminEventsDetailsEnabled" true }}
+      # realm attribute adminEventsExpiration: without it admin events are kept forever
+      adminEventsExpiration: {{ .StateValues | get "keycloak.realmSecurity.events.adminEventsExpiration" 2592000 }}
+    sessions:
+      ssoSessionIdleTimeout: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionIdleTimeout" 28800 }}
+      ssoSessionMaxLifespan: {{ .StateValues | get "keycloak.realmSecurity.sessions.ssoSessionMaxLifespan" 86400 }}
+    # offline tokens (devices and tools): the maximum counts from the sign-in, and no
+    # refresh extends it. deviceMaxLifespan is also the realm's maximum, so maxLifespan,
+    # for every other client, has no effect above it
+    offlineSessions:
+      idleTimeout: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.idleTimeout" 2592000 }}
+      deviceMaxLifespan: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.deviceMaxLifespan" 31536000 }}
+      maxLifespan: {{ .StateValues | get "keycloak.realmSecurity.offlineSessions.maxLifespan" 2592000 }}
+    bruteForce:
+      enabled: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.enabled" true }}
+      permanentLockout: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.permanentLockout" false }}
+      failureFactor: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.failureFactor" 10 }}
+      waitIncrementSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.waitIncrementSeconds" 60 }}
+      maxFailureWaitSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxFailureWaitSeconds" 900 }}
+      maxDeltaTimeSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxDeltaTimeSeconds" 43200 }}
+      quickLoginCheckMilliSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.quickLoginCheckMilliSeconds" 1000 }}
+      minimumQuickLoginWaitSeconds: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.minimumQuickLoginWaitSeconds" 60 }}
+      # no effect while permanentLockout is false; pinned so that turning permanent
+      # lockout on has a defined meaning: 0 locks for good at the first lockout, n
+      # after n temporary ones
+      maxTemporaryLockouts: {{ .StateValues | get "keycloak.realmSecurity.bruteForce.maxTemporaryLockouts" 0 }}
+  realmTestUser:
+    username: "realm_user"
+    password: {{ .StateValues.keycloakRealmTestUser }}
+  fuseki:
+    client: fuseki
+    clientSecret: {{ .StateValues.fusekiClientSecret }}
+keycloak_db:
+  stringData:
+    POSTGRES_DATABASE: keycloakdb
+    POSTGRES_EXTERNAL_ADDRESS: {{ .StateValues.db.teamId -}}-{{- .StateValues.db.clusterSvcPostfix }}
+    POSTGRES_ADDR: {{ .StateValues.db.teamId -}}-{{- .StateValues.db.clusterSvcPostfix }}
+    POSTGRES_EXTERNAL_PORT: {{ .StateValues.db.svcPort | quote }}
+    POSTGRES_SUPERUSER: "true"
+    POSTGRES_USERNAME: {{ .StateValues.db.dbUser }}
+
+velero:
+  image:
+    repository: velero/velero
+    tag: v1.16.2
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 200m
+      memory: 512Mi
+  initContainers:
+    - name: velero-plugin-for-aws
+      image: velero/velero-plugin-for-aws:v1.12.2
+      imagePullPolicy: IfNotPresent
+      volumeMounts:
+        - mountPath: /target
+          name: plugins
+  configuration:
+    backupStorageLocation:
+    - name: objectstore
+      bucket: {{ .StateValues.velero.backupBucket }}
+      provider: aws
+      default: true
+      accessMode: ReadWrite
+      config:
+        region: {{ .StateValues.velero.region }}
+        s3Url: {{ if (hasKey $s3 "protocol") }} {{ $s3.protocol }} {{- else }} http{{- end }}://{{ if (hasKey $s3 "endpoint") }}{{ $s3.endpoint }}{{- else }}seaweedfs.{{ .StateValues.namespace }}.svc.cluster.local{{- end }}
+        s3ForcePathStyle: {{ if (hasKey $s3 "pathStyle") }}{{ $s3.pathStyle }}{{- else }}{{ .StateValues.objectStore.enabled }}{{- end }}
+      defaultVolumesToRestic: true
+  credentials:
+    useSecret: true
+    existingSecret: "velero-s3-credentials"
+  # deployNodeAgent: true
+  snapshotsEnabled: false
+  nodeAgent:
+    #podVolumePath: /var/lib/kubelet/pods
+    #privileged: false
+    # Pod priority class name to use for the node-agent daemonset. Optional.
+    #priorityClassName: ""
+    # Resource requests/limits to specify for the node-agent daemonset deployment. Optional.
+    # https://velero.io/docs/v1.6/customize-installation/#customize-resource-requests-and-limits
+    #resources:
+    #  requests:
+    #    cpu: 500m
+    #    memory: 512Mi
+    #  limits:
+    #    cpu: 1000m
+    #    memory: 1024Mi
+
+redis:
+  storage:
+    size: {{ .StateValues.redis.storage.size }}
+  resources:
+    requests:
+      cpu: {{ .StateValues.redis.resources.requests.cpu }}
+      memory: {{ .StateValues.redis.resources.requests.memory }}
+    limits:
+      cpu: {{ .StateValues.redis.resources.limits.cpu }}
+      memory: {{ .StateValues.redis.resources.limits.memory }}
+
+emqx:
+  replicas: 1
+  imageVersion: {{ .StateValues.emqx.imageVersion }}
+  externalHostname: {{ .StateValues.emqx.externalHostname }}
+  resources:
+  {{- if hasKey .StateValues.emqx "resources"}}
+    requests:
+        memory: {{ .StateValues.emqx.resources.requests.memory }}
+        cpu: {{ .StateValues.emqx.resources.requests.cpu }}
+    limits:
+        memory: {{ .StateValues.emqx.resources.limits.memory }}
+        cpu: {{ .StateValues.emqx.resources.limits.cpu }}
+  {{- end }}
+
+mqtt:
+  broker:
+    adminUsername: admin
+    adminPassword: {{ .StateValues.mqttBrokerClientSecret }}
+    url: emqx-listeners
+    localport: 1883
+    secure: false
+    retries: 100
+  bridge:
+    port: 3025
+    url: mqtt-bridge
+    # The only topics outside Sparkplug a client with a Factory-* token may
+    # subscribe and publish on: notifications/<its realm>/... (KafkaBridge
+    # README, "MQTT topics"). The legacy prefixes carry no realm and stay
+    # only until XANA's live updates have moved under the prefix.
+    notificationTopicPrefix: notifications
+    legacyNotificationTopicPrefixes:
+    - xana/explorer/
+  kafka:
+    linger: 50
+    partitioner: "defaultPartitioner"
+    retries: 10
+    maxRetryTime: 5000
+    "requestTimeout": 20000
+    # Messages held while Kafka is unreachable. Past this the bridge exits
+    # rather than drop measurements silently, so size it for the device count.
+    maxBufferedMessages: 50000
+    # Hold the MQTT acknowledgement until the message is in Kafka, so a Kafka
+    # outage becomes backpressure on the broker instead of lost measurements.
+    # Costs throughput: mqtt.js processes one message at a time, so each one
+    # pays a Kafka round trip. Set false to acknowledge on receipt instead.
+    awaitDelivery: true
+    # How long delivery may be stuck before the bridge restarts. Restarting ends
+    # the MQTT session, which is what makes the broker redeliver what was never
+    # acknowledged.
+    maxDeliveryStallMs: 300000
+    # How long the bridge may be without a Kafka producer before it restarts,
+    # also when no message waits. It keeps trying to connect until then. Keep it
+    # above 10 minutes: after that Kubernetes restarts the pod without a growing
+    # delay, and the same pod answers EMQX's authentication.
+    maxProducerConnectMs: 900000
+  cache:
+    host: redis
+    port: 6379
+
+pgrest:
+  externalHostname: {{ .StateValues.pgrest.externalHostname }}
+  externalPath: {{ .StateValues.pgrest.externalPath }}
+  dbPool: {{ .StateValues.pgrest.dbPool }}
+
+fuseki:
+  externalHostname: {{ .StateValues.fuseki.externalHostname }}
+  externalPath: /
+  storage:
+    size: {{ .StateValues.fuseki.storage.size }}
+  realms:
+{{ .StateValues.fuseki.realms | toYaml | indent 4 }}
+  # Who reaches Fuseki in the cluster (#1370; helm/charts/fuseki/README.md):
+  # pods labelled fuseki-access=read|write, the ingress controller, and these
+  # readers. XANA's backend is one by default, until its pods carry the label.
+  networkPolicy:
+    enabled: true
+    ingressNamespaces:
+      - kube-system
+      - ingress-nginx
+    readers:
+      - namespace: xana-pdt
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/component: backend
+  proxy:
+    image: nginx:1.31-alpine
+    readPort: 3030
+    writePort: 3031
+  port: 3032
+  auth:
+    clientId: fuseki
+    clientSecret: {{ .StateValues.fusekiClientSecret }}
+
+kmsDeployer:
+  helmfileEnvironment: {{ .Environment.Name }}
+  callers: {{ .StateValues | get "kmsDeployer.callers" list | toJson }}
+  {{- with .StateValues | get "kmsDeployer.resources" nil }}
+  resources: {{ toJson . }}
+  {{- end }}
+  keycloakTokenUrl: {{ printf "%s//%s%srealms/iff/protocol/openid-connect/token" .StateValues.keycloak.externalAuthService.protocol .StateValues.keycloak.externalAuthService.domainname .StateValues.keycloak.externalAuthService.path }}
+  ngsildUrl: http://scorpio-all-in-one-runner:9090

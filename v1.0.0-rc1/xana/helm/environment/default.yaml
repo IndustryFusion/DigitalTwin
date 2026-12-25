@@ -1,0 +1,494 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The default environment: every key the chart reads, in three sections. production.yaml is layered over it.
+# See README.md for the steps.
+
+# =====================================================================================================
+# 1. FILLED IN FOR YOU
+#    The platform's in-cluster addresses and XANA's defaults. Change one only if your platform differs.
+# =====================================================================================================
+
+namespace: xana-pdt                     # XANA's own namespace
+platformNamespace: iff                  # where the platform runs; the platform's Secrets are read there
+
+imageRegistry: ghcr.io/industryfusion   # the published images
+imageTag: ""                            # empty: the chart's version
+imagePullPolicy: IfNotPresent
+
+# The platform's services, written out in full as <service>.<namespace>.svc.cluster.local.
+ngsiUrl: http://scorpio-all-in-one-runner.iff.svc.cluster.local:9090    # the context broker (Scorpio)
+pgrestUrl: http://pgrest.iff.svc.cluster.local:3000                     # the history service
+alertaUrl: http://alerta.iff.svc.cluster.local:8080/api                 # Alerta; must end in /api
+fusekiUrl: http://fuseki.iff.svc.cluster.local:3030                     # the ontology store
+mqttBrokerUrl: mqtt://emqx-listeners.iff.svc.cluster.local:1883         # the message broker
+mqttMgmtUrl: http://emqx-dashboard.iff.svc.cluster.local:18083          # its management API
+mqttBrokerNotifyUrl: ""                 # the broker as Scorpio reaches it, if different
+databaseHost: acid-cluster.iff.svc.cluster.local                        # PostgreSQL with tsdb and memory
+flinkRestUrl: http://flink-deployment-rest.iff.svc.cluster.local:8081  # Flink's REST API, for the Flink area
+kafkaBootstrapServers: my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092  # Kafka, for consumer lag
+
+# Machine events: the backend as Scorpio reaches it. It needs EVENT_WEBHOOK_SECRET (Section 3); empty turns
+# machine events off.
+callbackBaseUrl: http://xana-pdt-backend.xana-pdt.svc.cluster.local:8000
+
+# The Flink area (read-only): the job that must run for stream processing to be healthy, the statement set of
+# the SHACL validation, and a Role in platformNamespace that only reads KafkaTopic, BeamSqlStatementSet,
+# FlinkDeployment and Pods. false: no Role; the area then shows Flink only.
+flinkCoreJobName: Core Services
+flinkValidationStatementset: shacl-validation
+platformReaderEnabled: true
+# Kafka is degraded while a consumer is behind: at least kafkaLagMinRecords behind the topic's end of
+# kafkaLagStalenessS seconds ago, in kafkaLagSamples readings in a row (offsets are read late, so a small lag is normal).
+kafkaLagMinRecords: 100
+kafkaLagSamples: 3
+kafkaLagStalenessS: 30
+# KMS packages in the Flink area (needs this XANA listed in the platform's kmsDeployer.callers).
+kmsDeployEnabled: false
+# How often the backend looks for uploaded packages to prepare again for the deployer's current build, in seconds.
+kmsPrepareIntervalS: 60
+# The history of KMS actions keeps at most kmsHistoryMaxEntries entries, none older than kmsHistoryMaxAgeDays days.
+kmsHistoryMaxEntries: 1000
+kmsHistoryMaxAgeDays: 365
+
+# The databases.
+databasePort: 5432
+databaseTimeseriesName: tsdb
+databaseMemoryName: memory
+postgresSslMode: require                # TLS without checking the server; verify-ca or verify-full need:
+databaseCaSecret: ""                    # a Secret in xana-pdt with the CA certificate as ca.crt
+timescaleTable: attributes
+timescaleEntityTable: entities
+
+# Realms, clients and the data model.
+keycloakRealm: iff                      # the platform's realm
+keycloakClientId: scorpio               # the platform's client whose roles the broker checks (Factory-Admin, -Reader)
+keycloakOperatorClientId: xana-operator # the client operators sign in through, on Keycloak's page (DigitalTwin creates it)
+keycloakFusekiClientId: fuseki          # the knowledge base's client; user management's role sets use its roles too
+tenantAdminRole: Tenant-Admin           # the realm role of a tenant superuser, who manages users in XANA
+sessionIdleTimeoutS: 28800              # an operator's session ends after this long without activity (the realm's 8 h)
+sessionMaxLifespanS: 86400              # and at the latest this long after sign-in (the realm's 24 h)
+gatewayKeycloakRealm: dataspace         # the dataspace's realm
+dataSharingPolicy: minimal              # minimal, adjacent or timeseries
+fusekiDataset: iff
+machineWatchType: Machine               # on data with full IRIs, the platform's names, with status in full
+machineWatchAttributes: status,errorCode,alarmLevel,faultCode
+ngsiTenant: ""                          # the NGSI-LD tenant, if any
+ngsiContextUrl: ""                      # a JSON-LD context for short names; without it, full IRIs
+ngsiAllowedContexts: ""                 # further contexts an import may name, comma-separated
+
+# Operational defaults.
+llmNumCtx: 32768
+llmTimeoutS: 120
+decisionConfidenceThreshold: 0.9
+maxConcurrentRounds: 2
+autoArchiveAfterS: 3600                 # finished runs move to incident history after this; 0 keeps them
+alertsRefreshIntervalS: 30
+inboxPollIntervalS: 15
+healthTimeoutS: 3
+healthCacheS: 10
+logLevel: INFO
+wsAllowedOrigins: ""                    # browser origins allowed on the WebSockets; empty: the backend's own
+ingressEnabled: true
+
+# The machine manuals: the RAG tool, the release rag-tool in namespace, with ragToolEnabled (Section 2).
+# Its images, by default from imageRegistry with imageTag:
+ragToolImageRegistry: ""                # empty: imageRegistry
+ragToolImageTag: ""                     # empty: imageTag
+ragToolIngestionImage: rag-tool-ingestion-service
+ragToolRetrievalImage: rag-tool-retrieval-service
+ragToolMcpImage: rag-tool-mcp
+ragToolHfCacheStorage: 2Gi              # a volume for the document parser's models; empty: downloaded at every start
+ragToolLogLevel: INFO
+ragToolIndexName: multimodal_rag        # the tool's collections; each realm gets <structured index>@<realm>
+ragToolStructuredIndexName: multimodal_rag_structured
+ragToolChunkSize: 1024
+ragToolChunkOverlap: 128
+ragToolStructuredChunkSize: 1024
+ragToolStructuredChunkOverlap: 128
+ragToolStructuredConverter: docling
+ragToolStructuredEnableOcr: false       # true: transcribe text in images too (slower)
+ragToolDatabaseName: rag                # its own database, on databaseHost with the same login; create it first
+# The models, each local (a self-hosted server in its own format, *Endpoint and *ModelName) or cloud (an
+# OpenAI-compatible API, ragToolCloud*Endpoint and ragToolCloud*ModelName; Ollama's /v1 is one). The provider's
+# name is what operators see. By default embeddings and image captions come from the Ollama at ollamaUrl.
+ragToolEmbeddingProvider: cloud
+ragToolEmbeddingProviderName: ollama
+ragToolEmbeddingEndpoint: https://embeddings.replace-me.invalid/embeddings
+ragToolEmbeddingModelName: bge-m3
+ragToolCloudEmbeddingModelName: bge-m3
+ragToolVlmProvider: cloud
+ragToolVlmProviderName: ollama
+ragToolVlmEndpoint: https://vlm.replace-me.invalid/v1/chat/completions
+ragToolVlmModelName: gemma4
+ragToolCloudVlmModelName: gemma4
+ragToolEnableVlmCaptioning: true
+ragToolVlmReasoningEffort: none         # a thinking model such as gemma4 answers empty without it; "" for others
+ragToolEnableReranker: false            # no reranker model by default
+ragToolRerankerProvider: cloud
+ragToolRerankerProviderName: ollama
+ragToolRerankerEndpoint: https://reranker.replace-me.invalid/rerank
+ragToolRerankerModelName: bge-m3
+ragToolCloudRerankerModelName: bge-m3
+ragToolModelPorts: [11434]              # ports of self-hosted model servers the tool may reach, besides 443
+ragToolHttpProxy: ""                    # a proxy for the models and the parser's downloads, if your network needs one
+ragToolHttpsProxy: ""
+ragToolNoProxy: localhost,127.0.0.1,.svc.cluster.local
+ragGatewayTimeoutS: 30                  # how long the backend waits for the tool; an upload gets two minutes
+
+# =====================================================================================================
+# 2. FILL IN FOR YOUR CLUSTER
+#    External addresses and choices only you know. Each says what it is, an example, and what empty does.
+# =====================================================================================================
+
+# The host name XANA is served under.
+#   Example:  xana.example.org
+#   If empty: the Ingress has no host and answers for any name. xana.local resolves nowhere.
+ingressHost: xana.local
+
+# The cluster's Ingress controller: traefik, the platform's, or nginx.
+#   Example:  nginx
+#   If empty: the cluster's default class picks it up, if it has one.
+ingressClassName: traefik
+
+# The TLS Secret for ingressHost. It must be in xana-pdt; copy it there first.
+#   Example:  xana-tls
+#   If empty: plain HTTP: with keycloakUrl set, the render stops unless publicUrl is https or allowHttp is true.
+ingressTlsSecret: ""
+
+# The platform's Keycloak as the backend reaches it, with /auth if it has it: an https address, through the
+# platform's Ingress, unless allowHttp is true.
+#   Example:  https://keycloak.example.org/auth
+#   If empty: sign-in is off, and anyone who reaches the UI can use it.
+keycloakUrl: ""
+
+# Plain http with sign-in on: for publicUrl (given, or derived without ingressTlsSecret), keycloakUrl and
+# keycloakPublicUrl. Only for a local cluster whose network is trusted: the client secret, the sign-in code, the
+# session cookie and tokens then cross the network unencrypted, and the backend warns at every start. With it and an
+# http Keycloak address, the backend gets KEYCLOAK_ALLOW_HTTP=true.
+#   Example:  true (a local k3d cluster)
+#   If empty: false: the render stops for any of them that is http, naming it.
+allowHttp: false
+
+# XANA as browsers reach it: Keycloak sends operators back to publicUrl/api/auth/callback after the sign-in and to
+# publicUrl/ after the sign-out, so the client keycloakOperatorClientId must accept both. Used with keycloakUrl.
+#   Example:  https://xana.example.org
+#   If empty: https://ingressHost with ingressTlsSecret, else http://ingressHost; with neither, the render stops.
+publicUrl: ""
+
+# Keycloak as browsers reach it, when the backend reaches it under another address than keycloakUrl.
+#   Example:  https://login.example.org/auth
+#   If empty: keycloakUrl, the usual case.
+keycloakPublicUrl: ""
+
+# The factory this XANA serves, in the IFRIC registry.
+#   Example:  urn:ifric:factory:plant-1
+#   If empty: escalation to machine builders through IFRIC is off.
+factoryId: ""
+
+# A Keycloak client with a service account that holds Factory-Reader and Subscriber (or Factory-Admin) on Scorpio's
+# client: the only identity of machine events and live updates under sign-in. Needs keycloakUrl, and
+# KEYCLOAK_SERVICE_CLIENT_SECRET (Section 3).
+#   Example:  xana-events
+#   If empty: xana, the platform's client, when apply finds its Secret keycloak-client-secret-xana in
+#             platformNamespace; else machine events and live updates are off under sign-in, as NOTES says.
+keycloakServiceClientId: ""
+
+# User management: the Keycloak client whose service account manages the realm's users for a tenant superuser
+# (realm role tenantAdminRole). The platform creates xana-user-admin (DigitalTwin). Needs keycloakUrl, and
+# KEYCLOAK_USER_ADMIN_CLIENT_SECRET (Section 3).
+#   Example:  xana-user-admin
+#   If empty: user management is off; nothing is looked up for it. With keycloakUrl empty it is off too.
+keycloakUserAdminClientId: ""
+
+# The language model: ollama, openai (also OpenVINO and other OpenAI-compatible servers), anthropic or scripted.
+#   Example:  openai
+#   If empty: ollama.
+llmProvider: ollama
+
+# The model's name on that server.
+#   Example:  llama3.1
+#   If empty: llama3.1.
+llmModel: llama3.1
+
+# The provider's name as operators see it.
+#   Example:  OpenVINO
+#   If empty: llmProvider.
+llmProviderName: ""
+
+# The Ollama server, with llmProvider ollama.
+#   Example:  http://ollama.ai.svc.cluster.local:11434
+#   If empty: localhost, which nothing answers inside the Pod.
+ollamaUrl: ""
+
+# An OpenAI-compatible server, with llmProvider openai.
+#   Example:  http://ovms.ai.svc.cluster.local:8000/v3
+#   If empty: OpenAI's own service, which needs OPENAI_API_KEY.
+openaiBaseUrl: ""
+
+# The dataspace gateway. Needs gatewayKeycloakUrl and SETTINGS_ENCRYPTION_KEY (Section 3).
+#   Example:  https://gateway.example.org
+#   If empty: no dataspace; escalation to machine builders is off.
+gatewayUrl: ""
+
+# Keycloak as the dataspace's services know it; they compare a token's issuer exactly.
+#   Example:  https://keycloak-dataspace.example.org/auth
+#   If empty: allowed only without gatewayUrl.
+gatewayKeycloakUrl: ""
+
+# XANA's client in the dataspace's realm.
+#   Example:  xana
+#   If empty: the operator enters it on the Settings screen.
+gatewayClientId: ""
+
+# The IFRIC registry, with its port.
+#   Example:  https://ifric.example.org:4007
+#   If empty: machine builders aren't looked up.
+ifricUrl: ""
+
+# The base of the ontology's graph names: http://<Fuseki's external host>/<realm>.
+#   Example:  http://fuseki.example.org/iff
+#   If empty: value hints read the default graph only.
+fusekiGraphBase: http://fuseki.local/iff
+
+# Your own Langfuse server for traces. LANGFUSE_HOST or LANGFUSE_BASE_URL in the shell win over it.
+#   Example:  https://langfuse.example.org
+#   If empty: Langfuse's own service, when the two Langfuse keys are set.
+langfuseHost: ""
+
+# Whether to deploy the RAG tool, so that the agent searches the machine manuals and the System screen manages
+# them. Needs the database ragToolDatabaseName and the models (below and in Section 1).
+#   Example:  true
+#   If empty: false, no manuals.
+ragToolEnabled: false
+
+# The tool's gateway somewhere else, instead of the release rag-tool; its keys go in Section 3.
+#   Example:  http://rag-tool-mcp.rag.svc.cluster.local:8000/mcp
+#   If empty: the release rag-tool's gateway, with ragToolEnabled.
+ragGatewayUrl: ""
+
+# The OpenAI-compatible embedding API, with ragToolEmbeddingProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/embeddings
+#   If empty: <ollamaUrl>/v1/embeddings.
+ragToolCloudEmbeddingEndpoint: ""
+
+# The OpenAI-compatible chat API of the model that describes figures, with ragToolVlmProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/chat/completions
+#   If empty: <ollamaUrl>/v1/chat/completions.
+ragToolCloudVlmEndpoint: ""
+
+# The reranking API, with ragToolEnableReranker and ragToolRerankerProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/rerank
+#   If empty: <ollamaUrl>/v1/rerank.
+ragToolCloudRerankerEndpoint: ""
+
+# =====================================================================================================
+# 3. SECRETS
+#    Keep them empty here. Set the shell variable instead, for example from your own env file:
+#      set -a; source my-secrets.env; set +a
+#    A secret given neither way is read from the platform's Secrets when deploying (see the end).
+# =====================================================================================================
+
+# ANTHROPIC_API_KEY
+#   For:      the Anthropic model.
+#   Required: with llmProvider anthropic.
+#   Get:      Anthropic's console, API keys.
+#   Read:     else from key ANTHROPIC_API_KEY of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+anthropicApiKey: ""
+
+# OPENAI_API_KEY
+#   For:      OpenAI's model.
+#   Required: with llmProvider openai and no openaiBaseUrl.
+#   Get:      OpenAI's dashboard, API keys.
+#   Read:     else from key OPENAI_API_KEY of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+openaiApiKey: ""
+
+# ALERTA_API_KEY
+#   For:      reading and acknowledging alerts in Alerta.
+#   Required: for the alerts screen; without it, alerts can't be read.
+#   Get:      Alerta's admin key, key alerta-admin-key of Secret alerta in the platform's namespace.
+#   Read:     else from key alerta-admin-key of Secret alerta in platformNamespace (iff): the platform's.
+alertaApiKey: ""
+
+# EVENT_WEBHOOK_SECRET
+#   For:      checking that machine events come from Scorpio and Alerta.
+#   Required: with callbackBaseUrl, which is set above.
+#   Get:      openssl rand -hex 32
+#   Read:     else from key EVENT_WEBHOOK_SECRET of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+eventWebhookSecret: ""
+
+# KEYCLOAK_SERVICE_CLIENT_SECRET
+#   For:      the service client that reads and subscribes to Scorpio for machine events and live updates.
+#   Required: with keycloakServiceClientId.
+#   Get:      that client's Credentials tab in Keycloak.
+#   Read:     else from key CLIENT_SECRET of Secret keycloak-client-secret-xana in platformNamespace: the
+#             platform's client xana, whose ID is then the default.
+keycloakServiceClientSecret: ""
+
+# KEYCLOAK_USER_ADMIN_CLIENT_SECRET
+#   For:      the user management client, which creates users and assigns XANA's role sets.
+#   Required: with keycloakUserAdminClientId.
+#   Get:      that client's Credentials tab in Keycloak.
+#   Read:     else from key CLIENT_SECRET of Secret keycloak-client-secret-xana-user-admin in platformNamespace,
+#             only with keycloakUserAdminClientId and keycloakUrl set.
+keycloakUserAdminClientSecret: ""
+
+# KEYCLOAK_OPERATOR_CLIENT_SECRET
+#   For:      the client operators sign in through (keycloakOperatorClientId), confidential.
+#   Required: with keycloakUrl.
+#   Get:      that client's Credentials tab in Keycloak.
+#   Read:     else from key CLIENT_SECRET of Secret keycloak-client-secret-xana-operator in platformNamespace,
+#             only with keycloakUrl set.
+keycloakOperatorClientSecret: ""
+
+# SETTINGS_ENCRYPTION_KEY
+#   For:      encrypting the dataspace client secret that operators enter, in the database. Keep it: a new
+#             key makes the stored secret unreadable.
+#   Required: with gatewayUrl.
+#   Get:      python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+#   Read:     else from key SETTINGS_ENCRYPTION_KEY of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+settingsEncryptionKey: ""
+
+# GATEWAY_CLIENT_SECRET
+#   For:      XANA's client in the dataspace's realm.
+#   Required: never; without it, the operator enters it on the Settings screen.
+#   Get:      the client's Credentials tab in the dataspace's Keycloak.
+#   Read:     else from key GATEWAY_CLIENT_SECRET of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+gatewayClientSecret: ""
+
+# LANGFUSE_PUBLIC_KEY
+#   For:      sending traces to Langfuse.
+#   Required: together with LANGFUSE_SECRET_KEY; without both, nothing is traced.
+#   Get:      the Langfuse project's settings, API keys.
+#   Read:     else from key LANGFUSE_PUBLIC_KEY of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+langfusePublicKey: ""
+
+# LANGFUSE_SECRET_KEY
+#   For:      sending traces to Langfuse.
+#   Required: together with LANGFUSE_PUBLIC_KEY.
+#   Get:      the Langfuse project's settings, API keys.
+#   Read:     else from key LANGFUSE_SECRET_KEY of Secret xana-pdt-credentials in namespace (xana-pdt): XANA's own.
+langfuseSecretKey: ""
+
+# DATABASE_USERNAME
+#   For:      the database login; the chart keeps it in Secret xana-pdt-database.
+#   Required: unless read from databaseCredentialsSecret below, or both database URLs are given.
+#   Get:      key username of the database operator's Secret, ngb.acid-cluster.credentials.
+#   Read:     else from databaseCredentialsSecret in databaseCredentialsNamespace (iff): the platform's.
+databaseUsername: ""
+
+# DATABASE_PASSWORD
+#   For:      the database login, kept percent-encoded in Secret xana-pdt-database.
+#   Required: with DATABASE_USERNAME.
+#   Get:      key password of the database operator's Secret, ngb.acid-cluster.credentials.
+#   Read:     else from databaseCredentialsSecret in databaseCredentialsNamespace (iff): the platform's.
+databasePassword: ""
+
+# TIMESCALE_DB_URL
+#   For:      the time-series database's full URL, in place of the one built from the login.
+#   Required: never.
+#   Get:      postgresql://<user>:<password>@<host>:5432/tsdb
+timescaleDbUrl: ""
+
+# POSTGRES_MEMORY_URL
+#   For:      the memory database's full URL, in place of the one built from the login.
+#   Required: never.
+#   Get:      postgresql://<user>:<password>@<host>:5432/memory
+postgresMemoryUrl: ""
+
+# RAG_TOOL_PG_CONNECTION_STRING
+#   For:      the RAG tool's database, in place of the one built from the platform's login and ragToolDatabaseName.
+#   Required: never.
+#   Get:      postgresql+psycopg://<user>:<password>@<host>:5432/rag?sslmode=require
+ragToolPgConnectionString: ""
+
+# RAG_TOOL_CLOUD_EMBEDDING_API_KEY
+#   For:      the OpenAI-compatible embedding API.
+#   Required: with a cloud embedding provider that needs a key; Ollama needs none.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudEmbeddingApiKey: ""
+
+# RAG_TOOL_EMBEDDING_API_KEY
+#   For:      a self-hosted embedding server (ragToolEmbeddingProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolEmbeddingApiKey: ""
+
+# RAG_TOOL_CLOUD_VLM_API_KEY
+#   For:      the OpenAI-compatible chat API that describes figures.
+#   Required: with a cloud provider that needs a key; Ollama needs none.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudVlmApiKey: ""
+
+# RAG_TOOL_VLM_API_KEY
+#   For:      a self-hosted figure model (ragToolVlmProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolVlmApiKey: ""
+
+# RAG_TOOL_CLOUD_RERANKER_API_KEY
+#   For:      the reranking API, with ragToolEnableReranker.
+#   Required: with a cloud provider that needs a key.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudRerankerApiKey: ""
+
+# RAG_TOOL_RERANKER_API_KEY
+#   For:      a self-hosted reranker (ragToolRerankerProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolRerankerApiKey: ""
+
+# RAG_GATEWAY_API_KEY
+#   For:      the gateway at ragGatewayUrl, its full key. The release rag-tool's own keys are read from its
+#             Secret rag-tool-auth instead, and never pass through here.
+#   Required: with ragGatewayUrl.
+#   Get:      the other gateway's MCP_API_KEY.
+ragGatewayApiKey: ""
+
+# RAG_GATEWAY_READ_KEY
+#   For:      the gateway at ragGatewayUrl, its read key; the full key reads too.
+#   Required: never.
+#   Get:      the other gateway's MCP_READ_API_KEY.
+ragGatewayReadKey: ""
+
+# Read from the platform's Secrets and XANA's own when deploying ----------------------------------------
+# A secret not given above or in the shell is read with your own kubectl access during apply, from these
+# Secrets, and copied into XANA's Secrets in xana-pdt. Each entry's namespace is $namespace (XANA's own
+# namespace, xana-pdt), $platformNamespace (iff), or a namespace's name; without one, platformNamespace.
+# helmfile template, without a cluster, skips this and says so in the rendered Secrets.
+
+# The database operator's Secret, with keys username and password: the platform's.
+databaseCredentialsSecret: ngb.acid-cluster.credentials
+# Where it is: $platformNamespace, or $namespace for a copy kept in xana-pdt, or a namespace's name.
+databaseCredentialsNamespace: $platformNamespace
+
+# Each entry: the variable, the Secret and its key, and the namespace.
+secretLookups:
+  # The platform's Secrets, in platformNamespace (iff):
+  - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }
+  # The platform's service client xana (DigitalTwin creates it); found, keycloakServiceClientId defaults to xana:
+  - { variable: KEYCLOAK_SERVICE_CLIENT_SECRET, secret: keycloak-client-secret-xana, key: CLIENT_SECRET, namespace: $platformNamespace }
+  # The platform's user management client xana-user-admin; read only with keycloakUserAdminClientId and keycloakUrl:
+  - { variable: KEYCLOAK_USER_ADMIN_CLIENT_SECRET, secret: keycloak-client-secret-xana-user-admin, key: CLIENT_SECRET, namespace: $platformNamespace }
+  # The platform's operator client xana-operator, which operators sign in through; read only with keycloakUrl:
+  - { variable: KEYCLOAK_OPERATOR_CLIENT_SECRET, secret: keycloak-client-secret-xana-operator, key: CLIENT_SECRET, namespace: $platformNamespace }
+  # XANA's own Secret, xana-pdt-credentials, in namespace (xana-pdt). Create it there (see README.md):
+  - { variable: EVENT_WEBHOOK_SECRET, secret: xana-pdt-credentials, key: EVENT_WEBHOOK_SECRET, namespace: $namespace }
+  - { variable: SETTINGS_ENCRYPTION_KEY, secret: xana-pdt-credentials, key: SETTINGS_ENCRYPTION_KEY, namespace: $namespace }
+  - { variable: GATEWAY_CLIENT_SECRET, secret: xana-pdt-credentials, key: GATEWAY_CLIENT_SECRET, namespace: $namespace }
+  - { variable: ANTHROPIC_API_KEY, secret: xana-pdt-credentials, key: ANTHROPIC_API_KEY, namespace: $namespace }
+  - { variable: OPENAI_API_KEY, secret: xana-pdt-credentials, key: OPENAI_API_KEY, namespace: $namespace }
+  - { variable: LANGFUSE_PUBLIC_KEY, secret: xana-pdt-credentials, key: LANGFUSE_PUBLIC_KEY, namespace: $namespace }
+  - { variable: LANGFUSE_SECRET_KEY, secret: xana-pdt-credentials, key: LANGFUSE_SECRET_KEY, namespace: $namespace }

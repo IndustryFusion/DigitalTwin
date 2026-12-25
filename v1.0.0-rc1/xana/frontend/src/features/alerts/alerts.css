@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.severity-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.severity-summary__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.severity-summary__item:hover { background: var(--surface-hover); }
+
+.severity-summary__item[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  background: var(--surface-2);
+}
+
+.alert-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.alert-filters__text { flex: 1 1 14rem; }
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border-left: 4px solid var(--accent);
+  background: var(--surface-2);
+}
+
+.alerts__layout { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+.alerts__layout--detail { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
+.alerts__detail { min-width: 0; }
+/* At least a screen tall, so the page does not shrink while the alert loads. */
+.alerts__detail:not([hidden]) { min-height: calc(100vh - var(--header-height) - 2 * var(--space-3)); }
+.alert-table tbody tr { scroll-margin-top: calc(var(--header-height) + var(--space-6, 2rem)); }
+
+/* The selected alert stays in view next to a long list and scrolls on its own. */
+@media (min-width: 900px) {
+  .alerts__detail {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-3));
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
+    overflow-y: auto;
+    border-radius: var(--radius-lg);
+  }
+}
+
+.alert-table tr[aria-current='true'] td { background: var(--surface-2); }
+.alert-table__row { cursor: pointer; }
+.alert-table__row:hover td { background: var(--surface-hover); }
+
+/* The list fits its width: fixed columns, one line per cell, cut off with the full text as tooltip. */
+.alert-list { container-type: inline-size; }
+.alert-table-wrap { width: 100%; }
+.alert-table { width: 100%; table-layout: fixed; font-size: var(--text-sm); }
+.alert-table th, .alert-table td { padding: var(--space-1) var(--space-2); vertical-align: middle; overflow: hidden; }
+.alert-table th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alert-table td { white-space: nowrap; }
+.alert-table__clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.alert-table__clip > a { display: inline; }
+/* The reason of a failed action is never cut off. */
+.alert-table td.alert-table__wrap { white-space: normal; overflow-wrap: anywhere; }
+.alert-table__failure { display: block; }
+.alert-table__count { text-align: right; color: var(--text-muted); }
+.alert-col--select { width: 2rem; }
+.alert-col--severity { width: 7.5rem; }
+.alert-col--status { width: 7.5rem; }
+.alert-col--resource { width: 16%; }
+.alert-col--event { width: 20%; }
+/* The text takes what the others leave; their shares keep it visible wherever it is shown. */
+.alert-col--text { width: auto; }
+col.alert-col--service { width: 8%; }
+.alert-col--age { width: 4.5rem; }
+.alert-col--count { width: 2.5rem; }
+
+/* Narrower lists (a small window, or the detail open beside the list) leave out the service first… */
+@container (max-width: 960px) {
+  .alert-table :is(th, td).alert-col--service { padding: 0; border-width: 0; }
+  col.alert-col--service { width: 0; }
+  .alert-col--severity, .alert-col--status { width: 6.5rem; }
+}
+/* …then the status. */
+@container (max-width: 700px) {
+  .alert-table :is(th, td):nth-child(3) { padding: 0; border-width: 0; }
+  .alert-table col:nth-child(3) { width: 0; }
+  .alert-col--resource { width: 18%; }
+  .alert-col--event { width: 20%; }
+}
+/* A phone: severity, resource and event; the rest is in the detail. */
+@container (max-width: 560px) {
+  /* Collapsed to no width, not removed, so the other cells stay in their columns. */
+  .alert-table :is(th, td):is(:nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)) { padding: 0; border-width: 0; white-space: nowrap; }
+  .alert-table col:is(:nth-child(3), :nth-child(6), :nth-child(7), :nth-child(8), :nth-child(9)) { width: 0; }
+  .alert-col--severity { width: 6.5rem; }
+  .alert-col--resource { width: 38%; }
+  .alert-col--event { width: auto; }
+}
+
+/* IRIs in an alert's text: right click (or Shift+F10) for their actions. */
+.alert-iri { cursor: context-menu; overflow-wrap: anywhere; border-bottom: 1px dotted var(--border-strong); }
+.alert-iri:hover, .alert-iri:focus-visible { background: var(--surface-2); border-bottom-color: var(--accent); }
+.alert-detail { overflow-wrap: anywhere; min-width: 0; }
+.alert-detail dd { min-width: 0; }
+.alert-detail :is(.entity-ref, .entity-ref__link, .alert-detail__context a) { white-space: normal; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+
+.alert-detail__text { font-weight: 500; }
+.alert-detail__context { font-size: var(--text-sm); }
+
+.alert-history { margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); }
+.alert-history__item { display: flex; flex-direction: column; gap: 2px; }
+.alert-history__item + .alert-history__item { margin-top: var(--space-2); }
+
+@media (max-width: 899.98px) {
+  .alerts__layout--detail { grid-template-columns: minmax(0, 1fr); }
+}

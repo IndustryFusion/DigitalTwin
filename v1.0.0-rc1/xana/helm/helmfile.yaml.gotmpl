@@ -1,0 +1,46 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Helmfile 1.x. Run from helm/, after ./bootstrap.sh: ./helmfile -e <environment> apply
+
+{{- if eq .Environment.Name "localAndIonos" }}
+{{- fail "localAndIonos was removed: use -e default or -e production, and put your cluster's values in Section 2 of environment/default.yaml (see helm/README.md)." }}
+{{- end }}
+environments:
+  default:
+    values:
+      - environment/default.yaml
+  production:
+    values:
+      - environment/default.yaml
+      - environment/production.yaml
+---
+releases:
+  # The machine manuals (ragToolEnabled): the RAG tool, before XANA, whose backend reads its Secret rag-tool-auth.
+  - name: rag-tool
+    namespace: {{ .Values.namespace }}
+    chart: ./charts/rag-tool
+    installed: {{ .Values.ragToolEnabled | default false }}
+    values:
+      - values-rag-tool.yaml.gotmpl
+  - name: xana-pdt
+    namespace: {{ .Values.namespace }}
+    chart: ./charts/xana-pdt
+    {{- if .Values.ragToolEnabled }}
+    needs:
+      - {{ .Values.namespace }}/rag-tool
+    {{- end }}
+    values:
+      - values.yaml.gotmpl

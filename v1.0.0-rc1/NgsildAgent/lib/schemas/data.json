@@ -1,0 +1,32 @@
+{
+    "$schema": "http://json-schema.org/draft-04/schema#",
+    "type": "object",
+    "properties": {
+      "v": {
+        "type": "string"
+      },
+      "t": {
+        "type": "string",
+        "enum": ["Property", "PropertyLiteral", "LiteralProperty", "PropertyIri", "IriProperty", "PropertyJson", "JsonProperty", "ListProperty", "Relationship"]
+      },
+      "on": {
+        "type": "integer"
+      },
+      "n": {
+        "type": "string"
+      },
+      "d": {
+        "type": "string"
+      },
+      "i": {
+        "type": "string"
+      },
+      "l": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "v",
+      "n"
+    ]
+  }

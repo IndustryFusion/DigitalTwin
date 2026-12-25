@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2026 IndustryFusion Foundation
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+.health__summary { justify-content: space-between; }
+.health-table th[scope='row'] { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); color: var(--text); font-weight: 600; }
+.health-table__detail { overflow-wrap: anywhere; }
+
+.setting__head { justify-content: space-between; }
+.setting input { width: 100%; }
+.setting__deployment { font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.drop-zone--active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); }
+.drop-zone__title { font-weight: 600; }
+.drop-zone__picker input[type='file'] { max-width: 100%; }
+
+.document-table th[scope='row'] { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.document-table__size, .document-table__error { display: block; font-weight: 400; }
+.document-table td:last-child { white-space: nowrap; }
+
+.ingest-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); font-size: var(--text-xs); }
+.ingest-progress progress { width: 6rem; accent-color: var(--accent); }
+
+.description { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.description__form textarea { min-height: 3rem; }
+
+.test-query h3 { font-size: var(--text-md); }
+.test-query__field { flex: 1 1 18rem; }
+.test-query__limit { flex: 0 0 6rem; }
+.test-query__limit input { width: 100%; }
+
+.passages { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
+.passage__head { font-size: var(--text-sm); }
+.passage__score { font-family: var(--font-mono); font-size: var(--text-xs); }
+.passage__text {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--border-strong);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+}
+
+.health__models-title { font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--space-2, 0.5rem); }
+.health__model-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2, 0.5rem); }
+
+/* Allowed contexts: one line per context, its source beside it. */
+.allowed-contexts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.allowed-contexts__item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.allowed-contexts__url { overflow-wrap: anywhere; min-width: 0; }
+.allowed-contexts__source { font-size: var(--text-xs); }
+.allowed-contexts__add .field { flex: 1; min-width: 16rem; }
+.allowed-contexts__add input { width: 100%; }
+.allowed-contexts__risks { border-left: 4px solid var(--tone-warning); padding-left: var(--space-2); }
+.allowed-contexts__risks ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+
+.bulk-deletions__table td { vertical-align: top; }
+.bulk-deletions__table .plain-list { overflow-wrap: anywhere; }
+.bulk-deletions__message { font-size: var(--text-xs); overflow-wrap: anywhere; }

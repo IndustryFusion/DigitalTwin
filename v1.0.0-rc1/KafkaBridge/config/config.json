@@ -1,0 +1,119 @@
+
+{	
+	"kafka": {
+		"brokers": ["my-cluster-kafka-bootstrap:9092"]
+	},
+	"alerta": {
+		"topic": "iff.alerts",
+		"hostname": "alerta.iff",
+		"heartbeatTopic": "iff.alerts.bulk",
+		"port": "8080",
+		"protocol": "http:",
+		"accessKeyVariable": "ALERTA_API_KEY",
+		"kafkaResumeTimeout": 2000,
+		"heartbeatInterval": 1000,
+		"heartbeatDelay": 10000,
+		"requestTimeout": 2000
+	},
+	"logger": {
+		"loglevel": "debug"
+	},
+	"keycloak": {
+		"ngsildUpdatesAuthService": {
+			"auth-server-url":  "http://keycloak.local/auth/",
+			"realm": "iff",
+			"clientId": "ngsild-updates",
+			"resource": "ngsild-updates",
+			"secret": "secret",
+			"bearer-only": true,
+			"verify-token-audience": false,
+			"ssl-required": "external"
+		},
+		"mqttAuthService": {
+			"auth-server-url": "http://keycloak.local/auth/",
+			"realm": "iff",
+			"clientId": "mqtt-broker",
+			"resource": "mqtt-broker",
+			"secret": "secret",
+			"bearer-only": true,
+			"verify-token-audience": true,
+			"ssl-required": "external"
+		}
+	},
+	"ngsildUpdates": {
+		"topic": "iff.ngsild-updates",
+		"refreshIntervalInSeconds": 200,
+		"clientSecretVariable": "NGSILD_UPDATES_CLIENT_SECRET"
+	},        
+	"ngsildServer": {
+		"hostname": "gateway.iff",
+		"protocol": "http:",
+		"port": 9090
+	},
+	"debeziumBridge": {
+		"topic": "iff.ngsild.public.entity",
+		"entityTopicPrefix": "iff.ngsild.entities",
+		"attributesTopic": "iff.ngsild.attributes"
+	},
+	"bridgeCommon": {
+		"kafkaSyncOnAttribute": "https://industry-fusion.com/types/v0.9/metadata/kafkaSyncOn",
+		"hashLength": 24
+	},
+	"mqtt":{
+        "host": "emqx-listeners.iff",
+        "port": 1883,
+        "retain": false,
+        "secure": false,
+        "retries": 30000,
+        "adminUsername": "admin",
+        "adminPassword": "password",
+		"clientSecretVariable": "MQTT_CLIENT_SECRET",
+		"authServicePort": 3025,
+		"notificationTopicPrefix": "notifications",
+		"legacyNotificationTopicPrefixes": ["xana/explorer/"],
+		"tainted": "TAINTED",
+		"sparkplug": {
+			"spBKafkaProduce": false,
+			"spBkafKaTopic": "sparkplugB",
+			"ngsildKafkaProduce": true,
+			"ngsildKafkaTopic": "iff.ngsild.attributes",
+			"topics": {
+				"subscribe": {
+					"sparkplugb_data_ingestion": "$share/kafka/spBv1.0/+/+/+/+"
+				},
+				"publish": {
+				"error": "server/error/{accountId}/{deviceId}",
+				"actuation": "/{realmId}/DCMD/{gatewayId}/{deviceId}"
+				 }
+			}
+		},
+		"kafka": {
+			"requestTimeout": 20000,
+			"maxRetryTime": 5000,
+			"retries": 10,
+			"linger": 50,
+			"partitioner": "defaultPartitioner",
+			"maxBufferedMessages": 50000,
+			"awaitDelivery": true,
+			"maxDeliveryStallMs": 300000,
+			"maxProducerConnectMs": 900000
+		  }
+    },
+	"cache": {
+		"host": "redis.iff",
+		"port": 6379
+	},
+	"timescaledb": {
+		"attributeTopic": "iff.ngsild.attributes",
+		"entityTopic": "iff.ngsild.entities",
+		"PGSSLMODE": "require",
+		"dbname": "tsdb",
+		"tsdbuser": "dbreader",
+		"attributeTablename": "attributes",
+		"entityTablename": "entities",
+		"hostname": "acid-cluster.iff.svc.cluster.local",
+		"port": "5432",
+		"username": "ngb",
+		"password": "POSTGRES_PASSWORD"
+	}
+}

@@ -1,0 +1,231 @@
+environments:
+  default:
+    values:
+    - environment/default.yaml
+    - common.gotmpl
+    - common.yaml
+  production:
+    values:
+    - environment/production.yaml
+    - common.gotmpl
+    - common.yaml
+  # A hosted cluster of the Open Edge Platform (wiki/setup/oep-setup.md).
+  oep:
+    values:
+    - environment/oep.yaml
+    - common.gotmpl
+    - common.yaml
+  # The opt-in high-throughput profile (README.md): HashMap state backend,
+  # one slot per TaskManager. Deploy the platform AND the validation with it
+  # (HELMFILE_ENVIRONMENT=highthroughput for both).
+  highthroughput:
+    values:
+    - environment/default.yaml
+    - environment/highthroughput.yaml
+    - common.gotmpl
+    - common.yaml
+  # The same, sized for a GitHub-hosted runner (the flink-throughput shard).
+  highthroughput-ci:
+    values:
+    - environment/default.yaml
+    - environment/highthroughput.yaml
+    - environment/highthroughput-ci.yaml
+    - common.gotmpl
+    - common.yaml
+
+releases:
+- name: postgres
+  labels:
+    order: first
+    app: postgres
+  chart: ./charts/postgres
+  namespace: {{ .Values.namespace }}
+  needs:
+  - seaweedfs
+  values:
+  - values.yaml.gotmpl
+- name: kafka
+  labels:
+    order: second
+    app: kafka
+  chart: ./charts/kafka
+  namespace: {{ .Values.namespace }}
+  needs:
+  - postgres
+  values:
+  - values.yaml.gotmpl
+- name: cert-manager
+  labels:
+    order: first
+    app: cert-manager
+  chart: ./charts/cert-manager
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+- name: keycloak
+  labels:
+    order: first
+    app: keycloak
+  chart: ./charts/keycloak
+  namespace: {{ .Values.namespace }}
+  needs:
+  - postgres
+  # an upgrade restarts Keycloak, migrates its database and then runs the Jobs, which
+  # together can take longer than helm's 5 minutes
+  timeout: 1200
+  values:
+  - values.yaml.gotmpl
+- name: alerta
+  labels:
+    order: third
+    app: alerta
+  chart: ./charts/alerta
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - postgres
+  - keycloak
+- name: scorpio
+  labels:
+    order: second
+    app: scorpio
+  chart: ./charts/scorpio
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - postgres
+  - keycloak
+  - kafka
+- name: flink
+  labels:
+    app: flink
+    order: third
+  chart: ./charts/flink
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - kafka
+  - seaweedfs
+  hooks:
+  - events: ["prepare"]
+    showlogs: true
+    command: "bash"
+    args: ["./check-alert-timing.sh", '{{ .Values | get "flink.miniBatchLatencyMilliseconds" 100 }}', '{{ .Values | get "alertForwarding.quietMilliseconds" 500 }}']
+- name: seaweedfs
+  labels:
+    order: first
+    app: seaweedfs
+  chart: ./charts/seaweedfs
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+- name: kafka-bridges
+  labels:
+    app: kafka-bridges
+    order: third
+  chart: ./charts/kafka-bridges
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - kafka
+  - keycloak
+  - alerta
+  # The topics of kafka-bridges, before it is synced (adopt-kafka-topics.sh):
+  # on an installed platform iff.ngsild.attributes may be owned by sql-core,
+  # iff.ngsild.entities by shacl, and a topic by no release at all. helm
+  # refuses to upgrade over a topic it doesn't own, and the former owner's
+  # upgrade deletes it.
+  hooks:
+  - events: ["presync"]
+    showlogs: true
+    command: "bash"
+    args: ["./adopt-kafka-topics.sh", "{{ .Values.namespace }}", "kafka-bridges", "iff.ngsild.public.entity", "iff.ngsild.attributes", "iff.ngsild.entities"]
+- name: sql-core
+  labels:
+    app: sql-core
+    order: third
+  chart: ./charts/sql-core
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - kafka
+  - flink
+  - alerta
+  - scorpio
+  - kafka-bridges
+  # the moved topics as for kafka-bridges, for when sql-core is synced alone;
+  # and sql-core's own topics: a KafkaTopic no release owns makes helm refuse
+  # the upgrade now that every topic is rendered
+  hooks:
+  - events: ["presync"]
+    showlogs: true
+    command: "bash"
+    args: ["./adopt-kafka-topics.sh", "{{ .Values.namespace }}", "kafka-bridges", "iff.ngsild.attributes", "iff.ngsild.entities"]
+  - events: ["presync"]
+    showlogs: true
+    command: "bash"
+    args: ["./adopt-kafka-topics.sh", "{{ .Values.namespace }}", "sql-core", "iff.alerts", "iff.alerts.bulk", "iff.ngsild-updates", "iff.ngsild.attributes-insert"]
+- name: velero
+  labels:
+    app: velero
+  chart: ./charts/velero
+  namespace: velero
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - {{ .Values.namespace }}/seaweedfs
+- name: redis
+  labels:
+    app: redis
+    order: first
+  chart: ./charts/redis
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+- name: emqx
+  labels:
+    app: emqx
+    order: third
+  chart: ./charts/emqx
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - kafka-bridges
+- name: pgrest
+  labels:
+    app: pgrest
+    order: second
+  chart: ./charts/pgrest
+  namespace: {{ .Values.namespace }}
+  values:
+  - values.yaml.gotmpl
+  needs:
+  - postgres
+- name: fuseki
+  labels:
+    app: fuseki
+    order: third
+  chart: ./charts/fuseki
+  namespace: {{ .Values.namespace }}
+  needs:
+  - keycloak
+  values:
+  - values.yaml.gotmpl
+# The KMS deployer (openspec gh-1328-kms-deployer): its Job template, rights
+# and admission policy. `make flink-deploy` and a GUI start its Job.
+- name: kms-deployer
+  labels:
+    app: kms-deployer
+    order: third
+  chart: ./charts/kms-deployer
+  namespace: {{ .Values.namespace }}
+  needs:
+  - keycloak
+  values:
+  - values.yaml.gotmpl
