@@ -23,7 +23,7 @@ if [ "${REGISTRY}" = "docker.io" ]; then
       registry.opensource.zalan.do/acid/postgres-operator:v1.9.0 
       docker.io/emqx/emqx-operator-controller:${EMQX_OPERATOR_VERSION}
       docker.io/chrislusf/seaweedfs:4.46
-      docker.io/redis:7.2
+      docker.io/redis:7.2.17
       ghcr.io/zalando/spilo-15:3.2-p1
       docker.io/velero/velero:${VELERO_VERSION}
       docker.io/alerta/alerta-web:${ALERTA_VERSION}
@@ -60,7 +60,7 @@ else
       registry.opensource.zalan.do/acid/postgres-operator:v1.9.0 
       docker.io/emqx/emqx-operator-controller:${EMQX_OPERATOR_VERSION}
       docker.io/chrislusf/seaweedfs:4.46
-      docker.io/redis:7.2
+      docker.io/redis:7.2.17
       ghcr.io/zalando/spilo-15:3.2-p1
       docker.io/velero/velero:${VELERO_VERSION}
       docker.io/alerta/alerta-web:${ALERTA_VERSION}

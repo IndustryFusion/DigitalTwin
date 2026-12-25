@@ -1,0 +1,203 @@
+{
+  "comment": "The third-party components the platform's Helm charts install, which the project does not publish itself (#1659). .github/scripts/third-party-components.py reads each version from its files (every match must agree), checks the upper bounds (a version from \"below\" on is refused, \"exact\" asks for x.y.z), and checks that the manual's table docs/operations/third-party-components.md names each component with that version and license. \"exceptions\" let a reviewed version past a bound, each with its reason; empty today. Reviewed like code.",
+  "components": [
+    {
+      "name": "EMQX",
+      "files": [
+        "helm/common.yaml"
+      ],
+      "pattern": "emqx:\\n  imageVersion: ([0-9][0-9.]*)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/emqx/emqx/blob/v{version}/LICENSE",
+      "below": "5.9",
+      "reason": "EMQX 5.9 and later are under the Business Source License 1.1"
+    },
+    {
+      "name": "EMQX operator",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "EMQX_OPERATOR_VERSION=\"([0-9.]+)\"",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/emqx/emqx-operator/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Redis",
+      "files": [
+        "helm/charts/redis/templates/redis.yaml",
+        "helm/airgap-deployment/prepare-airgap.bash"
+      ],
+      "pattern": "redis:([0-9][0-9.]*)",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/redis/redis/blob/{version}/COPYING",
+      "below": "7.4",
+      "exact": true,
+      "reason": "Redis 7.4 and later are under RSALv2 or SSPLv1, 8.0 and later also AGPLv3"
+    },
+    {
+      "name": "Strimzi",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "STRIMZI_VERSION=\"([0-9.]+)\"",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/strimzi/strimzi-kafka-operator/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Apache Kafka",
+      "files": [
+        "helm/charts/kafka/templates/KafkaCluster.yaml"
+      ],
+      "pattern": "\\n    version: ([0-9.]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/apache/kafka/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Keycloak",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "KEYCLOAK_VERSION=([0-9.]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/keycloak/keycloak/blob/{version}/LICENSE.txt"
+    },
+    {
+      "name": "Postgres operator (Zalando)",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "POSTGRES_OPERATOR_VERSION=\"(v[0-9.]+)\"",
+      "license": "MIT",
+      "evidence": "https://github.com/zalando/postgres-operator/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Spilo (PostgreSQL)",
+      "files": [
+        "helm/charts/postgres/templates/minimal-postgres-manifest.yaml",
+        "helm/airgap-deployment/prepare-airgap.bash"
+      ],
+      "pattern": "spilo-15:([0-9][0-9.a-z-]*)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/zalando/spilo/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Alerta",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "ALERTA_VERSION=\"([0-9.]+)\"",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/alerta/alerta/blob/v{version}/LICENSE"
+    },
+    {
+      "name": "Scorpio (IndustryFusion fork, built by the platform)",
+      "files": [
+        "test/build-local-platform.sh"
+      ],
+      "pattern": "SCORPIO_COMMIT=([0-9a-f]{12})",
+      "license": "BSD-3-Clause",
+      "evidence": "https://github.com/IndustryFusion/ScorpioBroker/blob/{version}/LICENSE"
+    },
+    {
+      "name": "SeaweedFS",
+      "files": [
+        "helm/values.yaml.gotmpl"
+      ],
+      "pattern": "chrislusf/seaweedfs:([0-9.]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/seaweedfs/seaweedfs/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Velero",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "VELERO_VERSION=\"(v[0-9.]+)\"",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/vmware-tanzu/velero/blob/{version}/LICENSE"
+    },
+    {
+      "name": "Velero plugin for AWS",
+      "files": [
+        "helm/values.yaml.gotmpl"
+      ],
+      "pattern": "velero-plugin-for-aws:(v[0-9.]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/vmware-tanzu/velero-plugin-for-aws/blob/{version}/LICENSE"
+    },
+    {
+      "name": "cert-manager",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "CERT_MANAGER_VERSION=\"([0-9.]+)\"",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/cert-manager/cert-manager/blob/v{version}/LICENSE"
+    },
+    {
+      "name": "Reloader",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "RELOADER_HELM_VERSION=(v[0-9.]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/stakater/Reloader/blob/{version}/LICENSE"
+    },
+    {
+      "name": "PostgREST",
+      "files": [
+        "helm/charts"
+      ],
+      "pattern": "postgrest/postgrest:(v[0-9.]+)",
+      "license": "MIT",
+      "evidence": "https://github.com/PostgREST/postgrest/blob/{version}/LICENSE"
+    },
+    {
+      "name": "nginx",
+      "files": [
+        "helm/values.yaml.gotmpl",
+        "helm/charts/fuseki/values.yaml"
+      ],
+      "pattern": "nginx:([0-9][0-9.a-z-]*)",
+      "license": "BSD-2-Clause",
+      "evidence": "https://nginx.org/LICENSE"
+    },
+    {
+      "name": "BusyBox",
+      "files": [
+        "helm/charts"
+      ],
+      "pattern": "busybox:([0-9.]+)",
+      "license": "GPL-2.0-only",
+      "evidence": "https://github.com/mirror/busybox/blob/1_28_stable/LICENSE"
+    },
+    {
+      "name": "curl",
+      "files": [
+        "helm/charts"
+      ],
+      "pattern": "curlimages/curl:([0-9.]+)",
+      "license": "curl",
+      "evidence": "https://github.com/curl/curl/blob/curl-8_11_1/COPYING"
+    },
+    {
+      "name": "kubectl (Bitnami)",
+      "files": [
+        "helm/env.sh"
+      ],
+      "pattern": "KUBECTL_VERSION=([0-9.a-z-]+)",
+      "license": "Apache-2.0",
+      "evidence": "https://github.com/kubernetes/kubectl/blob/v0.28.0/LICENSE"
+    },
+    {
+      "name": "Python (Fuseki access proxy)",
+      "files": [
+        "helm/charts/fuseki/values.yaml"
+      ],
+      "pattern": "repository: python\\n    tag: \"([0-9.a-z-]+)\"",
+      "license": "PSF-2.0",
+      "evidence": "https://docs.python.org/3.11/license.html"
+    }
+  ],
+  "exceptions": []
+}

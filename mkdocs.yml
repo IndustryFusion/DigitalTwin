@@ -168,6 +168,7 @@ nav:
       - Fuseki: helm/charts/fuseki/README.md
       - Postgres: helm/charts/postgres/README.md
       - Flink: helm/charts/flink/README.md
+      - Third-party components: docs/operations/third-party-components.md
       - Recipes:
           - Reset the Keycloak realm: wiki/recipes/reset-keycloak-realm.md
           - Reset the Scorpio database: wiki/recipes/reset-scorpio-database.md
