@@ -1,23 +1,32 @@
 name: Docker cache cleanup
 
+# Every run of the K8s tests calls it first. No schedule: one came between two
+# jobs of a nightly's K8s tests and deleted their cluster (#1641). Started by
+# hand, it first checks that no run of the K8s tests or of the nightly is in
+# progress.
 on:
-  schedule:
-    # Runs every day at 11:00 UTC
-    # ≈ 06:00 EST (winter). Adjust if you care about DST.
-    - cron: '0 11 * * *'
   workflow_dispatch:
   workflow_call:
 
+# contents: read for the check below; the callers grant it already
 permissions:
-  contents: none
+  contents: read
 
 jobs:
   clean-docker:
     # The runner that builds the nightly and runs the K8s tests (#1626), whether
-    # the K8s tests call this, the schedule or a person starts it.
+    # the K8s tests call this or a person starts it.
     runs-on: private
     timeout-minutes: 30
     steps:
+      # Only when started by hand: called by the K8s tests, github.workflow is theirs
+      - uses: actions/checkout@v4
+        if: github.workflow == 'Docker cache cleanup'
+        with:
+          persist-credentials: false
+      - name: No run of the K8s tests uses the cluster
+        if: github.workflow == 'Docker cache cleanup'
+        run: bash .github/scripts/no-k8s-tests-running.sh
       - name: Docker usage before prune (for logging)
         run: |
           docker ps -a
