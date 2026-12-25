@@ -73,6 +73,14 @@ PY
   {"type": "pypi", "name": "carries-its-own", "versions": "4\\.10", "parts": []}
 ], "exceptions": [
   {"type": "maven", "name": "org.example/nosource-excepted", "versions": "1\\.0", "reason": "reviewed: the reason"}
+], "licenses": [
+  {"type": "maven", "name": "org.example/misread", "versions": "2\\.0", "license": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
+   "evidence": "https://example.org/misread/LICENSE"}
+], "complete": [
+  {"type": "maven", "name": "org.example/gpl-lib", "versions": "1\\.0", "upstream": "https://example.org/gpl-lib/archive/v{version}.tar.gz",
+   "evidence": "https://example.org/gpl-lib/LICENSE"},
+  {"type": "maven", "name": "misnamed/misnamed", "versions": "4\\.0", "upstream": "https://example.org/misnamed/{version}.tar.gz",
+   "pom": "https://example.org/maven/org/real/misnamed/{version}/misnamed-{version}.pom", "evidence": "https://example.org/misnamed/LICENSE"}
 ]}
 JSON
     export SOURCES_TABLE="${PWD}/table.json"
@@ -145,11 +153,11 @@ field() { jq -r --arg k "$1" "$2" list.json; }
     [[ "${output}" == *"named-by-module/y 2.0 (app): version outside the table entry named-by-module/.*"* ]]
 }
 
-@test "a JDK's source is the Adoptium tag of the version in the image" {
+@test "a JDK's source is Adoptium's source archive of the release in the image" {
     hub
     sbom a.json 'pkg:generic/oracle/openjdk@21.0.13.1%2B2-LTS?repository_url=https%3A%2F%2Fgithub.com%2Fadoptium%2Fjdk21u.git|' 'pkg:maven/jrt-fs/jrt-fs@21.0.13.1|'
     run -0 list --sbom app=a.json --release
-    [ "$(jq -r '.packages[]|select(.type=="jdk")|.sources[0].url' list.json)" = "https://github.com/adoptium/jdk21u/archive/refs/tags/jdk-21.0.13.1%2B2.tar.gz" ]
+    [ "$(jq -r '.packages[]|select(.type=="jdk")|.sources[0].url' list.json)" = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk-sources_21.0.13.1_2.tar.gz" ]
     [[ "$(jq -r '.packages[]|select(.key=="jrt-fs/jrt-fs")|.covered[0]' list.json)" == "app: jdk "* ]]
 }
 
@@ -276,4 +284,75 @@ PY
     sbom a.json 'pkg:rpm/redhat/gnutls@3.8.10-8.el9_8?upstream=gnutls-3.8.10-8.el9_8.src.rpm|LGPL-2.1-or-later'
     run -1 list --sbom app=a.json --release
     [[ "${output}" == *"gnutls-3.8.10-8.el9_8.src.rpm"*"no source of this exact version found"* ]]
+}
+
+@test "a Maven package under the GPL only gets its complete source: sources jar, .pom and the upstream tag" {
+    hub
+    sbom a.json 'pkg:maven/org.example/gpl-lib@1.0|LGPL-2.1-only'
+    run -0 list --sbom app=a.json --release
+    [ "$(field x '.packages[0].sources|map(.name)|join(" ")')" = "gpl-lib-1.0-sources.jar gpl-lib-1.0.pom v1.0.tar.gz" ]
+    [ "$(field x '.packages[0].sources[2].url')" = "https://example.org/gpl-lib/archive/v1.0.tar.gz" ]
+    [ "$(field x '.packages[0].sources[1].url')" = "${MAVEN_CENTRAL}/org/example/gpl-lib/1.0/gpl-lib-1.0.pom" ]
+    [ "$(field x '.packages[0].complete')" = "https://example.org/gpl-lib/LICENSE" ]
+}
+
+@test "a Maven package under the GPL only with just its sources jar stops a release" {
+    hub
+    sbom a.json 'pkg:maven/org.example/gpl-other@3.1|GPL-2.0-only WITH Classpath-exception-2.0'
+    run -1 list --sbom app=a.json --release
+    [[ "${output}" == *"maven org.example/gpl-other 3.1 (app): under the GPL or LGPL only, and only its sources jar is known"* ]]
+    sbom b.json 'pkg:maven/org.example/gpl-lib@2.0|LGPL-2.1-only'
+    run -1 list --sbom app=b.json --release
+    [[ "${output}" == *"org.example/gpl-lib 2.0 (app): version outside the complete entry org.example/gpl-lib"* ]]
+}
+
+@test "a package one may take under a license other than the GPL keeps its sources jar only" {
+    hub
+    sbom a.json 'pkg:maven/org.example/dual@1.0|(EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0)' \
+                'pkg:maven/org.example/tri@1.0|MPL-1.1 OR LGPL-2.1-or-later OR Apache-2.0' \
+                'pkg:maven/org.example/gpl-and-mit@1.0|MIT AND LGPL-2.1-only'
+    run -1 list --sbom app=a.json --release
+    [ "$(field x '.packages[]|select(.key=="org.example/dual")|.sources|map(.name)|join(" ")')" = "dual-1.0-sources.jar" ]
+    [ "$(field x '.packages[]|select(.key=="org.example/tri")|.sources|length')" = 1 ]
+    [[ "${output}" != *"org.example/dual"* && "${output}" != *"org.example/tri"* ]]
+    # AND leaves no choice: the LGPL part is owed in full
+    [[ "${output}" == *"org.example/gpl-and-mit 1.0 (app): under the GPL or LGPL only"* ]]
+}
+
+@test "the table corrects a license the SBOM reads with AND, and names its evidence" {
+    hub
+    sbom a.json 'pkg:maven/org.example/misread@2.0|EPL-2.0 AND (GPL-2.0-only WITH Classpath-exception-2.0)' \
+                'pkg:maven/org.example/misread@3.0|EPL-2.0 AND (GPL-2.0-only WITH Classpath-exception-2.0)'
+    run -1 list --sbom app=a.json --release
+    [ "$(field x '.packages[]|select(.version=="2.0")|.licenses[0]')" = "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0" ]
+    [ "$(field x '.packages[]|select(.version=="2.0")|.from')" = "table, corrected: https://example.org/misread/LICENSE" ]
+    [ "$(field x '.packages[]|select(.version=="2.0")|.sources|length')" = 1 ]
+    [[ "${output}" != *"misread 2.0"* ]]
+    [[ "${output}" == *"org.example/misread 3.0 (app): version outside the licenses entry org.example/misread"* ]]
+}
+
+@test "the repository's licenses and complete entries name evidence, a version range and the upstream at {version}" {
+    unset SOURCES_TABLE
+    run -0 python3 - "${BATS_TEST_DIRNAME}/../../images/sources/table.json" <<'PY'
+import json, re, sys
+table = json.load(open(sys.argv[1]))
+assert table['licenses'] and table['complete'], 'both sections are there'
+for entry in table['licenses'] + table['complete']:
+    assert entry['type'] == 'maven' and entry['evidence'].startswith('https://'), entry
+    re.compile(entry['name'])
+    assert not re.fullmatch(entry['versions'], '') and not re.fullmatch(entry['versions'], '999.999.999'), entry
+for entry in table['licenses']:
+    assert ' OR ' in entry['license'], f'a correction offers a choice: {entry}'
+for entry in table['complete']:
+    assert entry['upstream'].startswith('https://') and '{version}' in entry['upstream'], entry
+    assert '{version}' in entry.get('pom', '{version}'), entry
+PY
+}
+
+@test "where the SBOM names a group wrongly, the complete entry names the .pom" {
+    hub
+    sbom a.json 'pkg:maven/misnamed/misnamed@4.0|GPL-2.0-only'
+    run -0 list --sbom app=a.json --release
+    [ "$(field x '.packages[0].sources[1].url')" = "https://example.org/maven/org/real/misnamed/4.0/misnamed-4.0.pom" ]
+    [ "$(field x '.packages[0].sources[2].url')" = "https://example.org/misnamed/4.0.tar.gz" ]
 }

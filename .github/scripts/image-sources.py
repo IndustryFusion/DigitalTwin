@@ -36,6 +36,13 @@ answer of deps.dev is kept in the list, and --licenses-from takes them from a
 list before, so that a release doesn't depend on deps.dev answering. A
 deps.dev that doesn't answer is reported as such, never as "no license".
 
+A Maven package under the GPL or LGPL with no other license to choose needs
+its complete source (#1658): besides the sources jar, the upstream project's
+tag at that version and the .pom, named in the table's "complete"; one with
+only its sources jar stops a release. The table's "licenses" correct what an
+SBOM reads wrong, e.g. a package offered under several licenses whose pom
+lists them, which the SBOM joins with AND; each names its evidence.
+
 With --release every package that needs its source and has none found, or
 whose license can't be told, ends the run with an error that names it.
 Standard library only.
@@ -251,7 +258,21 @@ def decide(entry_licenses):
     return 'needs source' if any(COPYLEFT.search(l) for l in licenses) else 'no source needed'
 
 
-def build_list(sboms, table, earlier):
+GPL_FAMILY = re.compile(r'(?<![A-Za-z])(A|L)?GPL|General Public', re.I)
+
+
+def alternatives(license_):
+    """The licenses one may choose from in an expression: its parts joined by OR"""
+    return [part.strip(' ()') for part in re.split(r'\s+OR\s+', license_)]
+
+
+def gpl_only(licenses):
+    """Whether every license one may choose is of the GPL family (GPL, LGPL, AGPL): the complete source is owed"""
+    choices = [a for license_ in licenses if license_ not in UNKNOWN for a in alternatives(license_)]
+    return bool(choices) and all(GPL_FAMILY.search(choice) for choice in choices)
+
+
+def build_list(sboms, table, earlier, corrections=()):
     found = {}
     for name, path in sboms:
         sbom = json.load(open(path, encoding='utf-8'))
@@ -270,10 +291,14 @@ def build_list(sboms, table, earlier):
         name = key if isinstance(key, str) else key[1]
         if kind == 'jdk':
             # the Classpath Exception does not take the JDK's source obligation away
-            match = re.search(r'adoptium/(jdk\d+u)', key)
-            tag = 'jdk-' + re.sub(r'-LTS$', '', version)
+            # Adoptium's own source archive of the release, which its binaries are built from (#1658)
+            match = re.search(r'adoptium/jdk(\d+)u', key)
+            plain = re.sub(r'-LTS$', '', version)
+            tag = 'jdk-' + plain
+            archive = f'OpenJDK{match[1]}U-jdk-sources_{plain.replace("+", "_")}.tar.gz' if match else ''
             item.update(licenses=['GPL-2.0-only WITH Classpath-exception-2.0'], **{'from': 'image release file'})
-            item['sources'] = [{'name': f'{tag}.tar.gz', 'url': f'https://github.com/adoptium/{match[1]}/archive/refs/tags/{urllib.parse.quote(tag)}.tar.gz'}] if match else []
+            item['sources'] = [{'name': archive, 'url': f'https://github.com/adoptium/temurin{match[1]}-binaries/releases/download/'
+                                f'{urllib.parse.quote(tag)}/{archive}'}] if match else []
         elif not item['licenses'] and kind in SYSTEMS:
             remembered = earlier.get((kind, name, version))
             if remembered:
@@ -303,6 +328,12 @@ def build_list(sboms, table, earlier):
                     elif entry.get('covered_by'):
                         item['covered_by'] = entry['covered_by']
                         item['sources'] = []
+        correction = table_entry(corrections, kind, name, version)
+        if isinstance(correction, tuple):
+            item['problem'] = item.get('problem') or \
+                f'version outside the licenses entry {correction[1]["name"]} ({correction[1]["versions"]})'
+        elif correction:
+            item.update(licenses=[correction['license']], **{'from': f'table, corrected: {correction["evidence"]}'})
         item['decision'] = 'unknown' if item.get('problem') else decide(item['licenses'])
         if item['decision'] != 'no source needed' and 'sources' not in item:
             try:
@@ -374,6 +405,32 @@ def bundled(items, bundles):
                 found['images'] += [image for image in item['images'] if image not in found['images']]
 
 
+def complete(items, entries):
+    """A Maven package whose every license to choose is of the GPL family owes its complete source: the upstream
+    project's tag at that version and the .pom, besides the sources jar. Each entry of the table's "complete" names
+    the package, the versions and the upstream archive ({version}), and the .pom where the SBOM's group is wrong;
+    one without an entry is a problem."""
+    for item in items:
+        if item['type'] != 'maven' or item.get('covered_by') or item['decision'] == 'no source needed' \
+                or not gpl_only(item['licenses']):
+            continue
+        group, _, artifact = item['key'].partition('/')
+        entry = table_entry(entries, 'maven', item['key'], item['version'])
+        if isinstance(entry, tuple):
+            item['problem'] = item.get('problem') or f'version outside the complete entry {entry[1]["name"]} ({entry[1]["versions"]})'
+        elif not entry:
+            item['problem'] = item.get('problem') or ('under the GPL or LGPL only, and only its sources jar is known: '
+                                                      'the upstream tag and the .pom belong in the table\'s "complete"')
+        else:
+            upstream = entry['upstream'].format(version=item['version'])
+            # where the SBOM names the group wrongly, the entry names the .pom itself
+            pom = entry['pom'].format(version=item['version']) if entry.get('pom') else \
+                f'{MAVEN}/{group.replace(".", "/")}/{artifact}/{item["version"]}/{artifact}-{item["version"]}.pom'
+            item['sources'] = list(item.get('sources') or []) + [{'name': pom.rsplit('/', 1)[-1], 'url': pom},
+                                                                 {'name': upstream.rsplit('/', 1)[-1], 'url': upstream}]
+            item['complete'] = entry['evidence']
+
+
 def excepted(items, exceptions):
     """A reviewed exception in the table, with its reason, turns a problem into a note"""
     for item in items:
@@ -415,9 +472,10 @@ def main():
         for item in json.load(open(args.licenses_from, encoding='utf-8'))['packages']:
             if item.get('from', '').startswith(('deps.dev', 'declared')) and isinstance(item['key'], str):
                 earlier[(item['type'], item['key'], item['version'])] = item['licenses']
-    items = build_list([s.split('=', 1) for s in args.sbom], table, earlier)
+    items = build_list([s.split('=', 1) for s in args.sbom], table, earlier, reviewed.get('licenses', []))
     bundled(items, reviewed.get('bundles', []))
     covered(items)
+    complete(items, reviewed.get('complete', []))
     excepted(items, reviewed.get('exceptions', []))
     bad = problems(items)
     needed = [i for i in items if i['decision'] != 'no source needed']

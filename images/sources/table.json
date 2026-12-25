@@ -1,5 +1,5 @@
 {
-  "comment": "Packages of the images that no SBOM and no registry names a license for (#1527). Each entry names where its license was read and the versions it holds for; a version outside them stops a release. Reviewed like code. \"exceptions\" are packages whose missing source doesn't stop a release, each with its reason; empty today. \"bundles\" are parts a package carries under licenses of their own, which no SBOM names (a Fortran runtime in a wheel, an API whose classes a jar holds); each is listed as a package of its own.",
+  "comment": "Packages of the images that no SBOM and no registry names a license for (#1527). Each entry names where its license was read and the versions it holds for; a version outside them stops a release. Reviewed like code. \"exceptions\" are packages whose missing source doesn't stop a release, each with its reason; empty today. \"bundles\" are parts a package carries under licenses of their own, which no SBOM names (a Fortran runtime in a wheel, an API whose classes a jar holds); each is listed as a package of its own. \"licenses\" correct the license an SBOM reads for a package, each with its evidence: a package offered under several licenses whose pom lists them, which the SBOM joins with AND. \"complete\" names, for a Maven package under the GPL or LGPL with no other license to choose, the upstream project's source at the version's tag; with the .pom and the sources jar it is the complete source (#1658).",
   "entries": [
     {
       "type": "maven",
@@ -287,15 +287,15 @@
           "name": "libgfortran",
           "version": "8.3.1",
           "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
-          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 and cp311 manylinux2014 wheels of numpy 1.24.4 hold numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; their LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries",
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp311 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libgfortran-040039e1.so.5.0.0, whose .text and .rodata sections are byte for byte those of usr/lib64/libgfortran.so.5.0.0 in https://vault.centos.org/7.9.2009/os/x86_64/Packages/libgfortran5-8.3.1-2.1.1.el7.x86_64.rpm (built from gcc-libraries-8.3.1-2.1.1.el7.src.rpm); its LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception)",
           "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
         },
         {
           "name": "libquadmath",
-          "version": "8.3.1",
+          "version": "4.8.5",
           "license": "LGPL-2.0-or-later",
-          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp38 and cp311 manylinux2014 wheels of numpy 1.24.4 hold numpy.libs/libgfortran-040039e1.so.5.0.0, libquadmath-96973f99.so.0.0.0 and libopenblas64_p-r0-15028c96.3.21.so; their LICENSE.txt names the GCC runtime library (GPLv3 with the runtime exception); the newest symbol version of libgfortran is GFORTRAN_8, and manylinux2014 is CentOS 7, whose libgfortran5 and libquadmath 8.3.1-2.1.1 come from gcc-libraries; https://github.com/gcc-mirror/gcc/blob/releases/gcc-8.3.0/libquadmath/quadmath.h: version 2 of the GNU Library General Public License or any later one",
-          "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-libraries-8.3.1-2.1.1.el7.src.rpm"
+          "evidence": "https://files.pythonhosted.org/packages/source/n/numpy/numpy-1.24.4.tar.gz: the cp311 manylinux2014 wheel of numpy 1.24.4 holds numpy.libs/libquadmath-96973f99.so.0.0.0, whose .text and .rodata sections are byte for byte those of usr/lib64/libquadmath.so.0.0.0 in https://vault.centos.org/7.9.2009/os/x86_64/Packages/libquadmath-4.8.5-44.el7.x86_64.rpm (built from gcc-4.8.5-44.el7.src.rpm); https://github.com/gcc-mirror/gcc/blob/releases/gcc-4.8.5/libquadmath/quadmath.h: version 2 of the GNU Library General Public License or any later one",
+          "source": "https://vault.centos.org/7.9.2009/os/Source/SPackages/gcc-4.8.5-44.el7.src.rpm"
         },
         {
           "name": "openblas",
@@ -388,6 +388,82 @@
       "versions": "4\\.10\\..*",
       "parts": [],
       "reason": "the sdist of 4.10.1 has no public_suffix_list.dat"
+    }
+  ],
+  "licenses": [
+    {
+      "type": "maven",
+      "name": "org\\.glassfish\\.jersey\\.[a-z.]+/jersey-[a-z0-9-]+",
+      "versions": "2\\.39\\.1",
+      "license": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0",
+      "evidence": "https://github.com/eclipse-ee4j/jersey/blob/2.39.1/LICENSE.md: the Eclipse Public License 2.0 with the GNU General Public License 2.0 and the Classpath Exception as its Secondary License; the pom lists both, the SBOM joins them with AND"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.eclipse\\.angus/(angus-core|angus-mail|imap|logging-mailhandler|pop3|smtp)",
+      "versions": "2\\.0\\.5",
+      "license": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0 OR BSD-3-Clause",
+      "evidence": "https://github.com/eclipse-ee4j/angus-mail/blob/2.0.5/LICENSE.md: the Eclipse Public License 2.0 with the GNU General Public License 2.0 and the Classpath Exception as its Secondary License, and the Eclipse Distribution License 1.0 (BSD-3-Clause); the pom lists them, the SBOM joins them with AND"
+    },
+    {
+      "type": "maven",
+      "name": "jakarta\\.mail/jakarta\\.mail-api",
+      "versions": "2\\.1\\.1",
+      "license": "EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0 OR BSD-3-Clause",
+      "evidence": "https://github.com/jakartaee/mail-api/blob/2.1.1/LICENSE.md: the Eclipse Public License 2.0 with the GNU General Public License 2.0 and the Classpath Exception as its Secondary License, and the Eclipse Distribution License 1.0 (BSD-3-Clause); the pom lists them, the SBOM joins them with AND"
+    },
+    {
+      "type": "maven",
+      "name": "javax\\.servlet/javax\\.servlet-api",
+      "versions": "3\\.1\\.0",
+      "license": "CDDL-1.1 OR GPL-2.0-only WITH Classpath-exception-2.0",
+      "evidence": "https://repo1.maven.org/maven2/javax/servlet/javax.servlet-api/3.1.0/javax.servlet-api-3.1.0.pom: CDDL + GPLv2 with classpath exception, https://glassfish.dev.java.net/nonav/public/CDDL+GPL.html, a choice between the two"
+    },
+    {
+      "type": "maven",
+      "name": "javax\\.xml\\.bind/jaxb-api",
+      "versions": "2\\.3\\.[01]",
+      "license": "CDDL-1.1 OR GPL-2.0-only WITH Classpath-exception-2.0",
+      "evidence": "https://repo1.maven.org/maven2/javax/xml/bind/jaxb-api-parent/2.3.1/jaxb-api-parent-2.3.1.pom: CDDL 1.1 and GPL2 w/ CPE, https://oss.oracle.com/licenses/CDDL+GPL-1.1, whose header lets the recipient choose either"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.javassist/javassist",
+      "versions": "3\\.(24\\.0|29\\.2)-GA",
+      "license": "MPL-1.1 OR LGPL-2.1-or-later OR Apache-2.0",
+      "evidence": "https://github.com/jboss-javassist/javassist/blob/rel_3_24_0_ga/License.html and https://github.com/jboss-javassist/javassist/blob/rel_3_29_2_ga/License.html: distributed under the Mozilla Public License 1.1, the GNU Lesser General Public License 2.1 or later, or the Apache License 2.0; the SBOM joins them with AND"
+    }
+  ],
+  "complete": [
+    {
+      "type": "maven",
+      "name": "com\\.github\\.spotbugs\\.annotations/spotbugs-annotations",
+      "versions": "4\\.7\\.2",
+      "upstream": "https://github.com/spotbugs/spotbugs/archive/refs/tags/{version}.tar.gz",
+      "evidence": "https://github.com/spotbugs/spotbugs/tree/4.7.2/spotbugs-annotations: LGPL-2.1-only, built from the spotbugs repository at the tag",
+      "pom": "https://repo1.maven.org/maven2/com/github/spotbugs/spotbugs-annotations/{version}/spotbugs-annotations-{version}.pom"
+    },
+    {
+      "type": "maven",
+      "name": "com\\.mysql/mysql-connector-j",
+      "versions": "26\\.7\\.0",
+      "upstream": "https://github.com/mysql/mysql-connector-j/archive/refs/tags/{version}.tar.gz",
+      "evidence": "https://github.com/mysql/mysql-connector-j/blob/26.7.0/LICENSE: GPL-2.0 with the Universal FOSS Exception 1.0"
+    },
+    {
+      "type": "maven",
+      "name": "org\\.mariadb\\.jdbc/mariadb-java-client",
+      "versions": "3\\.5\\.11",
+      "upstream": "https://github.com/mariadb-corporation/mariadb-connector-j/archive/refs/tags/{version}.tar.gz",
+      "evidence": "https://github.com/mariadb-corporation/mariadb-connector-j/blob/3.5.11/LICENSE: LGPL-2.1-or-later"
+    },
+    {
+      "type": "maven",
+      "name": "nashorn-core/nashorn-core",
+      "versions": "15\\.4",
+      "upstream": "https://github.com/openjdk/nashorn/archive/refs/tags/release-{version}.tar.gz",
+      "evidence": "https://github.com/openjdk/nashorn/blob/release-15.4/LICENSE: GPL-2.0-only with the Classpath Exception",
+      "pom": "https://repo1.maven.org/maven2/org/openjdk/nashorn/nashorn-core/{version}/nashorn-core-{version}.pom"
     }
   ]
 }
