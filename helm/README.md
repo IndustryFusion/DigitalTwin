@@ -1,6 +1,9 @@
 # Build and Deployment of Digital Twin Platform
 This repo contains Helm charts for deploying the IFF Platform Services.
 
+The [project manual](https://industryfusion.github.io/DigitalTwin/) describes installing and operating the platform
+for each release; this page is its section "Deployment in detail".
+
 The Services consist of
 
 * Zalando Postgres Operator

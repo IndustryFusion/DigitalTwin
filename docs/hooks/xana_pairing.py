@@ -34,6 +34,8 @@ used by docs/build.sh and .github/workflows/manual.yaml:
   xana_pairing.py choose <xana-url> <tag> [<pin>]     the XANA reference to build the manual of <tag> with, and the
                                                       DigitalTwin release it declares (none for main)
   xana_pairing.py aliases <tag>                       the version's aliases: `latest` for a release, none otherwise
+  xana_pairing.py default [<tag>] [--pages <ref>]     the version the root of GitHub Pages must redirect to, when it
+                                                      has to change (nothing otherwise); <tag> was just deployed
   xana_pairing.py rebuild <xana-url> [--force] [--pages <ref>]
                                                       key=value lines: whether DigitalTwin's newest release is
                                                       built because it isn't published, or its latest release is
@@ -221,6 +223,41 @@ def aliases(tag: str) -> list[str]:
     return ["latest"] if is_release(tag) else []
 
 
+def candidate_key(tag: str) -> tuple:
+    """Published versions compare by their release, then a release after its candidates, then by the candidate's
+    number: v1.0.0-rc2 is newer than v1.0.0-rc1 and older than v1.0.0, and v1.1.0-rc1 is newer than v1.0.0."""
+    base = base_release(tag)
+    suffix = tag[len(base):]
+    number = re.search(r"(\d+)$", suffix)
+    return (version_key(base), not suffix, int(number.group(1)) if number else 0)
+
+
+REDIRECT = re.compile(r'url=([^"/]+)/')
+
+
+def current_default(index_html: str | None) -> str | None:
+    """The version the root of GitHub Pages redirects to (mike's index.html), None without one."""
+    match = REDIRECT.search(index_html or "")
+    return match.group(1) if match else None
+
+
+def default_version(versions: list[dict] | None, current: str | None, deployed: str | None = None) -> str | None:
+    """The version the root of GitHub Pages must redirect to, when it isn't there already. Once a release is
+    published, the root follows `latest`. Before, while there are only release candidates, it redirects to the newest
+    published version, so that the manual's address never answers 404. None when nothing is published or the root
+    already redirects to it. `deployed` is a tag that was just published and may be missing from `versions`."""
+    entries = list(versions or [])
+    if deployed and deployed not in {entry.get("version") for entry in entries}:
+        entries.append({"version": deployed, "aliases": aliases(deployed)})
+    if not entries:
+        return None
+    if any("latest" in entry.get("aliases", []) for entry in entries):
+        wanted = "latest"
+    else:
+        wanted = max((entry["version"] for entry in entries), key=candidate_key)
+    return None if wanted == current else wanted
+
+
 def latest_release(versions: list[dict] | None, tags) -> str | None:
     """DigitalTwin's latest release: the version `latest` points to on GitHub Pages, else the highest release tag."""
     for entry in versions or []:
@@ -348,6 +385,17 @@ def _main(argv: list[str]) -> int:
         return 0
     if len(argv) == 2 and argv[0] == "aliases":
         print(" ".join(aliases(argv[1])))
+        return 0
+    if argv and argv[0] == "default":
+        rest = argv[1:]
+        pages = "origin/gh-pages"
+        if "--pages" in rest:
+            at = rest.index("--pages")
+            pages = rest[at + 1]
+            del rest[at:at + 2]
+        versions = json.loads(_show(f"{pages}:versions.json") or "[]")
+        wanted = default_version(versions, current_default(_show(f"{pages}:index.html")), rest[0] if rest else None)
+        print(wanted or "")
         return 0
     if len(argv) >= 2 and argv[0] == "rebuild":
         url, force = argv[1], "--force" in argv

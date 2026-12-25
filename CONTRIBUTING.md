@@ -152,7 +152,8 @@ visible:
 
 ## Documentation
 
-The project manual is built from the Markdown in this repository and XANA's, in the order of
+The project manual is published at <https://industryfusion.github.io/DigitalTwin/>, one version per
+release. It is built from the Markdown in this repository and XANA's, in the order of
 [`mkdocs.yml`](mkdocs.yml): a page stays next to the code it describes.
 
 - Whoever changes behaviour updates the page that describes it, in the same Pull Request.

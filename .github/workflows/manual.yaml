@@ -23,7 +23,9 @@
 # (docs/hooks/xana_pairing.py). Before that, the daily run builds DigitalTwin's newest release (its highest release
 # tag, no release candidate) if it has no version on GitHub Pages yet, because its manual failed when it was tagged
 # (e.g. the paired XANA reference lacks a page mkdocs.yml names); while it still fails, the run fails and tries again
-# the next day. This is a workflow of its own, so that a manual that can't be published never fails the release's
+# the next day. The root of GitHub Pages follows `latest`; while no release is published it redirects to the newest
+# release candidate, so that the manual's address never answers 404 (#1652). Every publish and the daily run set it.
+# This is a workflow of its own, so that a manual that can't be published never fails the release's
 # images.
 name: Manual
 
@@ -135,3 +137,32 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           bash docs/build.sh publish "$VERSION"
+
+  default-version:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: manual-gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Point the root to the right version
+        run: |
+          git fetch origin gh-pages --depth=1 || true
+          default=$(python3 docs/hooks/xana_pairing.py default)
+          if [ -z "$default" ]; then
+            echo "The root of GitHub Pages already redirects to the right version."
+            exit 0
+          fi
+          pip install -r docs/requirements.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mike set-default --push "$default"
+          echo "The root of GitHub Pages now redirects to $default."

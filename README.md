@@ -8,6 +8,9 @@
 [![Nigthly](https://github.com/IndustryFusion/DigitalTwin/actions/workflows/nightly.yaml/badge.svg)](https://github.com/IndustryFusion/DigitalTwin/actions/workflows/nightly.yaml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
+**Documentation: the project manual is at [industryfusion.github.io/DigitalTwin](https://industryfusion.github.io/DigitalTwin/).**
+It has a getting-started guide, tutorials, the modelling and operations guides, the XANA chapter and the reference.
+
 Welcome to the **Industry Process Data Twin** repository, an open-source initiative by the IndustryFusion Foundation (IFF). This project aims to revolutionize the manufacturing industry by leveraging cutting-edge semantic data technologies and cloud-native principles to create a scalable, interoperable, and highly automated platform for factory digitalization.
 
 ## What is the IndustryFusion Process Data Twin?

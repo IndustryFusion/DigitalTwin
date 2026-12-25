@@ -300,6 +300,99 @@ def test_a_release_becomes_latest_and_a_release_candidate_gets_no_alias(tag, ali
     assert out.stdout.split() == aliases
 
 
+# ── The default version at the root of GitHub Pages (#1652) ─────────────────
+
+
+@pytest.mark.parametrize(
+    ("older", "newer"),
+    [("v1.0.0-rc1", "v1.0.0-rc2"), ("v1.0.0-rc2", "v1.0.0-rc10"), ("v1.0.0-rc9", "v1.0.0"), ("v1.0.0", "v1.1.0-rc1"),
+     ("v1.9.0-rc1", "v1.10.0-rc1")],
+)
+def test_published_versions_compare_by_release_then_candidate(older, newer):
+    assert xp.candidate_key(older) < xp.candidate_key(newer)
+
+
+RC1 = {"version": "v1.0.0-rc1", "aliases": []}
+RC2 = {"version": "v1.0.0-rc2", "aliases": []}
+REL = {"version": "v1.0.0", "aliases": ["latest"]}
+
+
+@pytest.mark.parametrize(
+    ("versions", "current", "deployed", "default"),
+    [
+        ([RC1], None, None, "v1.0.0-rc1"),
+        ([RC1, RC2], "v1.0.0-rc1", None, "v1.0.0-rc2"),
+        ([RC2, RC1], "v1.0.0-rc2", None, None),
+        ([RC1], "v1.0.0-rc1", "v1.0.0-rc2", "v1.0.0-rc2"),
+        ([RC1, RC2], "v1.0.0-rc2", None, None),
+        ([RC1, REL], "v1.0.0-rc1", None, "latest"),
+        ([REL, {"version": "v1.1.0-rc1", "aliases": []}], "latest", None, None),
+        ([REL], "latest", "v1.1.0-rc1", None),
+        ([RC1], "v1.0.0-rc1", "v1.0.0", "latest"),
+        ([], None, None, None),
+        (None, None, "v1.0.0-rc1", "v1.0.0-rc1"),
+    ],
+    ids=[
+        "only a candidate: the root redirects to it",
+        "a newer candidate moves the root",
+        "the root already redirects to the newest candidate",
+        "a candidate just deployed counts as published",
+        "nothing to change",
+        "the first release: the root follows latest",
+        "after a release a candidate never takes the root",
+        "a candidate deployed after a release leaves the root",
+        "a release just deployed takes the root",
+        "nothing published",
+        "the first version ever",
+    ],
+)
+def test_the_default_version_at_the_root(versions, current, deployed, default):
+    assert xp.default_version(versions, current, deployed) == default
+
+
+@pytest.mark.parametrize(
+    ("html", "current"),
+    [
+        ('<meta http-equiv="refresh" content="1; url=latest/" />', "latest"),
+        ('<noscript><meta http-equiv="refresh" content="1; url=v1.0.0-rc1/" /></noscript>', "v1.0.0-rc1"),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_the_current_default_is_read_from_mikes_redirect(html, current):
+    assert xp.current_default(html) == current
+
+
+def _pages(tmp_path, versions, index=None):
+    work = tmp_path / "pages"
+    work.mkdir()
+    subprocess.run([*GIT, "init", "-q", "-b", "gh-pages", str(work)], check=True)
+    (work / "versions.json").write_text(json.dumps(versions))
+    if index is not None:
+        (work / "index.html").write_text(index)
+    subprocess.run([*GIT, "-C", str(work), "add", "-A"], check=True)
+    subprocess.run([*GIT, "-C", str(work), "commit", "-q", "-m", "pages"], check=True)
+    return work
+
+
+def _default(work, *args):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "default", *args, "--pages", "gh-pages"],
+        cwd=work, capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+def test_the_default_command_reads_versions_and_the_redirect_from_the_pages(tmp_path):
+    work = _pages(tmp_path, [RC1])
+    assert _default(work) == "v1.0.0-rc1"
+    assert _default(work, "v1.0.0-rc2") == "v1.0.0-rc2"
+
+
+def test_the_default_command_prints_nothing_when_the_root_is_right(tmp_path):
+    work = _pages(tmp_path, [REL, RC1], '<meta http-equiv="refresh" content="1; url=latest/" />')
+    assert _default(work) == ""
+
+
 # ── The rebuild decision ────────────────────────────────────────────────────
 
 

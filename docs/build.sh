@@ -63,8 +63,12 @@ if [ "$mode" = publish ]; then
     read -r -a aliases <<< "$(python3 docs/hooks/xana_pairing.py aliases "$tag")"
     if [ "${#aliases[@]}" -gt 0 ]; then
         mike deploy --push --update-aliases "$tag" "${aliases[@]}"
-        mike set-default --push latest
     else
         mike deploy --push "$tag"
+    fi
+    # the root follows `latest` once a release exists, before that the newest release candidate (#1652)
+    default=$(python3 docs/hooks/xana_pairing.py default "$tag" --pages gh-pages)
+    if [ -n "$default" ]; then
+        mike set-default --push "$default"
     fi
 fi

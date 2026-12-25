@@ -148,9 +148,12 @@ def tools(tmp_path):
     ("tag", "calls"),
     [
         ("v1.0.0", ["mike deploy --push --update-aliases v1.0.0 latest", "mike set-default --push latest"]),
-        ("v1.0.0-rc1", ["mike deploy --push v1.0.0-rc1"]),
+        ("v1.0.0-rc1", ["mike deploy --push v1.0.0-rc1", "mike set-default --push v1.0.0-rc1"]),
     ],
-    ids=["a release becomes latest and the default", "a release candidate gets no alias"],
+    ids=[
+        "a release becomes latest and the default",
+        "a release candidate gets no alias and is the default while no release is published",
+    ],
 )
 def test_publishing_deploys_the_version_with_its_aliases(tree, tmp_path, tools, tag, calls):
     result = run(tree, make_xana(tmp_path, []), "", mode="publish", tag=tag, tools=tools)
