@@ -63,11 +63,18 @@ RUN apt-get update -y && \
 FROM flink
 COPY --from=sparqludf /sparql-udf/sparql-udf.jar /opt/flink/lib/
 
-RUN curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/nvm-install.sh https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.1/install.sh && \
-    bash /tmp/nvm-install.sh && rm -f /tmp/nvm-install.sh
+# nvm from the release archive of its tag, checked by its sha256: its install.sh would fetch nvm's files from
+# raw.githubusercontent.com itself, without retries, and failed builds on that (#1665)
+ARG NVM_VERSION=0.39.1
+ARG NVM_SHA256=4b6f6af05f94839b1116d661adb7d3af4ac17a7f10c280cdf84be084c7ab3b61
+RUN curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/nvm.tar.gz \
+        "https://github.com/nvm-sh/nvm/archive/refs/tags/v${NVM_VERSION}.tar.gz" && \
+    echo "${NVM_SHA256}  /tmp/nvm.tar.gz" | sha256sum -c - && \
+    mkdir -p "$HOME/.nvm" && tar -xzf /tmp/nvm.tar.gz -C "$HOME/.nvm" --strip-components=1 && rm -f /tmp/nvm.tar.gz
 ENV NVM_DIR="$HOME/.nvm"
-RUN NVM_DIR="$HOME/.nvm" && [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-RUN . $HOME/.nvm/nvm.sh && nvm install 24 && node --version
+RUN NVM_DIR="$HOME/.nvm" && [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" && nvm --version
+# nvm downloads Node.js from nodejs.org without retries: try again a few times
+RUN . $HOME/.nvm/nvm.sh && for attempt in 1 2 3 4 5; do nvm install 24 && break; [ "$attempt" = 5 ] && exit 1; sleep 15; done && node --version
 RUN mkdir -p /opt/gateway
 ENV SIMPLE_FLINK_SQL_GATEWAY_ROOT=/opt/flink
 ENV NODE_ENV=production
