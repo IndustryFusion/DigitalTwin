@@ -238,3 +238,48 @@ PY
     [[ "${output}" == *$'digitaltwin-sources\tnightly-2026-11-18\tkeep\tnightly, 30 days old'* ]]
     [ "$(grep $'\tnightly-2026-11-17\t' <<< "${output}" | tail -1 | cut -f1)" = digitaltwin-sources ]
 }
+
+@test "delete-latest lists latest of the nine images and deletes nothing with --dry-run" {
+    hub
+    run -0 python3 "${TOOL}" delete-latest --dry-run
+    [ "$(grep -c $'\tlatest\twould be deleted\t' <<<"${output}")" -eq 9 ]
+    [[ "${output}" != *digitaltwin-sources* ]]
+    run ! grep -q '^DELETE' calls
+}
+
+@test "delete-latest deletes latest of the nine images and nothing else" {
+    hub
+    run -0 python3 "${TOOL}" delete-latest
+    [[ "${output}" == *$'kafka-bridge\tlatest\tdeleted\t'* ]]
+    [[ "${output}" == *"9 tags deleted, 0 failed"* ]]
+    [ "$(grep -c '^DELETE' calls)" -eq 9 ]
+    [ "$(grep '^DELETE' calls | grep -c '/tags/latest/$')" -eq 9 ]
+    run ! grep -q 'digitaltwin-sources' calls
+}
+
+@test "delete-latest refuses once a release from 1.0 on exists" {
+    hub
+    printf 'v0.9\nv0.10\nv1.0.0-rc1\nv1.0.0\n' > releases
+    run ! python3 "${TOOL}" delete-latest
+    [[ "${output}" == *"v1.0.0 is a release, so latest is that release; nothing is deleted"* ]]
+    [ ! -e calls ] || run ! grep -q '^DELETE' calls
+}
+
+@test "delete-latest takes a release candidate for no release" {
+    hub
+    printf 'v0.9\nv0.10\nv1.0.0-rc1\n' > releases
+    run -0 python3 "${TOOL}" delete-latest --dry-run
+}
+
+@test "the workflow deletes latest only in a run of its own, never with delete or on the schedule" {
+    python3 - "${BATS_TEST_DIRNAME}/../../.github/workflows/docker-hub-tags.yaml" <<'PY'
+import sys, yaml
+jobs = yaml.safe_load(open(sys.argv[1]))['jobs']
+cond = jobs['latest']['if']
+assert "workflow_dispatch" in cond and "inputs.latest" in cond and "!inputs.delete" in cond, cond
+assert "!inputs.latest" in jobs['delete']['if'], jobs['delete']['if']
+assert "!inputs.latest" in jobs['list']['if'], jobs['list']['if']
+run = jobs['latest']['steps'][-2]['run']
+assert 'delete-latest' in run and '--dry-run' in run, run
+PY
+}

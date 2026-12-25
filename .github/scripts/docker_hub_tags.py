@@ -19,6 +19,7 @@ source images, that go (#1527).
 
   docker_hub_tags.py list [--today YYYY-MM-DD] [--from <file of recorded pages>]
   docker_hub_tags.py delete --list <the file list wrote> [--nightlies-only | --others]
+  docker_hub_tags.py delete-latest [--dry-run]
 
 
 Kept are the nightlies (nightly-YYYY-MM-DD) of the last 30 days, the releases
@@ -180,15 +181,56 @@ def delete(listing, today, nightlies_only=False, others=False):
     return 1 if failed else 0
 
 
+def delete_latest(dry_run=False):
+    """Deletes `latest` of the nine image repositories, never of the source images: before the first release
+    `latest` points at no release, and the first release (v1.0.0) sets it again. Refuses once a release from 1.0
+    on exists, because `latest` is then that release. Prints repository, tag, digest and push date of each first."""
+    final = [tag for tag in releases() if re.fullmatch(r'v\d+(\.\d+)*', tag)
+             and tuple(int(part) for part in tag[1:].split('.'))[:2] >= (1, 0)]
+    if final:
+        sys.exit(f'error: {", ".join(sorted(final))} is a release, so latest is that release; nothing is deleted')
+    hub = Session()
+    deleted = failed = 0
+    for repository in REPOSITORIES:
+        if repository == SOURCES:
+            continue
+        url = f'{HUB}/v2/repositories/{NAMESPACE}/{repository}/tags/latest/'
+        status, answer = hub('GET', url)
+        if status == 404:
+            print(f'{repository}\tlatest\twas not there')
+            continue
+        if status != 200:
+            print(f'{repository}\tlatest\tfailed: {status}')
+            failed += 1
+            continue
+        now = json.loads(answer)
+        what = f'{now.get("digest") or "?"}\tpushed {(now.get("tag_last_pushed") or now.get("last_updated") or "?")[:10]}'
+        if dry_run:
+            print(f'{repository}\tlatest\twould be deleted\t{what}')
+            continue
+        status, _ = hub('DELETE', url)
+        if status in (204, 404):
+            print(f'{repository}\tlatest\t{"deleted" if status == 204 else "was not there"}\t{what}')
+            deleted += status == 204
+        else:
+            print(f'{repository}\tlatest\tfailed: {status}\t{what}')
+            failed += 1
+    print(f'{deleted} tags deleted, {failed} failed', file=sys.stderr)
+    return 1 if failed else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    parser.add_argument('command', choices=['list', 'delete'])
+    parser.add_argument('command', choices=['list', 'delete', 'delete-latest'])
+    parser.add_argument('--dry-run', action='store_true', help='for delete-latest: only print what would go')
     parser.add_argument('--list', dest='listing', help='for delete: the file list wrote')
     parser.add_argument('--nightlies-only', action='store_true', help='for delete: no release')
     parser.add_argument('--others', action='store_true', help='for delete: only the tags marked other')
     parser.add_argument('--today', type=datetime.date.fromisoformat, default=datetime.date.today())
     parser.add_argument('--from', dest='recorded', help='recorded pages, for tests: {repository: [page, ...]}')
     args = parser.parse_args()
+    if args.command == 'delete-latest':
+        return delete_latest(args.dry_run)
     if args.command == 'delete':
         if not args.listing:
             parser.error('delete needs --list')

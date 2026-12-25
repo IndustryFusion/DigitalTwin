@@ -25,6 +25,12 @@
 # -f others=true, in a run of their own.
 # Every week it lists and deletes the nightlies older than 30 days on its own;
 # releases only ever by hand.
+# Before the first release `latest` points at no release; by hand, a run
+# deletes it on the nine images (the first release sets it again), after a
+# run that only lists it:
+#   gh workflow run docker-hub-tags.yaml -f latest=true -f dry_run=true
+#   gh workflow run docker-hub-tags.yaml -f latest=true
+# It refuses once a release from 1.0 on exists.
 name: Docker Hub tags
 
 on:
@@ -44,6 +50,14 @@ on:
         description: With delete, delete only the tags the list marks other, neither nightly nor release
         type: boolean
         default: false
+      latest:
+        description: Delete latest of the nine images (before the first release; v1.0.0 sets it again)
+        type: boolean
+        default: false
+      dry_run:
+        description: With latest, only print the tags it would delete
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +68,7 @@ concurrency:
 
 jobs:
   list:
-    if: ${{ github.event_name == 'schedule' || !inputs.delete }}
+    if: ${{ github.event_name == 'schedule' || (!inputs.delete && !inputs.latest) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -98,7 +112,7 @@ jobs:
           path: deleted.tsv
 
   delete:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.delete }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.delete && !inputs.latest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -129,3 +143,23 @@ jobs:
         with:
           name: docker-hub-tags-deleted
           path: deleted.tsv
+
+  latest:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.latest && !inputs.delete }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete latest of the nine images
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+          DRY_RUN: ${{ inputs.dry_run && 'yes' || '' }}
+        run: |
+          set -o pipefail
+          python3 .github/scripts/docker_hub_tags.py delete-latest ${DRY_RUN:+--dry-run} | tee latest.tsv
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: docker-hub-latest
+          path: latest.tsv
